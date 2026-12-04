@@ -16,10 +16,15 @@ interface RailOptions {
   plan: string
 }
 
+export interface Signed {
+  signature: string
+  lastValidBlockHeight: number
+}
+
 export interface RailSession {
   terms(): Promise<RailTerms>
   balance(): Promise<bigint>
-  deposit(amount: bigint): Promise<string>
+  deposit(amount: bigint, onSigned: (signed: Signed) => Promise<void>): Promise<string>
   withdrawTo(to: Address, amount: bigint): Promise<string>
 }
 

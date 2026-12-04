@@ -1,12 +1,17 @@
 import { WasmFactory } from '@lightprotocol/hasher.rs'
-import { assertUnlinked, grossFor, walletLinks } from '@nameless/core'
-import type { Address, Transaction } from '@solana/kit'
-import { type Connection, PublicKey, type VersionedTransaction } from '@solana/web3.js'
+import { assertUnlinked, grossFor, signDeterministic, walletLinks } from '@nameless/core'
+import { type Address, getBase58Decoder, type Transaction } from '@solana/kit'
+import { type BlockhashWithExpiryBlockHeight, type Connection, PublicKey, type VersionedTransaction } from '@solana/web3.js'
 import { depositSPL, EncryptionService, getConfig, getUtxosSPL, setLogger, withdrawSPL } from 'privacycash/utils'
 import { type RailAdapter, RailError } from './rail.ts'
 
 const USDC = new PublicKey('EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v')
 const USDC_UNITS = 1e6
+const RAIL_LOOKUP_TABLE = 'HEN49U2ySJ85Vc78qprSW9y6mFDhs1NczRxyppNHjofe'
+const RPC_TIMEOUT_MS = 10_000
+const RPC_ATTEMPTS = 3
+const INDEXING_MS = 60_000
+const POLL_MS = 3_000
 
 setLogger(() => {})
 
@@ -15,16 +20,19 @@ export const privacyCash: RailAdapter = {
   hides: { link: true, amount: false },
 
   async open(owner, { connections, keyBasePath, keepOut, origin, plan }) {
+    if (connections.owner.rpcEndpoint === connections.recipient.rpcEndpoint) throw new Error('the owner and recipient must use different RPCs')
+    if (!keepOut.length) throw new Error('keepOut is empty: name the accounts the deposit must not touch')
     const encryptionService = new EncryptionService()
-    encryptionService.deriveEncryptionKeyFromSignature(await owner.signMessage(noteKeyMessage(origin, owner.address, plan)))
+    encryptionService.deriveEncryptionKeyFromSignature(await signDeterministic(owner, noteKeyMessage(origin, owner.address, plan)))
     const ownerLinks = await walletLinks(owner.address)
     const linked = (await Promise.all(keepOut.map(walletLinks))).flat()
+    const notes = noteReader(connections.recipient, (nullifiers) => capped(() => connections.recipient.getMultipleAccountsInfo(nullifiers)))
     const sdk = {
       lightWasm: await WasmFactory.getInstance(),
-      storage: memoryStorage(),
+      storage: notes.storage,
       keyBasePath,
       publicKey: new PublicKey(owner.address),
-      connection: connections.recipient,
+      connection: notes.connection,
       encryptionService,
       mintAddress: USDC,
     }
@@ -33,6 +41,19 @@ export const privacyCash: RailAdapter = {
       return beforeSending(async () =>
         (await getUtxosSPL(sdk)).map((utxo) => BigInt(utxo.amount.toString())).sort((a, b) => (b > a ? 1 : -1)),
       )
+    }
+
+    async function balance() {
+      return total(await utxoAmounts())
+    }
+
+    async function indexed(expected: bigint, tx: string) {
+      const until = Date.now() + INDEXING_MS
+      while (Date.now() < until) {
+        if ((await balance().catch(() => undefined)) === expected) return
+        await new Promise((resolve) => setTimeout(resolve, POLL_MS))
+      }
+      throw new RailError('unknown', `the rail has not indexed ${tx} yet`)
     }
 
     function terms() {
@@ -50,29 +71,33 @@ export const privacyCash: RailAdapter = {
 
     return {
       terms,
+      balance,
 
-      async balance() {
-        return (await utxoAmounts()).reduce((sum, a) => sum + a, 0n)
-      },
-
-      async deposit(amount) {
+      async deposit(amount, onSigned) {
         const baseUnits = units(amount)
-        let hasNotes = false
-        const ownerRpc: Connection = Object.assign(Object.create(connections.owner), {
-          getMultipleAccountsInfo: async (nullifiers: PublicKey[]) => {
-            hasNotes = true
-            return nullifiers.map(() => ({}))
-          },
+        const fresh = noteReader(connections.owner, async () => {
+          throw new RailError('failed', 'this plan already has rail notes; deposit under a new plan')
+        })
+        let latest: BlockhashWithExpiryBlockHeight | undefined
+        const ownerRpc: Connection = Object.assign(fresh.connection, {
+          getLatestBlockhash: async () => (latest = await connections.owner.getLatestBlockhash()),
         })
         const transactionSigner = async (transaction: VersionedTransaction) => {
-          if (hasNotes) throw new RailError('failed', 'this plan already has rail notes; deposit under a new plan')
+          if (!latest || transaction.message.recentBlockhash !== latest.blockhash) throw new RailError('failed', 'the deposit uses a blockhash the adapter did not fetch')
+          const { lastValidBlockHeight } = latest
           const checked = transaction.message.serialize()
-          await beforeSending(async () => assertUnlinked(wire(checked), linked, await lookupTables(connections.owner, transaction, linked)))
+          await beforeSending(async () => assertUnlinked(wire(checked), linked, await lookupTables(connections.owner, transaction)))
           const signed = await owner.signTransaction(transaction)
           if (!sameBytes(signed.message.serialize(), checked)) throw new RailError('failed', 'the wallet changed the deposit while signing')
+          await beforeSending(() => onSigned({ signature: getBase58Decoder().decode(signed.signatures[0]!), lastValidBlockHeight }))
           return signed
         }
-        return (await rail(() => depositSPL({ ...sdk, connection: ownerRpc, base_units: baseUnits, transactionSigner }), 'unknown')).tx
+        const result = await rail(
+          () => depositSPL({ ...sdk, storage: fresh.storage, connection: ownerRpc, base_units: baseUnits, transactionSigner }),
+          'unknown',
+        )
+        if (result.indexingPending) await indexed(amount, result.tx)
+        return result.tx
       },
 
       async withdrawTo(to, amount) {
@@ -80,13 +105,15 @@ export const privacyCash: RailAdapter = {
         const { fee } = await terms()
         const gross = await beforeSending(async () => grossFor(amount, fee))
         const baseUnits = units(gross)
+        const amounts = await utxoAmounts()
         // withdrawSPL spends at most the two largest notes and silently sends less if they fall short
-        const [first = 0n, second = 0n] = await utxoAmounts()
+        const [first = 0n, second = 0n] = amounts
         if (first + second < gross) throw new RailError('failed', 'the two largest rail notes do not cover this withdrawal')
         const result = await rail(() => withdrawSPL({ ...sdk, base_units: baseUnits, recipient: new PublicKey(to) }), 'refused')
         if (result.isPartial || BigInt(result.base_units) !== amount) {
           throw new RailError('unknown', `rail sent ${result.base_units} instead of ${amount} in ${result.tx}`)
         }
+        if (result.indexingPending) await indexed(total(amounts) - gross, result.tx)
         return result.tx
       },
     }
@@ -102,6 +129,45 @@ function noteKeyMessage(origin: string, wallet: Address, plan: string): Uint8Arr
       `Unlock the private funding notes for plan ${plan}. This signature is the key to the funds in that plan: anyone who has it can withdraw them. Only sign on ${url.host}.\n\n` +
       `URI: ${origin}\nVersion: 1`,
   )
+}
+
+function noteReader(connection: Connection, spent: (nullifiers: PublicKey[]) => Promise<unknown[]>) {
+  let lookupFailure: unknown
+  const rethrowLookupFailure = () => {
+    if (lookupFailure === undefined) return
+    const error = lookupFailure
+    lookupFailure = undefined
+    throw error
+  }
+  return {
+    connection: Object.assign(Object.create(connection), {
+      getMultipleAccountsInfo: async (nullifiers: PublicKey[]) => {
+        try {
+          return await spent(nullifiers)
+        } catch (error) {
+          lookupFailure = error
+          return nullifiers.map(() => ({}))
+        }
+      },
+    }) as Connection,
+    storage: memoryStorage(rethrowLookupFailure),
+  }
+}
+
+async function capped<T>(call: () => Promise<T>): Promise<T> {
+  let last: unknown
+  for (let attempt = 0; attempt < RPC_ATTEMPTS; attempt++) {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const timeout = new Promise<never>((_, reject) => (timer = setTimeout(() => reject(new Error('timed out')), RPC_TIMEOUT_MS)))
+    try {
+      return await Promise.race([call(), timeout])
+    } catch (error) {
+      last = error
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+  throw new RailError('failed', `the recipient RPC did not answer: ${last instanceof Error ? last.message : String(last)}`)
 }
 
 async function beforeSending<T>(call: () => Promise<T>): Promise<T> {
@@ -133,6 +199,10 @@ function units(amount: bigint): number {
   return Number(amount)
 }
 
+function total(amounts: bigint[]): bigint {
+  return amounts.reduce((sum, a) => sum + a, 0n)
+}
+
 function wire(messageBytes: Uint8Array): Transaction {
   return { messageBytes, signatures: {} } as unknown as Transaction
 }
@@ -141,21 +211,20 @@ function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
   return a.length === b.length && a.every((byte, i) => byte === b[i])
 }
 
-async function lookupTables(connection: Connection, transaction: VersionedTransaction, linked: readonly Address[]) {
+async function lookupTables(connection: Connection, transaction: VersionedTransaction) {
   const entries = await Promise.all(
     transaction.message.addressTableLookups.map(async ({ accountKey }) => {
       const table = accountKey.toBase58()
+      if (table !== RAIL_LOOKUP_TABLE) throw new RailError('failed', `the deposit loads lookup table ${table}, not the rail's`)
       const { value } = await connection.getAddressLookupTable(accountKey)
       if (!value) throw new RailError('failed', `lookup table ${table} not found`)
-      const authority = value.state.authority?.toBase58()
-      if (authority && linked.includes(authority as Address)) throw new RailError('failed', `lookup table ${table} belongs to linked address ${authority}`)
       return [table, value.state.addresses.map((a) => a.toBase58())]
     }),
   )
   return Object.fromEntries(entries) as Record<Address, Address[]>
 }
 
-function memoryStorage(): Storage {
+function memoryStorage(beforeWrite: () => void): Storage {
   const items = new Map<string, string>()
   return {
     get length() {
@@ -165,6 +234,9 @@ function memoryStorage(): Storage {
     getItem: (key) => items.get(key) ?? null,
     key: (index) => [...items.keys()][index] ?? null,
     removeItem: (key) => void items.delete(key),
-    setItem: (key, value) => void items.set(key, value),
+    setItem: (key, value) => {
+      beforeWrite()
+      items.set(key, value)
+    },
   }
 }
