@@ -2,7 +2,11 @@ import { describe, expect, it } from 'vitest'
 import { planFunding, type PrivacyLevel, type RailTerms } from './planner.ts'
 
 const USDC = 1_000_000n
-const PRIVACY_CASH: RailTerms = { feeBps: 35n, fixedFee: 397_000n, minWithdrawal: 2n * USDC }
+// Privacy Cash SDK withdrawSPL.ts:66-67, with /config values read 2026-12-04: float math, fee taken out of the request
+const PRIVACY_CASH: RailTerms = {
+  minWithdrawal: 2n * USDC,
+  fee: (gross) => BigInt(Math.floor(Number(gross) * 0.0035 + 1e6 * 0.4091491035163644)),
+}
 const LEVELS: PrivacyLevel[] = ['fast', 'balanced', 'max']
 const DEPOSITS = [10n * USDC, 47_123_456n, 100n * USDC, 1_234_560_000n, 10_000n * USDC, 250_000n * USDC]
 
@@ -16,11 +20,6 @@ function seeded(seed: number): () => number {
 }
 
 const randoms = [() => 0, () => 0.999_999_9, ...Array.from({ length: 300 }, (_, i) => seeded(i))]
-
-// Privacy Cash SDK withdrawSPL.ts:66-67: the fee comes out of the requested amount, in float math
-function privacyCashReceives(gross: bigint): bigint {
-  return gross - BigInt(Math.floor(Number(gross) * 0.0035 + 1_000_000 * 0.397))
-}
 
 function significantDigits(amount: bigint): number {
   return amount.toString().replace(/0+$/, '').length
@@ -47,8 +46,8 @@ describe('planFunding', () => {
           for (const { amount, gross } of chunks) {
             expect(amount).toBeGreaterThanOrEqual(PRIVACY_CASH.minWithdrawal)
             expect(significantDigits(amount)).toBeLessThanOrEqual(2)
-            expect(privacyCashReceives(gross)).toBe(amount)
-            expect(privacyCashReceives(gross - 1n)).toBeLessThan(amount)
+            expect(gross - PRIVACY_CASH.fee(gross)).toBe(amount)
+            expect(gross - 1n - PRIVACY_CASH.fee(gross - 1n)).toBeLessThan(amount)
           }
           const spent = sum(chunks.map((c) => c.gross))
           const funded = sum(chunks.map((c) => c.amount))

@@ -1,9 +1,8 @@
 export type PrivacyLevel = 'fast' | 'balanced' | 'max'
 
 export interface RailTerms {
-  feeBps: bigint
-  fixedFee: bigint
   minWithdrawal: bigint
+  fee(gross: bigint): bigint
 }
 
 export interface Chunk {
@@ -25,7 +24,7 @@ const FUNDED_SHARE_BPS: [bigint, bigint] = [8_000n, 9_500n]
 export function planFunding(deposit: bigint, level: PrivacyLevel, rail: RailTerms, random = secureRandom): Chunk[] {
   const { chunks: count, gapMs } = LEVELS[level]
   const n = BigInt(count)
-  const budget = deposit - n * rail.fixedFee - ceilDiv(deposit * rail.feeBps, BPS)
+  const budget = deposit - rail.fee(deposit) - (n - 1n) * (rail.fee(0n) + 1n)
   const smallestChunk = roundDown((budget * FUNDED_SHARE_BPS[0]) / BPS / (2n * n - 1n))
   if (smallestChunk < rail.minWithdrawal) throw new Error(`deposit too small for ${level}`)
 
@@ -36,14 +35,13 @@ export function planFunding(deposit: bigint, level: PrivacyLevel, rail: RailTerm
   return weights.map((weight) => {
     atMs += gapMs[0] + Math.floor(random() * (gapMs[1] - gapMs[0]))
     const amount = roundDown((target * weight) / totalWeight)
-    return { amount, gross: grossFor(amount, rail), atMs }
+    return { amount, gross: grossFor(amount, rail.fee), atMs }
   })
 }
 
-function grossFor(amount: bigint, rail: RailTerms): bigint {
-  const received = (gross: bigint) => gross - (gross * rail.feeBps) / BPS - rail.fixedFee
-  let gross = ceilDiv((amount + rail.fixedFee) * BPS, BPS - rail.feeBps)
-  while (received(gross - 1n) >= amount) gross--
+function grossFor(amount: bigint, fee: RailTerms['fee']): bigint {
+  let gross = amount
+  while (amount + fee(gross) !== gross) gross = amount + fee(gross)
   return gross
 }
 
@@ -56,9 +54,6 @@ function between([low, high]: [bigint, bigint], random: () => number): bigint {
   return low + BigInt(Math.floor(random() * Number(high - low)))
 }
 
-function ceilDiv(a: bigint, b: bigint): bigint {
-  return (a + b - 1n) / b
-}
 
 function secureRandom(): number {
   return crypto.getRandomValues(new Uint32Array(1))[0]! / 2 ** 32
