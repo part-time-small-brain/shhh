@@ -33,6 +33,164 @@
     "MathOverflow": 6010,
     "PositionSlotsFull": 6011
   },
-  "accounts": {},
+  "accounts": {
+    "Pool": {
+      "discriminator": "f19a6d0411b16dbc",
+      "size": 368,
+      "fields": [
+        [
+          "discriminator",
+          "[u8;8]",
+          0
+        ],
+        [
+          "admin",
+          "pubkey",
+          8
+        ],
+        [
+          "phoenix_trader",
+          "pubkey",
+          40
+        ],
+        [
+          "insurance",
+          "i64",
+          72
+        ],
+        [
+          "total_collateral",
+          "i64",
+          80
+        ],
+        [
+          "user_cap",
+          "u64",
+          88
+        ],
+        [
+          "pool_cap",
+          "u64",
+          96
+        ],
+        [
+          "paused",
+          "u8",
+          104
+        ],
+        [
+          "bump",
+          "u8",
+          105
+        ],
+        [
+          "markets",
+          "[MarketConfig;4]",
+          112
+        ]
+      ]
+    },
+    "MarketConfig": {
+      "size": 64,
+      "fields": [
+        [
+          "symbol",
+          "[u8;8]",
+          0
+        ],
+        [
+          "phoenix_market",
+          "pubkey",
+          8
+        ],
+        [
+          "asset_id",
+          "u32",
+          40
+        ],
+        [
+          "tick_size",
+          "u64",
+          48
+        ],
+        [
+          "im_bps",
+          "u16",
+          56
+        ],
+        [
+          "mm_bps",
+          "u16",
+          58
+        ],
+        [
+          "liq_fee_bps",
+          "u16",
+          60
+        ],
+        [
+          "enabled",
+          "u8",
+          62
+        ]
+      ]
+    },
+    "UserAccount": {
+      "discriminator": "d3218810ba6ef27f",
+      "size": 184,
+      "fields": [
+        [
+          "discriminator",
+          "[u8;8]",
+          0
+        ],
+        [
+          "owner",
+          "pubkey",
+          8
+        ],
+        [
+          "collateral",
+          "i64",
+          40
+        ],
+        [
+          "bump",
+          "u8",
+          48
+        ],
+        [
+          "positions",
+          "[Position;4]",
+          56
+        ]
+      ]
+    },
+    "Position": {
+      "size": 32,
+      "fields": [
+        [
+          "market_index",
+          "u8",
+          0
+        ],
+        [
+          "base_lots",
+          "i64",
+          8
+        ],
+        [
+          "virtual_quote_lots",
+          "i64",
+          16
+        ],
+        [
+          "funding_snapshot",
+          "i64",
+          24
+        ]
+      ]
+    }
+  },
   "instructions": {}
 }

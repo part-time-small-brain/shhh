@@ -1,5 +1,6 @@
 mod error;
 mod instructions;
+pub mod state;
 
 pub use error::PoolError;
 use phoenix_rise::ix::constants::compute_discriminant;

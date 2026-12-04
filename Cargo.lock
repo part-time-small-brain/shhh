@@ -553,6 +553,7 @@ name = "pool"
 version = "0.1.0"
 dependencies = [
  "borsh",
+ "bytemuck",
  "indexmap",
  "phoenix-rise",
  "pinocchio",

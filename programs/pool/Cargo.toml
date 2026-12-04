@@ -9,6 +9,7 @@ crate-type = ["cdylib", "lib"]
 
 [dependencies]
 borsh = { version = "1.7", features = ["derive"] }
+bytemuck = { version = "1.21", features = ["derive"] }
 indexmap = "=2.14.2"
 phoenix-rise = { version = "=0.15.0", default-features = false, features = ["cpi"] }
 pinocchio = "=0.9.3"
