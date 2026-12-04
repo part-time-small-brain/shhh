@@ -1,3 +1,3 @@
 # @nameless/sdk
 
-TypeScript client for `programs/pool`: PDAs, instruction encoders, account decoders and error codes. Generated with Codama from the program where possible, tested against `testdata/vectors.json`. Interface: `.research/plan.md`.
+Hand-written TypeScript client for `programs/pool`, tested against `testdata/vectors.json`: PDAs, instruction builders, account decoders, error codes, the Phoenix account snapshot, and the app-wide v1 transaction policy (compute limit, loaded-data limit, priority fee). Interface: `.research/plan.md`.

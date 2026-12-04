@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { planFunding, type PrivacyLevel, type RailTerms } from './planner.ts'
+import { grossFor, planFunding, type PrivacyLevel, type RailTerms } from './planner.ts'
 
 const USDC = 1_000_000n
 // Privacy Cash SDK withdrawSPL.ts:66-67, with /config values read 2026-12-04: float math, fee taken out of the request
@@ -43,13 +43,14 @@ describe('planFunding', () => {
             continue
           }
           const chunks = planFunding(deposit, level, PRIVACY_CASH, random)
-          for (const { amount, gross } of chunks) {
+          for (const { amount } of chunks) {
+            const gross = grossFor(amount, PRIVACY_CASH.fee)
             expect(amount).toBeGreaterThanOrEqual(PRIVACY_CASH.minWithdrawal)
             expect(significantDigits(amount)).toBeLessThanOrEqual(2)
             expect(gross - PRIVACY_CASH.fee(gross)).toBe(amount)
             expect(gross - 1n - PRIVACY_CASH.fee(gross - 1n)).toBeLessThan(amount)
           }
-          const spent = sum(chunks.map((c) => c.gross))
+          const spent = sum(chunks.map((c) => grossFor(c.amount, PRIVACY_CASH.fee)))
           const funded = sum(chunks.map((c) => c.amount))
           expect(spent).toBeLessThanOrEqual(deposit)
           expect((deposit - spent) * 19n).toBeGreaterThanOrEqual(funded)
@@ -57,6 +58,21 @@ describe('planFunding', () => {
       })
     }
   }
+
+  it('still lands every chunk round and within the deposit when the rail fee rises before it is sent', () => {
+    // fixed USDC fee seen 0.397 on 12-03 and 0.409 on 12-04
+    const raised: RailTerms['fee'] = (gross) => BigInt(Math.floor(Number(gross) * 0.0035 + 1e6 * 0.45))
+    for (const random of randoms) {
+      const deposit = 100n * USDC
+      const chunks = planFunding(deposit, 'max', PRIVACY_CASH, random)
+      for (const { amount } of chunks) expect(grossFor(amount, raised) - raised(grossFor(amount, raised))).toBe(amount)
+      expect(sum(chunks.map((c) => grossFor(c.amount, raised)))).toBeLessThanOrEqual(deposit)
+    }
+  })
+
+  it('refuses a rail fee that never settles instead of looping', () => {
+    expect(() => grossFor(5n * USDC, (gross) => gross)).toThrow('does not settle')
+  })
 
   it('fails the same way for every random draw when the deposit is too small for the level', () => {
     for (const random of randoms) {

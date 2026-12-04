@@ -5,6 +5,7 @@ import {
   getCompiledTransactionMessageDecoder,
   getProgramDerivedAddress,
   type Transaction,
+  type TransactionMessageBytes,
   type TransactionPartialSigner,
 } from '@solana/kit'
 
@@ -45,10 +46,17 @@ export function guardSigner(signer: TransactionPartialSigner, linked: readonly A
   return {
     address: signer.address,
     async signTransactions(transactions, config) {
-      for (const transaction of transactions) assertUnlinked(transaction, linked)
-      return signer.signTransactions(transactions, config)
+      const copies = transactions.map((transaction) =>
+        Object.freeze({ ...transaction, messageBytes: copyBytes(transaction.messageBytes) }),
+      )
+      for (const copy of copies) assertUnlinked(copy, linked)
+      return signer.signTransactions(copies, config)
     },
   }
+}
+
+function copyBytes(bytes: TransactionMessageBytes): TransactionMessageBytes {
+  return new Uint8Array(bytes) as unknown as TransactionMessageBytes
 }
 
 function asText(bytes: ArrayLike<number>): string {

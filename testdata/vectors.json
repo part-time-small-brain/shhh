@@ -1,5 +1,5 @@
 {
-  "programId": null,
+  "programId": "82Rp5NUG8AbYtBqEtXX7dGrVSQiwBn8rFSHCD1BoFRu4",
   "seeds": {
     "pool": [
       "pool"
@@ -9,7 +9,15 @@
       "<alias>"
     ]
   },
-  "pdas": {},
+  "pdas": {
+    "pool": {
+      "seeds": [
+        "pool"
+      ],
+      "address": "AqQeFmqEcDgkAdH7KWRojZ2qX1paE7ZmL9ggPEefquDH",
+      "bump": 251
+    }
+  },
   "discriminators": {
     "init_pool": "74e9c7cc739fab24",
     "set_config": "6c9e9aafd4623442",
@@ -17,7 +25,11 @@
     "deposit": "f223c68952e1f2b6",
     "withdraw": "b712469c946da122",
     "place_market_order": "5a76c0fcc0632791",
-    "liquidate": "dfb3e27d302e274a"
+    "liquidate": "dfb3e27d302e274a",
+    "fund_insurance": "3ad825a2c9321442",
+    "claim_fees": "52fbe99c0c34b8ca",
+    "reconcile": "3d18c5b4c3a98a69",
+    "close_insurance_position": "862162dffc3cc122"
   },
   "errors": {
     "Paused": 6000,
@@ -33,6 +45,538 @@
     "MathOverflow": 6010,
     "PositionSlotsFull": 6011
   },
-  "accounts": {},
-  "instructions": {}
+  "accounts": {
+    "Pool": {
+      "discriminator": "f19a6d0411b16dbc",
+      "size": 1352,
+      "fields": [
+        [
+          "discriminator",
+          "[u8;8]",
+          0
+        ],
+        [
+          "version",
+          "u8",
+          8
+        ],
+        [
+          "paused",
+          "u8",
+          9
+        ],
+        [
+          "bump",
+          "u8",
+          10
+        ],
+        [
+          "admin",
+          "pubkey",
+          16
+        ],
+        [
+          "phoenix_trader",
+          "pubkey",
+          48
+        ],
+        [
+          "insurance",
+          "i64",
+          80
+        ],
+        [
+          "total_collateral",
+          "i64",
+          88
+        ],
+        [
+          "protocol_fees",
+          "i64",
+          96
+        ],
+        [
+          "phoenix_collateral",
+          "i64",
+          104
+        ],
+        [
+          "user_cap",
+          "u64",
+          112
+        ],
+        [
+          "pool_cap",
+          "u64",
+          120
+        ],
+        [
+          "fee_bps",
+          "u16",
+          128
+        ],
+        [
+          "markets",
+          "[MarketConfig;8]",
+          136
+        ],
+        [
+          "books",
+          "[MarketBook;8]",
+          648
+        ]
+      ]
+    },
+    "MarketConfig": {
+      "size": 64,
+      "fields": [
+        [
+          "symbol",
+          "[u8;8]",
+          0
+        ],
+        [
+          "phoenix_market",
+          "pubkey",
+          8
+        ],
+        [
+          "asset_id",
+          "u32",
+          40
+        ],
+        [
+          "tick_size",
+          "u64",
+          48
+        ],
+        [
+          "im_bps",
+          "u16",
+          56
+        ],
+        [
+          "mm_bps",
+          "u16",
+          58
+        ],
+        [
+          "liq_fee_bps",
+          "u16",
+          60
+        ],
+        [
+          "enabled",
+          "u8",
+          62
+        ]
+      ]
+    },
+    "UserAccount": {
+      "discriminator": "d3218810ba6ef27f",
+      "size": 376,
+      "fields": [
+        [
+          "discriminator",
+          "[u8;8]",
+          0
+        ],
+        [
+          "version",
+          "u8",
+          8
+        ],
+        [
+          "bump",
+          "u8",
+          9
+        ],
+        [
+          "owner",
+          "pubkey",
+          16
+        ],
+        [
+          "collateral",
+          "i64",
+          48
+        ],
+        [
+          "positions",
+          "[Position;8]",
+          56
+        ]
+      ]
+    },
+    "Position": {
+      "size": 32,
+      "fields": [
+        [
+          "market_index",
+          "u8",
+          0
+        ],
+        [
+          "base_lots",
+          "i64",
+          8
+        ],
+        [
+          "virtual_quote_lots",
+          "i64",
+          16
+        ],
+        [
+          "funding_snapshot",
+          "i64",
+          24
+        ]
+      ]
+    },
+    "MarketBook": {
+      "size": 56,
+      "fields": [
+        [
+          "phoenix_base_lots",
+          "i64",
+          0
+        ],
+        [
+          "phoenix_virtual_quote_lots",
+          "i64",
+          8
+        ],
+        [
+          "phoenix_funding_snapshot",
+          "i64",
+          16
+        ],
+        [
+          "insurance",
+          "Position",
+          24
+        ]
+      ]
+    }
+  },
+  "instructions": {
+    "init_pool": {
+      "args": [
+        [
+          "user_cap",
+          "u64"
+        ],
+        [
+          "pool_cap",
+          "u64"
+        ]
+      ],
+      "accounts": [
+        "admin (signer, w, pays rent)",
+        "pool (w)",
+        "pool_phoenix_trader (registered with authority = pool)",
+        "system_program"
+      ],
+      "note": "pool_phoenix_trader must be Phoenix trader PDA [\"trader\", pool, [0,0]]; the on-chain build pins the admin from POOL_ADMIN at compile time"
+    },
+    "open_user": {
+      "args": [],
+      "accounts": [
+        "alias (signer)",
+        "payer (signer, w)",
+        "user_account (w)",
+        "system_program"
+      ]
+    },
+    "deposit": {
+      "args": [
+        [
+          "amount",
+          "u64 usdc atoms"
+        ],
+        [
+          "global_trader_index_count",
+          "u8"
+        ],
+        [
+          "active_trader_buffer_count",
+          "u8"
+        ]
+      ],
+      "accounts": [
+        "alias (signer)",
+        "user_account (w)",
+        "pool (w)",
+        "alias_usdc | destination_usdc (w)",
+        "pool_usdc (w, token owner = pool)",
+        "pool_phoenix (w, canonical mint, owner = pool)",
+        "usdc_mint",
+        "canonical_mint (w)",
+        "ember_program",
+        "ember_state",
+        "ember_vault (w)",
+        "token_program",
+        "phoenix_program",
+        "phoenix_log_authority",
+        "phoenix_global_config (w)",
+        "pool_phoenix_trader (w)",
+        "phoenix_global_vault (w)",
+        "...global_trader_index (w)",
+        "...active_trader_buffer (w)"
+      ]
+    },
+    "withdraw": {
+      "args": [
+        [
+          "amount",
+          "u64 usdc atoms"
+        ],
+        [
+          "global_trader_index_count",
+          "u8"
+        ],
+        [
+          "active_trader_buffer_count",
+          "u8"
+        ]
+      ],
+      "accounts": [
+        "alias (signer)",
+        "user_account (w)",
+        "pool (w)",
+        "alias_usdc | destination_usdc (w)",
+        "pool_usdc (w, token owner = pool)",
+        "pool_phoenix (w, canonical mint, owner = pool)",
+        "usdc_mint",
+        "canonical_mint (w)",
+        "ember_program",
+        "ember_state",
+        "ember_vault (w)",
+        "token_program",
+        "phoenix_program",
+        "phoenix_log_authority",
+        "phoenix_global_config (w)",
+        "pool_phoenix_trader (w)",
+        "phoenix_global_vault (w)",
+        "phoenix_perp_asset_map (w)",
+        "phoenix_withdraw_queue (w)",
+        "...global_trader_index (w)",
+        "...active_trader_buffer (w)"
+      ]
+    },
+    "place_market_order": {
+      "args": [
+        [
+          "market_index",
+          "u8"
+        ],
+        [
+          "side",
+          "u8 0=buy 1=sell"
+        ],
+        [
+          "base_lots",
+          "u64"
+        ],
+        [
+          "limit_price_ticks",
+          "u64"
+        ],
+        [
+          "reduce_only",
+          "u8 0|1"
+        ],
+        [
+          "global_trader_index_count",
+          "u8"
+        ],
+        [
+          "active_trader_buffer_count",
+          "u8"
+        ]
+      ],
+      "accounts": [
+        "alias (signer)",
+        "user_account (w)",
+        "pool (w)",
+        "pool_phoenix_trader (w)",
+        "phoenix_program",
+        "phoenix_log_authority",
+        "phoenix_global_config (w)",
+        "phoenix_perp_asset_map (w)",
+        "market orderbook (w)",
+        "market spline_collection (w)",
+        "...global_trader_index (w)",
+        "...active_trader_buffer (w)"
+      ],
+      "compute_units": "set 1,400,000"
+    },
+    "liquidate": {
+      "args": [
+        [
+          "market_index",
+          "u8"
+        ],
+        [
+          "global_trader_index_count",
+          "u8"
+        ],
+        [
+          "active_trader_buffer_count",
+          "u8"
+        ]
+      ],
+      "accounts": [
+        "liquidator (signer)",
+        "liquidator_user_account (w, owned by liquidator)",
+        "target user_account (w)",
+        "pool (w)",
+        "pool_phoenix_trader (w)",
+        "phoenix_program",
+        "phoenix_log_authority",
+        "phoenix_global_config (w)",
+        "phoenix_perp_asset_map (w)",
+        "market orderbook (w)",
+        "market spline_collection (w)",
+        "...global_trader_index (w)",
+        "...active_trader_buffer (w)"
+      ],
+      "compute_units": "set 1,400,000"
+    },
+    "set_config": {
+      "args": "borsh enum: 0 Caps{user_cap u64, pool_cap u64} | 1 Paused{paused u8} | 2 AddMarket{index u8, symbol [u8;8], im_bps u16, mm_bps u16, liq_fee_bps u16} | 3 DisableMarket{index u8} | 4 ProtocolFee{fee_bps u16 <= 10}",
+      "accounts": [
+        "admin (signer)",
+        "pool (w)",
+        "AddMarket only: market orderbook"
+      ]
+    },
+    "fund_insurance": {
+      "args": [
+        [
+          "amount",
+          "u64 usdc atoms"
+        ],
+        [
+          "global_trader_index_count",
+          "u8"
+        ],
+        [
+          "active_trader_buffer_count",
+          "u8"
+        ]
+      ],
+      "accounts": [
+        "funder (signer)",
+        "pool (w)",
+        "alias_usdc | destination_usdc (w)",
+        "pool_usdc (w, token owner = pool)",
+        "pool_phoenix (w, canonical mint, owner = pool)",
+        "usdc_mint",
+        "canonical_mint (w)",
+        "ember_program",
+        "ember_state",
+        "ember_vault (w)",
+        "token_program",
+        "phoenix_program",
+        "phoenix_log_authority",
+        "phoenix_global_config (w)",
+        "pool_phoenix_trader (w)",
+        "phoenix_global_vault (w)",
+        "...global_trader_index (w)",
+        "...active_trader_buffer (w)"
+      ],
+      "note": "same as deposit without user_account; credits pool.insurance"
+    },
+    "claim_fees": {
+      "args": [
+        [
+          "amount",
+          "u64 usdc atoms"
+        ],
+        [
+          "global_trader_index_count",
+          "u8"
+        ],
+        [
+          "active_trader_buffer_count",
+          "u8"
+        ]
+      ],
+      "accounts": [
+        "admin (signer)",
+        "pool (w)",
+        "alias_usdc | destination_usdc (w)",
+        "pool_usdc (w, token owner = pool)",
+        "pool_phoenix (w, canonical mint, owner = pool)",
+        "usdc_mint",
+        "canonical_mint (w)",
+        "ember_program",
+        "ember_state",
+        "ember_vault (w)",
+        "token_program",
+        "phoenix_program",
+        "phoenix_log_authority",
+        "phoenix_global_config (w)",
+        "pool_phoenix_trader (w)",
+        "phoenix_global_vault (w)",
+        "phoenix_perp_asset_map (w)",
+        "phoenix_withdraw_queue (w)",
+        "...global_trader_index (w)",
+        "...active_trader_buffer (w)"
+      ],
+      "note": "same as withdraw without user_account; pays out of pool.protocol_fees; refused while insurance < 0"
+    },
+    "reconcile": {
+      "args": [],
+      "accounts": [
+        "pool (w)",
+        "pool_phoenix_trader"
+      ],
+      "note": "permissionless; absorbs any change Phoenix made to the pool account (ADL, liquidation, backstop) into insurance; pauses if insurance < 0"
+    },
+    "close_insurance_position": {
+      "args": [
+        [
+          "market_index",
+          "u8"
+        ],
+        [
+          "global_trader_index_count",
+          "u8"
+        ],
+        [
+          "active_trader_buffer_count",
+          "u8"
+        ]
+      ],
+      "accounts": [
+        "caller (signer)",
+        "pool (w)",
+        "pool_phoenix_trader (w)",
+        "phoenix_program",
+        "phoenix_log_authority",
+        "phoenix_global_config (w)",
+        "phoenix_perp_asset_map (w)",
+        "market orderbook (w)",
+        "market spline_collection (w)",
+        "...global_trader_index (w)",
+        "...active_trader_buffer (w)"
+      ],
+      "note": "permissionless; settles the insurance position's funding, then closes it within 1% of the mark (partial fills allowed)"
+    }
+  },
+  "notes": [
+    "collateral and caps are in Phoenix quote lots (1 quote lot = 1 USDC atom); deposit credits exactly amount; withdraw debits exactly amount (Phoenix WithdrawFunds charges no fee)",
+    "pool USDC and canonical token accounts can be any token accounts owned by the pool PDA; the program checks the owner",
+    "place_market_order fills at the actual Phoenix price; the user's position mirrors Phoenix's TraderPosition (base_lots, virtual_quote_lots); taker fee = change in the orderbook's total_taker_quote_lot_fees, charged to collateral",
+    "margin: initial im_bps, maintenance mm_bps of |base| * mark, mark = perp asset map mark ticks * tick size, stale after 150 slots",
+    "mainnet uses 1 global_trader_index and 1 active_trader_buffer account (Phoenix API, 2026-12-04)",
+    "orders fill only within 5% of the mark and liquidations within mm_bps/2 (limits are clamped); after any order the user's equity must stay >= 0",
+    "every instruction first absorbs changes Phoenix made to the pool's trader account (ADL, liquidation, backstop, fee changes) into per-market insurance positions (pool.books[i].insurance) and pool.insurance, then records Phoenix's state after; user positions never change from these",
+    "protocol fee: ceil(fill quote lots * fee_bps / 10000), charged to the user, accrued in pool.protocol_fees, claimed by the admin",
+    "while paused (checked after absorbing Phoenix changes), only users with an open position can deposit; fund_insurance is always open",
+    "every instruction ends with a checked reconciliation: Phoenix's base change must equal the fill, and any quote residual goes to insurance (tests assert it is zero)",
+    "the pool's Phoenix trader must have max_positions >= 8 (Phoenix registers 128)"
+  ]
 }

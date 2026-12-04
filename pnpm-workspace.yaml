@@ -1,6 +1,7 @@
 packages:
   - "packages/*"
   - "apps/*"
+  - "scripts"
 allowBuilds:
   bigint-buffer: false
   bufferutil: false

@@ -2,6 +2,7 @@ import {
   assertIsTransactionWithinSizeLimit,
   blockhash,
   compileTransaction,
+  createKeyPairSignerFromPrivateKeyBytes,
   createTransactionMessage,
   generateKeyPairSigner,
   type KeyPairSigner,
@@ -29,6 +30,15 @@ describe('deriveAlias', () => {
   beforeAll(async () => {
     main = await generateKeyPairSigner()
     other = await generateKeyPairSigner()
+  })
+
+  it('derives the pinned alias for a fixed wallet, so a message change that would strand funds fails here', async () => {
+    const fixed = await createKeyPairSignerFromPrivateKeyBytes(new Uint8Array(32).fill(7))
+    expect(fixed.address).toBe('GmaDrppBC7P5ARKV8g3djiwP89vz1jLK23V2GBjuAEGB')
+    expect((await deriveAlias(walletOf(fixed), ORIGIN, 0)).address).toBe('CP3AjcHe7GKcnz3sfepqFDWByUiN8rWN6TC6GvUNT9Gp')
+    expect((await deriveAlias(walletOf(fixed), 'https://nameless.trade', 1)).address).toBe(
+      '67KmQWTEKCH2eVcgeYn9rSQwxGcMXJtYJDTW9Yt21ii6',
+    )
   })
 
   it('recovers the same alias from the same wallet, origin and index', async () => {
@@ -72,7 +82,7 @@ describe('deriveAlias', () => {
       pipe(
         createTransactionMessage({ version: 1 }),
         (m) => setTransactionMessageFeePayer(main.address, m),
-        (m) => setTransactionMessageLifetimeUsingBlockhash({ blockhash: blockhash(main.address), lastValidBlockHeight: 0n }, m),
+        (m) => setTransactionMessageLifetimeUsingBlockhash({ blockhash: blockhash('11111111111111111111111111111111'), lastValidBlockHeight: 0n }, m),
       ),
     )
     assertIsTransactionWithinSizeLimit(paidByMain)

@@ -7,7 +7,6 @@ export interface RailTerms {
 
 export interface Chunk {
   amount: bigint
-  gross: bigint
   // ms after the rail deposit lands
   atMs: number
 }
@@ -35,14 +34,17 @@ export function planFunding(deposit: bigint, level: PrivacyLevel, rail: RailTerm
   return weights.map((weight) => {
     atMs += gapMs[0] + Math.floor(random() * (gapMs[1] - gapMs[0]))
     const amount = roundDown((target * weight) / totalWeight)
-    return { amount, gross: grossFor(amount, rail.fee), atMs }
+    return { amount, atMs }
   })
 }
 
-function grossFor(amount: bigint, fee: RailTerms['fee']): bigint {
+export function grossFor(amount: bigint, fee: RailTerms['fee']): bigint {
   let gross = amount
-  while (amount + fee(gross) !== gross) gross = amount + fee(gross)
-  return gross
+  for (let step = 0; step < 64; step++) {
+    if (amount + fee(gross) === gross) return gross
+    gross = amount + fee(gross)
+  }
+  throw new Error(`rail fee does not settle for ${amount}`)
 }
 
 function roundDown(amount: bigint): bigint {
@@ -53,7 +55,6 @@ function roundDown(amount: bigint): bigint {
 function between([low, high]: [bigint, bigint], random: () => number): bigint {
   return low + BigInt(Math.floor(random() * Number(high - low)))
 }
-
 
 function secureRandom(): number {
   return crypto.getRandomValues(new Uint32Array(1))[0]! / 2 ** 32

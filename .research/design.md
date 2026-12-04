@@ -75,7 +75,7 @@ The user picks; the app never forces a wait. Chunks are Privacy Cash withdrawals
 |---|---|---|---|
 | Fast | 1 | none | round amount, funds only part of the deposit |
 | Balanced | 3 | a few minutes, random | round sizes |
-| Max | 5 | spread over hours (tab open or come back) | asset hop inside the rail (SOL in, USDC out) |
+| Max | 5 | spread over hours (tab open or come back) | none yet: USDC in and out, so the score gets no asset-hop credit (SOL-in hop is a later step) |
 
 One way: $1,000 costs $3.91 / $4.73 / $5.55; $10,000 costs $35.41 / $36.23 / $37.05. Exit costs about the same again. Small amounts blend in already, so the app suggests fewer chunks for them.
 
@@ -91,7 +91,10 @@ One way: $1,000 costs $3.91 / $4.73 / $5.55; $10,000 costs $35.41 / $36.23 / $37
 - Liquidation: anyone calls `liquidate` when equity < maintenance; close on Phoenix within mark ± 5%; fee only from remaining positive equity, half to caller, half to insurance. Negative equity is written off against `insurance` (seeded by us); insurance below zero pauses new orders and deposits.
 - Stale mark: older than `MAX_MARK_AGE_SLOTS` rejects orders, liquidations and withdrawals by users with open positions. Users without positions can always withdraw.
 - Invariant (property-tested): pool Phoenix collateral + pool unrealized PnL ≥ Σ user equity + insurance.
-- Admin: lower caps, pause new orders and deposits, market params only within fixed bounds and only with zero open interest in that market. Never withdrawals, never funds.
+- Admin: set caps, pause new orders and deposits (not while insurance is negative to unpause), add or disable a market within fixed bounds, set the protocol fee (max 10 bps). Never withdrawals, never funds.
+- Phoenix acting on the pool (ADL, its own liquidation or backstop, fee changes): every instruction compares Phoenix's account with the state recorded after the last instruction. Size and cost-basis changes go to a per-market insurance position, unexplained collateral changes to the insurance balance. Users' positions never change. Anyone can call `reconcile` (absorb now) and `close_insurance_position` (flatten it at market). Insurance below zero pauses the pool.
+- Protocol fee: ceil(fill × fee_bps), accrued in the pool, claimed by the admin.
+- Accounts carry a version byte and reserved space (Pool 256 bytes, UserAccount 64) for upgrades without migration.
 
 ## Honest limits
 

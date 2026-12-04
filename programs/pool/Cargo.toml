@@ -9,6 +9,8 @@ crate-type = ["cdylib", "lib"]
 
 [dependencies]
 borsh = { version = "1.7", features = ["derive"] }
+bytemuck = { version = "1.21", features = ["derive"] }
+five8_const = "1.0.0"
 indexmap = "=2.14.2"
 phoenix-rise = { version = "=0.15.0", default-features = false, features = ["cpi"] }
 pinocchio = "=0.9.3"
@@ -26,3 +28,10 @@ level = "allow"
 
 [dev-dependencies]
 serde_json = "1"
+phoenix-rise = { version = "=0.15.0", default-features = false, features = ["core"] }
+phoenix-rise-litesvm-test = "=0.15.0"
+solana-account = "4"
+solana-clock = "3"
+solana-compute-budget-interface = "3.0"
+solana-instruction = { version = "3.4", default-features = false, features = ["std"] }
+solana-transaction-error = "3.3"
