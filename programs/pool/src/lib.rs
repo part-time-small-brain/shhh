@@ -25,10 +25,11 @@ enum PoolInstruction {
     Withdraw,
     PlaceMarketOrder,
     Liquidate,
+    FundInsurance,
 }
 
 impl PoolInstruction {
-    const ALL: [(Self, &'static str); 7] = [
+    const ALL: [(Self, &'static str); 8] = [
         (Self::InitPool, "global:init_pool"),
         (Self::SetConfig, "global:set_config"),
         (Self::OpenUser, "global:open_user"),
@@ -36,6 +37,7 @@ impl PoolInstruction {
         (Self::Withdraw, "global:withdraw"),
         (Self::PlaceMarketOrder, "global:place_market_order"),
         (Self::Liquidate, "global:liquidate"),
+        (Self::FundInsurance, "global:fund_insurance"),
     ];
 
     fn from_tag(tag: &[u8]) -> Option<Self> {
@@ -59,6 +61,7 @@ pub fn process_instruction(_program_id: &Pubkey, accounts: &[AccountInfo], data:
         PoolInstruction::Withdraw => instructions::withdraw::process(accounts, args),
         PoolInstruction::PlaceMarketOrder => instructions::place_market_order::process(accounts, args),
         PoolInstruction::Liquidate => instructions::liquidate::process(accounts, args),
+        PoolInstruction::FundInsurance => instructions::fund_insurance::process(accounts, args),
     }
 }
 

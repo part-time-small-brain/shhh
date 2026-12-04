@@ -10,6 +10,16 @@ use crate::math::{self, requirement};
 use crate::state::{MAX_MARKETS, Pool, UserAccount};
 
 pub const MAX_MARK_AGE_SLOTS: u64 = 150;
+pub const PRICE_BAND_BPS: u64 = 500;
+
+pub fn bounded_limit(market: &MarketData, buy: bool, requested: u64) -> u64 {
+    let band = (u128::from(market.mark_ticks) * u128::from(PRICE_BAND_BPS) / 10_000) as u64;
+    if buy {
+        requested.min(market.mark_ticks.saturating_add(band))
+    } else {
+        requested.max(market.mark_ticks.saturating_sub(band).max(1))
+    }
+}
 
 #[derive(Clone, Copy)]
 pub struct MarketData {

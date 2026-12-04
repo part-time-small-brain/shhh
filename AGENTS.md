@@ -68,7 +68,7 @@ Toolchain: Node 24, pnpm, Rust and Solana toolchain versions per `.research/sola
 ## Program rules (non-negotiable)
 
 1. Only the alias that owns a UserAccount can withdraw from it, and only free collateral at the current mark. No admin or keeper action moves user funds. The upgrade authority could; it is one disclosed key and the UI says so.
-2. Withdrawals can never be paused. Admin can only lower caps, pause new orders and deposits, and set market params within the fixed bounds in `.research/plan.md`, only for markets with zero open interest in the pool.
+2. Withdrawals can never be paused. Admin can only set caps, pause new orders and deposits (never unpause while insurance is negative), add a market within the fixed bounds in `programs/pool/src/instructions/set_config.rs`, and disable a market. Existing market params never change.
 3. Margin, PnL and funding use Phoenix's on-chain mark price and cumulative funding for that market, never a client-supplied price. A mark older than `MAX_MARK_AGE_SLOTS` rejects orders, liquidations, and withdrawals by users with open positions. Users with no open position can always withdraw.
 4. Phoenix taker fees on every fill are debited from the user's collateral. Bad debt is written off against `insurance`; insurance below zero pauses new orders and deposits.
 5. Integer math in Phoenix lots and ticks, checked arithmetic, overflow errors, never wraps. Rounding always favours the pool: user credits round down, user debits round up.

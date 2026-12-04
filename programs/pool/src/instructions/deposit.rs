@@ -18,25 +18,23 @@ pub struct DepositArgs {
     pub active_trader_buffer_count: u8,
 }
 
-const FIXED_ACCOUNTS: usize = 17;
+pub const MOVE_IN_ACCOUNTS: usize = 15;
 const MAX_CPI_ACCOUNTS: usize = 16;
 
-pub fn process(accounts: &[AccountInfo], args: &[u8]) -> ProgramResult {
-    let args = DepositArgs::try_from_slice(args).map_err(|_| ProgramError::InvalidInstructionData)?;
-    if accounts.len() < FIXED_ACCOUNTS {
-        return Err(ProgramError::NotEnoughAccountKeys);
-    }
+pub fn move_in(
+    funder: &AccountInfo,
+    accounts: &[AccountInfo],
+    args: &DepositArgs,
+) -> Result<Pool, ProgramError> {
     let (global_trader_index, active_trader_buffer) = checks::dynamic_tail(
         accounts,
-        FIXED_ACCOUNTS,
+        MOVE_IN_ACCOUNTS,
         args.global_trader_index_count,
         args.active_trader_buffer_count,
     )?;
     let [
-        alias,
-        user,
         pool,
-        alias_usdc,
+        funder_usdc,
         pool_usdc,
         pool_phoenix,
         usdc_mint,
@@ -50,50 +48,36 @@ pub fn process(accounts: &[AccountInfo], args: &[u8]) -> ProgramResult {
         global_config,
         pool_trader,
         global_vault,
-    ] = &accounts[..FIXED_ACCOUNTS]
+    ] = &accounts[..MOVE_IN_ACCOUNTS]
     else {
         return Err(ProgramError::NotEnoughAccountKeys);
     };
-
-    checks::signer(alias)?;
+    checks::signer(funder)?;
     checks::program(ember_program, &EMBER_PROGRAM_ID)?;
     checks::program(token_program, &SPL_TOKEN_PROGRAM_ID)?;
     checks::program(phoenix_program, &PHOENIX_PROGRAM_ID)?;
+    checks::phoenix_keys(global_config)?;
     checks::owned_by_pool_program(pool)?;
-    checks::owned_by_pool_program(user)?;
     if args.amount == 0 {
         return Err(ProgramError::InvalidInstructionData);
     }
-
-    let bump = {
-        let data = pool.try_borrow_data()?;
-        let state = Pool::load(&data)?;
-        if state.paused != 0 {
-            return Err(PoolError::Paused.into());
-        }
-        if pool_trader.key() != &state.phoenix_trader {
-            return Err(PoolError::InvalidAccount.into());
-        }
-        state.bump
-    };
-    {
-        let data = user.try_borrow_data()?;
-        if &UserAccount::load(&data)?.owner != alias.key() {
-            return Err(PoolError::Unauthorized.into());
-        }
+    let pool_state = *Pool::load(&pool.try_borrow_data()?)?;
+    if pool_trader.key() != &pool_state.phoenix_trader {
+        return Err(PoolError::InvalidAccount.into());
     }
     checks::token_account_of(pool_usdc, pool.key())?;
     checks::token_account_of(pool_phoenix, pool.key())?;
+    checks::trader_collateral(pool_trader, pool.key())?;
 
-    let before = checks::trader_collateral(pool_trader, pool.key())?;
-    let bump_seed = [bump];
+    let bump_seed = [pool_state.bump];
     let pool_seeds = seeds!(POOL_SEED, &bump_seed);
     let signer = [Signer::from(&pool_seeds)];
+    let canonical_before = checks::token_balance(pool_phoenix)?;
 
     Transfer {
-        from: alias_usdc,
+        from: funder_usdc,
         to: pool_usdc,
-        authority: alias,
+        authority: funder,
         amount: args.amount,
     }
     .invoke()?;
@@ -118,6 +102,9 @@ pub fn process(accounts: &[AccountInfo], args: &[u8]) -> ProgramResult {
         &signer,
         &mut ember_scratch,
     )?;
+    if checks::token_balance(pool_phoenix)? != canonical_before + args.amount {
+        return Err(PoolError::InvalidAccount.into());
+    }
 
     let mut phoenix_scratch = ix::cpi::CpiScratch::<
         { MAX_CPI_ACCOUNTS },
@@ -141,26 +128,43 @@ pub fn process(accounts: &[AccountInfo], args: &[u8]) -> ProgramResult {
         &signer,
         &mut phoenix_scratch,
     )?;
+    if checks::token_balance(pool_phoenix)? != canonical_before {
+        return Err(PoolError::InvalidAccount.into());
+    }
+    Ok(pool_state)
+}
 
-    let credited = checks::trader_collateral(pool_trader, pool.key())?
-        .checked_sub(before)
-        .filter(|delta| *delta > 0)
-        .ok_or(PoolError::MathOverflow)?;
+pub fn process(accounts: &[AccountInfo], args: &[u8]) -> ProgramResult {
+    let args = DepositArgs::try_from_slice(args).map_err(|_| ProgramError::InvalidInstructionData)?;
+    let [alias, user, rest @ ..] = accounts else {
+        return Err(ProgramError::NotEnoughAccountKeys);
+    };
+    checks::owned_by_pool_program(user)?;
+    if &UserAccount::load(&user.try_borrow_data()?)?.owner != alias.key() {
+        return Err(PoolError::Unauthorized.into());
+    }
+    let pool = rest.first().ok_or(ProgramError::NotEnoughAccountKeys)?;
+    checks::owned_by_pool_program(pool)?;
+    if Pool::load(&pool.try_borrow_data()?)?.paused != 0 {
+        return Err(PoolError::Paused.into());
+    }
+    move_in(alias, rest, &args)?;
 
     let mut pool_data = pool.try_borrow_mut_data()?;
-    let pool_state = Pool::load_mut(&mut pool_data)?;
+    let pool_mut = Pool::load_mut(&mut pool_data)?;
     let mut user_data = user.try_borrow_mut_data()?;
     let user_state = UserAccount::load_mut(&mut user_data)?;
+    let amount = i64::try_from(args.amount).map_err(|_| PoolError::MathOverflow)?;
     user_state.collateral = user_state
         .collateral
-        .checked_add(credited)
+        .checked_add(amount)
         .ok_or(PoolError::MathOverflow)?;
-    pool_state.total_collateral = pool_state
+    pool_mut.total_collateral = pool_mut
         .total_collateral
-        .checked_add(credited)
+        .checked_add(amount)
         .ok_or(PoolError::MathOverflow)?;
-    if user_state.collateral as u64 > pool_state.user_cap
-        || pool_state.total_collateral as u64 > pool_state.pool_cap
+    if i128::from(user_state.collateral) > i128::from(pool_mut.user_cap)
+        || i128::from(pool_mut.total_collateral) > i128::from(pool_mut.pool_cap)
     {
         return Err(PoolError::CapExceeded.into());
     }

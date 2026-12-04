@@ -169,6 +169,7 @@ pub fn process(accounts: &[AccountInfo], args: &[u8]) -> ProgramResult {
 
     checks::signer(alias)?;
     checks::program(phoenix_program, &PHOENIX_PROGRAM_ID)?;
+    checks::pinned_perp_asset_map(global_config, perp_asset_map)?;
     checks::owned_by_pool_program(pool)?;
     checks::owned_by_pool_program(user)?;
     if args.side > 1 || args.base_lots == 0 || args.reduce_only > 1 {
@@ -245,7 +246,7 @@ pub fn process(accounts: &[AccountInfo], args: &[u8]) -> ProgramResult {
         pool_state.bump,
         buy,
         args.base_lots,
-        args.limit_price_ticks,
+        market::bounded_limit(&market, buy, args.limit_price_ticks),
     )?;
     let position = &mut user_state.positions[slot_index];
     let realized = math::apply_fill(position, fill.base_lots, fill.quote_lots)?;
@@ -259,11 +260,9 @@ pub fn process(accounts: &[AccountInfo], args: &[u8]) -> ProgramResult {
         .ok_or(PoolError::MathOverflow)?;
     let change = funding.checked_add(trade).ok_or(PoolError::MathOverflow)?;
 
-    if increases_risk {
-        let margin = market::margin(&user_state, &pool_state, &markets, slot)?;
-        if margin.equity < margin.initial {
-            return Err(PoolError::InsufficientMargin.into());
-        }
+    let margin = market::margin(&user_state, &pool_state, &markets, slot)?;
+    if margin.equity < 0 || (increases_risk && margin.equity < margin.initial) {
+        return Err(PoolError::InsufficientMargin.into());
     }
 
     *UserAccount::load_mut(&mut user.try_borrow_mut_data()?)? = user_state;

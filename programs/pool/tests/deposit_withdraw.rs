@@ -151,3 +151,68 @@ fn withdraw_inside_phoenix_deposit_cooldown_fails_until_it_passes() {
     h.context
         .send_instructions(vec![later], "payer", "withdraw-after-cooldown");
 }
+
+#[test]
+fn flat_user_withdraws_everything_while_funding_moves_in_either_direction() {
+    for delta in [-1_000i64, 1_000] {
+        let (mut h, payer, alias, alias_usdc) = setup();
+        let market = h.add_market(payer, 0, "BTC", 2_000, 1_000);
+        h.context.send_instructions(vec![market], "payer", "market");
+        h.prime_market();
+        let user = user_pda(&h.program_id, &alias);
+        let deposit = h.deposit(alias, user, alias_usdc, DEPOSIT);
+        h.context.send_instructions(vec![deposit], "payer", "deposit");
+
+        let trader = h.context.actor_pubkey("taker1");
+        let trader_usdc = parse_pubkey(&h.context.actor("taker1").fake_usdc_token_account).unwrap();
+        h.context.airdrop_usdc_to_actor("taker1", DEPOSIT);
+        let open = h.open_user(trader, payer);
+        let fund = h.deposit(trader, user_pda(&h.program_id, &trader), trader_usdc, DEPOSIT);
+        h.context
+            .send_instructions(vec![open, fund], "payer", "fund-trader");
+        let long = h.order(trader, 0, "BTC", true, 25, false);
+        h.context.send_instructions(long, "payer", "long");
+        h.bump_funding("BTC", delta);
+
+        let before = h.context.token_amount(&alias_usdc);
+        let all = h.withdraw(alias, user, alias_usdc, DEPOSIT);
+        h.context.send_instructions(vec![all], "payer", "withdraw-all");
+        assert_eq!(h.context.token_amount(&alias_usdc), before + DEPOSIT);
+        assert_eq!(h.user_state(&alias).collateral, 0);
+
+        let close = h.order(trader, 0, "BTC", false, 25, true);
+        h.context.send_instructions(close, "payer", "close");
+        assert_eq!(
+            h.pool_trader_collateral(),
+            h.user_state(&trader).collateral,
+            "funding {delta}"
+        );
+    }
+}
+
+#[test]
+fn prefunded_user_address_cannot_block_open_user() {
+    let mut h = Harness::new();
+    let payer = h.context.signer_pubkey("payer");
+    let alias = h.context.actor_pubkey("taker0");
+    let init = h.init_pool(payer, u64::MAX, u64::MAX);
+    h.context.send_instructions(vec![init], "payer", "init");
+    h.context
+        .svm
+        .airdrop(&user_pda(&h.program_id, &alias), 1_000_000)
+        .unwrap();
+    let open = h.open_user(alias, payer);
+    h.context.send_instructions(vec![open], "payer", "open-prefunded");
+    assert!(h.user_discriminator_ok(&alias));
+}
+
+#[test]
+fn insurance_can_be_funded_by_anyone() {
+    let (mut h, _, alias, alias_usdc) = setup();
+    let before = h.pool_trader_collateral();
+    let fund = h.fund_insurance(alias, alias_usdc, DEPOSIT / 10);
+    h.context.send_instructions(vec![fund], "payer", "fund-insurance");
+    assert_eq!(h.pool_state().insurance, (DEPOSIT / 10) as i64);
+    assert_eq!(h.pool_trader_collateral() - before, (DEPOSIT / 10) as i64);
+    assert_eq!(h.pool_state().total_collateral, 0);
+}

@@ -53,7 +53,7 @@ pub fn process(accounts: &[AccountInfo], args: &[u8]) -> ProgramResult {
             state.pool_cap = pool_cap;
         }
         ConfigChange::Paused { paused } => {
-            if paused > 1 {
+            if paused > 1 || (paused == 0 && state.insurance < 0) {
                 return Err(ProgramError::InvalidArgument);
             }
             state.paused = paused;

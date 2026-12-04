@@ -421,24 +421,93 @@ impl Harness {
         panic!("market {symbol} not in perp asset map")
     }
 
-    pub fn pool_trader_equity(&self, mark: i64) -> i128 {
+    pub fn pool_trader_equity(&self, mark: i64, cumulative: i64) -> i128 {
         let base = i128::from(self.pool_trader_base());
         let quote = i128::from(self.pool_trader_virtual_quote());
-        let upnl = if base == 0 {
-            0
-        } else {
-            base * i128::from(mark) + quote
-        };
-        i128::from(self.pool_trader_collateral()) + upnl
+        i128::from(self.pool_trader_collateral())
+            + base * i128::from(mark)
+            + quote
+            + self.pool_trader_unsettled_funding(cumulative)
     }
 
-    pub fn user_equity(&self, alias: &Pubkey, mark: i64) -> i128 {
+    pub fn user_equity(&self, alias: &Pubkey, mark: i64, cumulative: i64) -> i128 {
         let user = self.user_state(alias);
-        let upnl: i128 = user
+        let value: i128 = user
             .positions
             .iter()
-            .map(|position| pool::math::unrealized_pnl(position, mark))
+            .filter(|position| position.base_lots != 0)
+            .map(|position| {
+                i128::from(position.base_lots) * i128::from(mark)
+                    + i128::from(position.virtual_quote_lots)
+                    + i128::from(pool::math::funding_payment(position, cumulative).unwrap())
+            })
             .sum();
-        i128::from(user.collateral) + upnl
+        i128::from(user.collateral) + value
+    }
+
+    pub fn fund_insurance(&self, funder: Pubkey, funder_usdc: Pubkey, amount: u64) -> Instruction {
+        let (gti, atb, tail) = self.tail();
+        let mut accounts = self.money_accounts(funder, Pubkey::default(), funder_usdc);
+        accounts.remove(1);
+        accounts.extend(tail);
+        self.ix("fund_insurance", &(amount, gti, atb), accounts)
+    }
+
+    pub fn bump_funding(&mut self, symbol: &str, delta: i64) {
+        let map_key = parse_pubkey(&self.context.fixture.addresses.perp_asset_map).unwrap();
+        let orderbook = parse_pubkey(&self.context.market(symbol).orderbook).unwrap();
+        let mut account = self.context.svm.get_account(&map_key).unwrap();
+        let offset = {
+            let map =
+                phoenix_rise::accounts::perp_asset_map::PerpAssetMap::try_from_account_bytes(&account.data)
+                    .unwrap();
+            map.iter()
+                .map(|entry| entry.unwrap().metadata)
+                .find(|metadata| metadata.static_market_params().market_account == orderbook.to_bytes())
+                .map(|metadata| {
+                    let layout = metadata.as_bytes();
+                    let field = &metadata.funding_accumulator().cumulative_funding_rate as *const _ as usize;
+                    let within = field - layout.as_ptr() as usize;
+                    account
+                        .data
+                        .windows(layout.len())
+                        .position(|window| window == layout)
+                        .unwrap()
+                        + within
+                })
+                .unwrap()
+        };
+        let old = i64::from_le_bytes(account.data[offset..offset + 8].try_into().unwrap());
+        account.data[offset..offset + 8].copy_from_slice(&(old + delta).to_le_bytes());
+        self.context.svm.set_account(map_key, account).unwrap();
+    }
+
+    pub fn cumulative_funding(&self, symbol: &str) -> i64 {
+        let orderbook = parse_pubkey(&self.context.market(symbol).orderbook).unwrap();
+        let data = self
+            .context
+            .account_data(&parse_pubkey(&self.context.fixture.addresses.perp_asset_map).unwrap());
+        let map =
+            phoenix_rise::accounts::perp_asset_map::PerpAssetMap::try_from_account_bytes(&data).unwrap();
+        map.iter()
+            .map(|entry| entry.unwrap().metadata)
+            .find(|metadata| metadata.static_market_params().market_account == orderbook.to_bytes())
+            .unwrap()
+            .funding_accumulator()
+            .cumulative_funding_rate
+            .as_inner()
+    }
+
+    pub fn pool_trader_unsettled_funding(&self, cumulative: i64) -> i128 {
+        let data = self.context.account_data(&self.pool_trader);
+        Trader::try_from_account_bytes(&data)
+            .unwrap()
+            .position_entries()
+            .map(|entry| {
+                let p = entry.position;
+                -(i128::from(cumulative) - i128::from(p.cumulative_funding_snapshot.as_inner()))
+                    * i128::from(p.base_lot_position.as_inner())
+            })
+            .sum()
     }
 }

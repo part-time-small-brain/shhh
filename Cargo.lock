@@ -2926,6 +2926,7 @@ version = "0.1.0"
 dependencies = [
  "borsh",
  "bytemuck",
+ "five8_const 1.0.0",
  "indexmap 2.14.2",
  "phoenix-rise",
  "phoenix-rise-litesvm-test",

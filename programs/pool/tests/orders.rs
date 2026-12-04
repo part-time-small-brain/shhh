@@ -182,3 +182,21 @@ fn only_admin_can_change_config() {
         .err;
     assert_eq!(err, custom(0, PoolError::Unauthorized));
 }
+
+#[test]
+fn closing_into_a_far_away_bid_is_bounded_by_the_mark_band() {
+    let (mut h, alias) = setup();
+    funded(&mut h, "taker1");
+    let open = h.order(alias, BTC, "BTC", true, LOTS, false);
+    h.context.send_instructions(open, "payer", "open");
+    h.context.send_fixture_transaction("orderbookCancelLevels");
+    h.rest_bid("BTC", 20_000.0, LOTS);
+    let dump = h.order(alias, BTC, "BTC", false, LOTS, true);
+    let err = h
+        .context
+        .try_send_instructions_with_metadata(dump, "payer")
+        .unwrap_err()
+        .err;
+    assert_eq!(err, custom(1, PoolError::SlippageExceeded));
+    assert!(h.user_state(&alias).collateral > 0);
+}

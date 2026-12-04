@@ -7,7 +7,7 @@ use pinocchio::sysvars::{Sysvar, clock::Clock};
 
 use crate::instructions::place_market_order::{OrderAccounts, execute, settle_funding};
 use crate::market;
-use crate::math::{self, BPS};
+use crate::math;
 use crate::state::{Account, Pool, UserAccount};
 use crate::{PoolError, checks};
 
@@ -19,7 +19,6 @@ pub struct LiquidateArgs {
 }
 
 const FIXED_ACCOUNTS: usize = 11;
-pub const SLIPPAGE_BPS: u64 = 500;
 
 pub fn process(accounts: &[AccountInfo], args: &[u8]) -> ProgramResult {
     let args = LiquidateArgs::try_from_slice(args).map_err(|_| ProgramError::InvalidInstructionData)?;
@@ -51,6 +50,7 @@ pub fn process(accounts: &[AccountInfo], args: &[u8]) -> ProgramResult {
 
     checks::signer(liquidator)?;
     checks::program(phoenix_program, &PHOENIX_PROGRAM_ID)?;
+    checks::pinned_perp_asset_map(global_config, perp_asset_map)?;
     checks::owned_by_pool_program(pool)?;
     checks::owned_by_pool_program(user)?;
     checks::owned_by_pool_program(liquidator_user)?;
@@ -76,6 +76,13 @@ pub fn process(accounts: &[AccountInfo], args: &[u8]) -> ProgramResult {
     if margin.equity >= margin.maintenance {
         return Err(PoolError::NotLiquidatable.into());
     }
+    if user_state
+        .positions
+        .iter()
+        .all(|position| position.base_lots == 0)
+    {
+        return write_off(pool, user, user_state);
+    }
     let market = market::fresh(markets[index], slot)?;
     let slot_index = user_state
         .positions
@@ -86,12 +93,7 @@ pub fn process(accounts: &[AccountInfo], args: &[u8]) -> ProgramResult {
     let funding = settle_funding(&mut user_state.positions[slot_index], &market)?;
     let size = user_state.positions[slot_index].base_lots;
     let sell = size > 0;
-    let band = market.mark_ticks * SLIPPAGE_BPS / BPS as u64;
-    let limit = if sell {
-        market.mark_ticks.saturating_sub(band).max(1)
-    } else {
-        market.mark_ticks + band
-    };
+    let limit = market::bounded_limit(&market, !sell, if sell { 1 } else { u64::MAX });
     let fill = execute(
         &OrderAccounts {
             pool,
@@ -119,7 +121,7 @@ pub fn process(accounts: &[AccountInfo], args: &[u8]) -> ProgramResult {
     let mut collateral =
         i128::from(user_state.collateral) + i128::from(funding) + i128::from(realized) - i128::from(fee);
 
-    let penalty = i128::from(fill.quote_lots) * i128::from(config.liq_fee_bps) / BPS;
+    let penalty = math::requirement(i128::from(fill.quote_lots), config.liq_fee_bps);
     let penalty = penalty.min(collateral.max(0));
     collateral -= penalty;
     let to_liquidator = penalty / 2;
@@ -153,6 +155,29 @@ pub fn process(accounts: &[AccountInfo], args: &[u8]) -> ProgramResult {
     pool_mut.insurance = pool_mut
         .insurance
         .checked_add(to_i64(to_insurance)?)
+        .ok_or(PoolError::MathOverflow)?;
+    if pool_mut.insurance < 0 {
+        pool_mut.paused = 1;
+    }
+    Ok(())
+}
+
+fn write_off(pool: &AccountInfo, user: &AccountInfo, mut user_state: UserAccount) -> ProgramResult {
+    if user_state.collateral >= 0 {
+        return Err(PoolError::NotLiquidatable.into());
+    }
+    let loss = user_state.collateral;
+    user_state.collateral = 0;
+    *UserAccount::load_mut(&mut user.try_borrow_mut_data()?)? = user_state;
+    let mut pool_data = pool.try_borrow_mut_data()?;
+    let pool_mut = Pool::load_mut(&mut pool_data)?;
+    pool_mut.total_collateral = pool_mut
+        .total_collateral
+        .checked_sub(loss)
+        .ok_or(PoolError::MathOverflow)?;
+    pool_mut.insurance = pool_mut
+        .insurance
+        .checked_add(loss)
         .ok_or(PoolError::MathOverflow)?;
     if pool_mut.insurance < 0 {
         pool_mut.paused = 1;
