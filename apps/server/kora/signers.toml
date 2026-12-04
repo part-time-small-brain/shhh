@@ -1,0 +1,7 @@
+[signer_pool]
+strategy = "round_robin"
+
+[[signers]]
+name = "sponsor"
+type = "memory"
+private_key_env = "KORA_SPONSOR_PRIVATE_KEY"

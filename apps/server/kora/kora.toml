@@ -1,0 +1,41 @@
+[kora]
+rate_limit = 20
+cors_allow_origins = []
+
+[kora.enabled_methods]
+liveness = true
+estimate_transaction_fee = false
+get_supported_tokens = false
+get_payer_signer = true
+sign_transaction = false
+sign_and_send_transaction = true
+transfer_transaction = false
+get_blockhash = false
+get_config = false
+get_version = false
+estimate_bundle_fee = false
+sign_and_send_bundle = false
+sign_bundle = false
+
+[validation]
+max_allowed_lamports = 5000000
+max_priority_fee_lamports = 50000
+max_signatures = 2
+price_source = "Mock"
+allowed_transaction_versions = [1]
+allowed_programs = [
+  "82Rp5NUG8AbYtBqEtXX7dGrVSQiwBn8rFSHCD1BoFRu4",
+  "11111111111111111111111111111111",
+  "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+  "EMBERpYNE6ehWmXymZZS2skiFmCa9V5dp14e1iduM5qy",
+  "EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih",
+]
+allowed_tokens = ["EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"]
+allowed_spl_paid_tokens = ["EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"]
+disallowed_accounts = []
+
+[validation.fee_payer_policy.system]
+allow_transfer = true
+
+[validation.price]
+type = "free"
