@@ -18,7 +18,7 @@ sign_and_send_bundle = false
 sign_bundle = false
 
 [validation]
-max_allowed_lamports = 5000000
+max_allowed_lamports = 4000000
 max_priority_fee_lamports = 50000
 max_signatures = 2
 price_source = "Mock"

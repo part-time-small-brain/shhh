@@ -96,7 +96,7 @@ Exit: C1, C2, C3, C5 pass, and C6 passes or its fallback works. Otherwise switch
 | WS1 | `place_market_order` with CPI, fill read-back, fee debit, funding settle; margin math tests that try to break it (rounding, zero size, long→short flip, stale mark, partial fill) |
 | WS1 | Deploy v1 to mainnet (deposit, withdraw, place_market_order; new orders paused until D3) with caps user $50, pool $500; human runs the deploy |
 | WS2 | `packages/rails`: Privacy Cash adapter (`withdrawTo`, `deposit`, quote, status), resume from IndexedDB |
-| WS2 | `apps/server`: Kora (done 2026-12-04: `apps/server/kora/`, allowlist pool, System, Token, Ember, Phoenix; `/sponsor` proxy with per-IP limit on `open_user`; Privacy Cash exit txs not sponsored yet), `/crowds` (Shielded Sol cache), Range screen, geofence |
+| WS2 | `apps/server`: Kora (done 2026-12-04: `apps/server/kora/`, allowlist pool, System, Token, Ember, Phoenix; `/sponsor` proxy with per-IP, per-alias and hourly lamport limits; Privacy Cash exit txs not sponsored yet), `/crowds` (Shielded Sol cache), Range screen, geofence |
 | WS2 | `apps/web`: connect, alias, level picker, fund flow against Privacy Cash on mainnet |
 
 Exit: market order round trip in LiteSVM; v1 on mainnet; alias funded from Privacy Cash in the browser.

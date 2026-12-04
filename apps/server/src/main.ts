@@ -3,7 +3,7 @@ import { loadPhoenixAccounts, poolKeys, type UserAccount, userAccount } from '@n
 import { type Address, address, createKeyPairSignerFromBytes, createSolanaRpc, createSolanaRpcSubscriptions } from '@solana/kit'
 import { rpcChain, watchUsers } from './chain.ts'
 import { tick } from './liquidator.ts'
-import { koraClient, sponsorService } from './sponsor.ts'
+import { clientIp, koraClient, sponsorService } from './sponsor.ts'
 
 const port = Number(process.env.PORT ?? 8787)
 const MAX_BODY_BYTES = 16_384
@@ -21,37 +21,68 @@ async function readBody(req: IncomingMessage): Promise<string> {
   return body
 }
 
-const clientIp = (req: IncomingMessage) =>
-  (process.env.TRUST_PROXY === '1' ? String(req.headers['x-forwarded-for'] ?? '').split(',')[0]?.trim() : undefined) ||
-  req.socket.remoteAddress ||
-  'unknown'
+const SPONSOR_RETRY_MS = 10_000
 
-async function startServer() {
-  const koraUrl = process.env.KORA_URL
-  const koraKey = process.env.KORA_API_KEY
-  const kora = koraUrl && koraKey ? koraClient(koraUrl, koraKey) : undefined
-  const feePayer = kora ? address(String((await kora('getPayerSigner', {})).signer_address)) : undefined
-  const sponsor = kora && feePayer ? sponsorService(kora, feePayer) : undefined
-  const cors = { 'access-control-allow-origin': process.env.WEB_ORIGIN ?? '', 'access-control-allow-headers': 'content-type' }
+async function connectSponsor(): Promise<ReturnType<typeof sponsorService> & { feePayer: Address }> {
+  const url = process.env.KORA_URL ?? ''
+  const kora = koraClient(url, process.env.KORA_API_KEY ?? '')
+  for (;;) {
+    try {
+      const open = await koraClient(url, '')('getPayerSigner', {}).then(
+        () => true,
+        (error: unknown) => {
+          if (error instanceof Error && error.message.endsWith('HTTP 401')) return false
+          throw error
+        },
+      )
+      if (open) throw new Error('Kora answers without an API key; refusing to sponsor through it')
+      const feePayer = address(String((await kora('getPayerSigner', {})).signer_address))
+      const lamportsPerHour = Number(process.env.SPONSOR_LAMPORTS_PER_HOUR ?? 100_000_000)
+      const service = sponsorService(kora, feePayer, log, lamportsPerHour)
+      setInterval(service.prune, 60_000).unref()
+      log('sponsor-ready', { feePayer, lamportsPerHour })
+      return { ...service, feePayer }
+    } catch (error) {
+      log('sponsor-unavailable', { error: error instanceof Error ? error.message : String(error) })
+      await new Promise((resolve) => setTimeout(resolve, SPONSOR_RETRY_MS))
+    }
+  }
+}
+
+function startServer() {
+  let sponsor: Awaited<ReturnType<typeof connectSponsor>> | undefined
+  const sponsoring = Boolean(process.env.KORA_URL && process.env.KORA_API_KEY)
+  if (sponsoring) void connectSponsor().then((ready) => (sponsor = ready))
+  const origin = process.env.WEB_ORIGIN
+  const cors: Record<string, string> = origin
+    ? { 'access-control-allow-origin': origin, 'access-control-allow-headers': 'content-type' }
+    : {}
 
   createServer(async (req, res) => {
     const json = (status: number, body: unknown) =>
       res.writeHead(status, { 'content-type': 'application/json', ...cors }).end(JSON.stringify(body))
     if (req.url === '/health') return json(200, { ok: true })
-    if (req.url !== '/sponsor' || !sponsor) return json(404, { error: 'not found' })
+    if (req.url !== '/sponsor' || !sponsoring) return json(404, { error: 'not found' })
     if (req.method === 'OPTIONS') return res.writeHead(204, cors).end()
-    if (req.method === 'GET') return json(200, { feePayer })
+    if (!sponsor) return json(503, { error: 'sponsor starting' })
+    if (req.method === 'GET') return json(200, { feePayer: sponsor.feePayer })
     if (req.method !== 'POST') return json(405, { error: 'method not allowed' })
     try {
       const { transaction } = JSON.parse(await readBody(req)) as { transaction?: unknown }
       if (typeof transaction !== 'string') return json(400, { error: 'send { transaction: base64 }' })
-      const { status, body } = await sponsor(transaction, clientIp(req))
+      const forwardedFor = req.headers['x-forwarded-for']
+      const ip = clientIp(
+        Array.isArray(forwardedFor) ? forwardedFor.join(',') : forwardedFor,
+        req.socket.remoteAddress,
+        process.env.TRUST_PROXY === '1',
+      )
+      const { status, body } = await sponsor.send(transaction, ip)
       return json(status, body)
     } catch {
       return json(400, { error: 'bad request' })
     }
   }).listen(port)
-  log('server-started', { port, sponsor: feePayer ?? 'disabled' })
+  log('server-started', { port, sponsor: sponsoring })
 }
 
 async function startLiquidator(rpcUrl: string, secret: string) {
@@ -89,10 +120,7 @@ async function startLiquidator(rpcUrl: string, secret: string) {
   }
 }
 
-startServer().catch((error: unknown) => {
-  log('server-stopped', { error: error instanceof Error ? error.message : String(error) })
-  process.exit(1)
-})
+startServer()
 
 const rpcUrl = process.env.RPC_URL
 const secret = process.env.LIQUIDATOR_KEYPAIR
