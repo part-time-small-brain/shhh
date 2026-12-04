@@ -88,24 +88,45 @@ describe('tx guard', () => {
     expect(() => assertUnlinked(tx, aliasLinks)).toThrow(aliasLinks[1])
   })
 
-  it('rejects a tx that hides an account behind a lookup table', async () => {
-    const lookupTable = (await generateKeyPairSigner()).address
-    const v0 = pipe(
-      createTransactionMessage({ version: 0 }),
-      (m) => setTransactionMessageFeePayer(sponsor, m),
-      (m) => setTransactionMessageLifetimeUsingBlockhash(LIFETIME, m),
-      (m) =>
-        appendTransactionMessageInstruction(
-          {
-            programAddress: SYSTEM_PROGRAM,
-            accounts: [aliasSigns(), { address: main.address, role: AccountRole.WRITABLE }],
-            data: new Uint8Array(12),
-          },
-          m,
+  describe('lookup tables', () => {
+    let table: Address
+    let other: Address
+    beforeAll(async () => {
+      table = (await generateKeyPairSigner()).address
+      other = (await generateKeyPairSigner()).address
+    })
+
+    const loading = (account: Address) =>
+      compileTransaction(
+        pipe(
+          createTransactionMessage({ version: 0 }),
+          (m) => setTransactionMessageFeePayer(sponsor, m),
+          (m) => setTransactionMessageLifetimeUsingBlockhash(LIFETIME, m),
+          (m) =>
+            appendTransactionMessageInstruction(
+              { programAddress: SYSTEM_PROGRAM, accounts: [aliasSigns(), { address: account, role: AccountRole.WRITABLE }], data: new Uint8Array(12) },
+              m,
+            ),
+          (m) => compressTransactionMessageUsingAddressLookupTables(m, { [table]: [other, account] }),
         ),
-      (m) => compressTransactionMessageUsingAddressLookupTables(m, { [lookupTable]: [main.address] }),
-    )
-    expect(() => assertUnlinked(compileTransaction(v0), mainLinks)).toThrow('lookup tables')
+      )
+
+    it('rejects a table the guard was not given', () => {
+      expect(() => assertUnlinked(loading(main.address), mainLinks)).toThrow('not resolved')
+    })
+
+    it('rejects the main wallet loaded through a resolved table', () => {
+      expect(() => assertUnlinked(loading(main.address), mainLinks, { [table]: [other, main.address] })).toThrow(main.address)
+    })
+
+    it('rejects a resolved table that does not cover the loaded index', () => {
+      expect(() => assertUnlinked(loading(main.address), mainLinks, { [table]: [other] })).toThrow('no index')
+    })
+
+    it('passes when the resolved table loads only unrelated accounts', async () => {
+      const unrelated = (await generateKeyPairSigner()).address
+      expect(() => assertUnlinked(loading(unrelated), mainLinks, { [table]: [other, unrelated] })).not.toThrow()
+    })
   })
 
   it('guarded signer refuses before the key signs and exposes no other way to sign', async () => {
