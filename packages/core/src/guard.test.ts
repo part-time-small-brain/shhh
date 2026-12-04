@@ -1,0 +1,142 @@
+import {
+  type AccountMeta,
+  AccountRole,
+  type Address,
+  address,
+  appendTransactionMessageInstruction,
+  assertIsTransactionWithinSizeLimit,
+  blockhash,
+  compileTransaction,
+  compressTransactionMessageUsingAddressLookupTables,
+  createTransactionMessage,
+  generateKeyPairSigner,
+  getAddressEncoder,
+  type KeyPairSigner,
+  pipe,
+  setTransactionMessageFeePayer,
+  setTransactionMessageLifetimeUsingBlockhash,
+  verifySignature,
+} from '@solana/kit'
+import { beforeAll, describe, expect, it } from 'vitest'
+import { assertUnlinked, guardSigner, walletLinks } from './guard.ts'
+
+const SYSTEM_PROGRAM = address('11111111111111111111111111111111')
+const LIFETIME = { blockhash: blockhash('11111111111111111111111111111111'), lastValidBlockHeight: 0n }
+
+function compile(feePayer: Address, accounts: AccountMeta[], data = new Uint8Array(12)) {
+  const tx = compileTransaction(
+    pipe(
+      createTransactionMessage({ version: 1 }),
+      (m) => setTransactionMessageFeePayer(feePayer, m),
+      (m) => setTransactionMessageLifetimeUsingBlockhash(LIFETIME, m),
+      (m) => appendTransactionMessageInstruction({ programAddress: SYSTEM_PROGRAM, accounts, data }, m),
+    ),
+  )
+  assertIsTransactionWithinSizeLimit(tx)
+  return tx
+}
+
+describe('tx guard', () => {
+  let main: KeyPairSigner
+  let alias: KeyPairSigner
+  let sponsor: Address
+  let mainLinks: Address[]
+  beforeAll(async () => {
+    main = await generateKeyPairSigner()
+    alias = await generateKeyPairSigner()
+    sponsor = (await generateKeyPairSigner()).address
+    mainLinks = await walletLinks(main.address)
+  })
+
+  const aliasSigns = (): AccountMeta => ({ address: alias.address, role: AccountRole.WRITABLE_SIGNER })
+
+  it('derives the canonical USDC associated token account', async () => {
+    const links = await walletLinks(address('97rSMQUukMDjA7PYErccyx7ZxbHvSDaeXp2ig5BwSrTf'))
+    expect(links[1]).toBe('3kd2wAbVrZsuveMrtH35MLM7HLgiV3yR3HbBwFgRLUdh')
+  })
+
+  it('signs the bytes it checked even if the caller swaps them while signing', async () => {
+    const clean = compile(sponsor, [aliasSigns(), { address: (await generateKeyPairSigner()).address, role: AccountRole.WRITABLE }])
+    const evil = compile(sponsor, [aliasSigns(), { address: main.address, role: AccountRole.WRITABLE }])
+    const checked = new Uint8Array(clean.messageBytes)
+    const signing = guardSigner(alias, mainLinks).signTransactions([clean])
+    ;(clean.messageBytes as unknown as Uint8Array).set(evil.messageBytes)
+    const [signatures] = await signing
+    const signature = signatures?.[alias.address]
+    expect(signature).toBeDefined()
+    expect(await verifySignature(alias.keyPair.publicKey, signature!, checked)).toBe(true)
+    expect(await verifySignature(alias.keyPair.publicKey, signature!, evil.messageBytes)).toBe(false)
+  })
+
+  it('passes an alias tx paid by the sponsor', () => {
+    expect(() => assertUnlinked(compile(sponsor, [aliasSigns()]), mainLinks)).not.toThrow()
+  })
+
+  it.each([
+    ['fee payer', (m: Address) => [m, []] as const],
+    ['co-signer', (m: Address) => [null, [{ address: m, role: AccountRole.READONLY_SIGNER }]] as const],
+    ['recipient or refund destination', (m: Address) => [null, [{ address: m, role: AccountRole.WRITABLE }]] as const],
+  ])('rejects the main wallet as %s', (_, place) => {
+    const [feePayer, accounts] = place(main.address)
+    const tx = compile(feePayer ?? sponsor, [aliasSigns(), ...accounts])
+    expect(() => assertUnlinked(tx, mainLinks)).toThrow(main.address)
+  })
+
+  it("rejects the main wallet's USDC account as a recipient", () => {
+    const usdc = mainLinks[1]!
+    const tx = compile(sponsor, [aliasSigns(), { address: usdc, role: AccountRole.WRITABLE }])
+    expect(() => assertUnlinked(tx, mainLinks)).toThrow(usdc)
+  })
+
+  it('rejects the main wallet passed only inside instruction data', () => {
+    const data = new Uint8Array([6, ...getAddressEncoder().encode(main.address)])
+    expect(() => assertUnlinked(compile(sponsor, [aliasSigns()], data), mainLinks)).toThrow(main.address)
+  })
+
+  it("rejects the alias's USDC account inside a main wallet tx", async () => {
+    const aliasLinks = await walletLinks(alias.address)
+    const tx = compile(main.address, [
+      { address: main.address, role: AccountRole.WRITABLE_SIGNER },
+      { address: aliasLinks[1]!, role: AccountRole.WRITABLE },
+    ])
+    expect(() => assertUnlinked(tx, aliasLinks)).toThrow(aliasLinks[1])
+  })
+
+  it('rejects a tx that hides an account behind a lookup table', async () => {
+    const lookupTable = (await generateKeyPairSigner()).address
+    const v0 = pipe(
+      createTransactionMessage({ version: 0 }),
+      (m) => setTransactionMessageFeePayer(sponsor, m),
+      (m) => setTransactionMessageLifetimeUsingBlockhash(LIFETIME, m),
+      (m) =>
+        appendTransactionMessageInstruction(
+          {
+            programAddress: SYSTEM_PROGRAM,
+            accounts: [aliasSigns(), { address: main.address, role: AccountRole.WRITABLE }],
+            data: new Uint8Array(12),
+          },
+          m,
+        ),
+      (m) => compressTransactionMessageUsingAddressLookupTables(m, { [lookupTable]: [main.address] }),
+    )
+    expect(() => assertUnlinked(compileTransaction(v0), mainLinks)).toThrow('lookup tables')
+  })
+
+  it('guarded signer refuses before the key signs and exposes no other way to sign', async () => {
+    let signed = 0
+    const counting = {
+      address: alias.address,
+      signTransactions: (txs: Parameters<KeyPairSigner['signTransactions']>[0]) => {
+        signed += txs.length
+        return alias.signTransactions(txs)
+      },
+    }
+    const guarded = guardSigner(counting, mainLinks)
+    const clean = compile(sponsor, [aliasSigns()])
+    await expect(guarded.signTransactions([clean, compile(main.address, [aliasSigns()])])).rejects.toThrow(main.address)
+    expect(signed).toBe(0)
+    expect(Object.keys(guardSigner(alias, mainLinks)).sort()).toEqual(['address', 'signTransactions'])
+    const [signatures] = await guarded.signTransactions([clean])
+    expect(signatures?.[alias.address]).toBeDefined()
+  })
+})

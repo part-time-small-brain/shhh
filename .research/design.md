@@ -75,7 +75,7 @@ The user picks; the app never forces a wait. Chunks are Privacy Cash withdrawals
 |---|---|---|---|
 | Fast | 1 | none | round amount, funds only part of the deposit |
 | Balanced | 3 | a few minutes, random | round sizes |
-| Max | 5 | spread over hours (tab open or come back) | asset hop inside the rail (SOL in, USDC out) |
+| Max | 5 | spread over hours (tab open or come back) | none yet: USDC in and out, so the score gets no asset-hop credit (SOL-in hop is a later step) |
 
 One way: $1,000 costs $3.91 / $4.73 / $5.55; $10,000 costs $35.41 / $36.23 / $37.05. Exit costs about the same again. Small amounts blend in already, so the app suggests fewer chunks for them.
 
