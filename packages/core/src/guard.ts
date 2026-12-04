@@ -26,16 +26,21 @@ export function assertUnlinked(transaction: Transaction, linked: readonly Addres
   if (message.version === 0 && message.addressTableLookups?.length) {
     throw new Error('lookup tables hide accounts from the guard')
   }
-  const hit = message.staticAccounts.find((account) => linked.includes(account))
+  const bytes = asText(transaction.messageBytes)
+  const hit = linked.find((account) => bytes.includes(asText(getAddressEncoder().encode(account))))
   if (hit) throw new Error(`transaction touches linked address ${hit}`)
 }
 
-export function guardSigner<T extends TransactionPartialSigner>(signer: T, linked: readonly Address[]): T {
+export function guardSigner(signer: TransactionPartialSigner, linked: readonly Address[]): TransactionPartialSigner {
   return {
-    ...signer,
+    address: signer.address,
     async signTransactions(transactions, config) {
       for (const transaction of transactions) assertUnlinked(transaction, linked)
       return signer.signTransactions(transactions, config)
     },
   }
+}
+
+function asText(bytes: ArrayLike<number>): string {
+  return String.fromCharCode(...Array.from(bytes))
 }

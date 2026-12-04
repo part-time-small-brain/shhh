@@ -1,4 +1,15 @@
-import { generateKeyPairSigner, type KeyPairSigner, signBytes } from '@solana/kit'
+import {
+  assertIsTransactionWithinSizeLimit,
+  blockhash,
+  compileTransaction,
+  createTransactionMessage,
+  generateKeyPairSigner,
+  type KeyPairSigner,
+  pipe,
+  setTransactionMessageFeePayer,
+  setTransactionMessageLifetimeUsingBlockhash,
+  signBytes,
+} from '@solana/kit'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { deriveAlias, type WalletMessageSigner } from './alias.ts'
 
@@ -54,9 +65,18 @@ describe('deriveAlias', () => {
     await expect(deriveAlias(short, ORIGIN, 0)).rejects.toThrow('invalid signature')
   })
 
-  it('keeps the alias private key non-extractable', async () => {
+  it('returns only a guarded signer that refuses txs the deriving wallet pays for', async () => {
     const alias = await deriveAlias(walletOf(main), ORIGIN, 0)
-    await expect(crypto.subtle.exportKey('pkcs8', alias.keyPair.privateKey)).rejects.toThrow()
+    expect(Object.keys(alias).sort()).toEqual(['address', 'signTransactions'])
+    const paidByMain = compileTransaction(
+      pipe(
+        createTransactionMessage({ version: 1 }),
+        (m) => setTransactionMessageFeePayer(main.address, m),
+        (m) => setTransactionMessageLifetimeUsingBlockhash({ blockhash: blockhash(main.address), lastValidBlockHeight: 0n }, m),
+      ),
+    )
+    assertIsTransactionWithinSizeLimit(paidByMain)
+    await expect(alias.signTransactions([paidByMain])).rejects.toThrow(main.address)
   })
 })
 
