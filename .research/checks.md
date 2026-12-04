@@ -13,7 +13,7 @@ No devnet exists for Privacy Cash, Cloak or Umbra, so rail checks use small main
 | C3 | Program reads mark (ticks, slot) and cumulative funding from the perp asset map | `phoenix-rise-accounts` `MarkPrice` in LiteSVM, compare with the Phoenix API; watch how often the mark slot advances on mainnet for SOL and BTC when idle | values match; `MAX_MARK_AGE_SLOTS` chosen | 0 | | |
 | C5 | Alias USDC → Ember → pool's Phoenix margin and back, in one ix each, with the Pool PDA signing | `deposit_ember_then_phoenix.rs`, `withdraw_phoenix_then_ember.rs` | balances move both ways; we learn when Phoenix queues a withdrawal | 0 | | |
 | C6 | Program learns the fill (base and quote lots) and the taker fee after the CPI | `place_market_order_and_log_return` pattern; fallback: read the pool trader's `base_lot_position` / `virtual_quote_lot_position` before and after | fill and fee known in the same ix; recorded whether quote lots include the fee (compare with the pool's collateral delta) | 0 | | |
-| C9 | Order tx fits as a v1 transaction (4,096 bytes, explicit CU and loaded-data limits) with alias + Kora signatures | build in LiteSVM and Surfpool; Kora v3 signs v1 txs and reads limits from `transactionConfig` | fits, Kora signs, lands | 0 | | |
+| C9 | Order tx fits as a v1 transaction (4,096 bytes, explicit CU and loaded-data limits) with alias + Kora signatures | build in LiteSVM and Surfpool; Kora v3 signs v1 txs and reads limits from `transactionConfig` | fits, Kora signs, lands | 0 | Partial. Kora 3.0.0 refuses v1 unless `compute_unit_limit` and `loaded_accounts_data_size_limit` are non-zero; with both set it passes Kora validation, but `solana-test-validator` 3.1.10 cannot deserialize v1, so size and landing are untested. Needs Surfpool or Agave 4.x | 2026-12-04 |
 | C10 | Pinned toolchain builds a Pinocchio 0.9.3 + `phoenix-rise =0.15.0` program for sBPFv3 and it deploys | `cargo build-sbf --arch v3` on `example-program`, `readelf` flags `0x3`, deploy to devnet | builds and deploys; else switch to the Anchor 1.2.2 fallback in `solana-programs.md` | devnet SOL | | |
 
 ## Rails
@@ -29,8 +29,8 @@ No devnet exists for Privacy Cash, Cloak or Umbra, so rail checks use small main
 
 | # | Check | Pass when | Cost | Result | Date |
 |---|---|---|---|---|---|
-| C7 | Kora v3 self-hosted signs our pool ixs as fee payer and rejects programs outside the allowlist | signed and rejected as expected | 0 | | |
-| K2 | `max_allowed_lamports` cap enforced | cap holds | 0 | | |
+| C7 | Kora v3 self-hosted signs our pool ixs as fee payer and rejects programs outside the allowlist | signed and rejected as expected | 0 | Partial pass, local (Kora 3.0.0, test-validator 3.1.10, Memo v2 standing in for the pool). Signs allowlisted legacy and v0 txs, which land; refuses a program outside the allowlist ("not in the allowed list") and the fee payer as a System Transfer source. Pool ixs untested until the program ID exists. For custom programs Kora only checks inner System/Token/ALT ixs for fee-payer use. Kora listens on 0.0.0.0 and has no auth by default: set `api_keys` or `hmac_secret` | 2026-12-04 |
+| K2 | `max_allowed_lamports` cap enforced | cap holds | 0 | Pass, local. CreateAccount funded by the fee payer: 890,880 lamports lands, 0.02 SOL refused at a 0.01 SOL cap ("Total transfer amount 20000000 exceeds maximum allowed 10000000") | 2026-12-04 |
 
 ## Mainnet (D3)
 
