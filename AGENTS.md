@@ -6,7 +6,7 @@ Rules for every human and AI agent working in this repo. Short on purpose. Read 
 
 Private trading on Solana. The user keeps their own wallet, picks the privacy rail they trust (Privacy Cash, Cloak, Umbra), funds a browser-derived alias wallet with no on-chain link to their wallet, and trades Phoenix perps and World prediction markets from it. We deploy no program and never hold funds.
 
-Design, research and open checks live in gitignored `.research/` (start with `BRIEF.md`, then `design.md`). If you don't have it, ask a maintainer.
+Design, research and open checks live in `.research/` (start with `BRIEF.md`, then `design.md`). It is tracked while the repo is private. Before the repo goes public, remove it from history (`git filter-repo --path .research --invert-paths`) or republish with fresh history; `git rm` alone leaves it in old commits.
 
 ## Layout
 
@@ -70,7 +70,7 @@ Then get a fresh-context review of the whole package with the same questions. Fi
 
 - Same bar as code: short, decisive, for a purpose. Tables and bullets over prose. No filler, no repeating other docs; link instead.
 - README and any public docs describe current behaviour. Change code and its doc in the same change.
-- Local notes go in gitignored `.docs/`, research in gitignored `.research/`. Never publish them through tracked files, generated docs or build contexts.
+- Local notes go in gitignored `.docs/`. Research goes in `.research/`, tracked only while the repo is private. Never publish either through generated docs, build contexts or a public repo.
 - When a check in `.research/checks.md` runs, record the result and date there and update `design.md` if it changes the design.
 
 ## Safety
