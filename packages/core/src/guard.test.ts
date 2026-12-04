@@ -96,7 +96,7 @@ describe('tx guard', () => {
       other = (await generateKeyPairSigner()).address
     })
 
-    const loading = (account: Address) =>
+    const loading = (account: Address, role: AccountRole = AccountRole.WRITABLE) =>
       compileTransaction(
         pipe(
           createTransactionMessage({ version: 0 }),
@@ -104,7 +104,7 @@ describe('tx guard', () => {
           (m) => setTransactionMessageLifetimeUsingBlockhash(LIFETIME, m),
           (m) =>
             appendTransactionMessageInstruction(
-              { programAddress: SYSTEM_PROGRAM, accounts: [aliasSigns(), { address: account, role: AccountRole.WRITABLE }], data: new Uint8Array(12) },
+              { programAddress: SYSTEM_PROGRAM, accounts: [aliasSigns(), { address: account, role }], data: new Uint8Array(12) },
               m,
             ),
           (m) => compressTransactionMessageUsingAddressLookupTables(m, { [table]: [other, account] }),
@@ -115,8 +115,8 @@ describe('tx guard', () => {
       expect(() => assertUnlinked(loading(main.address), mainLinks)).toThrow('not resolved')
     })
 
-    it('rejects the main wallet loaded through a resolved table', () => {
-      expect(() => assertUnlinked(loading(main.address), mainLinks, { [table]: [other, main.address] })).toThrow(main.address)
+    it.each([AccountRole.WRITABLE, AccountRole.READONLY])('rejects the main wallet loaded through a resolved table (role %s)', (role) => {
+      expect(() => assertUnlinked(loading(main.address, role), mainLinks, { [table]: [other, main.address] })).toThrow(main.address)
     })
 
     it('rejects a resolved table that does not cover the loaded index', () => {
