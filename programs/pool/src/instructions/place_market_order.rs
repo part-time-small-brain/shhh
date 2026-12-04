@@ -35,6 +35,17 @@ pub struct Fill {
     pub fee: u64,
 }
 
+impl Fill {
+    pub fn expected(&self, market: usize) -> Result<phoenix::Expected, PoolError> {
+        let quote = i128::from(self.quote_lots) * -i128::from(self.base_lots.signum()) - i128::from(self.fee);
+        Ok(phoenix::Expected {
+            quote: i64::try_from(quote).map_err(|_| PoolError::MathOverflow)?,
+            market,
+            base: self.base_lots,
+        })
+    }
+}
+
 pub struct OrderAccounts<'a> {
     pub pool: &'a AccountInfo,
     pub pool_trader: &'a AccountInfo,
@@ -232,6 +243,14 @@ pub fn process(accounts: &[AccountInfo], args: &[u8]) -> ProgramResult {
         args.base_lots,
         market::bounded_limit(&market, buy, args.limit_price_ticks, market::PRICE_BAND_BPS),
     )?;
+    let markets = market::read_markets(perp_asset_map, &pool_state)?;
+    let market_after = market::fresh(markets[index], slot)?;
+    let late_funding = settle_funding(&mut user_state.positions[slot_index], &market_after)?;
+    let funding = funding.checked_add(late_funding).ok_or(PoolError::MathOverflow)?;
+    user_state.collateral = user_state
+        .collateral
+        .checked_add(late_funding)
+        .ok_or(PoolError::MathOverflow)?;
     let position = &mut user_state.positions[slot_index];
     let realized = math::apply_fill(position, fill.base_lots, fill.quote_lots)?;
     let increases_risk = position.base_lots.unsigned_abs() > before.unsigned_abs()
@@ -266,5 +285,5 @@ pub fn process(accounts: &[AccountInfo], args: &[u8]) -> ProgramResult {
         .checked_add(protocol_fee)
         .ok_or(PoolError::MathOverflow)?;
     drop(pool_data);
-    phoenix::finish(pool, pool_trader)
+    phoenix::finish(pool, pool_trader, fill.expected(index)?, Some(&markets))
 }

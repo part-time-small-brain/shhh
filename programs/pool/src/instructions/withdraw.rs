@@ -156,7 +156,8 @@ impl<'a> MoveOut<'a> {
             amount,
         }
         .invoke_signed(&signer)?;
-        phoenix::finish(pool, pool_trader)
+        let amount = i64::try_from(amount).map_err(|_| PoolError::MathOverflow)?;
+        phoenix::finish(pool, pool_trader, phoenix::Expected::money(-amount), None)
     }
 }
 

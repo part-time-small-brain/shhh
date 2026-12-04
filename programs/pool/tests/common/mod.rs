@@ -598,11 +598,15 @@ impl Harness {
         let mut position = pool::state::Position {
             base_lots: old.base_lot_position.as_inner(),
             virtual_quote_lots: old.virtual_quote_lot_position.as_inner(),
+            funding_snapshot: old.cumulative_funding_snapshot.as_inner(),
             ..bytemuck::Zeroable::zeroed()
         };
-        let realized = pool::math::apply_fill(&mut position, delta_base, quote).unwrap();
+        let cumulative = self.cumulative_funding(symbol);
+        let funding = pool::math::funding_payment(&position, cumulative).unwrap();
+        let realized = pool::math::apply_fill(&mut position, delta_base, quote).unwrap() + funding;
         account.data[at..at + 8].copy_from_slice(&position.base_lots.to_le_bytes());
         account.data[at + 8..at + 16].copy_from_slice(&position.virtual_quote_lots.to_le_bytes());
+        account.data[at + 16..at + 24].copy_from_slice(&cumulative.to_le_bytes());
         let collateral = self.pool_trader_collateral();
         let collateral_at = account.data[..224]
             .windows(8)
@@ -626,5 +630,79 @@ impl Harness {
         i128::from(insurance.base_lots) * i128::from(mark)
             + i128::from(insurance.virtual_quote_lots)
             + i128::from(pool::math::funding_payment(&insurance, cumulative).unwrap())
+    }
+
+    pub fn insurance_total(&self, symbols: &[&str]) -> i128 {
+        let gap_without_insurance = self.equity_gap_parts(&[], symbols, false);
+        let gap_with_insurance = self.equity_gap_parts(&[], symbols, true);
+        gap_without_insurance - gap_with_insurance
+    }
+
+    pub fn equity_gap(&self, users: &[Pubkey], symbols: &[&str]) -> i128 {
+        self.equity_gap_parts(users, symbols, true)
+    }
+
+    fn equity_gap_parts(&self, users: &[Pubkey], symbols: &[&str], with_insurance: bool) -> i128 {
+        let perp_asset_map = parse_pubkey(&self.context.fixture.addresses.perp_asset_map).unwrap();
+        let map_data = self.context.account_data(&perp_asset_map);
+        let map =
+            phoenix_rise::accounts::perp_asset_map::PerpAssetMap::try_from_account_bytes(&map_data).unwrap();
+        let mut by_asset = std::collections::HashMap::new();
+        let mut by_index = Vec::new();
+        for symbol in symbols {
+            let orderbook = parse_pubkey(&self.context.market(symbol).orderbook)
+                .unwrap()
+                .to_bytes();
+            let metadata = map
+                .iter()
+                .map(|entry| entry.unwrap().metadata)
+                .find(|metadata| metadata.static_market_params().market_account == orderbook)
+                .unwrap();
+            let params = metadata.static_market_params();
+            let mark = (metadata.oracle_price().mark_price.price.ticks.as_inner()
+                * params.tick_size.as_inner()) as i64;
+            let cumulative = metadata.funding_accumulator().cumulative_funding_rate.as_inner();
+            by_asset.insert(params.asset_id() as u64, (mark, cumulative));
+            by_index.push((mark, cumulative));
+        }
+        let value = |position: &pool::state::Position, (mark, cumulative): (i64, i64)| -> i128 {
+            if position.base_lots == 0 {
+                return i128::from(position.virtual_quote_lots);
+            }
+            i128::from(position.base_lots) * i128::from(mark)
+                + i128::from(position.virtual_quote_lots)
+                + i128::from(pool::math::funding_payment(position, cumulative).unwrap())
+        };
+
+        let trader_data = self.context.account_data(&self.pool_trader);
+        let trader = Trader::try_from_account_bytes(&trader_data).unwrap();
+        let mut held = i128::from(trader.state.quote_lot_collateral.as_inner());
+        for entry in trader.position_entries() {
+            let p = entry.position;
+            let position = pool::state::Position {
+                base_lots: p.base_lot_position.as_inner(),
+                virtual_quote_lots: p.virtual_quote_lot_position.as_inner(),
+                funding_snapshot: p.cumulative_funding_snapshot.as_inner(),
+                ..bytemuck::Zeroable::zeroed()
+            };
+            held += value(&position, by_asset[&entry.asset_id]);
+        }
+
+        let pool = self.pool_state();
+        let mut owed = i128::from(pool.protocol_fees);
+        if with_insurance {
+            owed += i128::from(pool.insurance);
+            for (index, prices) in by_index.iter().enumerate() {
+                owed += value(&pool.books[index].insurance, *prices);
+            }
+        }
+        for alias in users {
+            let user = self.user_state(alias);
+            owed += i128::from(user.collateral);
+            for position in user.positions.iter().filter(|position| position.base_lots != 0) {
+                owed += value(position, by_index[usize::from(position.market_index)]);
+            }
+        }
+        held - owed
     }
 }

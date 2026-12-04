@@ -111,6 +111,14 @@ pub fn process(accounts: &[AccountInfo], args: &[u8]) -> ProgramResult {
         size.unsigned_abs(),
         limit,
     )?;
+    let markets = market::read_markets(perp_asset_map, &pool_state)?;
+    let market_after = market::fresh(markets[index], slot)?;
+    let funding = funding
+        .checked_add(settle_funding(
+            &mut user_state.positions[slot_index],
+            &market_after,
+        )?)
+        .ok_or(PoolError::MathOverflow)?;
     let realized = math::apply_fill(
         &mut user_state.positions[slot_index],
         fill.base_lots,
@@ -159,5 +167,5 @@ pub fn process(accounts: &[AccountInfo], args: &[u8]) -> ProgramResult {
         pool_mut.paused = 1;
     }
     drop(pool_data);
-    phoenix::finish(pool, pool_trader)
+    phoenix::finish(pool, pool_trader, fill.expected(index)?, Some(&markets))
 }

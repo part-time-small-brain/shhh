@@ -19,6 +19,9 @@ pub fn process(accounts: &[AccountInfo], args: &[u8]) -> ProgramResult {
     if &pool_state.admin != admin.key() {
         return Err(PoolError::Unauthorized.into());
     }
+    if pool_state.insurance < 0 {
+        return Err(PoolError::Paused.into());
+    }
     let amount = i64::try_from(args.amount).map_err(|_| PoolError::MathOverflow)?;
     if amount > pool_state.protocol_fees {
         return Err(PoolError::InsufficientMargin.into());

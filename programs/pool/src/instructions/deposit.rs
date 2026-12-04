@@ -26,6 +26,7 @@ pub fn move_in(
     funder: &AccountInfo,
     accounts: &[AccountInfo],
     args: &DepositArgs,
+    allow_paused: bool,
 ) -> Result<Box<Pool>, ProgramError> {
     let (global_trader_index, active_trader_buffer) = checks::dynamic_tail(
         accounts,
@@ -63,6 +64,9 @@ pub fn move_in(
         return Err(ProgramError::InvalidInstructionData);
     }
     let pool_state = phoenix::sync(pool, pool_trader)?;
+    if pool_state.paused != 0 && !allow_paused {
+        return Err(PoolError::Paused.into());
+    }
     checks::token_account_of(pool_usdc, pool.key())?;
     checks::token_account_of(pool_phoenix, pool.key())?;
 
@@ -128,7 +132,8 @@ pub fn move_in(
     if checks::token_balance(pool_phoenix)? != canonical_before {
         return Err(PoolError::InvalidAccount.into());
     }
-    phoenix::finish(pool, pool_trader)?;
+    let amount = i64::try_from(args.amount).map_err(|_| PoolError::MathOverflow)?;
+    phoenix::finish(pool, pool_trader, phoenix::Expected::money(amount), None)?;
     Ok(pool_state)
 }
 
@@ -147,12 +152,8 @@ pub fn process(accounts: &[AccountInfo], args: &[u8]) -> ProgramResult {
         }
         state.positions.iter().any(|position| position.base_lots != 0)
     };
-    let pool = rest.first().ok_or(ProgramError::NotEnoughAccountKeys)?;
-    checks::owned_by_pool_program(pool)?;
-    if Pool::load(&pool.try_borrow_data()?)?.paused != 0 && !has_position {
-        return Err(PoolError::Paused.into());
-    }
-    move_in(alias, rest, &args)?;
+    move_in(alias, rest, &args, has_position)?;
+    let pool = &rest[0];
 
     let mut pool_data = pool.try_borrow_mut_data()?;
     let pool_mut = Pool::load_mut(&mut pool_data)?;

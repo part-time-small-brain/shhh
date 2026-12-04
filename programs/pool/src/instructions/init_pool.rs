@@ -57,5 +57,5 @@ pub fn process(accounts: &[AccountInfo], args: &[u8]) -> ProgramResult {
     state.bump = bump;
     state.version = crate::state::VERSION;
     drop(data);
-    crate::phoenix::finish(pool, phoenix_trader)
+    crate::phoenix::start(pool, phoenix_trader)
 }

@@ -161,3 +161,9 @@ solana program deploy target/deploy/pool.so --program-id ~/.config/solana/namele
 ```
 
 Then `init_pool` (signed by the admin) and `set_config` AddMarket for SOL and BTC.
+
+## Runbook notes
+
+- A Phoenix position in an asset the pool has not configured makes every instruction fail (`read` maps positions to markets). Nobody outside can create one today; if it happens, `set_config AddMarket` for that asset restores the pool (set_config does not touch Phoenix).
+- Register the pool's Phoenix trader and run `init_pool` in the same session; `init_pool` rejects traders with fewer than 8 position slots.
+- Keep a funded insurance balance before raising caps: any loss Phoenix imposes on the pool (ADL, its own liquidation) lands there first; below zero the pool pauses itself.

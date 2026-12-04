@@ -13,7 +13,7 @@ pub fn process(accounts: &[AccountInfo], args: &[u8]) -> ProgramResult {
     let [funder, rest @ ..] = accounts else {
         return Err(ProgramError::NotEnoughAccountKeys);
     };
-    move_in(funder, rest, &args)?;
+    move_in(funder, rest, &args, true)?;
     let mut data = rest[0].try_borrow_mut_data()?;
     let pool = Pool::load_mut(&mut data)?;
     let amount = i64::try_from(args.amount).map_err(|_| PoolError::MathOverflow)?;

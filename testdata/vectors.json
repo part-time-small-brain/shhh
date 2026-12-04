@@ -525,7 +525,7 @@
         "...global_trader_index (w)",
         "...active_trader_buffer (w)"
       ],
-      "note": "same as withdraw without user_account; pays out of pool.protocol_fees"
+      "note": "same as withdraw without user_account; pays out of pool.protocol_fees; refused while insurance < 0"
     },
     "reconcile": {
       "args": [],
@@ -563,7 +563,7 @@
         "...global_trader_index (w)",
         "...active_trader_buffer (w)"
       ],
-      "note": "permissionless; closes the insurance position of a market within 5% of the mark"
+      "note": "permissionless; settles the insurance position's funding, then closes it within 1% of the mark (partial fills allowed)"
     }
   },
   "notes": [
@@ -573,8 +573,10 @@
     "margin: initial im_bps, maintenance mm_bps of |base| * mark, mark = perp asset map mark ticks * tick size, stale after 150 slots",
     "mainnet uses 1 global_trader_index and 1 active_trader_buffer account (Phoenix API, 2026-12-04)",
     "orders fill only within 5% of the mark and liquidations within mm_bps/2 (limits are clamped); after any order the user's equity must stay >= 0",
-    "while paused, only users with an open position can deposit (to add margin); fund_insurance is always open",
     "every instruction first absorbs changes Phoenix made to the pool's trader account (ADL, liquidation, backstop, fee changes) into per-market insurance positions (pool.books[i].insurance) and pool.insurance, then records Phoenix's state after; user positions never change from these",
-    "protocol fee: ceil(fill quote lots * fee_bps / 10000), charged to the user, accrued in pool.protocol_fees, claimed by the admin"
+    "protocol fee: ceil(fill quote lots * fee_bps / 10000), charged to the user, accrued in pool.protocol_fees, claimed by the admin",
+    "while paused (checked after absorbing Phoenix changes), only users with an open position can deposit; fund_insurance is always open",
+    "every instruction ends with a checked reconciliation: Phoenix's base change must equal the fill, and any quote residual goes to insurance (tests assert it is zero)",
+    "the pool's Phoenix trader must have max_positions >= 8 (Phoenix registers 128)"
   ]
 }

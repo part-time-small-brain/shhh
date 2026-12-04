@@ -5,7 +5,7 @@ use pinocchio::account_info::AccountInfo;
 use pinocchio::program_error::ProgramError;
 use pinocchio::sysvars::{Sysvar, clock::Clock};
 
-use crate::instructions::place_market_order::{OrderAccounts, execute};
+use crate::instructions::place_market_order::{OrderAccounts, execute, settle_funding};
 use crate::state::{Account, Pool};
 use crate::{PoolError, checks, market, math, phoenix};
 
@@ -17,6 +17,7 @@ pub struct CloseInsuranceArgs {
 }
 
 const FIXED_ACCOUNTS: usize = 9;
+pub const CLOSE_BAND_BPS: u64 = 100;
 
 #[inline(never)]
 pub fn process(accounts: &[AccountInfo], args: &[u8]) -> ProgramResult {
@@ -59,8 +60,10 @@ pub fn process(accounts: &[AccountInfo], args: &[u8]) -> ProgramResult {
     if insurance.base_lots == 0 {
         return Err(ProgramError::InvalidArgument);
     }
+    let slot = Clock::get()?.slot;
     let markets = market::read_markets(perp_asset_map, &pool_state)?;
-    let market = market::fresh(markets[index], Clock::get()?.slot)?;
+    let market = market::fresh(markets[index], slot)?;
+    let mut funding = settle_funding(&mut insurance, &market)?;
     let buy = insurance.base_lots < 0;
     let fill = execute(
         &OrderAccounts {
@@ -78,13 +81,13 @@ pub fn process(accounts: &[AccountInfo], args: &[u8]) -> ProgramResult {
         pool_state.bump,
         buy,
         insurance.base_lots.unsigned_abs(),
-        market::bounded_limit(
-            &market,
-            buy,
-            if buy { u64::MAX } else { 1 },
-            market::PRICE_BAND_BPS,
-        ),
+        market::bounded_limit(&market, buy, if buy { u64::MAX } else { 1 }, CLOSE_BAND_BPS),
     )?;
+    let markets = market::read_markets(perp_asset_map, &pool_state)?;
+    let market_after = market::fresh(markets[index], slot)?;
+    funding = funding
+        .checked_add(settle_funding(&mut insurance, &market_after)?)
+        .ok_or(PoolError::MathOverflow)?;
     let realized = math::apply_fill(&mut insurance, fill.base_lots, fill.quote_lots)?;
     let fee = i64::try_from(fill.fee).map_err(|_| PoolError::MathOverflow)?;
 
@@ -94,11 +97,13 @@ pub fn process(accounts: &[AccountInfo], args: &[u8]) -> ProgramResult {
     state.insurance = state
         .insurance
         .checked_add(realized)
+        .and_then(|value| value.checked_add(funding))
         .and_then(|value| value.checked_sub(fee))
         .ok_or(PoolError::MathOverflow)?;
     if state.insurance < 0 {
         state.paused = 1;
     }
+    phoenix::flush_insurance(state, index)?;
     drop(data);
-    phoenix::finish(pool, pool_trader)
+    phoenix::finish(pool, pool_trader, fill.expected(index)?, Some(&markets))
 }
