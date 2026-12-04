@@ -2,4 +2,7 @@ packages:
   - "packages/*"
   - "apps/*"
 allowBuilds:
+  bigint-buffer: false
+  bufferutil: false
   esbuild: false
+  utf-8-validate: false
