@@ -1,0 +1,11 @@
+{
+  "name": "nameless",
+  "private": true,
+  "description": "Private trading on Solana",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "test": "pnpm -r test",
+    "typecheck": "pnpm -r typecheck"
+  }
+}
