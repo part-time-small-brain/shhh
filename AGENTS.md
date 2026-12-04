@@ -6,7 +6,7 @@ Rules for every human and AI agent working in this repo. Short on purpose. Read 
 
 Private trading on Solana. The user keeps their own wallet, picks the privacy rail they trust (Privacy Cash, Cloak, Umbra), funds a browser-derived alias wallet with no on-chain link to their wallet, and trades Phoenix perps and World prediction markets from it. We deploy no program and never hold funds.
 
-Design, research and open checks live in gitignored `.research/` (start with `BRIEF.md`, then `design.md`). If you don't have it, ask a maintainer.
+Design, research and open checks live in `.research/` (start with `BRIEF.md`, then `design.md`). It is tracked while the repo is private. Before the repo goes public, remove it from history (`git filter-repo --path .research --invert-paths`) or republish with fresh history; `git rm` alone leaves it in old commits.
 
 ## Layout
 
@@ -48,7 +48,7 @@ Toolchain: Node 24, pnpm.
 2. Alias keys are derived in the browser from a domain-bound signature and never leave it, except when the user explicitly exports one. No server ever sees an alias key.
 3. Only rails with `hides.link = true` can fund an alias. Rails that hide only amounts are shown with that label and blocked for funding.
 4. Never default a withdrawal recipient. Exits to the main wallet, any address seen this session, or the main wallet's funder are blocked.
-5. Funding amounts are round, split and different from the deposit. No "max" button on funding or exit. Delays are on by default; any shortcut lowers the privacy score visibly.
+5. The user picks a privacy level (Fast, Balanced, Max) and sees its fee, time and privacy score before confirming. Every level funds round amounts that differ from the deposit. No "max" button on funding or exit.
 6. One app-wide policy for compute price, compute limit and Jito tips. No memos, names or referrers tied to a user.
 7. Alias traffic uses its own RPC context. The web app loads zero third-party scripts.
 8. The sponsor only pays fees and rent, for allowlisted programs, under a lamport cap. It never holds or moves user funds.
@@ -70,7 +70,7 @@ Then get a fresh-context review of the whole package with the same questions. Fi
 
 - Same bar as code: short, decisive, for a purpose. Tables and bullets over prose. No filler, no repeating other docs; link instead.
 - README and any public docs describe current behaviour. Change code and its doc in the same change.
-- Local notes go in gitignored `.docs/`, research in gitignored `.research/`. Never publish them through tracked files, generated docs or build contexts.
+- Local notes go in gitignored `.docs/`. Research goes in `.research/`, tracked only while the repo is private. Never publish either through generated docs, build contexts or a public repo.
 - When a check in `.research/checks.md` runs, record the result and date there and update `design.md` if it changes the design.
 
 ## Safety
