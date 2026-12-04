@@ -6,12 +6,11 @@ export interface RailTerms {
   minWithdrawal: bigint
 }
 
-export interface FundingPlan {
-  chunks: { amount: bigint; atMs: number }[]
-  funded: bigint
-  fees: bigint
-  leftInRail: bigint
-  durationMs: number
+export interface Chunk {
+  amount: bigint
+  gross: bigint
+  // ms after the rail deposit lands
+  atMs: number
 }
 
 const MINUTE = 60_000
@@ -23,7 +22,7 @@ const LEVELS: Record<PrivacyLevel, { chunks: number; gapMs: [number, number] }> 
 const BPS = 10_000n
 const FUNDED_SHARE_BPS: [bigint, bigint] = [8_000n, 9_500n]
 
-export function planFunding(deposit: bigint, level: PrivacyLevel, rail: RailTerms, random = secureRandom): FundingPlan {
+export function planFunding(deposit: bigint, level: PrivacyLevel, rail: RailTerms, random = secureRandom): Chunk[] {
   const { chunks: count, gapMs } = LEVELS[level]
   const n = BigInt(count)
   const budget = deposit - n * rail.fixedFee - ceilDiv(deposit * rail.feeBps, BPS)
@@ -34,14 +33,18 @@ export function planFunding(deposit: bigint, level: PrivacyLevel, rail: RailTerm
   const weights = Array.from({ length: count }, () => between([BPS, 2n * BPS], random))
   const totalWeight = weights.reduce((a, b) => a + b)
   let atMs = 0
-  const chunks = weights.map((weight, i) => {
-    if (i > 0) atMs += gapMs[0] + Math.floor(random() * (gapMs[1] - gapMs[0]))
-    return { amount: roundDown((target * weight) / totalWeight), atMs }
+  return weights.map((weight) => {
+    atMs += gapMs[0] + Math.floor(random() * (gapMs[1] - gapMs[0]))
+    const amount = roundDown((target * weight) / totalWeight)
+    return { amount, gross: grossFor(amount, rail), atMs }
   })
+}
 
-  const funded = chunks.reduce((sum, c) => sum + c.amount, 0n)
-  const gross = chunks.reduce((sum, c) => sum + ceilDiv((c.amount + rail.fixedFee) * BPS, BPS - rail.feeBps), 0n)
-  return { chunks, funded, fees: gross - funded, leftInRail: deposit - gross, durationMs: atMs }
+function grossFor(amount: bigint, rail: RailTerms): bigint {
+  const received = (gross: bigint) => gross - (gross * rail.feeBps) / BPS - rail.fixedFee
+  let gross = ceilDiv((amount + rail.fixedFee) * BPS, BPS - rail.feeBps)
+  while (received(gross - 1n) >= amount) gross--
+  return gross
 }
 
 function roundDown(amount: bigint): bigint {

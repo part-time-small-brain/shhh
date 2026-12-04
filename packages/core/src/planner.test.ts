@@ -17,14 +17,21 @@ function seeded(seed: number): () => number {
 
 const randoms = [() => 0, () => 0.999_999_9, ...Array.from({ length: 300 }, (_, i) => seeded(i))]
 
+// Privacy Cash SDK withdrawSPL.ts:66-67: the fee comes out of the requested amount, in float math
+function privacyCashReceives(gross: bigint): bigint {
+  return gross - BigInt(Math.floor(Number(gross) * 0.0035 + 1_000_000 * 0.397))
+}
+
 function significantDigits(amount: bigint): number {
   return amount.toString().replace(/0+$/, '').length
 }
 
+const sum = (values: bigint[]) => values.reduce((a, b) => a + b, 0n)
+
 describe('planFunding', () => {
   for (const level of LEVELS) {
     for (const deposit of DEPOSITS) {
-      it(`${level} ${deposit}: round chunks, never the deposit, never overspends`, () => {
+      it(`${level} ${deposit}: exact round chunks, never near the deposit, never overspends`, () => {
         let plannable = true
         try {
           planFunding(deposit, level, PRIVACY_CASH, () => 0)
@@ -36,14 +43,17 @@ describe('planFunding', () => {
             expect(() => planFunding(deposit, level, PRIVACY_CASH, random)).toThrow('too small')
             continue
           }
-          const plan = planFunding(deposit, level, PRIVACY_CASH, random)
-          for (const { amount } of plan.chunks) {
+          const chunks = planFunding(deposit, level, PRIVACY_CASH, random)
+          for (const { amount, gross } of chunks) {
             expect(amount).toBeGreaterThanOrEqual(PRIVACY_CASH.minWithdrawal)
             expect(significantDigits(amount)).toBeLessThanOrEqual(2)
+            expect(privacyCashReceives(gross)).toBe(amount)
+            expect(privacyCashReceives(gross - 1n)).toBeLessThan(amount)
           }
-          expect(plan.leftInRail * 20n).toBeGreaterThanOrEqual(deposit - plan.fees)
-          expect(plan.leftInRail).toBeGreaterThanOrEqual(0n)
-          expect(plan.funded + plan.fees + plan.leftInRail).toBe(deposit)
+          const spent = sum(chunks.map((c) => c.gross))
+          const funded = sum(chunks.map((c) => c.amount))
+          expect(spent).toBeLessThanOrEqual(deposit)
+          expect((deposit - spent) * 19n).toBeGreaterThanOrEqual(funded)
         }
       })
     }
@@ -51,42 +61,27 @@ describe('planFunding', () => {
 
   it('fails the same way for every random draw when the deposit is too small for the level', () => {
     for (const random of randoms) {
-      expect(planFunding(10n * USDC, 'fast', PRIVACY_CASH, random).chunks).toHaveLength(1)
+      expect(planFunding(10n * USDC, 'fast', PRIVACY_CASH, random)).toHaveLength(1)
       expect(() => planFunding(10n * USDC, 'balanced', PRIVACY_CASH, random)).toThrow('too small for balanced')
       expect(() => planFunding(10n * USDC, 'max', PRIVACY_CASH, random)).toThrow('too small for max')
       expect(() => planFunding(2n * USDC, 'fast', PRIVACY_CASH, random)).toThrow('too small for fast')
     }
   })
 
-  it('charges a fee per chunk that covers the rail taking its fee out of the withdrawal', () => {
-    const plan = planFunding(1_000n * USDC, 'balanced', PRIVACY_CASH, seeded(7))
-    let fees = 0n
-    for (const { amount } of plan.chunks) {
-      let gross = amount
-      while (gross - BigInt(Math.floor(Number(gross) * 0.0035 + 397_000)) < amount) gross++
-      fees += gross - amount
-    }
-    expect(plan.fees).toBeGreaterThanOrEqual(fees)
-    expect(plan.fees - fees).toBeLessThanOrEqual(BigInt(plan.chunks.length))
-  })
-
-  it('never makes fast wait, and spaces the other levels within their windows', () => {
+  it('never makes fast wait, and spaces every other chunk, the first included, within its window', () => {
     const minute = 60_000
     for (const random of randoms) {
-      const fast = planFunding(1_000n * USDC, 'fast', PRIVACY_CASH, random)
-      expect(fast.chunks.map((c) => c.atMs)).toEqual([0])
+      expect(planFunding(1_000n * USDC, 'fast', PRIVACY_CASH, random).map((c) => c.atMs)).toEqual([0])
       for (const [level, low, high] of [
         ['balanced', 2 * minute, 8 * minute],
         ['max', 30 * minute, 90 * minute],
       ] as const) {
-        const { chunks, durationMs } = planFunding(1_000n * USDC, level, PRIVACY_CASH, random)
-        expect(chunks[0]?.atMs).toBe(0)
-        for (let i = 1; i < chunks.length; i++) {
-          const gap = chunks[i]!.atMs - chunks[i - 1]!.atMs
-          expect(gap).toBeGreaterThanOrEqual(low)
-          expect(gap).toBeLessThan(high)
+        let previous = 0
+        for (const { atMs } of planFunding(1_000n * USDC, level, PRIVACY_CASH, random)) {
+          expect(atMs - previous).toBeGreaterThanOrEqual(low)
+          expect(atMs - previous).toBeLessThan(high)
+          previous = atMs
         }
-        expect(durationMs).toBe(chunks.at(-1)?.atMs)
       }
     }
   })
