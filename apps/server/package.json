@@ -9,7 +9,8 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@nameless/sdk": "workspace:*"
+    "@nameless/sdk": "workspace:*",
+    "@solana/kit": "^8.6.0"
   },
   "devDependencies": {
     "@types/node": "^26.6.5",

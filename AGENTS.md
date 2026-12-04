@@ -16,11 +16,12 @@ Each folder has a README saying what goes there. Pool instructions return `Inval
 |---|---|---|
 | `programs/pool` | Pool program: UserAccount per alias, margin, fees, funding, liquidation, insurance, Phoenix CPI | Rust, Pinocchio 0.9.3, `phoenix-rise` 0.15.0 |
 | `testdata/` | Cross-language vectors (PDAs, encodings, margin cases). Rust and TS both test against them | JSON |
-| `packages/sdk` | Pool PDAs, instruction encoders, account decoders, error codes | TypeScript |
+| `packages/sdk` | Pool PDAs, instruction builders, account decoders, error codes, Phoenix account snapshot, v1 transaction policy | TypeScript |
 | `packages/core` | Alias derivation, tx guard, privacy level planner, privacy score | TypeScript |
 | `packages/rails` | One adapter per privacy rail behind `RailAdapter` | TypeScript |
 | `apps/server` | Kora sponsor, liquidation bot, cached crowd sizes, screening, geofence, Helius integrations | TypeScript, Node |
 | `apps/web` | Trading app | TypeScript, React, Vite |
+| `scripts` | Ops CLIs: admin (init incl. SOL/BTC markets, fee, caps, pause, insurance, fee claims) and one-alias user flow for smoke tests | TypeScript, Node |
 
 ## Commands
 
@@ -29,13 +30,14 @@ pnpm install
 pnpm -r typecheck
 pnpm -r test
 
-cargo test -p pool
+cargo test -p pool --lib
 cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all
+POOL_ADMIN=CFupopDymBDnia6zh8vRxY6oKJp8WPaKahv4ooFebyEw cargo build-sbf --arch v3 --manifest-path programs/pool/Cargo.toml
 PHOENIX_MAINNET_BPF_PROGRAMS=1 cargo test -p pool --test '*'
 ```
 
-The last command fetches Phoenix's mainnet programs and only works locally; CI uses dumped programs (see `.research/plan.md`).
+The integration tests load `target/deploy/pool.so` (build it first, with `POOL_ADMIN` set to the LiteSVM fixture payer as above; mainnet builds set the real admin) and fetch Phoenix's mainnet programs, so they run locally only. CI runs the unit tests. The tests set Phoenix's deposit cooldown to mainnet's value (0 slots on 2026-12-04).
 
 Toolchain: Node 24, pnpm, Rust and Solana toolchain versions per `.research/solana-programs.md`. Program tests run in LiteSVM against Phoenix's mainnet programs (see `Ellipsis-Labs/rise-public/rust/litesvm-test`).
 
@@ -60,21 +62,22 @@ Toolchain: Node 24, pnpm, Rust and Solana toolchain versions per `.research/sola
 5. The user picks a privacy level (Fast, Balanced, Max) and sees its fee, time and privacy score before confirming. Every level funds round amounts that differ from the deposit. No "max" button on funding or exit.
 6. One app-wide policy for compute price, compute limit and Jito tips. No memos, names or referrers tied to a user.
 7. Alias traffic uses its own RPC context. The web app loads zero third-party scripts.
-8. The sponsor only pays fees and rent, for allowlisted programs, under a lamport cap. The liquidation bot only calls `liquidate`. Neither can move user funds.
+8. The sponsor only pays fees and rent, for allowlisted programs, under a lamport cap. The liquidation bot only calls `liquidate` and the permissionless `reconcile`. Neither can move user funds.
 9. We never help a user get around a venue's or rail's geoblock or screening. Copy says "privacy from the public", never "untraceable" or "anonymous".
 10. The privacy score and "what the chain sees" panel tell the truth, including when the answer is bad.
 
 ## Program rules (non-negotiable)
 
 1. Only the alias that owns a UserAccount can withdraw from it, and only free collateral at the current mark. No admin or keeper action moves user funds. The upgrade authority could; it is one disclosed key and the UI says so.
-2. Withdrawals can never be paused. Admin can only lower caps, pause new orders and deposits, and set market params within the fixed bounds in `.research/plan.md`, only for markets with zero open interest in the pool.
-3. Margin, PnL and funding use Phoenix's on-chain mark price and cumulative funding for that market, never a client-supplied price. A mark older than `MAX_MARK_AGE_SLOTS` rejects orders, liquidations, and withdrawals by users with open positions. Users with no open position can always withdraw.
+2. Withdrawals can never be paused. Admin can only set caps, pause new orders and deposits (never unpause while insurance is negative), add a market within the fixed bounds in `programs/pool/src/instructions/set_config.rs`, and disable a market. Existing market params never change.
+3. Margin, PnL and funding use Phoenix's on-chain mark price and cumulative funding for that market, never a client-supplied price. A mark older than `MAX_MARK_AGE_SLOTS` rejects orders, liquidations, and withdrawals by users with open positions. Users with no open position can always withdraw, unless Phoenix itself blocks the pool's withdrawals (its own marks stale).
 4. Phoenix taker fees on every fill are debited from the user's collateral. Bad debt is written off against `insurance`; insurance below zero pauses new orders and deposits.
 5. Integer math in Phoenix lots and ticks, checked arithmetic, overflow errors, never wraps. Rounding always favours the pool: user credits round down, user debits round up.
 6. Every order updates the user's position from the actual Phoenix fill, not the requested size or price. `reduce_only` applies to the user's position and is never forwarded to Phoenix.
-7. Invariant, tested with random sequences: pool Phoenix collateral + pool unrealized PnL ≥ Σ user equity + insurance.
-8. Every CPI uses PDA seeds from `.research/plan.md`; every account passed in is checked (owner, key, seeds) before use.
-9. A change to accounts, instructions, errors or margin math updates `testdata/vectors.json` and `packages/sdk` in the same PR.
+7. Invariant, tested with random sequences including simulated ADL: pool Phoenix equity == Σ user equity + insurance (balance and positions) + protocol fees, exactly.
+8. Every instruction that touches Phoenix starts with `phoenix::sync` (absorb anything Phoenix did to the pool into insurance) and ends with `phoenix::finish` (record Phoenix's state). Never trade on unreconciled books.
+9. Every CPI uses PDA seeds from `.research/plan.md`; every account passed in is checked (owner, key, seeds) before use.
+10. A change to accounts, instructions, errors or margin math updates `testdata/vectors.json` and `packages/sdk` in the same PR.
 
 ## Review cycle (every change, no exceptions)
 

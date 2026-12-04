@@ -20,7 +20,7 @@ Research date: **2026-12-04**. Read-only: no wallets, nothing signed or sent, no
 
 **What changes in our design** (from the runtime facts below):
 1. **Don't use ALTs or v0.** Build v1 transactions: 4,096 bytes, 64 accounts now, 96 with SIMD-0596, 128 and 8,192 bytes accepted. In v1 the CU limit and loaded-data limit must be set explicitly, because they **default to 0**. The Kora sponsor must read limits from `transactionConfig`, not from ComputeBudget instructions.
-2. **The liquidation bot can't rely on `getProgramAccounts`.** It is deprecated in Agave v4.5 and will be removed in v5.0. Keep an on-chain registry or a Helius webhook/index of UserAccounts.
+2. **The liquidation bot can't rely on `getProgramAccounts`.** It is deprecated in Agave v4.5 and will be removed in v5.0. Keep an on-chain registry or a Helius webhook/index of UserAccounts. For the hackathon the bot calls it once at start and then follows `programSubscribe` (decision 2026-12-04, see `plan.md` WS2).
 3. **Size UserAccounts once at init and never resize.** Under direct mapping (live since 11-25) a write to a read-only or foreign account fails, and so does a read past `data_len`. Reallocation must stay inside the growth limits.
 4. **Read rent from the Rent sysvar.** Never hard-code it: rent step 3 (5,080 → 2,575) is "trending" for mainnet and already live on devnet.
 5. **CPI depth is still 4 on mainnet.** Our program is depth 1, Phoenix 2, Phoenix's token/Ember CPIs 3. If anything ever wraps our program (a smart wallet, Kora), that uses up a level. Local validators already run with depth 8, so test with the gate off.
