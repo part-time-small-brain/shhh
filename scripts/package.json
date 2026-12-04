@@ -5,10 +5,12 @@
   "type": "module",
   "scripts": {
     "admin": "tsx src/admin.ts",
-    "test": "vitest run",
+    "user": "tsx src/user.ts",
+    "test": "vitest run --passWithNoTests",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@nameless/sdk": "workspace:*",
     "@solana/kit": "^8.6.0"
   },
   "devDependencies": {

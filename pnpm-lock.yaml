@@ -13,6 +13,9 @@ importers:
       '@nameless/sdk':
         specifier: workspace:*
         version: link:../../packages/sdk
+      '@solana/kit':
+        specifier: ^8.6.0
+        version: 8.6.0(typescript@7.0.2)
     devDependencies:
       '@types/node':
         specifier: ^26.6.5
@@ -106,6 +109,9 @@ importers:
 
   scripts:
     dependencies:
+      '@nameless/sdk':
+        specifier: workspace:*
+        version: link:../packages/sdk
       '@solana/kit':
         specifier: ^8.6.0
         version: 8.6.0(typescript@7.0.2)

@@ -16,12 +16,12 @@ Each folder has a README saying what goes there. Pool instructions return `Inval
 |---|---|---|
 | `programs/pool` | Pool program: UserAccount per alias, margin, fees, funding, liquidation, insurance, Phoenix CPI | Rust, Pinocchio 0.9.3, `phoenix-rise` 0.15.0 |
 | `testdata/` | Cross-language vectors (PDAs, encodings, margin cases). Rust and TS both test against them | JSON |
-| `packages/sdk` | Pool PDAs, instruction encoders, account decoders, error codes | TypeScript |
+| `packages/sdk` | Pool PDAs, instruction builders, account decoders, error codes, Phoenix account snapshot, v1 transaction policy | TypeScript |
 | `packages/core` | Alias derivation, tx guard, privacy level planner, privacy score | TypeScript |
 | `packages/rails` | One adapter per privacy rail behind `RailAdapter` | TypeScript |
 | `apps/server` | Kora sponsor, liquidation bot, cached crowd sizes, screening, geofence, Helius integrations | TypeScript, Node |
 | `apps/web` | Trading app | TypeScript, React, Vite |
-| `scripts` | Admin ops: init (incl. SOL/BTC markets), fee, caps, pause, insurance, status | TypeScript, Node |
+| `scripts` | Ops CLIs: admin (init incl. SOL/BTC markets, fee, caps, pause, insurance, fee claims) and one-alias user flow for smoke tests | TypeScript, Node |
 
 ## Commands
 
@@ -62,7 +62,7 @@ Toolchain: Node 24, pnpm, Rust and Solana toolchain versions per `.research/sola
 5. The user picks a privacy level (Fast, Balanced, Max) and sees its fee, time and privacy score before confirming. Every level funds round amounts that differ from the deposit. No "max" button on funding or exit.
 6. One app-wide policy for compute price, compute limit and Jito tips. No memos, names or referrers tied to a user.
 7. Alias traffic uses its own RPC context. The web app loads zero third-party scripts.
-8. The sponsor only pays fees and rent, for allowlisted programs, under a lamport cap. The liquidation bot only calls `liquidate`. Neither can move user funds.
+8. The sponsor only pays fees and rent, for allowlisted programs, under a lamport cap. The liquidation bot only calls `liquidate` and the permissionless `reconcile`. Neither can move user funds.
 9. We never help a user get around a venue's or rail's geoblock or screening. Copy says "privacy from the public", never "untraceable" or "anonymous".
 10. The privacy score and "what the chain sees" panel tell the truth, including when the answer is bad.
 

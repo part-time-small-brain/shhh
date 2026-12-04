@@ -106,7 +106,7 @@ Exit: market order round trip in LiteSVM; v1 on mainnet; alias funded from Priva
 | WS | Task |
 |---|---|
 | WS1 | `liquidate`, insurance, `set_config` bounds; solvency property test (random deposits, trades, price moves, liquidations); upgrade mainnet, raise caps to user $200 / pool $2,000 |
-| WS2 | Liquidation bot in `apps/server`: finds UserAccounts through Helius webhooks/LaserStream (not `getProgramAccounts`, deprecated in Agave 4.5), watches Phoenix mark, calls `liquidate` |
+| WS2 | Liquidation bot in `apps/server`: done 2026-12-04. Finds UserAccounts with one `getProgramAccounts` at start plus `programSubscribe` (mainnet RPC runs Agave 4.4 today; gPA is deprecated in 4.5 and removed in 5.0, so swap `watchUsers` in `apps/server/src/chain.ts` for a Helius webhook or `getProgramAccountsV2` before 5.0). Simulates `liquidate` per open position, sends what the program accepts |
 | WS2 | `apps/web`: trade ticket (SOL, BTC), position with mark and liquidation price, withdraw, exit with destination checks |
 
 Exit: deposit → trade → withdraw on mainnet from the web app.
@@ -171,11 +171,12 @@ pnpm admin fund-insurance <usdc> # from KEYPAIR's USDC ATA; works while paused
 pnpm admin unpause
 ```
 
-Also `caps <user usdc> <pool usdc>` and `pause`. The simulation prints the pool state after the tx: check caps, markets (`assetId` SOL 0, BTC 1) and fee before `--send`. `--send` prints the signature before confirming; if confirmation fails, check that signature on an explorer before retrying.
+Also `caps <user usdc> <pool usdc>`, `pause`, `claim-fees <usdc> <destination>` and `close-insurance <symbol>`; `pnpm user ...` runs the M2 smoke test from one alias. The simulation prints the pool state after the tx: check caps, markets (`assetId` SOL 0, BTC 1) and fee before `--send`. `--send` prints the signature before confirming; if confirmation fails, check that signature on an explorer before retrying.
 
 ## Runbook notes
 
 - A Phoenix position in an asset the pool has not configured makes every instruction fail (`read` maps positions to markets). Nobody outside can create one today; if it happens, `set_config AddMarket` for that asset restores the pool (set_config does not touch Phoenix).
 - Register the pool's Phoenix trader and run `init_pool` in the same session; `init_pool` rejects traders with fewer than 8 position slots.
-- Local rehearsal of `scripts/` (2026-12-04, passed: init, fee, caps, pause, unpause, fund-insurance; program built with `POOL_ADMIN` = the LiteSVM fixture payer, so the pinned-admin check ran with that key, not the real admin): `solana-test-validator` cloning Phoenix, Ember, the SOL/BTC orderbooks, both mints, global vault, perp asset map, GTI, ATB, Ember state/vault; pool trader dumped from the LiteSVM harness; admin USDC ATA crafted with `--account`. Zero the cloned global config's `acknowledged_restart_slot` (offset 1096) or Phoenix reports "Global configuration must be active": a local validator has no restart slot.
+- Local rehearsal of `scripts/` and the liquidator (2026-12-04, passed: init, fee, caps, pause, unpause, fund-insurance; user open, deposit $20, buy 0.1 SOL, close, withdraw all, pool back to exactly 0; liquidator found users, got NotLiquidatable for a healthy position, survived the RPC going away; claim-fees paid out. Run it with `--warp-slot` to the live mainnet slot and trade within a minute: cloned marks go stale after 150 slots for our program and ~80 for Phoenix withdrawals; program built with `POOL_ADMIN` = the LiteSVM fixture payer, so the pinned-admin check ran with that key, not the real admin): `solana-test-validator` cloning Phoenix, Ember, the SOL/BTC orderbooks, both mints, global vault, perp asset map, GTI, ATB, Ember state/vault; pool trader dumped from the LiteSVM harness; admin USDC ATA crafted with `--account`. Zero the cloned global config's `acknowledged_restart_slot` (offset 1096) or Phoenix reports "Global configuration must be active": a local validator has no restart slot.
+- `reconcile` after any trade rewrites the funding snapshot of zero-size insurance positions (no value moves); the liquidator ignores that and only reconciles when insurance, pause or an insurance position would change.
 - Keep a funded insurance balance before raising caps: any loss Phoenix imposes on the pool (ADL, its own liquidation) lands there first; below zero the pool pauses itself.

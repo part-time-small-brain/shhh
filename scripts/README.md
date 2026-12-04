@@ -1,3 +1,6 @@
 # @nameless/scripts
 
-Admin ops for the mainnet pool: `pnpm admin <command>` (run `pnpm admin` for the list). Every command only simulates unless `--send` is passed. Env: `RPC_URL`, `KEYPAIR` (admin, or any funder for `fund-insurance`), optional `WS_URL`. Phoenix addresses come from the Phoenix exchange snapshot API at run time.
+Ops CLIs for the mainnet pool, built on `@nameless/sdk`. Every command only simulates (and prints the account after) unless `--send` is passed. Env: `RPC_URL`, `KEYPAIR`, optional `WS_URL`.
+
+- `pnpm admin <command>`: init, fee, caps, pause, fund and close insurance, claim fees, status. `KEYPAIR` is the admin (any funder for `fund-insurance`).
+- `pnpm user <command>`: open, deposit, order, close, withdraw, status for one alias, for the mainnet smoke test and the liquidator's user account. `KEYPAIR` is the alias and pays its own fees, so never use a wallet you care to keep private.
