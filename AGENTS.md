@@ -14,7 +14,7 @@ Created when first needed. Don't add empty packages.
 
 | Path | What | Lang |
 |---|---|---|
-| `programs/pool` | Pool program: UserAccount per alias, margin, fees, funding, liquidation, insurance, Phoenix CPI | Rust, `phoenix-rise` |
+| `programs/pool` | Pool program: UserAccount per alias, margin, fees, funding, liquidation, insurance, Phoenix CPI | Rust, Pinocchio 0.9.3, `phoenix-rise` 0.15.0 |
 | `testdata/` | Cross-language vectors (PDAs, encodings, margin cases). Rust and TS both test against them | JSON |
 | `packages/sdk` | Pool PDAs, instruction encoders, account decoders, error codes | TypeScript |
 | `packages/core` | Alias derivation, tx guard, privacy level planner, privacy score | TypeScript |

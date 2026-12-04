@@ -21,7 +21,7 @@ In:
 
 Out (pitch as next steps): World, encrypted ledger, internal netting, limit orders, TP/SL, more rails.
 
-Budget: ~3 SOL program rent (refundable on close), ~0.05 SOL Phoenix onboarding + lookup table, ~$50 test trades and rail fees.
+Budget: ~3 SOL program rent (refundable on close), ~0.01 SOL Phoenix onboarding, ~$50 test trades and rail fees.
 
 ## Interface (WS1 publishes in the first 2 hours of D1; changes only by a PR that updates program, `packages/sdk` and `testdata/vectors.json` together)
 
@@ -67,7 +67,7 @@ Stale mark: a mark older than `MAX_MARK_AGE_SLOTS` (set from C3) rejects orders,
 
 Errors (u32 from 6000, append-only): 6000 Paused, 6001 CapExceeded, 6002 InsufficientMargin, 6003 NotLiquidatable, 6004 PhoenixWithdrawQueued, 6005 MarketDisabled, 6006 StaleMark, 6007 SlippageExceeded, 6008 InvalidAccount, 6009 Unauthorized, 6010 MathOverflow, 6011 PositionSlotsFull.
 
-Account order: WS1 writes one ordered account list per instruction into `testdata/vectors.json` on D1, with Phoenix accounts in the same order as `example-program`'s contexts and the dynamic `global_trader_index` / `active_trader_buffer` tail counts passed as u8 args. Order transactions use a v0 transaction with our address lookup table for Phoenix's static accounts (C9).
+Account order: WS1 writes one ordered account list per instruction into `testdata/vectors.json` on D1, with Phoenix accounts in the same order as `example-program`'s contexts and the dynamic `global_trader_index` / `active_trader_buffer` tail counts passed as u8 args. Transactions are v1 (4,096 bytes, CU and loaded-data limits set explicitly because they default to 0). No v0, no lookup tables (C9).
 
 ## Tasks by day
 
@@ -77,6 +77,7 @@ D1 = 2026-12-04 IST.
 
 | WS | Task |
 |---|---|
+| WS1 | First: C10, build Phoenix's `example-program` with the pinned toolchain for sBPFv3 and deploy it to devnet |
 | WS1 | First 2h: program keypair, `testdata/vectors.json` (program ID, PDAs, discriminators, account sizes and offsets, error codes, one encoding per ix, account order) |
 | WS1 | Build `rise-public/programs/example-program`, run its LiteSVM tests with Phoenix's mainnet programs (C2, C3, C5, C6) |
 | WS1 | C1 with the real pool PDA (human runs it, ~0.01 SOL) |
@@ -105,7 +106,7 @@ Exit: market order round trip in LiteSVM; v1 on mainnet; alias funded from Priva
 | WS | Task |
 |---|---|
 | WS1 | `liquidate`, insurance, `set_config` bounds; solvency property test (random deposits, trades, price moves, liquidations); upgrade mainnet, raise caps to user $200 / pool $2,000 |
-| WS2 | Liquidation bot in `apps/server` on Helius LaserStream (anyone can run it) |
+| WS2 | Liquidation bot in `apps/server`: finds UserAccounts through Helius webhooks/LaserStream (not `getProgramAccounts`, deprecated in Agave 4.5), watches Phoenix mark, calls `liquidate` |
 | WS2 | `apps/web`: trade ticket (SOL, BTC), position with mark and liquidation price, withdraw, exit with destination checks |
 
 Exit: deposit → trade → withdraw on mainnet from the web app.
