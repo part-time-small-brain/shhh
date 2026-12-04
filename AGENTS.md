@@ -4,9 +4,9 @@ Rules for every human and AI agent working in this repo. Short on purpose. Read 
 
 ## What this is
 
-Private trading on Solana. The user keeps their own wallet, picks the privacy rail they trust (Privacy Cash, Cloak, Umbra), funds a browser-derived alias wallet with no on-chain link to their wallet, and trades Phoenix perps and World prediction markets from it. We deploy no program and never hold funds.
+Private perps on Solana. The user keeps their own wallet, funds a browser-derived alias through a privacy rail (Privacy Cash first) so nothing on-chain links the two, deposits into our pool program, and trades Phoenix perps through the pool's single Phoenix account. The program holds the funds; no admin or keeper action can move them. The upgrade authority could, and the app says so.
 
-Design, research and open checks live in `.research/` (start with `BRIEF.md`, then `design.md`). It is tracked while the repo is private. Before the repo goes public, remove it from history (`git filter-repo --path .research --invert-paths`) or republish with fresh history; `git rm` alone leaves it in old commits.
+Design, build plan, research and open checks live in `.research/` (start with `BRIEF.md`, then `design.md`, then `plan.md`). It is tracked while the repo is private. Before the repo goes public, remove it from history (`git filter-repo --path .research --invert-paths`) or republish with fresh history; `git rm` alone leaves it in old commits.
 
 ## Layout
 
@@ -14,11 +14,13 @@ Created when first needed. Don't add empty packages.
 
 | Path | What | Lang |
 |---|---|---|
-| `packages/core` | Alias derivation, privacy guard (tx linter), privacy score, fund/exit orchestrator | TypeScript |
+| `programs/pool` | Pool program: UserAccount per alias, margin, fees, funding, liquidation, insurance, Phoenix CPI | Rust, `phoenix-rise` |
+| `testdata/` | Cross-language vectors (PDAs, encodings, margin cases). Rust and TS both test against them | JSON |
+| `packages/sdk` | Pool PDAs, instruction encoders, account decoders, error codes | TypeScript |
+| `packages/core` | Alias derivation, tx guard, privacy level planner, privacy score | TypeScript |
 | `packages/rails` | One adapter per privacy rail behind `RailAdapter` | TypeScript |
-| `packages/venues` | One adapter per venue behind `VenueAdapter` (Phoenix, World) | TypeScript |
-| `apps/web` | Trading terminal | TypeScript, React, Vite |
-| `apps/sponsor` | Kora config, DFlow key proxy, wallet screening, geofence | TypeScript, Node |
+| `apps/server` | Kora sponsor, liquidation bot, cached crowd sizes, screening, geofence, Helius integrations | TypeScript, Node |
+| `apps/web` | Trading app | TypeScript, React, Vite |
 
 ## Commands
 
@@ -26,9 +28,16 @@ Created when first needed. Don't add empty packages.
 pnpm install
 pnpm -r typecheck
 pnpm -r test
+
+cargo test -p pool
+cargo clippy --workspace --all-targets -- -D warnings
+cargo fmt --all
+PHOENIX_MAINNET_BPF_PROGRAMS=1 cargo test -p pool --test '*'
 ```
 
-Toolchain: Node 24, pnpm.
+The last command fetches Phoenix's mainnet programs and only works locally; CI uses dumped programs (see `.research/plan.md`).
+
+Toolchain: Node 24, pnpm, Rust and Solana toolchain versions per `.research/solana-programs.md`. Program tests run in LiteSVM against Phoenix's mainnet programs (see `Ellipsis-Labs/rise-public/rust/litesvm-test`).
 
 ## Code rules
 
@@ -51,9 +60,21 @@ Toolchain: Node 24, pnpm.
 5. The user picks a privacy level (Fast, Balanced, Max) and sees its fee, time and privacy score before confirming. Every level funds round amounts that differ from the deposit. No "max" button on funding or exit.
 6. One app-wide policy for compute price, compute limit and Jito tips. No memos, names or referrers tied to a user.
 7. Alias traffic uses its own RPC context. The web app loads zero third-party scripts.
-8. The sponsor only pays fees and rent, for allowlisted programs, under a lamport cap. It never holds or moves user funds.
+8. The sponsor only pays fees and rent, for allowlisted programs, under a lamport cap. The liquidation bot only calls `liquidate`. Neither can move user funds.
 9. We never help a user get around a venue's or rail's geoblock or screening. Copy says "privacy from the public", never "untraceable" or "anonymous".
 10. The privacy score and "what the chain sees" panel tell the truth, including when the answer is bad.
+
+## Program rules (non-negotiable)
+
+1. Only the alias that owns a UserAccount can withdraw from it, and only free collateral at the current mark. No admin or keeper action moves user funds. The upgrade authority could; it is one disclosed key and the UI says so.
+2. Withdrawals can never be paused. Admin can only lower caps, pause new orders and deposits, and set market params within the fixed bounds in `.research/plan.md`, only for markets with zero open interest in the pool.
+3. Margin, PnL and funding use Phoenix's on-chain mark price and cumulative funding for that market, never a client-supplied price. A mark older than `MAX_MARK_AGE_SLOTS` rejects orders, liquidations, and withdrawals by users with open positions. Users with no open position can always withdraw.
+4. Phoenix taker fees on every fill are debited from the user's collateral. Bad debt is written off against `insurance`; insurance below zero pauses new orders and deposits.
+5. Integer math in Phoenix lots and ticks, checked arithmetic, overflow errors, never wraps. Rounding always favours the pool: user credits round down, user debits round up.
+6. Every order updates the user's position from the actual Phoenix fill, not the requested size or price. `reduce_only` applies to the user's position and is never forwarded to Phoenix.
+7. Invariant, tested with random sequences: pool Phoenix collateral + pool unrealized PnL ≥ Σ user equity + insurance.
+8. Every CPI uses PDA seeds from `.research/plan.md`; every account passed in is checked (owner, key, seeds) before use.
+9. A change to accounts, instructions, errors or margin math updates `testdata/vectors.json` and `packages/sdk` in the same PR.
 
 ## Review cycle (every change, no exceptions)
 
@@ -71,13 +92,13 @@ Then get a fresh-context review of the whole package with the same questions. Fi
 - Same bar as code: short, decisive, for a purpose. Tables and bullets over prose. No filler, no repeating other docs; link instead.
 - README and any public docs describe current behaviour. Change code and its doc in the same change.
 - Local notes go in gitignored `.docs/`. Research goes in `.research/`, tracked only while the repo is private. Never publish either through generated docs, build contexts or a public repo.
-- When a check in `.research/checks.md` runs, record the result and date there and update `design.md` if it changes the design.
+- When a check in `.research/checks.md` runs, record the result and date there and update `design.md` / `plan.md` if it changes them.
 
 ## Safety
 
 - Never push to `main`, and never force-push. Work on a branch in its own worktree (`.worktrees/<name>`), commit with Conventional Commits, and open a PR to `main` (`--assignee @me`). Merge only after a fresh-context review, and only when a maintainer merges or says an agent may.
 - Never create remotes or change repo settings. A human does that.
-- Never sign transactions or spend funds. The rails have no devnet, so every rail and venue check costs real money and a human runs it.
+- Never sign transactions, spend funds or deploy. Program tests run in LiteSVM; the rails have no devnet, so rail checks and every mainnet step are run by a human from the exact command the agent prepares.
 - No secrets in the repo. Keys (DFlow, Helius, Kora signer, Range) come from env vars. Never read `.env*` files.
 
 ## Before you say "done"
