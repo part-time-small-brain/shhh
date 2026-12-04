@@ -38,6 +38,7 @@ export class RailError extends Error {
   constructor(
     readonly outcome: 'refused' | 'failed' | 'unknown',
     message: string,
+    readonly tx?: string,
   ) {
     super(message)
   }

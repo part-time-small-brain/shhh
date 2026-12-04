@@ -20,7 +20,9 @@ export const privacyCash: RailAdapter = {
   hides: { link: true, amount: false },
 
   async open(owner, { connections, keyBasePath, keepOut, origin, plan }) {
-    if (connections.owner.rpcEndpoint === connections.recipient.rpcEndpoint) throw new Error('the owner and recipient must use different RPCs')
+    if (new URL(connections.owner.rpcEndpoint).host === new URL(connections.recipient.rpcEndpoint).host) {
+      throw new Error('the owner and recipient must use different RPC providers')
+    }
     if (!keepOut.length) throw new Error('keepOut is empty: name the accounts the deposit must not touch')
     const encryptionService = new EncryptionService()
     encryptionService.deriveEncryptionKeyFromSignature(await signDeterministic(owner, noteKeyMessage(origin, owner.address, plan)))
@@ -37,9 +39,16 @@ export const privacyCash: RailAdapter = {
       mintAddress: USDC,
     }
 
+    let queue: Promise<unknown> = Promise.resolve()
+    function serial<T>(call: () => Promise<T>): Promise<T> {
+      const next = queue.then(call, call)
+      queue = next.catch(() => {})
+      return next
+    }
+
     function utxoAmounts() {
       return beforeSending(async () =>
-        (await getUtxosSPL(sdk)).map((utxo) => BigInt(utxo.amount.toString())).sort((a, b) => (b > a ? 1 : -1)),
+        (await serial(() => getUtxosSPL(sdk))).map((utxo) => BigInt(utxo.amount.toString())).sort((a, b) => (b > a ? 1 : -1)),
       )
     }
 
@@ -53,7 +62,7 @@ export const privacyCash: RailAdapter = {
         if ((await balance().catch(() => undefined)) === expected) return
         await new Promise((resolve) => setTimeout(resolve, POLL_MS))
       }
-      throw new RailError('unknown', `the rail has not indexed ${tx} yet`)
+      throw new RailError('unknown', `the rail has not indexed ${tx} yet`, tx)
     }
 
     function terms() {
@@ -93,10 +102,9 @@ export const privacyCash: RailAdapter = {
           return signed
         }
         const result = await rail(
-          () => depositSPL({ ...sdk, storage: fresh.storage, connection: ownerRpc, base_units: baseUnits, transactionSigner }),
+          () => serial(() => depositSPL({ ...sdk, storage: fresh.storage, connection: ownerRpc, base_units: baseUnits, transactionSigner })),
           'unknown',
         )
-        if (result.indexingPending) await indexed(amount, result.tx)
         return result.tx
       },
 
@@ -109,9 +117,9 @@ export const privacyCash: RailAdapter = {
         // withdrawSPL spends at most the two largest notes and silently sends less if they fall short
         const [first = 0n, second = 0n] = amounts
         if (first + second < gross) throw new RailError('failed', 'the two largest rail notes do not cover this withdrawal')
-        const result = await rail(() => withdrawSPL({ ...sdk, base_units: baseUnits, recipient: new PublicKey(to) }), 'refused')
+        const result = await rail(() => serial(() => withdrawSPL({ ...sdk, base_units: baseUnits, recipient: new PublicKey(to) })), 'refused')
         if (result.isPartial || BigInt(result.base_units) !== amount) {
-          throw new RailError('unknown', `rail sent ${result.base_units} instead of ${amount} in ${result.tx}`)
+          throw new RailError('unknown', `rail sent ${result.base_units} instead of ${amount} in ${result.tx}`, result.tx)
         }
         if (result.indexingPending) await indexed(total(amounts) - gross, result.tx)
         return result.tx
@@ -133,12 +141,13 @@ function noteKeyMessage(origin: string, wallet: Address, plan: string): Uint8Arr
 
 function noteReader(connection: Connection, spent: (nullifiers: PublicKey[]) => Promise<unknown[]>) {
   let lookupFailure: unknown
-  const rethrowLookupFailure = () => {
+  const storage = memoryStorage(() => {
     if (lookupFailure === undefined) return
     const error = lookupFailure
     lookupFailure = undefined
+    storage.clear()
     throw error
-  }
+  })
   return {
     connection: Object.assign(Object.create(connection), {
       getMultipleAccountsInfo: async (nullifiers: PublicKey[]) => {
@@ -150,7 +159,7 @@ function noteReader(connection: Connection, spent: (nullifiers: PublicKey[]) => 
         }
       },
     }) as Connection,
-    storage: memoryStorage(rethrowLookupFailure),
+    storage,
   }
 }
 
@@ -183,8 +192,8 @@ async function rail<T>(call: () => Promise<T>, refusal: RailError['outcome']): P
     return await call()
   } catch (error) {
     if (error instanceof RailError) throw error
-    const { message = String(error), code } = error as { message?: string; code?: string }
-    if (code === 'TRANSACTION_STATUS_UNKNOWN') throw new RailError('unknown', message)
+    const { message = String(error), code, signature } = error as { message?: string; code?: string; signature?: string }
+    if (code === 'TRANSACTION_STATUS_UNKNOWN') throw new RailError('unknown', message, signature)
     if (code === 'TRANSACTION_FAILED') throw new RailError('failed', message)
     if (/risk/i.test(message) || message.trim().toLowerCase() === 'service rejected') {
       throw new RailError(refusal, `the rail refused this: ${message}`)

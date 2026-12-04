@@ -27,13 +27,22 @@ const sdk = vi.hoisted(() => ({
   loggers: [] as ((level: string, message: string) => void)[],
   depositSPL: vi.fn(),
   withdrawSPL: vi.fn(),
+  spent: new Set<string>(),
   async unspentNotes({ connection, storage }: NoteQuery) {
-    const dropped: string[] = JSON.parse(storage.getItem('dropped') ?? '[]')
-    const candidates = sdk.notes.map(String).filter((note) => !dropped.includes(note))
-    if (!candidates.length) return []
-    const spent: unknown[] = await connection.getMultipleAccountsInfo(candidates.map(() => ({}) as never))
-    storage.setItem('dropped', JSON.stringify([...dropped, ...candidates.filter((_, i) => spent[i] !== null)]))
-    return candidates.filter((_, i) => spent[i] === null).map((note) => ({ amount: { toString: () => note } }))
+    const offset = Number(storage.getItem('offset') ?? 0)
+    const cached: string[] = JSON.parse(storage.getItem('valid') ?? '[]')
+    const fresh = sdk.notes.slice(offset).map(String)
+    const pages = fresh.length ? fresh.map((note, i) => (i === fresh.length - 1 ? [note, ...cached] : [note])) : [cached]
+    const valid: string[] = []
+    for (const [i, page] of pages.entries()) {
+      if (page.length) {
+        const spent: unknown[] = await connection.getMultipleAccountsInfo(page as never)
+        valid.push(...page.filter((_, j) => spent[j] === null))
+      }
+      storage.setItem('offset', String(offset + Math.min(i + 1, fresh.length)))
+    }
+    storage.setItem('valid', JSON.stringify(valid))
+    return valid.map((note) => ({ amount: { toString: () => note } }))
   },
 }))
 
@@ -61,6 +70,7 @@ const ORIGIN = 'https://nameless.trade'
 const RAIL_TABLE = new PublicKey('HEN49U2ySJ85Vc78qprSW9y6mFDhs1NczRxyppNHjofe')
 const BLOCKHASH = { blockhash: key().toBase58(), lastValidBlockHeight: 1_234 }
 const SIGNATURE = new Uint8Array(64).fill(9)
+const unspentUnlessSpent = async (notes: string[]) => notes.map((note) => (sdk.spent.has(note) ? {} : null))
 
 describe('privacy cash adapter', () => {
   let mainKey: KeyPairSigner
@@ -122,13 +132,14 @@ describe('privacy cash adapter', () => {
     sdk.rate = 0.0035
     sdk.rent = 0.4091491035163644
     sdk.notes = [1_000_000n * USDC]
+    sdk.spent = new Set()
     sdk.configDown = false
     sdk.pending = false
     sdk.keys = []
     sdk.relayed = []
     ownerRpc.getMultipleAccountsInfo.mockReset()
     recipientRpc.getMultipleAccountsInfo.mockReset()
-    recipientRpc.getMultipleAccountsInfo.mockImplementation(async (keys: unknown[]) => keys.map(() => null))
+    recipientRpc.getMultipleAccountsInfo.mockImplementation(unspentUnlessSpent)
     sdk.depositSPL.mockReset()
     sdk.withdrawSPL.mockReset()
     sdk.withdrawSPL.mockImplementation(async (params) => {
@@ -174,7 +185,7 @@ describe('privacy cash adapter', () => {
   it.each([
     ['an origin with a path', { origin: `${ORIGIN}/` }],
     ['a plan id that injects a line', { plan: 'p1\nURI: https://evil.example' }],
-    ['one RPC for both sides', { connections: { owner: ownerRpc, recipient: { ...recipientRpc, rpcEndpoint: ownerRpc.rpcEndpoint } } }],
+    ['one RPC provider for both sides', { connections: { owner: ownerRpc, recipient: { ...recipientRpc, rpcEndpoint: `${ownerRpc.rpcEndpoint}/?api-key=other` } } }],
     ['nothing to keep out', { keepOut: [] }],
   ])('refuses %s before asking the owner to sign', async (_, overrides) => {
     await expect(privacyCash.open(owner, options(overrides) as Parameters<typeof privacyCash.open>[1])).rejects.toThrow()
@@ -243,8 +254,17 @@ describe('privacy cash adapter', () => {
       recipientRpc.getMultipleAccountsInfo.mockRejectedValue(new Error('503'))
       await expect(session.balance()).rejects.toMatchObject({ outcome: 'failed', message: expect.stringContaining('503') })
       expect(recipientRpc.getMultipleAccountsInfo).toHaveBeenCalledTimes(3)
-      recipientRpc.getMultipleAccountsInfo.mockImplementation(async (keys: unknown[]) => keys.map(() => null))
+      recipientRpc.getMultipleAccountsInfo.mockImplementation(unspentUnlessSpent)
       expect(await session.balance()).toBe(1_000_000n * USDC)
+    })
+
+    it('rescans from the start after a failed page so notes on earlier pages are not lost', async () => {
+      sdk.notes = [10n * USDC, 20n * USDC]
+      const session = await open()
+      recipientRpc.getMultipleAccountsInfo.mockImplementationOnce(unspentUnlessSpent).mockRejectedValue(new Error('503'))
+      await expect(session.balance()).rejects.toMatchObject({ outcome: 'failed' })
+      recipientRpc.getMultipleAccountsInfo.mockImplementation(unspentUnlessSpent)
+      expect(await session.balance()).toBe(30n * USDC)
     })
 
     it('times out a lookup that never answers', async () => {
@@ -273,9 +293,26 @@ describe('privacy cash adapter', () => {
     const session = await open()
     const amount = 100n * USDC
     sdk.withdrawSPL.mockResolvedValueOnce({ isPartial: true, tx: 'partial-sig', base_units: Number(amount) })
-    await expect(session.withdrawTo(aliasAddress, amount)).rejects.toMatchObject({ outcome: 'unknown', message: expect.stringContaining('partial-sig') })
+    await expect(session.withdrawTo(aliasAddress, amount)).rejects.toMatchObject({ outcome: 'unknown', tx: 'partial-sig' })
     sdk.withdrawSPL.mockResolvedValueOnce({ isPartial: false, tx: 'off-sig', base_units: Number(amount + 1n) })
-    await expect(session.withdrawTo(aliasAddress, amount)).rejects.toMatchObject({ outcome: 'unknown' })
+    await expect(session.withdrawTo(aliasAddress, amount)).rejects.toMatchObject({ outcome: 'unknown', tx: 'off-sig' })
+    sdk.withdrawSPL.mockRejectedValueOnce(Object.assign(new Error('may have been submitted'), { code: 'TRANSACTION_STATUS_UNKNOWN', signature: 'relayed-sig' }))
+    await expect(session.withdrawTo(aliasAddress, amount)).rejects.toMatchObject({ outcome: 'unknown', tx: 'relayed-sig' })
+  })
+
+  it('runs one note scan or withdrawal at a time per session', async () => {
+    let inFlight = 0
+    let most = 0
+    recipientRpc.getMultipleAccountsInfo.mockImplementation(async (notes: string[]) => {
+      most = Math.max(most, ++inFlight)
+      await new Promise((resolve) => setTimeout(resolve, 5))
+      inFlight--
+      return unspentUnlessSpent(notes)
+    })
+    const session = await open()
+    const [a, b, sent] = await Promise.all([session.balance(), session.balance(), session.withdrawTo(aliasAddress, 100n * USDC)])
+    expect([a, b, sent]).toEqual([1_000_000n * USDC, 1_000_000n * USDC, 'sig'])
+    expect(most).toBe(1)
   })
 
   it('waits for a withdrawal the rail has not indexed yet to show in the balance', async () => {
@@ -288,7 +325,8 @@ describe('privacy cash adapter', () => {
     const sending = session.withdrawTo(aliasAddress, amount).then(() => (done = true))
     await vi.advanceTimersByTimeAsync(10_000)
     expect(done).toBe(false)
-    sdk.notes = [1_000_000n * USDC - gross]
+    sdk.spent.add(String(1_000_000n * USDC))
+    sdk.notes.push(1_000_000n * USDC - gross)
     await vi.advanceTimersByTimeAsync(3_000)
     await sending
     expect(done).toBe(true)
@@ -326,6 +364,7 @@ describe('privacy cash adapter', () => {
         const { blockhash } = await params.connection.getLatestBlockhash()
         await params.transactionSigner(build(blockhash))
         sdk.relayed.push(params.base_units)
+        sdk.notes.push(BigInt(params.base_units))
         return { tx: 'deposit-sig', indexingPending: sdk.pending }
       })
     const railAccount = () => {
@@ -423,14 +462,11 @@ describe('privacy cash adapter', () => {
       await expect((await open()).deposit(10n * USDC, onSigned)).rejects.toMatchObject({ outcome: 'unknown' })
     })
 
-    it('reports a landed deposit the rail has not indexed within a minute as unknown', async () => {
+    it("returns a deposit the rail is still indexing without scanning notes on the recipient RPC", async () => {
       sdk.pending = true
       sdkDeposits((blockhash) => depositTx(railAccount(), RAIL_TABLE, blockhash))
-      const session = await open()
-      vi.useFakeTimers()
-      const result = session.deposit(10n * USDC, onSigned).catch((e) => e)
-      await vi.advanceTimersByTimeAsync(61_000)
-      expect(await result).toMatchObject({ outcome: 'unknown', message: expect.stringContaining('deposit-sig') })
+      expect(await (await open()).deposit(10n * USDC, onSigned)).toBe('deposit-sig')
+      expect(recipientRpc.getMultipleAccountsInfo).not.toHaveBeenCalled()
     })
 
     it('refuses an amount the SDK would round as a float', async () => {

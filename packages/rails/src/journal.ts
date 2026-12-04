@@ -1,4 +1,4 @@
-import type { Connection } from '@solana/web3.js'
+import type { Connection, SignatureStatus } from '@solana/web3.js'
 import { RailError, type Signed } from './rail.ts'
 
 type OpState = 'planned' | 'submitting' | 'done' | 'refused' | 'failed' | 'unknown'
@@ -10,6 +10,7 @@ interface Claim {
   delta: bigint
   at: number
   signed?: Signed
+  tx?: string
 }
 
 export interface Op {
@@ -22,6 +23,8 @@ export interface Op {
   doneAt?: number
 }
 
+type Statuses = Pick<Connection, 'getSignatureStatuses'>
+
 export interface Journal {
   add(ops: Op[]): Promise<void>
   resume(): Promise<Op[]>
@@ -30,17 +33,25 @@ export interface Journal {
     expected: { railBalance: bigint; delta: bigint },
     send: (onSigned: (signed: Signed) => Promise<void>) => Promise<unknown>,
   ): Promise<void>
-  settle(id: string, now: { railBalance: bigint; owner: Pick<Connection, 'getBlockHeight' | 'getSignatureStatuses'> }): Promise<OpState>
+  settle(
+    id: string,
+    now: { owner: Statuses & Pick<Connection, 'getBlockHeight'> } | { railBalance: bigint; recipient: Statuses },
+  ): Promise<OpState>
   clear(): Promise<void>
+  close(): Promise<void>
 }
 
 const STORE = 'ops'
 const SETTLE_AFTER_MS = 5 * 60_000
 
 export async function openJournal(name: string): Promise<Journal> {
+  const release = await lock(name)
   const opening = indexedDB.open(name, 1)
   opening.onupgradeneeded = () => opening.result.createObjectStore(STORE, { keyPath: 'id' })
-  const db = await request(opening)
+  const db = await request(opening).catch(async (error) => {
+    await release()
+    throw error
+  })
   const store = () => db.transaction(STORE, 'readwrite', { durability: 'strict' }).objectStore(STORE)
 
   async function update(id: string, changes: Partial<Op>) {
@@ -79,33 +90,39 @@ export async function openJournal(name: string): Promise<Journal> {
       if (open) throw new Error(`op ${open.id} is ${open.state}; settle it before running another`)
       const op = list.find((op) => op.id === id)
       if (op?.state !== 'planned' && op?.state !== 'failed') throw new Error(`op ${id} is ${op?.state ?? 'missing'}, not planned or failed`)
-      const claim = { railBalance, delta, at: Date.now() }
+      const claim: Claim = { railBalance, delta, at: Date.now() }
       ops.put({ ...op, state: 'submitting', claim })
       await committed(ops.transaction)
       try {
-        await send((signed) => update(id, { claim: { ...claim, signed } }))
+        await send(async (signed) => {
+          claim.signed = signed
+          await update(id, { claim })
+        })
       } catch (error) {
-        await finish(id, error instanceof RailError ? error.outcome : 'unknown')
+        if (error instanceof RailError && error.tx) claim.tx = error.tx
+        await update(id, { state: error instanceof RailError ? error.outcome : 'unknown', claim })
         throw error
       }
       await finish(id, 'done')
     },
 
-    async settle(id, { railBalance: now, owner }) {
+    async settle(id, now) {
       const op = (await request(store().get(id))) as Op | undefined
       if (op?.state !== 'unknown' || !op.claim) throw new Error(`op ${id} is ${op?.state ?? 'missing'}, not unknown`)
-      const { railBalance, delta, at, signed } = op.claim
+      const { railBalance, delta, at, signed, tx } = op.claim
       if (op.action.kind === 'deposit') {
+        if (!('owner' in now)) throw new Error(`op ${id} is a deposit: settle it on the owner's RPC`)
         if (!signed) return finish(id, Date.now() - at >= SETTLE_AFTER_MS ? 'failed' : 'unknown')
-        const height = await owner.getBlockHeight('finalized')
-        const {
-          value: [status],
-        } = await owner.getSignatureStatuses([signed.signature], { searchTransactionHistory: true })
-        if (status?.confirmationStatus === 'confirmed' || status?.confirmationStatus === 'finalized') return finish(id, status.err ? 'failed' : 'done')
+        const height = await now.owner.getBlockHeight('finalized')
+        const status = await statusOf(now.owner, signed.signature)
+        if (landed(status)) return finish(id, status.err ? 'failed' : 'done')
         return finish(id, !status && height > signed.lastValidBlockHeight ? 'failed' : 'unknown')
       }
-      if (now === railBalance + delta) return finish(id, 'done')
-      return finish(id, now === railBalance && Date.now() - at >= SETTLE_AFTER_MS ? 'failed' : 'unknown')
+      if (!('recipient' in now)) throw new Error(`op ${id} is a withdrawal: settle it on the recipient's RPC`)
+      const status = tx ? await statusOf(now.recipient, tx) : null
+      if (landed(status)) return finish(id, status.err ? 'failed' : 'done')
+      if (now.railBalance === railBalance + delta) return finish(id, 'done')
+      return finish(id, now.railBalance === railBalance && Date.now() - at >= SETTLE_AFTER_MS ? 'failed' : 'unknown')
     },
 
     async clear() {
@@ -113,7 +130,38 @@ export async function openJournal(name: string): Promise<Journal> {
       ops.clear()
       await committed(ops.transaction)
     },
+
+    async close() {
+      db.close()
+      await release()
+    },
   }
+}
+
+async function statusOf(chain: Statuses, signature: string) {
+  const {
+    value: [status],
+  } = await chain.getSignatureStatuses([signature], { searchTransactionHistory: true })
+  return status ?? null
+}
+
+function landed(status: SignatureStatus | null): status is SignatureStatus {
+  return status?.confirmationStatus === 'confirmed' || status?.confirmationStatus === 'finalized'
+}
+
+function lock(name: string): Promise<() => Promise<void>> {
+  return new Promise((resolve, reject) => {
+    const held = navigator.locks.request(`journal:${name}`, { ifAvailable: true }, (lock) => {
+      if (!lock) throw new Error(`journal ${name} is open in another tab`)
+      return new Promise<void>((release) =>
+        resolve(async () => {
+          release()
+          await held
+        }),
+      )
+    })
+    held.catch(reject)
+  })
 }
 
 function request<T>(req: IDBRequest<T>): Promise<T> {
