@@ -1,3 +1,4 @@
+mod checks;
 mod error;
 mod instructions;
 pub mod state;

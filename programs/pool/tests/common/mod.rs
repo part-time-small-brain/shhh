@@ -1,0 +1,243 @@
+use std::path::PathBuf;
+
+use borsh::{BorshSerialize, to_vec};
+use phoenix_rise::accounts::trader::TraderHeader;
+use phoenix_rise::ix::constants::{
+    EMBER_PROGRAM_ID, PHOENIX_GLOBAL_CONFIGURATION, PHOENIX_LOG_AUTHORITY, PHOENIX_PROGRAM_ID,
+    SPL_TOKEN_PROGRAM_ID, SYSTEM_PROGRAM_ID, compute_discriminant,
+};
+use phoenix_rise::ix::register_trader::{RegisterTraderParams, create_register_trader_ix};
+use phoenix_rise_litesvm_test::{
+    SdkLocalnetContext, SdkLocalnetProgram, default_sdk_localnet_fixture, find_sdk_localnet_program_paths,
+    parse_pubkey, parse_pubkeys,
+};
+use pool::state::{Account, POOL_SEED, Pool, USER_SEED, UserAccount};
+use solana_account::Account as SolanaAccount;
+use solana_instruction::{AccountMeta, Instruction};
+use solana_pubkey::Pubkey;
+
+pub const DEPOSIT: u64 = 5_000_000;
+pub const MAINNET_DEPOSIT_COOLDOWN_SLOTS: u64 = 0;
+const DEPOSIT_COOLDOWN_OFFSET: usize = 512;
+
+pub fn set_deposit_cooldown(context: &mut SdkLocalnetContext, slots: u64) {
+    let mut account = context.svm.get_account(&PHOENIX_GLOBAL_CONFIGURATION).unwrap();
+    account.data[DEPOSIT_COOLDOWN_OFFSET..DEPOSIT_COOLDOWN_OFFSET + 8].copy_from_slice(&slots.to_le_bytes());
+    context
+        .svm
+        .set_account(*PHOENIX_GLOBAL_CONFIGURATION, account)
+        .unwrap();
+}
+
+pub struct Harness {
+    pub context: SdkLocalnetContext,
+    pub program_id: Pubkey,
+    pub pool: Pubkey,
+    pub pool_trader: Pubkey,
+    pub pool_usdc: Pubkey,
+    pub pool_phoenix: Pubkey,
+}
+
+fn pool_so() -> PathBuf {
+    std::env::var("POOL_SO")
+        .map(PathBuf::from)
+        .unwrap_or_else(|_| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/deploy/pool.so"))
+}
+
+pub fn trader_pda(authority: &Pubkey) -> Pubkey {
+    Pubkey::find_program_address(&[b"trader", authority.as_ref(), &[0, 0]], &PHOENIX_PROGRAM_ID).0
+}
+
+pub fn user_pda(program_id: &Pubkey, alias: &Pubkey) -> Pubkey {
+    Pubkey::find_program_address(&[USER_SEED, alias.as_ref()], program_id).0
+}
+
+fn token_account(mint: &Pubkey, owner: &Pubkey) -> SolanaAccount {
+    let mut data = vec![0u8; 165];
+    data[..32].copy_from_slice(mint.as_ref());
+    data[32..64].copy_from_slice(owner.as_ref());
+    data[108] = 1;
+    SolanaAccount {
+        lamports: 2_039_280,
+        data,
+        owner: SPL_TOKEN_PROGRAM_ID,
+        executable: false,
+        rent_epoch: 0,
+    }
+}
+
+impl Harness {
+    pub fn new() -> Self {
+        let program_paths =
+            find_sdk_localnet_program_paths().expect("Phoenix programs: set PHOENIX_MAINNET_BPF_PROGRAMS=1");
+        let so = pool_so();
+        assert!(
+            so.exists(),
+            "build the program first: cargo build-sbf --arch v3 (missing {})",
+            so.display()
+        );
+        let fixture = default_sdk_localnet_fixture().expect("fixture");
+        let program_id = Pubkey::new_from_array(pool::ID);
+        let mut context = SdkLocalnetContext::new_with_programs(
+            fixture,
+            program_paths,
+            [SdkLocalnetProgram::new(program_id, so)],
+        );
+        context.execute_setup();
+        context.svm.warp_to_slot(200);
+        set_deposit_cooldown(&mut context, MAINNET_DEPOSIT_COOLDOWN_SLOTS);
+
+        let pool = Pubkey::find_program_address(&[POOL_SEED], &program_id).0;
+        let pool_trader = trader_pda(&pool);
+        let register = RegisterTraderParams::builder()
+            .payer(context.signer_pubkey("payer"))
+            .trader(pool)
+            .trader_account(pool_trader)
+            .max_positions(128)
+            .trader_pda_index(0)
+            .subaccount_index(0)
+            .build()
+            .expect("register params");
+        let register = create_register_trader_ix(register).expect("register ix");
+        context.send_instructions(vec![register.into()], "payer", "register-pool-trader");
+
+        let pool_usdc = Pubkey::new_unique();
+        let pool_phoenix = Pubkey::new_unique();
+        context
+            .svm
+            .set_account(pool_usdc, token_account(&context.fake_usdc_mint(), &pool))
+            .unwrap();
+        context
+            .svm
+            .set_account(
+                pool_phoenix,
+                token_account(&context.phoenix_collateral_mint(), &pool),
+            )
+            .unwrap();
+
+        Self {
+            context,
+            program_id,
+            pool,
+            pool_trader,
+            pool_usdc,
+            pool_phoenix,
+        }
+    }
+
+    pub fn ix<A: BorshSerialize>(&self, name: &str, args: &A, accounts: Vec<AccountMeta>) -> Instruction {
+        let mut data = compute_discriminant(&format!("global:{name}")).to_vec();
+        data.extend(to_vec(args).unwrap());
+        Instruction {
+            program_id: self.program_id,
+            accounts,
+            data,
+        }
+    }
+
+    pub fn init_pool(&self, admin: Pubkey, user_cap: u64, pool_cap: u64) -> Instruction {
+        self.ix(
+            "init_pool",
+            &(user_cap, pool_cap),
+            vec![
+                AccountMeta::new(admin, true),
+                AccountMeta::new(self.pool, false),
+                AccountMeta::new_readonly(self.pool_trader, false),
+                AccountMeta::new_readonly(SYSTEM_PROGRAM_ID, false),
+            ],
+        )
+    }
+
+    pub fn open_user(&self, alias: Pubkey, payer: Pubkey) -> Instruction {
+        self.ix(
+            "open_user",
+            &(),
+            vec![
+                AccountMeta::new_readonly(alias, true),
+                AccountMeta::new(payer, true),
+                AccountMeta::new(user_pda(&self.program_id, &alias), false),
+                AccountMeta::new_readonly(SYSTEM_PROGRAM_ID, false),
+            ],
+        )
+    }
+
+    fn tail(&self) -> (u8, u8, Vec<AccountMeta>) {
+        let addresses = &self.context.fixture.addresses;
+        let gti = parse_pubkeys(&addresses.global_trader_index);
+        let atb = parse_pubkeys(&addresses.active_trader_buffer);
+        let metas = gti
+            .iter()
+            .chain(atb.iter())
+            .map(|key| AccountMeta::new(*key, false))
+            .collect();
+        (gti.len() as u8, atb.len() as u8, metas)
+    }
+
+    fn money_accounts(&self, alias: Pubkey, user: Pubkey, alias_usdc: Pubkey) -> Vec<AccountMeta> {
+        let addresses = &self.context.fixture.addresses;
+        vec![
+            AccountMeta::new_readonly(alias, true),
+            AccountMeta::new(user, false),
+            AccountMeta::new(self.pool, false),
+            AccountMeta::new(alias_usdc, false),
+            AccountMeta::new(self.pool_usdc, false),
+            AccountMeta::new(self.pool_phoenix, false),
+            AccountMeta::new_readonly(self.context.fake_usdc_mint(), false),
+            AccountMeta::new(self.context.phoenix_collateral_mint(), false),
+            AccountMeta::new_readonly(EMBER_PROGRAM_ID, false),
+            AccountMeta::new_readonly(parse_pubkey(&addresses.ember_state).unwrap(), false),
+            AccountMeta::new(parse_pubkey(&addresses.ember_vault).unwrap(), false),
+            AccountMeta::new_readonly(SPL_TOKEN_PROGRAM_ID, false),
+            AccountMeta::new_readonly(*PHOENIX_PROGRAM_ID, false),
+            AccountMeta::new_readonly(*PHOENIX_LOG_AUTHORITY, false),
+            AccountMeta::new(*PHOENIX_GLOBAL_CONFIGURATION, false),
+            AccountMeta::new(self.pool_trader, false),
+            AccountMeta::new(parse_pubkey(&addresses.global_vault).unwrap(), false),
+        ]
+    }
+
+    pub fn deposit(&self, alias: Pubkey, user: Pubkey, alias_usdc: Pubkey, amount: u64) -> Instruction {
+        let (gti, atb, tail) = self.tail();
+        let mut accounts = self.money_accounts(alias, user, alias_usdc);
+        accounts.extend(tail);
+        self.ix("deposit", &(amount, gti, atb), accounts)
+    }
+
+    pub fn withdraw(&self, alias: Pubkey, user: Pubkey, destination: Pubkey, amount: u64) -> Instruction {
+        let addresses = &self.context.fixture.addresses;
+        let (gti, atb, tail) = self.tail();
+        let mut accounts = self.money_accounts(alias, user, destination);
+        accounts.push(AccountMeta::new(
+            parse_pubkey(&addresses.perp_asset_map).unwrap(),
+            false,
+        ));
+        accounts.push(AccountMeta::new(
+            parse_pubkey(&addresses.withdraw_queue).unwrap(),
+            false,
+        ));
+        accounts.extend(tail);
+        self.ix("withdraw", &(amount, gti, atb), accounts)
+    }
+
+    pub fn pool_state(&self) -> Pool {
+        bytemuck::pod_read_unaligned(&self.context.account_data(&self.pool))
+    }
+
+    pub fn user_state(&self, alias: &Pubkey) -> UserAccount {
+        let data = self.context.account_data(&user_pda(&self.program_id, alias));
+        bytemuck::pod_read_unaligned(&data)
+    }
+
+    pub fn pool_trader_collateral(&self) -> i64 {
+        let data = self.context.account_data(&self.pool_trader);
+        TraderHeader::try_read_from_account_bytes(&data)
+            .unwrap()
+            .trader_state
+            .quote_lot_collateral
+            .as_inner()
+    }
+
+    pub fn user_discriminator_ok(&self, alias: &Pubkey) -> bool {
+        self.context.account_data(&user_pda(&self.program_id, alias))[..8] == UserAccount::discriminator()
+    }
+}

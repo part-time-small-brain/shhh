@@ -29,13 +29,14 @@ pnpm install
 pnpm -r typecheck
 pnpm -r test
 
-cargo test -p pool
+cargo test -p pool --lib
 cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all
+cargo build-sbf --arch v3 --manifest-path programs/pool/Cargo.toml
 PHOENIX_MAINNET_BPF_PROGRAMS=1 cargo test -p pool --test '*'
 ```
 
-The last command fetches Phoenix's mainnet programs and only works locally; CI uses dumped programs (see `.research/plan.md`).
+The integration tests load `target/deploy/pool.so` (build it first) and fetch Phoenix's mainnet programs, so they run locally only. CI runs the unit tests. The tests set Phoenix's deposit cooldown to mainnet's value (0 slots on 2026-12-04).
 
 Toolchain: Node 24, pnpm, Rust and Solana toolchain versions per `.research/solana-programs.md`. Program tests run in LiteSVM against Phoenix's mainnet programs (see `Ellipsis-Labs/rise-public/rust/litesvm-test`).
 

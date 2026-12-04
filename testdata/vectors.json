@@ -200,5 +200,113 @@
       ]
     }
   },
-  "instructions": {}
+  "instructions": {
+    "init_pool": {
+      "args": [
+        [
+          "user_cap",
+          "u64"
+        ],
+        [
+          "pool_cap",
+          "u64"
+        ]
+      ],
+      "accounts": [
+        "admin (signer, w, pays rent)",
+        "pool (w)",
+        "pool_phoenix_trader (registered with authority = pool)",
+        "system_program"
+      ]
+    },
+    "open_user": {
+      "args": [],
+      "accounts": [
+        "alias (signer)",
+        "payer (signer, w)",
+        "user_account (w)",
+        "system_program"
+      ]
+    },
+    "deposit": {
+      "args": [
+        [
+          "amount",
+          "u64 usdc atoms"
+        ],
+        [
+          "global_trader_index_count",
+          "u8"
+        ],
+        [
+          "active_trader_buffer_count",
+          "u8"
+        ]
+      ],
+      "accounts": [
+        "alias (signer)",
+        "user_account (w)",
+        "pool (w)",
+        "alias_usdc | destination_usdc (w)",
+        "pool_usdc (w, token owner = pool)",
+        "pool_phoenix (w, canonical mint, owner = pool)",
+        "usdc_mint",
+        "canonical_mint (w)",
+        "ember_program",
+        "ember_state",
+        "ember_vault (w)",
+        "token_program",
+        "phoenix_program",
+        "phoenix_log_authority",
+        "phoenix_global_config (w)",
+        "pool_phoenix_trader (w)",
+        "phoenix_global_vault (w)",
+        "...global_trader_index (w)",
+        "...active_trader_buffer (w)"
+      ]
+    },
+    "withdraw": {
+      "args": [
+        [
+          "amount",
+          "u64 usdc atoms"
+        ],
+        [
+          "global_trader_index_count",
+          "u8"
+        ],
+        [
+          "active_trader_buffer_count",
+          "u8"
+        ]
+      ],
+      "accounts": [
+        "alias (signer)",
+        "user_account (w)",
+        "pool (w)",
+        "alias_usdc | destination_usdc (w)",
+        "pool_usdc (w, token owner = pool)",
+        "pool_phoenix (w, canonical mint, owner = pool)",
+        "usdc_mint",
+        "canonical_mint (w)",
+        "ember_program",
+        "ember_state",
+        "ember_vault (w)",
+        "token_program",
+        "phoenix_program",
+        "phoenix_log_authority",
+        "phoenix_global_config (w)",
+        "pool_phoenix_trader (w)",
+        "phoenix_global_vault (w)",
+        "phoenix_perp_asset_map (w)",
+        "phoenix_withdraw_queue (w)",
+        "...global_trader_index (w)",
+        "...active_trader_buffer (w)"
+      ]
+    }
+  },
+  "notes": [
+    "collateral and caps are in Phoenix quote lots; deposit credits the exact Phoenix collateral delta, withdraw debits it (Phoenix fees included)",
+    "pool USDC and canonical token accounts can be any token accounts owned by the pool PDA; the program checks the owner"
+  ]
 }

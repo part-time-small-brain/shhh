@@ -27,3 +27,9 @@ level = "allow"
 
 [dev-dependencies]
 serde_json = "1"
+phoenix-rise = { version = "=0.15.0", default-features = false, features = ["core"] }
+phoenix-rise-litesvm-test = "=0.15.0"
+solana-account = "4"
+solana-clock = "3"
+solana-instruction = { version = "3.4", default-features = false, features = ["std"] }
+solana-transaction-error = "3.3"
