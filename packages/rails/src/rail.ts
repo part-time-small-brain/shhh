@@ -9,7 +9,7 @@ export interface RailOwner {
 }
 
 export interface RailOptions {
-  connection: Connection
+  connections: { owner: Connection; recipient: Connection }
   keyBasePath: string
   keepOut: readonly Address[]
 }

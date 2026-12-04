@@ -17,6 +17,7 @@ import { RailError, type RailOwner } from './rail.ts'
 const RATE = 0.0035
 const RENT = 0.4091491035163644
 const sdk = vi.hoisted(() => ({
+  rate: 0,
   notes: [] as bigint[],
   depositSPL: vi.fn(),
   withdrawSPL: vi.fn(),
@@ -28,13 +29,13 @@ vi.mock('privacycash/utils', () => ({
     deriveEncryptionKeyFromSignature() {}
   },
   getConfig: async (key: string) =>
-    ({ withdraw_fee_rate: RATE, rent_fees: { usdc: RENT }, minimum_withdrawal: { usdc: 2 } })[key],
+    ({ withdraw_fee_rate: sdk.rate, rent_fees: { usdc: RENT }, minimum_withdrawal: { usdc: 2 } })[key],
   getUtxosSPL: async () => sdk.notes.map((n) => ({ amount: { toString: () => n.toString() } })),
   depositSPL: sdk.depositSPL,
   withdrawSPL: sdk.withdrawSPL,
 }))
 
-const sdkReceives = (gross: bigint) => gross - BigInt(Math.floor(Number(gross) * RATE + 1e6 * RENT))
+const sdkReceives = (gross: bigint) => gross - BigInt(Math.floor(Number(gross) * sdk.rate + 1e6 * RENT))
 const key = () => Keypair.generate().publicKey
 const USDC = 1_000_000n
 
@@ -57,11 +58,13 @@ describe('privacy cash adapter', () => {
       value: tables[k.toBase58()] ? new AddressLookupTableAccount({ key: k, state: lookupState(tables[k.toBase58()]!) }) : null,
     }),
   } as unknown as Connection
-  const open = () => privacyCash.open(owner, { connection, keyBasePath: '/circuit2', keepOut: [alias.toBase58() as Address] })
+  const recipientConnection = {} as Connection
+  const open = () => privacyCash.open(owner, { connections: { owner: connection, recipient: recipientConnection }, keyBasePath: '/circuit2', keepOut: [alias.toBase58() as Address] })
 
   beforeEach(() => {
     signed = []
     tables = {}
+    sdk.rate = RATE
     sdk.notes = [1_000n * USDC]
     sdk.depositSPL.mockReset()
     sdk.withdrawSPL.mockReset()
@@ -83,6 +86,23 @@ describe('privacy cash adapter', () => {
     expect(call.base_units).toBe(Number(chunk!.gross))
     expect(call.recipient.toBase58()).toBe(alias.toBase58())
     expect(call).not.toHaveProperty('referralId')
+  })
+
+  it('keeps the owner RPC out of the withdrawal and the recipient RPC out of the deposit', async () => {
+    const session = await open()
+    sdk.depositSPL.mockResolvedValueOnce({ tx: 'deposit-sig' })
+    await session.deposit(10n * USDC)
+    await session.withdrawTo(alias.toBase58() as Address, planFunding(1_000n * USDC, 'fast', await session.terms())[0]!)
+    expect(sdk.depositSPL.mock.calls[0]![0].connection).toBe(connection)
+    expect(sdk.withdrawSPL.mock.calls[0]![0].connection).toBe(recipientConnection)
+  })
+
+  it('refuses a chunk planned under fees the rail no longer charges', async () => {
+    const session = await open()
+    const chunk = planFunding(1_000n * USDC, 'fast', await session.terms())[0]!
+    sdk.rate = 0.004
+    await expect(session.withdrawTo(alias.toBase58() as Address, chunk)).rejects.toMatchObject({ outcome: 'failed' })
+    expect(sdk.withdrawSPL).not.toHaveBeenCalled()
   })
 
   it("refuses to withdraw to the depositing wallet or its USDC account", async () => {
@@ -115,7 +135,8 @@ describe('privacy cash adapter', () => {
     [new Error('High risk address'), 'refused'],
     [Object.assign(new Error('failed on-chain'), { code: 'TRANSACTION_FAILED' }), 'failed'],
     [Object.assign(new Error('may have been submitted'), { code: 'TRANSACTION_STATUS_UNKNOWN' }), 'unknown'],
-    [new Error('fetch failed'), 'unknown'],
+    [Object.assign(new Error('risk check timed out'), { code: 'TRANSACTION_STATUS_UNKNOWN' }), 'unknown'],
+    [new Error('fetch failed before submitting'), 'failed'],
   ])('maps the SDK error %s to %s', async (error, outcome) => {
     sdk.withdrawSPL.mockRejectedValueOnce(error)
     const session = await open()
@@ -153,12 +174,12 @@ describe('privacy cash adapter', () => {
     it('never lets the main wallet sign a deposit that loads the alias through a lookup table', async () => {
       tables[table.toBase58()] = [key(), alias]
       sdkSigns(depositTx(alias))
-      await expect((await open()).deposit(10n * USDC)).rejects.toThrow(alias.toBase58())
+      await expect((await open()).deposit(10n * USDC)).rejects.toMatchObject({ outcome: 'failed', message: expect.stringContaining(alias.toBase58()) })
       expect(signed).toHaveLength(0)
     })
 
     it('refuses an amount the SDK would round as a float', async () => {
-      await expect((await open()).deposit(2n ** 53n + 1n)).rejects.toThrow('out of range')
+      await expect((await open()).deposit(2n ** 53n + 1n)).rejects.toMatchObject({ outcome: 'failed', message: expect.stringContaining('out of range') })
       expect(sdk.depositSPL).not.toHaveBeenCalled()
     })
   })

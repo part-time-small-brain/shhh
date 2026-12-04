@@ -13,7 +13,7 @@ export const privacyCash: RailAdapter = {
   id: 'privacy-cash',
   hides: { link: true, amount: false },
 
-  async open(owner, { connection, keyBasePath, keepOut }) {
+  async open(owner, { connections, keyBasePath, keepOut }) {
     const encryptionService = new EncryptionService()
     encryptionService.deriveEncryptionKeyFromSignature(await owner.signMessage(SIGN_IN))
     const ownerLinks = await walletLinks(owner.address)
@@ -22,7 +22,7 @@ export const privacyCash: RailAdapter = {
       storage: memoryStorage(),
       keyBasePath,
       publicKey: new PublicKey(owner.address),
-      connection,
+      connection: connections.recipient,
       encryptionService,
       mintAddress: USDC,
     }
@@ -31,37 +31,42 @@ export const privacyCash: RailAdapter = {
       return (await getUtxosSPL(sdk)).map((utxo) => BigInt(utxo.amount.toString())).sort((a, b) => (b > a ? 1 : -1))
     }
 
+    async function terms() {
+      const rate = await getConfig('withdraw_fee_rate')
+      const rent = (await getConfig('rent_fees')).usdc
+      const min = (await getConfig('minimum_withdrawal')).usdc
+      if (!rent || !min) throw new Error('rail config has no USDC fees')
+      return {
+        minWithdrawal: BigInt(Math.round(min * USDC_UNITS)),
+        fee: (gross: bigint) => BigInt(Math.floor(Number(gross) * rate + USDC_UNITS * rent)),
+      }
+    }
+
     return {
+      terms,
+
       async balance() {
         return (await utxoAmounts()).reduce((sum, a) => sum + a, 0n)
       },
 
-      // The SDK caches /config for the page's lifetime, so these terms match the fee withdrawSPL charges
-      async terms() {
-        const rate = await getConfig('withdraw_fee_rate')
-        const rent = (await getConfig('rent_fees')).usdc
-        const min = (await getConfig('minimum_withdrawal')).usdc
-        if (rent === undefined || min === undefined) throw new Error('rail config has no USDC fees')
-        return {
-          minWithdrawal: BigInt(Math.round(min * USDC_UNITS)),
-          fee: (gross: bigint) => BigInt(Math.floor(Number(gross) * rate + USDC_UNITS * rent)),
-        }
-      },
-
       async deposit(amount) {
+        const baseUnits = units(amount)
         const transactionSigner = async (transaction: VersionedTransaction) => {
-          assertUnlinked(wire(transaction), keepOut, await lookupTables(connection, transaction))
+          assertUnlinked(wire(transaction), keepOut, await lookupTables(connections.owner, transaction))
           return owner.signTransaction(transaction)
         }
-        return (await rail(() => depositSPL({ ...sdk, base_units: units(amount), transactionSigner }))).tx
+        return (await rail(() => depositSPL({ ...sdk, connection: connections.owner, base_units: baseUnits, transactionSigner }))).tx
       },
 
       async withdrawTo(to, { amount, gross }) {
         if (ownerLinks.includes(to)) throw new RailError('failed', 'refusing to send rail funds back to the wallet that deposited them')
+        const baseUnits = units(gross)
+        const { fee } = await terms()
+        if (gross - fee(gross) !== amount) throw new RailError('failed', 'rail fees changed since this was planned; plan again')
         // withdrawSPL spends at most the two largest notes and silently sends less if they fall short
         const [first = 0n, second = 0n] = await utxoAmounts()
         if (first + second < gross) throw new RailError('failed', 'the two largest rail notes do not cover this withdrawal')
-        const result = await rail(() => withdrawSPL({ ...sdk, base_units: units(gross), recipient: new PublicKey(to) }))
+        const result = await rail(() => withdrawSPL({ ...sdk, base_units: baseUnits, recipient: new PublicKey(to) }))
         if (result.isPartial || BigInt(result.base_units) !== amount) {
           throw new RailError('unknown', `rail sent ${result.base_units} instead of ${amount} in ${result.tx}`)
         }
@@ -75,17 +80,19 @@ async function rail<T>(call: () => Promise<T>): Promise<T> {
   try {
     return await call()
   } catch (error) {
-    const { message, code } = error as { message?: string; code?: string }
-    if (/risk/i.test(message ?? '') || message?.trim().toLowerCase() === 'service rejected') {
+    const { message = String(error), code } = error as { message?: string; code?: string }
+    if (code === 'TRANSACTION_STATUS_UNKNOWN') throw new RailError('unknown', message)
+    if (code === 'TRANSACTION_FAILED') throw new RailError('failed', message)
+    if (/risk/i.test(message) || message.trim().toLowerCase() === 'service rejected') {
       throw new RailError('refused', `the rail refused this: ${message}`)
     }
-    if (code === 'TRANSACTION_FAILED') throw new RailError('failed', message ?? 'transaction failed')
-    throw new RailError('unknown', message ?? String(error))
+    // privacycash 1.3.3 codes every error raised after a transaction is submitted, so an uncoded one moved nothing
+    throw new RailError('failed', message)
   }
 }
 
 function units(amount: bigint): number {
-  if (amount <= 0n || amount > BigInt(Number.MAX_SAFE_INTEGER)) throw new Error(`amount out of range: ${amount}`)
+  if (amount <= 0n || amount > BigInt(Number.MAX_SAFE_INTEGER)) throw new RailError('failed', `amount out of range: ${amount}`)
   return Number(amount)
 }
 
