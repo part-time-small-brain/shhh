@@ -12,7 +12,7 @@ export interface WalletMessageSigner {
   signMessage(message: Uint8Array): Promise<Uint8Array>
 }
 
-export function aliasMessage(origin: string, index: number): Uint8Array {
+function aliasMessage(origin: string, index: number): Uint8Array {
   if (URL.parse(origin)?.origin !== origin) throw new Error(`not an origin: ${origin}`)
   if (!Number.isSafeInteger(index) || index < 0) throw new Error(`bad alias index: ${index}`)
   return new TextEncoder().encode(

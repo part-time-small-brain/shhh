@@ -1,6 +1,6 @@
 import { generateKeyPairSigner, type KeyPairSigner, signBytes } from '@solana/kit'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { aliasMessage, deriveAlias, type WalletMessageSigner } from './alias.ts'
+import { deriveAlias, type WalletMessageSigner } from './alias.ts'
 
 const ORIGIN = 'https://app.example'
 
@@ -60,12 +60,17 @@ describe('deriveAlias', () => {
   })
 })
 
-describe('aliasMessage', () => {
-  it.each(['app.example', 'https://app.example/', 'https://app.example/path', 'null', ''])('rejects origin %j', (origin) => {
-    expect(() => aliasMessage(origin, 0)).toThrow('not an origin')
+describe('alias message', () => {
+  let wallet: WalletMessageSigner
+  beforeAll(async () => {
+    wallet = walletOf(await generateKeyPairSigner())
   })
 
-  it.each([-1, 1.5, Number.NaN, 2 ** 53])('rejects index %d', (index) => {
-    expect(() => aliasMessage(ORIGIN, index)).toThrow('bad alias index')
+  it.each(['app.example', 'https://app.example/', 'https://app.example/path', 'null', ''])('rejects origin %j', async (origin) => {
+    await expect(deriveAlias(wallet, origin, 0)).rejects.toThrow('not an origin')
+  })
+
+  it.each([-1, 1.5, Number.NaN, 2 ** 53])('rejects index %d', async (index) => {
+    await expect(deriveAlias(wallet, ORIGIN, index)).rejects.toThrow('bad alias index')
   })
 })
