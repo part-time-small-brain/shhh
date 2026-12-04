@@ -45,7 +45,9 @@ fn check(h: &Harness, users: &[(Pubkey, &str)], step: usize) {
         .iter()
         .map(|(alias, _)| h.user_equity(alias, mark, cumulative))
         .sum::<i128>()
-        + i128::from(pool.insurance);
+        + i128::from(pool.insurance)
+        + i128::from(pool.protocol_fees)
+        + h.insurance_equity(0, mark, cumulative);
     assert_eq!(
         h.pool_trader_equity(mark, cumulative),
         owed,
@@ -56,24 +58,28 @@ fn check(h: &Harness, users: &[(Pubkey, &str)], step: usize) {
 #[test]
 fn random_sequences_keep_the_pool_solvent() {
     let mut liquidations = 0;
+    let mut orders = 0;
+    let mut adls = 0;
     for seed in 1..=8u64 {
         let mut rng = Lcg(seed);
         let mut h = Harness::new();
         let payer = h.context.signer_pubkey("payer");
         let init = h.init_pool(payer, u64::MAX, u64::MAX);
         let market = h.add_market(payer, BTC, "BTC", 2_000, 1_000);
-        h.context.send_instructions(vec![init, market], "payer", "init");
+        let fee = h.set_fee(payer, 5);
+        h.context
+            .send_instructions(vec![init, market, fee], "payer", "init");
         h.prime_market();
         let users = [
             (funded(&mut h, "taker0"), "taker0"),
             (funded(&mut h, "taker1"), "taker1"),
         ];
 
-        let mut landed = [0u32; 8];
+        let mut landed = [0u32; 9];
         for step in 0..30 {
             let (alias, actor) = users[rng.next(2) as usize];
             let other = users.iter().find(|(a, _)| *a != alias).unwrap().0;
-            let kind = rng.next(8) as usize;
+            let kind = rng.next(9) as usize;
             let tx = match kind {
                 0 | 1 => h.order(alias, BTC, "BTC", rng.next(2) == 0, 1 + rng.next(480), false),
                 2 => {
@@ -107,6 +113,17 @@ fn random_sequences_keep_the_pool_solvent() {
                         usdc,
                         1 + rng.next(DEPOSIT / 4),
                     )]
+                }
+                8 => {
+                    let base = h.pool_trader_base();
+                    if base == 0 {
+                        continue;
+                    }
+                    let lots = 1 + rng.next(base.unsigned_abs());
+                    let delta = if base > 0 { -(lots as i64) } else { lots as i64 };
+                    let price = h.mark("BTC") as u64;
+                    h.simulate_phoenix_close("BTC", delta, lots * price);
+                    vec![h.reconcile()]
                 }
                 7 => {
                     let usdc = parse_pubkey(&h.context.actor(actor).fake_usdc_token_account).unwrap();
@@ -158,13 +175,13 @@ fn random_sequences_keep_the_pool_solvent() {
             check(&h, &users, 30);
         }
         eprintln!(
-            "seed {seed} landed [open, open, reduce, deposit, withdraw, funding, liquidate, insurance] = {landed:?}"
+            "seed {seed} landed [open, open, reduce, deposit, withdraw, funding, liquidate, insurance, adl] = {landed:?}"
         );
-        assert!(
-            landed[0] + landed[1] + landed[2] >= 3,
-            "seed {seed}: too few orders landed"
-        );
+        orders += landed[0] + landed[1] + landed[2];
+        adls += landed[8];
         liquidations += landed[6];
     }
     assert!(liquidations > 0, "no liquidation landed in any seed");
+    assert!(orders >= 40, "too few orders landed: {orders}");
+    assert!(adls > 0, "no simulated ADL landed");
 }

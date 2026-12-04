@@ -7,8 +7,9 @@ use crate::PoolError;
 
 pub const POOL_SEED: &[u8] = b"pool";
 pub const USER_SEED: &[u8] = b"user";
-pub const MAX_MARKETS: usize = 4;
-pub const MAX_POSITIONS: usize = 4;
+pub const MAX_MARKETS: usize = 8;
+pub const MAX_POSITIONS: usize = 8;
+pub const VERSION: u8 = 1;
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Pod, Zeroable)]
@@ -27,22 +28,6 @@ pub struct MarketConfig {
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Pod, Zeroable)]
-pub struct Pool {
-    pub discriminator: [u8; 8],
-    pub admin: Pubkey,
-    pub phoenix_trader: Pubkey,
-    pub insurance: i64,
-    pub total_collateral: i64,
-    pub user_cap: u64,
-    pub pool_cap: u64,
-    pub paused: u8,
-    pub bump: u8,
-    pub _pad: [u8; 6],
-    pub markets: [MarketConfig; MAX_MARKETS],
-}
-
-#[repr(C)]
-#[derive(Clone, Copy, Debug, Pod, Zeroable)]
 pub struct Position {
     pub market_index: u8,
     pub _pad: [u8; 7],
@@ -53,19 +38,54 @@ pub struct Position {
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Pod, Zeroable)]
+pub struct MarketBook {
+    pub phoenix_base_lots: i64,
+    pub phoenix_virtual_quote_lots: i64,
+    pub phoenix_funding_snapshot: i64,
+    pub insurance: Position,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Pod, Zeroable)]
+pub struct Pool {
+    pub discriminator: [u8; 8],
+    pub version: u8,
+    pub paused: u8,
+    pub bump: u8,
+    pub _pad0: [u8; 5],
+    pub admin: Pubkey,
+    pub phoenix_trader: Pubkey,
+    pub insurance: i64,
+    pub total_collateral: i64,
+    pub protocol_fees: i64,
+    pub phoenix_collateral: i64,
+    pub user_cap: u64,
+    pub pool_cap: u64,
+    pub fee_bps: u16,
+    pub _pad1: [u8; 6],
+    pub markets: [MarketConfig; MAX_MARKETS],
+    pub books: [MarketBook; MAX_MARKETS],
+    pub _reserved: [u8; 256],
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Pod, Zeroable)]
 pub struct UserAccount {
     pub discriminator: [u8; 8],
+    pub version: u8,
+    pub bump: u8,
+    pub _pad: [u8; 6],
     pub owner: Pubkey,
     pub collateral: i64,
-    pub bump: u8,
-    pub _pad: [u8; 7],
     pub positions: [Position; MAX_POSITIONS],
+    pub _reserved: [u8; 64],
 }
 
 const _: () = assert!(size_of::<MarketConfig>() == 64);
-const _: () = assert!(size_of::<Pool>() == 368);
+const _: () = assert!(size_of::<MarketBook>() == 56);
+const _: () = assert!(size_of::<Pool>() == 1352);
 const _: () = assert!(size_of::<Position>() == 32);
-const _: () = assert!(size_of::<UserAccount>() == 184);
+const _: () = assert!(size_of::<UserAccount>() == 376);
 
 pub trait Account: Pod {
     const TAG: &'static str;
@@ -130,15 +150,20 @@ mod tests {
             size_of::<Pool>(),
             &[
                 ("discriminator", offset_of!(Pool, discriminator)),
+                ("version", offset_of!(Pool, version)),
+                ("paused", offset_of!(Pool, paused)),
+                ("bump", offset_of!(Pool, bump)),
                 ("admin", offset_of!(Pool, admin)),
                 ("phoenix_trader", offset_of!(Pool, phoenix_trader)),
                 ("insurance", offset_of!(Pool, insurance)),
                 ("total_collateral", offset_of!(Pool, total_collateral)),
+                ("protocol_fees", offset_of!(Pool, protocol_fees)),
+                ("phoenix_collateral", offset_of!(Pool, phoenix_collateral)),
                 ("user_cap", offset_of!(Pool, user_cap)),
                 ("pool_cap", offset_of!(Pool, pool_cap)),
-                ("paused", offset_of!(Pool, paused)),
-                ("bump", offset_of!(Pool, bump)),
+                ("fee_bps", offset_of!(Pool, fee_bps)),
                 ("markets", offset_of!(Pool, markets)),
+                ("books", offset_of!(Pool, books)),
             ],
         );
         assert_layout(
@@ -156,13 +181,30 @@ mod tests {
             ],
         );
         assert_layout(
+            "MarketBook",
+            size_of::<MarketBook>(),
+            &[
+                ("phoenix_base_lots", offset_of!(MarketBook, phoenix_base_lots)),
+                (
+                    "phoenix_virtual_quote_lots",
+                    offset_of!(MarketBook, phoenix_virtual_quote_lots),
+                ),
+                (
+                    "phoenix_funding_snapshot",
+                    offset_of!(MarketBook, phoenix_funding_snapshot),
+                ),
+                ("insurance", offset_of!(MarketBook, insurance)),
+            ],
+        );
+        assert_layout(
             "UserAccount",
             size_of::<UserAccount>(),
             &[
                 ("discriminator", offset_of!(UserAccount, discriminator)),
+                ("version", offset_of!(UserAccount, version)),
+                ("bump", offset_of!(UserAccount, bump)),
                 ("owner", offset_of!(UserAccount, owner)),
                 ("collateral", offset_of!(UserAccount, collateral)),
-                ("bump", offset_of!(UserAccount, bump)),
                 ("positions", offset_of!(UserAccount, positions)),
             ],
         );

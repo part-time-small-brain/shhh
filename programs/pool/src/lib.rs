@@ -3,6 +3,7 @@ mod error;
 mod instructions;
 pub mod market;
 pub mod math;
+pub mod phoenix;
 pub mod state;
 
 pub use error::PoolError;
@@ -26,10 +27,13 @@ enum PoolInstruction {
     PlaceMarketOrder,
     Liquidate,
     FundInsurance,
+    ClaimFees,
+    Reconcile,
+    CloseInsurancePosition,
 }
 
 impl PoolInstruction {
-    const ALL: [(Self, &'static str); 8] = [
+    const ALL: [(Self, &'static str); 11] = [
         (Self::InitPool, "global:init_pool"),
         (Self::SetConfig, "global:set_config"),
         (Self::OpenUser, "global:open_user"),
@@ -38,6 +42,9 @@ impl PoolInstruction {
         (Self::PlaceMarketOrder, "global:place_market_order"),
         (Self::Liquidate, "global:liquidate"),
         (Self::FundInsurance, "global:fund_insurance"),
+        (Self::ClaimFees, "global:claim_fees"),
+        (Self::Reconcile, "global:reconcile"),
+        (Self::CloseInsurancePosition, "global:close_insurance_position"),
     ];
 
     fn from_tag(tag: &[u8]) -> Option<Self> {
@@ -62,6 +69,11 @@ pub fn process_instruction(_program_id: &Pubkey, accounts: &[AccountInfo], data:
         PoolInstruction::PlaceMarketOrder => instructions::place_market_order::process(accounts, args),
         PoolInstruction::Liquidate => instructions::liquidate::process(accounts, args),
         PoolInstruction::FundInsurance => instructions::fund_insurance::process(accounts, args),
+        PoolInstruction::ClaimFees => instructions::claim_fees::process(accounts, args),
+        PoolInstruction::Reconcile => instructions::reconcile::process(accounts, args),
+        PoolInstruction::CloseInsurancePosition => {
+            instructions::close_insurance_position::process(accounts, args)
+        }
     }
 }
 

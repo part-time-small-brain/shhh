@@ -21,6 +21,7 @@ pub struct InitPoolArgs {
     pub pool_cap: u64,
 }
 
+#[inline(never)]
 pub fn process(accounts: &[AccountInfo], args: &[u8]) -> ProgramResult {
     let [admin, pool, phoenix_trader, system_program] = accounts else {
         return Err(ProgramError::NotEnoughAccountKeys);
@@ -41,7 +42,6 @@ pub fn process(accounts: &[AccountInfo], args: &[u8]) -> ProgramResult {
     if phoenix_trader.key() != &trader_key {
         return Err(PoolError::InvalidAccount.into());
     }
-    checks::trader_collateral(phoenix_trader, &pool_key)?;
 
     let bump_seed = [bump];
     let signer_seeds = seeds!(POOL_SEED, &bump_seed);
@@ -55,5 +55,7 @@ pub fn process(accounts: &[AccountInfo], args: &[u8]) -> ProgramResult {
     state.user_cap = args.user_cap;
     state.pool_cap = args.pool_cap;
     state.bump = bump;
-    Ok(())
+    state.version = crate::state::VERSION;
+    drop(data);
+    crate::phoenix::finish(pool, phoenix_trader)
 }

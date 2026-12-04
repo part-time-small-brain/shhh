@@ -9,7 +9,7 @@ use crate::instructions::place_market_order::{OrderAccounts, execute, settle_fun
 use crate::market;
 use crate::math;
 use crate::state::{Account, Pool, UserAccount};
-use crate::{PoolError, checks};
+use crate::{PoolError, checks, phoenix};
 
 #[derive(BorshDeserialize)]
 pub struct LiquidateArgs {
@@ -20,6 +20,7 @@ pub struct LiquidateArgs {
 
 const FIXED_ACCOUNTS: usize = 11;
 
+#[inline(never)]
 pub fn process(accounts: &[AccountInfo], args: &[u8]) -> ProgramResult {
     let args = LiquidateArgs::try_from_slice(args).map_err(|_| ProgramError::InvalidInstructionData)?;
     if accounts.len() < FIXED_ACCOUNTS {
@@ -58,10 +59,10 @@ pub fn process(accounts: &[AccountInfo], args: &[u8]) -> ProgramResult {
         return Err(ProgramError::InvalidArgument);
     }
 
-    let pool_state = *Pool::load(&pool.try_borrow_data()?)?;
+    let pool_state = phoenix::sync(pool, pool_trader)?;
     let index = usize::from(args.market_index);
     let config = pool_state.markets.get(index).ok_or(PoolError::MarketDisabled)?;
-    if pool_trader.key() != &pool_state.phoenix_trader || orderbook.key() != &config.phoenix_market {
+    if orderbook.key() != &config.phoenix_market {
         return Err(PoolError::InvalidAccount.into());
     }
     let mut user_state = *UserAccount::load(&user.try_borrow_data()?)?;
@@ -157,5 +158,6 @@ pub fn process(accounts: &[AccountInfo], args: &[u8]) -> ProgramResult {
     if pool_mut.insurance < 0 {
         pool_mut.paused = 1;
     }
-    Ok(())
+    drop(pool_data);
+    phoenix::finish(pool, pool_trader)
 }

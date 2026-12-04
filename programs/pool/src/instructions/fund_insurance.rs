@@ -7,6 +7,7 @@ use crate::PoolError;
 use crate::instructions::deposit::{DepositArgs, move_in};
 use crate::state::{Account, Pool};
 
+#[inline(never)]
 pub fn process(accounts: &[AccountInfo], args: &[u8]) -> ProgramResult {
     let args = DepositArgs::try_from_slice(args).map_err(|_| ProgramError::InvalidInstructionData)?;
     let [funder, rest @ ..] = accounts else {

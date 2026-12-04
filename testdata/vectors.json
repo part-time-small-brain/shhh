@@ -26,7 +26,10 @@
     "withdraw": "b712469c946da122",
     "place_market_order": "5a76c0fcc0632791",
     "liquidate": "dfb3e27d302e274a",
-    "fund_insurance": "3ad825a2c9321442"
+    "fund_insurance": "3ad825a2c9321442",
+    "claim_fees": "52fbe99c0c34b8ca",
+    "reconcile": "3d18c5b4c3a98a69",
+    "close_insurance_position": "862162dffc3cc122"
   },
   "errors": {
     "Paused": 6000,
@@ -45,7 +48,7 @@
   "accounts": {
     "Pool": {
       "discriminator": "f19a6d0411b16dbc",
-      "size": 368,
+      "size": 1352,
       "fields": [
         [
           "discriminator",
@@ -53,49 +56,74 @@
           0
         ],
         [
-          "admin",
-          "pubkey",
+          "version",
+          "u8",
           8
-        ],
-        [
-          "phoenix_trader",
-          "pubkey",
-          40
-        ],
-        [
-          "insurance",
-          "i64",
-          72
-        ],
-        [
-          "total_collateral",
-          "i64",
-          80
-        ],
-        [
-          "user_cap",
-          "u64",
-          88
-        ],
-        [
-          "pool_cap",
-          "u64",
-          96
         ],
         [
           "paused",
           "u8",
-          104
+          9
         ],
         [
           "bump",
           "u8",
-          105
+          10
+        ],
+        [
+          "admin",
+          "pubkey",
+          16
+        ],
+        [
+          "phoenix_trader",
+          "pubkey",
+          48
+        ],
+        [
+          "insurance",
+          "i64",
+          80
+        ],
+        [
+          "total_collateral",
+          "i64",
+          88
+        ],
+        [
+          "protocol_fees",
+          "i64",
+          96
+        ],
+        [
+          "phoenix_collateral",
+          "i64",
+          104
+        ],
+        [
+          "user_cap",
+          "u64",
+          112
+        ],
+        [
+          "pool_cap",
+          "u64",
+          120
+        ],
+        [
+          "fee_bps",
+          "u16",
+          128
         ],
         [
           "markets",
-          "[MarketConfig;4]",
-          112
+          "[MarketConfig;8]",
+          136
+        ],
+        [
+          "books",
+          "[MarketBook;8]",
+          648
         ]
       ]
     },
@@ -146,7 +174,7 @@
     },
     "UserAccount": {
       "discriminator": "d3218810ba6ef27f",
-      "size": 184,
+      "size": 376,
       "fields": [
         [
           "discriminator",
@@ -154,23 +182,28 @@
           0
         ],
         [
-          "owner",
-          "pubkey",
+          "version",
+          "u8",
           8
-        ],
-        [
-          "collateral",
-          "i64",
-          40
         ],
         [
           "bump",
           "u8",
+          9
+        ],
+        [
+          "owner",
+          "pubkey",
+          16
+        ],
+        [
+          "collateral",
+          "i64",
           48
         ],
         [
           "positions",
-          "[Position;4]",
+          "[Position;8]",
           56
         ]
       ]
@@ -196,6 +229,31 @@
         [
           "funding_snapshot",
           "i64",
+          24
+        ]
+      ]
+    },
+    "MarketBook": {
+      "size": 56,
+      "fields": [
+        [
+          "phoenix_base_lots",
+          "i64",
+          0
+        ],
+        [
+          "phoenix_virtual_quote_lots",
+          "i64",
+          8
+        ],
+        [
+          "phoenix_funding_snapshot",
+          "i64",
+          16
+        ],
+        [
+          "insurance",
+          "Position",
           24
         ]
       ]
@@ -386,7 +444,7 @@
       "compute_units": "set 1,400,000"
     },
     "set_config": {
-      "args": "borsh enum: 0 Caps{user_cap u64, pool_cap u64} | 1 Paused{paused u8} | 2 AddMarket{index u8, symbol [u8;8], im_bps u16, mm_bps u16, liq_fee_bps u16} | 3 DisableMarket{index u8}",
+      "args": "borsh enum: 0 Caps{user_cap u64, pool_cap u64} | 1 Paused{paused u8} | 2 AddMarket{index u8, symbol [u8;8], im_bps u16, mm_bps u16, liq_fee_bps u16} | 3 DisableMarket{index u8} | 4 ProtocolFee{fee_bps u16 <= 10}",
       "accounts": [
         "admin (signer)",
         "pool (w)",
@@ -429,6 +487,83 @@
         "...active_trader_buffer (w)"
       ],
       "note": "same as deposit without user_account; credits pool.insurance"
+    },
+    "claim_fees": {
+      "args": [
+        [
+          "amount",
+          "u64 usdc atoms"
+        ],
+        [
+          "global_trader_index_count",
+          "u8"
+        ],
+        [
+          "active_trader_buffer_count",
+          "u8"
+        ]
+      ],
+      "accounts": [
+        "admin (signer)",
+        "pool (w)",
+        "alias_usdc | destination_usdc (w)",
+        "pool_usdc (w, token owner = pool)",
+        "pool_phoenix (w, canonical mint, owner = pool)",
+        "usdc_mint",
+        "canonical_mint (w)",
+        "ember_program",
+        "ember_state",
+        "ember_vault (w)",
+        "token_program",
+        "phoenix_program",
+        "phoenix_log_authority",
+        "phoenix_global_config (w)",
+        "pool_phoenix_trader (w)",
+        "phoenix_global_vault (w)",
+        "phoenix_perp_asset_map (w)",
+        "phoenix_withdraw_queue (w)",
+        "...global_trader_index (w)",
+        "...active_trader_buffer (w)"
+      ],
+      "note": "same as withdraw without user_account; pays out of pool.protocol_fees"
+    },
+    "reconcile": {
+      "args": [],
+      "accounts": [
+        "pool (w)",
+        "pool_phoenix_trader"
+      ],
+      "note": "permissionless; absorbs any change Phoenix made to the pool account (ADL, liquidation, backstop) into insurance; pauses if insurance < 0"
+    },
+    "close_insurance_position": {
+      "args": [
+        [
+          "market_index",
+          "u8"
+        ],
+        [
+          "global_trader_index_count",
+          "u8"
+        ],
+        [
+          "active_trader_buffer_count",
+          "u8"
+        ]
+      ],
+      "accounts": [
+        "caller (signer)",
+        "pool (w)",
+        "pool_phoenix_trader (w)",
+        "phoenix_program",
+        "phoenix_log_authority",
+        "phoenix_global_config (w)",
+        "phoenix_perp_asset_map (w)",
+        "market orderbook (w)",
+        "market spline_collection (w)",
+        "...global_trader_index (w)",
+        "...active_trader_buffer (w)"
+      ],
+      "note": "permissionless; closes the insurance position of a market within 5% of the mark"
     }
   },
   "notes": [
@@ -438,6 +573,8 @@
     "margin: initial im_bps, maintenance mm_bps of |base| * mark, mark = perp asset map mark ticks * tick size, stale after 150 slots",
     "mainnet uses 1 global_trader_index and 1 active_trader_buffer account (Phoenix API, 2026-12-04)",
     "orders fill only within 5% of the mark and liquidations within mm_bps/2 (limits are clamped); after any order the user's equity must stay >= 0",
-    "while paused, only users with an open position can deposit (to add margin); fund_insurance is always open"
+    "while paused, only users with an open position can deposit (to add margin); fund_insurance is always open",
+    "every instruction first absorbs changes Phoenix made to the pool's trader account (ADL, liquidation, backstop, fee changes) into per-market insurance positions (pool.books[i].insurance) and pool.insurance, then records Phoenix's state after; user positions never change from these",
+    "protocol fee: ceil(fill quote lots * fee_bps / 10000), charged to the user, accrued in pool.protocol_fees, claimed by the admin"
   ]
 }

@@ -9,7 +9,7 @@ use pinocchio::seeds;
 use pinocchio_token::instructions::Transfer;
 
 use crate::state::{Account, POOL_SEED, Pool, UserAccount};
-use crate::{PoolError, checks};
+use crate::{PoolError, checks, phoenix};
 
 #[derive(BorshDeserialize)]
 pub struct DepositArgs {
@@ -21,11 +21,12 @@ pub struct DepositArgs {
 pub const MOVE_IN_ACCOUNTS: usize = 15;
 const MAX_CPI_ACCOUNTS: usize = 16;
 
+#[inline(never)]
 pub fn move_in(
     funder: &AccountInfo,
     accounts: &[AccountInfo],
     args: &DepositArgs,
-) -> Result<Pool, ProgramError> {
+) -> Result<Box<Pool>, ProgramError> {
     let (global_trader_index, active_trader_buffer) = checks::dynamic_tail(
         accounts,
         MOVE_IN_ACCOUNTS,
@@ -61,13 +62,9 @@ pub fn move_in(
     if args.amount == 0 {
         return Err(ProgramError::InvalidInstructionData);
     }
-    let pool_state = *Pool::load(&pool.try_borrow_data()?)?;
-    if pool_trader.key() != &pool_state.phoenix_trader {
-        return Err(PoolError::InvalidAccount.into());
-    }
+    let pool_state = phoenix::sync(pool, pool_trader)?;
     checks::token_account_of(pool_usdc, pool.key())?;
     checks::token_account_of(pool_phoenix, pool.key())?;
-    checks::trader_collateral(pool_trader, pool.key())?;
 
     let bump_seed = [pool_state.bump];
     let pool_seeds = seeds!(POOL_SEED, &bump_seed);
@@ -131,9 +128,11 @@ pub fn move_in(
     if checks::token_balance(pool_phoenix)? != canonical_before {
         return Err(PoolError::InvalidAccount.into());
     }
+    phoenix::finish(pool, pool_trader)?;
     Ok(pool_state)
 }
 
+#[inline(never)]
 pub fn process(accounts: &[AccountInfo], args: &[u8]) -> ProgramResult {
     let args = DepositArgs::try_from_slice(args).map_err(|_| ProgramError::InvalidInstructionData)?;
     let [alias, user, rest @ ..] = accounts else {

@@ -44,6 +44,7 @@ fn phoenix_owned(account: &AccountInfo) -> Result<(), ProgramError> {
     Ok(())
 }
 
+#[inline(never)]
 pub fn read_markets(
     perp_asset_map: &AccountInfo,
     pool: &Pool,
@@ -83,6 +84,7 @@ pub fn fresh(market: Option<MarketData>, slot: u64) -> Result<MarketData, Progra
     Ok(market)
 }
 
+#[inline(never)]
 pub fn margin(
     user: &UserAccount,
     pool: &Pool,

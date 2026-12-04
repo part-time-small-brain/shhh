@@ -13,7 +13,7 @@ use pinocchio::{ProgramResult, seeds};
 use crate::market::{self, MarketData};
 use crate::math;
 use crate::state::{Account, POOL_SEED, Pool, Position, UserAccount};
-use crate::{PoolError, checks};
+use crate::{PoolError, checks, phoenix};
 
 #[derive(BorshDeserialize)]
 pub struct PlaceMarketOrderArgs {
@@ -48,6 +48,7 @@ pub struct OrderAccounts<'a> {
     pub active_trader_buffer: &'a [AccountInfo],
 }
 
+#[inline(never)]
 pub fn execute(
     accounts: &OrderAccounts,
     pool_bump: u8,
@@ -139,6 +140,7 @@ pub fn settle_funding(position: &mut Position, market: &MarketData) -> Result<i6
     Ok(payment)
 }
 
+#[inline(never)]
 pub fn process(accounts: &[AccountInfo], args: &[u8]) -> ProgramResult {
     let args =
         PlaceMarketOrderArgs::try_from_slice(args).map_err(|_| ProgramError::InvalidInstructionData)?;
@@ -179,9 +181,9 @@ pub fn process(accounts: &[AccountInfo], args: &[u8]) -> ProgramResult {
     let reduce_only = args.reduce_only == 1;
     let index = usize::from(args.market_index);
 
-    let pool_state = *Pool::load(&pool.try_borrow_data()?)?;
+    let pool_state = phoenix::sync(pool, pool_trader)?;
     let config = pool_state.markets.get(index).ok_or(PoolError::MarketDisabled)?;
-    if pool_trader.key() != &pool_state.phoenix_trader || orderbook.key() != &config.phoenix_market {
+    if orderbook.key() != &config.phoenix_market {
         return Err(PoolError::InvalidAccount.into());
     }
     if !reduce_only && (config.enabled == 0 || pool_state.paused != 0) {
@@ -235,7 +237,12 @@ pub fn process(accounts: &[AccountInfo], args: &[u8]) -> ProgramResult {
     let increases_risk = position.base_lots.unsigned_abs() > before.unsigned_abs()
         || (before != 0 && position.base_lots.signum() == -before.signum());
     let fee = i64::try_from(fill.fee).map_err(|_| PoolError::MathOverflow)?;
-    let trade = realized.checked_sub(fee).ok_or(PoolError::MathOverflow)?;
+    let protocol_fee = i64::try_from(math::requirement(i128::from(fill.quote_lots), pool_state.fee_bps))
+        .map_err(|_| PoolError::MathOverflow)?;
+    let trade = realized
+        .checked_sub(fee)
+        .and_then(|value| value.checked_sub(protocol_fee))
+        .ok_or(PoolError::MathOverflow)?;
     user_state.collateral = user_state
         .collateral
         .checked_add(trade)
@@ -254,5 +261,10 @@ pub fn process(accounts: &[AccountInfo], args: &[u8]) -> ProgramResult {
         .total_collateral
         .checked_add(change)
         .ok_or(PoolError::MathOverflow)?;
-    Ok(())
+    pool_mut.protocol_fees = pool_mut
+        .protocol_fees
+        .checked_add(protocol_fee)
+        .ok_or(PoolError::MathOverflow)?;
+    drop(pool_data);
+    phoenix::finish(pool, pool_trader)
 }

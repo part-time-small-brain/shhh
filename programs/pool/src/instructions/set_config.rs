@@ -11,6 +11,7 @@ use crate::{PoolError, checks};
 pub const MIN_MM_BPS: u16 = 500;
 pub const MAX_MM_BPS: u16 = 1_500;
 pub const MAX_LIQ_FEE_BPS: u16 = 100;
+pub const MAX_PROTOCOL_FEE_BPS: u16 = 10;
 
 #[derive(BorshDeserialize)]
 pub enum ConfigChange {
@@ -31,8 +32,12 @@ pub enum ConfigChange {
     DisableMarket {
         index: u8,
     },
+    ProtocolFee {
+        fee_bps: u16,
+    },
 }
 
+#[inline(never)]
 pub fn process(accounts: &[AccountInfo], args: &[u8]) -> ProgramResult {
     let (admin, pool, rest) = match accounts {
         [admin, pool, rest @ ..] => (admin, pool, rest),
@@ -112,6 +117,12 @@ pub fn process(accounts: &[AccountInfo], args: &[u8]) -> ProgramResult {
                 .get_mut(usize::from(index))
                 .ok_or(ProgramError::InvalidArgument)?
                 .enabled = 0;
+        }
+        ConfigChange::ProtocolFee { fee_bps } => {
+            if fee_bps > MAX_PROTOCOL_FEE_BPS {
+                return Err(ProgramError::InvalidArgument);
+            }
+            state.fee_bps = fee_bps;
         }
     }
     Ok(())

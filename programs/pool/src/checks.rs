@@ -1,5 +1,4 @@
 use phoenix_rise::accounts::global_config::GlobalConfig;
-use phoenix_rise::accounts::trader::TraderHeader;
 use phoenix_rise::ix::constants::{PHOENIX_GLOBAL_CONFIGURATION, PHOENIX_PROGRAM_ID};
 use pinocchio::account_info::AccountInfo;
 use pinocchio::instruction::Signer;
@@ -39,18 +38,6 @@ pub fn token_account_of(account: &AccountInfo, owner: &Pubkey) -> Result<(), Pro
         return Err(PoolError::InvalidAccount.into());
     }
     Ok(())
-}
-
-pub fn trader_collateral(trader: &AccountInfo, authority: &Pubkey) -> Result<i64, ProgramError> {
-    if !trader.is_owned_by(&PHOENIX_PROGRAM_ID.to_bytes()) {
-        return Err(PoolError::InvalidAccount.into());
-    }
-    let data = trader.try_borrow_data()?;
-    let header = TraderHeader::try_read_from_account_bytes(&data).map_err(|_| PoolError::InvalidAccount)?;
-    if &header.authority != authority {
-        return Err(PoolError::InvalidAccount.into());
-    }
-    Ok(header.trader_state.quote_lot_collateral.as_inner())
 }
 
 pub fn dynamic_tail(

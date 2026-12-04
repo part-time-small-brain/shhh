@@ -69,13 +69,14 @@ Toolchain: Node 24, pnpm, Rust and Solana toolchain versions per `.research/sola
 
 1. Only the alias that owns a UserAccount can withdraw from it, and only free collateral at the current mark. No admin or keeper action moves user funds. The upgrade authority could; it is one disclosed key and the UI says so.
 2. Withdrawals can never be paused. Admin can only set caps, pause new orders and deposits (never unpause while insurance is negative), add a market within the fixed bounds in `programs/pool/src/instructions/set_config.rs`, and disable a market. Existing market params never change.
-3. Margin, PnL and funding use Phoenix's on-chain mark price and cumulative funding for that market, never a client-supplied price. A mark older than `MAX_MARK_AGE_SLOTS` rejects orders, liquidations, and withdrawals by users with open positions. Users with no open position can always withdraw.
+3. Margin, PnL and funding use Phoenix's on-chain mark price and cumulative funding for that market, never a client-supplied price. A mark older than `MAX_MARK_AGE_SLOTS` rejects orders, liquidations, and withdrawals by users with open positions. Users with no open position can always withdraw, unless Phoenix itself blocks the pool's withdrawals (its own marks stale).
 4. Phoenix taker fees on every fill are debited from the user's collateral. Bad debt is written off against `insurance`; insurance below zero pauses new orders and deposits.
 5. Integer math in Phoenix lots and ticks, checked arithmetic, overflow errors, never wraps. Rounding always favours the pool: user credits round down, user debits round up.
 6. Every order updates the user's position from the actual Phoenix fill, not the requested size or price. `reduce_only` applies to the user's position and is never forwarded to Phoenix.
-7. Invariant, tested with random sequences: pool Phoenix collateral + pool unrealized PnL ≥ Σ user equity + insurance.
-8. Every CPI uses PDA seeds from `.research/plan.md`; every account passed in is checked (owner, key, seeds) before use.
-9. A change to accounts, instructions, errors or margin math updates `testdata/vectors.json` and `packages/sdk` in the same PR.
+7. Invariant, tested with random sequences including simulated ADL: pool Phoenix equity == Σ user equity + insurance (balance and positions) + protocol fees, exactly.
+8. Every instruction that touches Phoenix starts with `phoenix::sync` (absorb anything Phoenix did to the pool into insurance) and ends with `phoenix::finish` (record Phoenix's state). Never trade on unreconciled books.
+9. Every CPI uses PDA seeds from `.research/plan.md`; every account passed in is checked (owner, key, seeds) before use.
+10. A change to accounts, instructions, errors or margin math updates `testdata/vectors.json` and `packages/sdk` in the same PR.
 
 ## Review cycle (every change, no exceptions)
 

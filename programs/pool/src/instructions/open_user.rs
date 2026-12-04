@@ -7,6 +7,7 @@ use pinocchio::{ProgramResult, seeds};
 use crate::checks;
 use crate::state::{Account, USER_SEED, UserAccount};
 
+#[inline(never)]
 pub fn process(accounts: &[AccountInfo], _args: &[u8]) -> ProgramResult {
     let [alias, payer, user, system_program] = accounts else {
         return Err(ProgramError::NotEnoughAccountKeys);
@@ -34,5 +35,6 @@ pub fn process(accounts: &[AccountInfo], _args: &[u8]) -> ProgramResult {
     let state = UserAccount::load_mut(&mut data)?;
     state.owner = *alias.key();
     state.bump = bump;
+    state.version = crate::state::VERSION;
     Ok(())
 }

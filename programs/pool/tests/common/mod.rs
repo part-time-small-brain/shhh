@@ -522,4 +522,109 @@ impl Harness {
             })
             .sum()
     }
+
+    pub fn set_fee(&self, admin: Pubkey, fee_bps: u16) -> Instruction {
+        self.ix(
+            "set_config",
+            &(4u8, fee_bps),
+            vec![
+                AccountMeta::new_readonly(admin, true),
+                AccountMeta::new(self.pool, false),
+            ],
+        )
+    }
+
+    pub fn claim_fees(&self, admin: Pubkey, destination: Pubkey, amount: u64) -> Instruction {
+        let mut ix = self.withdraw(admin, Pubkey::default(), destination, amount);
+        ix.data[..8].copy_from_slice(&compute_discriminant("global:claim_fees"));
+        ix.accounts.remove(1);
+        ix
+    }
+
+    pub fn reconcile(&self) -> Instruction {
+        self.ix(
+            "reconcile",
+            &(),
+            vec![
+                AccountMeta::new(self.pool, false),
+                AccountMeta::new_readonly(self.pool_trader, false),
+            ],
+        )
+    }
+
+    pub fn close_insurance(&self, caller: Pubkey, market_index: u8, symbol: &str) -> Vec<Instruction> {
+        let mut ixs = self.order(caller, market_index, symbol, true, 1, false);
+        let order = ixs.pop().unwrap();
+        let (gti, atb, _) = self.tail();
+        let mut accounts = order.accounts;
+        accounts.remove(1);
+        let ix = self.ix("close_insurance_position", &(market_index, gti, atb), accounts);
+        ixs.push(ix);
+        ixs
+    }
+
+    pub fn simulate_phoenix_close(&mut self, symbol: &str, delta_base: i64, quote: u64) {
+        let asset_id = {
+            let market = self.context.market(symbol);
+            let data = self
+                .context
+                .account_data(&parse_pubkey(&self.context.fixture.addresses.perp_asset_map).unwrap());
+            let map =
+                phoenix_rise::accounts::perp_asset_map::PerpAssetMap::try_from_account_bytes(&data).unwrap();
+            let orderbook = parse_pubkey(&market.orderbook).unwrap().to_bytes();
+            map.iter()
+                .map(|entry| entry.unwrap().metadata)
+                .find(|metadata| metadata.static_market_params().market_account == orderbook)
+                .unwrap()
+                .static_market_params()
+                .asset_id() as u64
+        };
+        let mut account = self.context.svm.get_account(&self.pool_trader).unwrap();
+        let trader = Trader::try_from_account_bytes(&account.data).unwrap();
+        let entry = trader
+            .position_entries()
+            .find(|entry| entry.asset_id == asset_id)
+            .unwrap();
+        let old = entry.position;
+        let mut raw = Vec::new();
+        raw.extend(old.base_lot_position.as_inner().to_le_bytes());
+        raw.extend(old.virtual_quote_lot_position.as_inner().to_le_bytes());
+        raw.extend(old.cumulative_funding_snapshot.as_inner().to_le_bytes());
+        let at = account
+            .data
+            .windows(raw.len())
+            .position(|window| window == raw.as_slice())
+            .unwrap();
+        let mut position = pool::state::Position {
+            base_lots: old.base_lot_position.as_inner(),
+            virtual_quote_lots: old.virtual_quote_lot_position.as_inner(),
+            ..bytemuck::Zeroable::zeroed()
+        };
+        let realized = pool::math::apply_fill(&mut position, delta_base, quote).unwrap();
+        account.data[at..at + 8].copy_from_slice(&position.base_lots.to_le_bytes());
+        account.data[at + 8..at + 16].copy_from_slice(&position.virtual_quote_lots.to_le_bytes());
+        let collateral = self.pool_trader_collateral();
+        let collateral_at = account.data[..224]
+            .windows(8)
+            .position(|window| window == collateral.to_le_bytes())
+            .unwrap();
+        account.data[collateral_at..collateral_at + 8]
+            .copy_from_slice(&(collateral + realized).to_le_bytes());
+        self.context.svm.set_account(self.pool_trader, account).unwrap();
+        assert_eq!(
+            self.pool_trader_collateral(),
+            collateral + realized,
+            "collateral offset"
+        );
+    }
+
+    pub fn insurance_equity(&self, market_index: usize, mark: i64, cumulative: i64) -> i128 {
+        let insurance = self.pool_state().books[market_index].insurance;
+        if insurance.base_lots == 0 {
+            return i128::from(insurance.virtual_quote_lots);
+        }
+        i128::from(insurance.base_lots) * i128::from(mark)
+            + i128::from(insurance.virtual_quote_lots)
+            + i128::from(pool::math::funding_payment(&insurance, cumulative).unwrap())
+    }
 }
