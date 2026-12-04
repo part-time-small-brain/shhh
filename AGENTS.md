@@ -21,6 +21,7 @@ Each folder has a README saying what goes there. Pool instructions return `Inval
 | `packages/rails` | One adapter per privacy rail behind `RailAdapter` | TypeScript |
 | `apps/server` | Kora sponsor, liquidation bot, cached crowd sizes, screening, geofence, Helius integrations | TypeScript, Node |
 | `apps/web` | Trading app | TypeScript, React, Vite |
+| `scripts` | Admin ops: init (incl. SOL/BTC markets), fee, caps, pause, insurance, status | TypeScript, Node |
 
 ## Commands
 
