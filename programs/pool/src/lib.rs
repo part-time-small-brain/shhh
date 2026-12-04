@@ -9,6 +9,8 @@ use pinocchio::program_error::ProgramError;
 use pinocchio::pubkey::Pubkey;
 use pinocchio::{ProgramResult, entrypoint};
 
+pinocchio_pubkey::declare_id!("82Rp5NUG8AbYtBqEtXX7dGrVSQiwBn8rFSHCD1BoFRu4");
+
 entrypoint!(process_instruction);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -74,5 +76,19 @@ mod tests {
                 .collect();
             assert_eq!(actual, expected, "{short}");
         }
+    }
+
+    #[test]
+    fn program_id_and_pool_pda_match_vectors() {
+        let vectors: serde_json::Value =
+            serde_json::from_str(include_str!("../../../testdata/vectors.json")).unwrap();
+        let program_id = solana_pubkey::Pubkey::new_from_array(ID);
+        assert_eq!(vectors["programId"].as_str().unwrap(), program_id.to_string());
+        let (pool, bump) = solana_pubkey::Pubkey::find_program_address(&[state::POOL_SEED], &program_id);
+        assert_eq!(
+            vectors["pdas"]["pool"]["address"].as_str().unwrap(),
+            pool.to_string()
+        );
+        assert_eq!(vectors["pdas"]["pool"]["bump"].as_u64().unwrap(), bump as u64);
     }
 }

@@ -1,5 +1,5 @@
 {
-  "programId": null,
+  "programId": "82Rp5NUG8AbYtBqEtXX7dGrVSQiwBn8rFSHCD1BoFRu4",
   "seeds": {
     "pool": [
       "pool"
@@ -9,7 +9,15 @@
       "<alias>"
     ]
   },
-  "pdas": {},
+  "pdas": {
+    "pool": {
+      "seeds": [
+        "pool"
+      ],
+      "address": "AqQeFmqEcDgkAdH7KWRojZ2qX1paE7ZmL9ggPEefquDH",
+      "bump": 251
+    }
+  },
   "discriminators": {
     "init_pool": "74e9c7cc739fab24",
     "set_config": "6c9e9aafd4623442",
