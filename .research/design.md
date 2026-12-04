@@ -134,9 +134,29 @@ Builder codes on Phoenix mark app users anyway, so the sponsor is the default. N
 
 1. Onboard: connect W → geofence + Range screen → sign alias message twice → rail picker.
 2. Shield: W deposits a round amount (presets, no max) into the chosen rail. Public and labelled.
-3. Fund alias: after min wait + jitter, `withdrawTo(alias)` split into 2-3 amounts that differ from the deposit. Rail relayer pays. Score shown before confirm.
+3. Fund alias: at the privacy level the user picks (below), `withdrawTo(alias)` in round chunks that differ from the deposit. Rail relayer pays. Fee, time and score shown before confirm.
 4. Trade: venue builds tx, alias signs, Kora co-signs as fee payer, sent on the alias RPC.
 5. Exit: venue defund → alias USDC → `rail.open(alias).deposit` → wait → `withdrawTo(dest)`. Red block if dest is W, any session address or W's funder. No default destination.
+
+## Privacy levels
+
+The user picks; the app never forces a wait. Chunk count and spacing set fee, time and score. The first chunk lands right away so the trade can open; later chunks top up the alias while the tab is open.
+
+| Level | Chunks | Spacing | Extra |
+|---|---|---|---|
+| Fast | 1 | none | round amount, funds only part of the deposit |
+| Balanced | 3 | a few minutes, random | round sizes |
+| Max | 5 | spread over hours (tab open or come back) | asset hop inside the rail (SOL in, USDC out) |
+
+Fees per withdrawal: Privacy Cash 0.35% + 0.006 SOL (~$0.41), Cloak 0.3% + 0.45 USDC. The percentage is the same however many chunks; each extra chunk adds the fixed part. One way, Privacy Cash:
+
+| Amount | Fast | Balanced | Max |
+|---|---|---|---|
+| $100 | $0.76 (0.8%) | $1.58 (1.6%) | $2.40 (2.4%) |
+| $1,000 | $3.91 (0.4%) | $4.73 (0.5%) | $5.55 (0.6%) |
+| $10,000 | $35.41 (0.35%) | $36.23 (0.36%) | $37.05 (0.37%) |
+
+Exit through the rail costs about the same again. Chunks only fight amount matching; spacing fights timing. Small amounts already blend into many deposits, so the app suggests fewer chunks for them.
 
 ## Privacy score
 

@@ -48,7 +48,7 @@ Toolchain: Node 24, pnpm.
 2. Alias keys are derived in the browser from a domain-bound signature and never leave it, except when the user explicitly exports one. No server ever sees an alias key.
 3. Only rails with `hides.link = true` can fund an alias. Rails that hide only amounts are shown with that label and blocked for funding.
 4. Never default a withdrawal recipient. Exits to the main wallet, any address seen this session, or the main wallet's funder are blocked.
-5. Funding amounts are round, split and different from the deposit. No "max" button on funding or exit. Delays are on by default; any shortcut lowers the privacy score visibly.
+5. The user picks a privacy level (Fast, Balanced, Max) and sees its fee, time and privacy score before confirming. Every level funds round amounts that differ from the deposit. No "max" button on funding or exit.
 6. One app-wide policy for compute price, compute limit and Jito tips. No memos, names or referrers tied to a user.
 7. Alias traffic uses its own RPC context. The web app loads zero third-party scripts.
 8. The sponsor only pays fees and rent, for allowlisted programs, under a lamport cap. It never holds or moves user funds.
