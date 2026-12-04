@@ -24,17 +24,21 @@ function aliasMessage(origin: string, wallet: Address, index: number): Uint8Arra
   )
 }
 
-export async function deriveAlias(wallet: WalletMessageSigner, origin: string, index: number): Promise<TransactionPartialSigner> {
-  const message = aliasMessage(origin, wallet.address, index)
+export async function signDeterministic(wallet: WalletMessageSigner, message: Uint8Array): Promise<Uint8Array> {
   const first = await wallet.signMessage(message)
   const second = await wallet.signMessage(message)
   if (!isSignatureBytes(first) || !(await verifySignature(await getPublicKeyFromAddress(wallet.address), first, message))) {
     throw new Error('wallet returned an invalid signature')
   }
   if (second.length !== first.length || !first.every((byte, i) => byte === second[i])) {
-    throw new Error('wallet signs non-deterministically; it cannot hold an alias')
+    throw new Error('wallet signs non-deterministically; it cannot hold keys derived from its signature')
   }
-  const seed = new Uint8Array(await crypto.subtle.digest('SHA-256', new Uint8Array(first)))
+  return first
+}
+
+export async function deriveAlias(wallet: WalletMessageSigner, origin: string, index: number): Promise<TransactionPartialSigner> {
+  const signature = await signDeterministic(wallet, aliasMessage(origin, wallet.address, index))
+  const seed = new Uint8Array(await crypto.subtle.digest('SHA-256', new Uint8Array(signature)))
   const alias = await createKeyPairSignerFromPrivateKeyBytes(seed)
   return guardSigner(alias, await walletLinks(wallet.address))
 }

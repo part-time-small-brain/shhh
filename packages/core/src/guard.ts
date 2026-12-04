@@ -22,13 +22,23 @@ export async function walletLinks(owner: Address): Promise<Address[]> {
   return [owner, usdcAccount]
 }
 
-export function assertUnlinked(transaction: Transaction, linked: readonly Address[]): void {
+export function assertUnlinked(
+  transaction: Transaction,
+  linked: readonly Address[],
+  lookupTables: Readonly<Record<Address, readonly Address[]>> = {},
+): void {
   const message = getCompiledTransactionMessageDecoder().decode(transaction.messageBytes)
-  if (message.version === 0 && message.addressTableLookups?.length) {
-    throw new Error('lookup tables hide accounts from the guard')
-  }
+  const loaded = (message.version === 0 ? (message.addressTableLookups ?? []) : []).flatMap((lookup) => {
+    const table = lookupTables[lookup.lookupTableAddress]
+    if (!table) throw new Error(`lookup table ${lookup.lookupTableAddress} not resolved for the guard`)
+    return [...lookup.writableIndexes, ...lookup.readonlyIndexes].map((i) => {
+      const account = table[i]
+      if (!account) throw new Error(`lookup table ${lookup.lookupTableAddress} has no index ${i}`)
+      return account
+    })
+  })
   const bytes = asText(transaction.messageBytes)
-  const hit = linked.find((account) => bytes.includes(asText(getAddressEncoder().encode(account))))
+  const hit = linked.find((account) => loaded.includes(account) || bytes.includes(asText(getAddressEncoder().encode(account))))
   if (hit) throw new Error(`transaction touches linked address ${hit}`)
 }
 

@@ -1,0 +1,45 @@
+import type { RailTerms } from '@nameless/core'
+import type { Address } from '@solana/kit'
+import type { Connection, VersionedTransaction } from '@solana/web3.js'
+
+export interface RailOwner {
+  address: Address
+  signMessage(message: Uint8Array): Promise<Uint8Array>
+  signTransaction(transaction: VersionedTransaction): Promise<VersionedTransaction>
+}
+
+interface RailOptions {
+  connections: { owner: Connection; recipient: Connection }
+  keyBasePath: string
+  keepOut: readonly Address[]
+  origin: string
+  plan: string
+}
+
+export interface Signed {
+  signature: string
+  lastValidBlockHeight: number
+}
+
+export interface RailSession {
+  terms(): Promise<RailTerms>
+  balance(): Promise<bigint>
+  deposit(amount: bigint, onSigned: (signed: Signed) => Promise<void>): Promise<string>
+  withdrawTo(to: Address, amount: bigint): Promise<string>
+}
+
+export interface RailAdapter {
+  id: string
+  hides: { link: boolean; amount: boolean }
+  open(owner: RailOwner, options: RailOptions): Promise<RailSession>
+}
+
+export class RailError extends Error {
+  constructor(
+    readonly outcome: 'refused' | 'failed' | 'unknown',
+    message: string,
+    readonly tx?: string,
+  ) {
+    super(message)
+  }
+}
