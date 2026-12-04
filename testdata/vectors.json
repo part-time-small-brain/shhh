@@ -1,0 +1,38 @@
+{
+  "programId": null,
+  "seeds": {
+    "pool": [
+      "pool"
+    ],
+    "user": [
+      "user",
+      "<alias>"
+    ]
+  },
+  "pdas": {},
+  "discriminators": {
+    "init_pool": "74e9c7cc739fab24",
+    "set_config": "6c9e9aafd4623442",
+    "open_user": "14b0d35e65c41949",
+    "deposit": "f223c68952e1f2b6",
+    "withdraw": "b712469c946da122",
+    "place_market_order": "5a76c0fcc0632791",
+    "liquidate": "dfb3e27d302e274a"
+  },
+  "errors": {
+    "Paused": 6000,
+    "CapExceeded": 6001,
+    "InsufficientMargin": 6002,
+    "NotLiquidatable": 6003,
+    "PhoenixWithdrawQueued": 6004,
+    "MarketDisabled": 6005,
+    "StaleMark": 6006,
+    "SlippageExceeded": 6007,
+    "InvalidAccount": 6008,
+    "Unauthorized": 6009,
+    "MathOverflow": 6010,
+    "PositionSlotsFull": 6011
+  },
+  "accounts": {},
+  "instructions": {}
+}

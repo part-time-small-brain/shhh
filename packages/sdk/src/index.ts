@@ -1,0 +1,17 @@
+export const POOL_SEED = 'pool'
+export const USER_SEED = 'user'
+
+export const POOL_ERRORS = {
+  6000: 'Paused',
+  6001: 'CapExceeded',
+  6002: 'InsufficientMargin',
+  6003: 'NotLiquidatable',
+  6004: 'PhoenixWithdrawQueued',
+  6005: 'MarketDisabled',
+  6006: 'StaleMark',
+  6007: 'SlippageExceeded',
+  6008: 'InvalidAccount',
+  6009: 'Unauthorized',
+  6010: 'MathOverflow',
+  6011: 'PositionSlotsFull',
+} as const

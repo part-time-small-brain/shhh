@@ -10,7 +10,7 @@ Design, build plan, research and open checks live in `.research/` (start with `B
 
 ## Layout
 
-Created when first needed. Don't add empty packages.
+Each folder has a README saying what goes there. Pool instructions return `InvalidInstructionData` until implemented.
 
 | Path | What | Lang |
 |---|---|---|
