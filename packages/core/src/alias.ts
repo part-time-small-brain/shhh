@@ -35,9 +35,6 @@ export async function deriveAlias(wallet: WalletMessageSigner, origin: string, i
     throw new Error('wallet signs non-deterministically; it cannot hold an alias')
   }
   const seed = new Uint8Array(await crypto.subtle.digest('SHA-256', new Uint8Array(first)))
-  first.fill(0)
-  second.fill(0)
   const alias = await createKeyPairSignerFromPrivateKeyBytes(seed)
-  seed.fill(0)
   return guardSigner(alias, await walletLinks(wallet.address))
 }
