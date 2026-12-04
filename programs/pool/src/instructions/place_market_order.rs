@@ -211,24 +211,6 @@ pub fn process(accounts: &[AccountInfo], args: &[u8]) -> ProgramResult {
         .collateral
         .checked_add(funding)
         .ok_or(PoolError::MathOverflow)?;
-    if !reduce_only {
-        let delta = i64::try_from(args.base_lots).map_err(|_| PoolError::MathOverflow)?;
-        let delta = if buy { delta } else { -delta };
-        let mut projected = user_state;
-        let at_mark = &mut projected.positions[slot_index];
-        at_mark.base_lots = at_mark
-            .base_lots
-            .checked_add(delta)
-            .ok_or(PoolError::MathOverflow)?;
-        at_mark.virtual_quote_lots = at_mark
-            .virtual_quote_lots
-            .checked_sub(delta.checked_mul(market.mark).ok_or(PoolError::MathOverflow)?)
-            .ok_or(PoolError::MathOverflow)?;
-        let margin = market::margin(&projected, &pool_state, &markets, slot)?;
-        if margin.equity < margin.initial {
-            return Err(PoolError::InsufficientMargin.into());
-        }
-    }
 
     let fill = execute(
         &OrderAccounts {
@@ -246,7 +228,7 @@ pub fn process(accounts: &[AccountInfo], args: &[u8]) -> ProgramResult {
         pool_state.bump,
         buy,
         args.base_lots,
-        market::bounded_limit(&market, buy, args.limit_price_ticks),
+        market::bounded_limit(&market, buy, args.limit_price_ticks, market::PRICE_BAND_BPS),
     )?;
     let position = &mut user_state.positions[slot_index];
     let realized = math::apply_fill(position, fill.base_lots, fill.quote_lots)?;

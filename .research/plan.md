@@ -152,7 +152,7 @@ phoenix-rise --payer-keypair ~/.config/solana/nameless/payer.json --json trader 
   --authority AqQeFmqEcDgkAdH7KWRojZ2qX1paE7ZmL9ggPEefquDH
 ```
 
-Deploy (program is ~160 KB, about 0.85 SOL rent, plus the same again held in the buffer during deploy), built with the admin pinned:
+Deploy (program is ~170 KB, about 0.85 SOL rent, plus the same again held in the buffer during deploy), built with the admin pinned:
 
 ```bash
 POOL_ADMIN=<admin pubkey> cargo build-sbf --arch v3 --manifest-path programs/pool/Cargo.toml

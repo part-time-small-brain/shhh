@@ -216,3 +216,63 @@ fn insurance_can_be_funded_by_anyone() {
     assert_eq!(h.pool_trader_collateral() - before, (DEPOSIT / 10) as i64);
     assert_eq!(h.pool_state().total_collateral, 0);
 }
+
+#[test]
+fn only_the_pinned_admin_can_init_the_pool() {
+    let mut h = Harness::new();
+    let stranger = h.context.actor_pubkey("taker0");
+    let init = h.init_pool(stranger, u64::MAX, u64::MAX);
+    let err = h
+        .context
+        .try_send_instructions_with_metadata(vec![init], "payer")
+        .unwrap_err()
+        .err;
+    assert_eq!(err, custom(PoolError::Unauthorized));
+}
+
+#[test]
+fn withdraw_moves_exactly_the_amount_with_mainnet_fee_settings() {
+    let (mut h, _, alias, alias_usdc) = setup();
+    let user = user_pda(&h.program_id, &alias);
+    let deposit = h.deposit(alias, user, alias_usdc, DEPOSIT);
+    h.context.send_instructions(vec![deposit], "payer", "deposit");
+    let phoenix_before = h.pool_trader_collateral();
+    let usdc_before = h.context.token_amount(&alias_usdc);
+    let all = h.withdraw(alias, user, alias_usdc, DEPOSIT);
+    h.context.send_instructions(vec![all], "payer", "withdraw-all");
+    assert_eq!(h.pool_trader_collateral(), phoenix_before - DEPOSIT as i64);
+    assert_eq!(h.context.token_amount(&alias_usdc), usdc_before + DEPOSIT);
+    assert_eq!(h.user_state(&alias).collateral, 0);
+}
+
+#[test]
+fn paused_pool_still_takes_margin_from_users_with_positions_only() {
+    let (mut h, payer, alias, alias_usdc) = setup();
+    let market = h.add_market(payer, 0, "BTC", 2_000, 1_000);
+    h.context.send_instructions(vec![market], "payer", "market");
+    h.prime_market();
+    let user = user_pda(&h.program_id, &alias);
+    let deposit = h.deposit(alias, user, alias_usdc, DEPOSIT);
+    h.context.send_instructions(vec![deposit], "payer", "deposit");
+    let open = h.order(alias, 0, "BTC", true, 25, false);
+    h.context.send_instructions(open, "payer", "open");
+
+    let flat = h.context.actor_pubkey("taker1");
+    let flat_usdc = parse_pubkey(&h.context.actor("taker1").fake_usdc_token_account).unwrap();
+    h.context.airdrop_usdc_to_actor("taker1", DEPOSIT);
+    let open_flat = h.open_user(flat, payer);
+    let pause = h.set_paused(payer, 1);
+    h.context
+        .send_instructions(vec![open_flat, pause], "payer", "pause");
+
+    let top_up = h.deposit(alias, user, alias_usdc, DEPOSIT / 10);
+    h.context
+        .send_instructions(vec![top_up], "payer", "top-up-while-paused");
+    let new_money = h.deposit(flat, user_pda(&h.program_id, &flat), flat_usdc, DEPOSIT / 10);
+    let err = h
+        .context
+        .try_send_instructions_with_metadata(vec![new_money], "payer")
+        .unwrap_err()
+        .err;
+    assert_eq!(err, custom(PoolError::Paused));
+}

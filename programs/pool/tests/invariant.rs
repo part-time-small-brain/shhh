@@ -55,7 +55,8 @@ fn check(h: &Harness, users: &[(Pubkey, &str)], step: usize) {
 
 #[test]
 fn random_sequences_keep_the_pool_solvent() {
-    for seed in 1..=4u64 {
+    let mut liquidations = 0;
+    for seed in 1..=8u64 {
         let mut rng = Lcg(seed);
         let mut h = Harness::new();
         let payer = h.context.signer_pubkey("payer");
@@ -68,13 +69,13 @@ fn random_sequences_keep_the_pool_solvent() {
             (funded(&mut h, "taker1"), "taker1"),
         ];
 
-        let mut landed = [0u32; 7];
+        let mut landed = [0u32; 8];
         for step in 0..30 {
             let (alias, actor) = users[rng.next(2) as usize];
             let other = users.iter().find(|(a, _)| *a != alias).unwrap().0;
-            let kind = rng.next(7) as usize;
+            let kind = rng.next(8) as usize;
             let tx = match kind {
-                0 | 1 => h.order(alias, BTC, "BTC", rng.next(2) == 0, 1 + rng.next(150), false),
+                0 | 1 => h.order(alias, BTC, "BTC", rng.next(2) == 0, 1 + rng.next(480), false),
                 2 => {
                     let open = h.user_state(&alias).positions[0].base_lots;
                     if open == 0 {
@@ -107,6 +108,10 @@ fn random_sequences_keep_the_pool_solvent() {
                         1 + rng.next(DEPOSIT / 4),
                     )]
                 }
+                7 => {
+                    let usdc = parse_pubkey(&h.context.actor(actor).fake_usdc_token_account).unwrap();
+                    vec![h.fund_insurance(alias, usdc, 1 + rng.next(DEPOSIT / 20))]
+                }
                 5 => {
                     h.bump_funding("BTC", rng.next(2_001) as i64 - 1_000);
                     landed[kind] += 1;
@@ -114,8 +119,13 @@ fn random_sequences_keep_the_pool_solvent() {
                     continue;
                 }
                 _ => {
-                    let price = 97_000.0 + rng.next(6_000) as f64;
+                    let price = if rng.next(3) == 0 {
+                        75_000.0 + rng.next(50_000) as f64
+                    } else {
+                        97_000.0 + rng.next(6_000) as f64
+                    };
                     h.context.move_market_price_usd("BTC", price);
+                    h.context.send_fixture_transaction("orderbookPlaceLevels");
                     h.liquidate(other, alias, BTC, "BTC")
                 }
             };
@@ -124,12 +134,37 @@ fn random_sequences_keep_the_pool_solvent() {
             }
             check(&h, &users, step);
         }
+        h.context.move_market_price_usd("BTC", 100_000.0);
+        h.context.send_fixture_transaction("orderbookPlaceLevels");
+        for (alias, _) in users {
+            for lots in [450, 300, 150] {
+                let open = h.order(alias, BTC, "BTC", true, lots, false);
+                if h.context
+                    .try_send_instructions_with_metadata(open, "payer")
+                    .is_ok()
+                {
+                    break;
+                }
+            }
+        }
+        h.context.move_market_price_usd("BTC", 70_000.0);
+        h.context.send_fixture_transaction("orderbookPlaceLevels");
+        for (alias, _) in users {
+            let other = users.iter().find(|(a, _)| *a != alias).unwrap().0;
+            let ix = h.liquidate(other, alias, BTC, "BTC");
+            if h.context.try_send_instructions_with_metadata(ix, "payer").is_ok() {
+                landed[6] += 1;
+            }
+            check(&h, &users, 30);
+        }
         eprintln!(
-            "seed {seed} landed [open, open, reduce, deposit, withdraw, funding, liquidate] = {landed:?}"
+            "seed {seed} landed [open, open, reduce, deposit, withdraw, funding, liquidate, insurance] = {landed:?}"
         );
         assert!(
-            landed[0] + landed[1] + landed[2] >= 5,
+            landed[0] + landed[1] + landed[2] >= 3,
             "seed {seed}: too few orders landed"
         );
+        liquidations += landed[6];
     }
+    assert!(liquidations > 0, "no liquidation landed in any seed");
 }

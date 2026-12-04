@@ -219,7 +219,7 @@
         "pool_phoenix_trader (registered with authority = pool)",
         "system_program"
       ],
-      "note": "pool_phoenix_trader must be Phoenix trader PDA [\"trader\", pool, [0,0]]; when built with POOL_ADMIN set, only that key can init"
+      "note": "pool_phoenix_trader must be Phoenix trader PDA [\"trader\", pool, [0,0]]; the on-chain build pins the admin from POOL_ADMIN at compile time"
     },
     "open_user": {
       "args": [],
@@ -432,11 +432,12 @@
     }
   },
   "notes": [
-    "collateral and caps are in Phoenix quote lots (1 quote lot = 1 USDC atom); deposit credits exactly amount; withdraw debits received + Phoenix withdrawal fee (withdraw queue header)",
+    "collateral and caps are in Phoenix quote lots (1 quote lot = 1 USDC atom); deposit credits exactly amount; withdraw debits exactly amount (Phoenix WithdrawFunds charges no fee)",
     "pool USDC and canonical token accounts can be any token accounts owned by the pool PDA; the program checks the owner",
     "place_market_order fills at the actual Phoenix price; the user's position mirrors Phoenix's TraderPosition (base_lots, virtual_quote_lots); taker fee = change in the orderbook's total_taker_quote_lot_fees, charged to collateral",
     "margin: initial im_bps, maintenance mm_bps of |base| * mark, mark = perp asset map mark ticks * tick size, stale after 150 slots",
-    "orders and liquidations fill only within 5% of the mark (limits are clamped); after any order the user's equity must stay >= 0",
-    "mainnet uses 1 global_trader_index and 1 active_trader_buffer account (Phoenix API, 2026-12-04)"
+    "mainnet uses 1 global_trader_index and 1 active_trader_buffer account (Phoenix API, 2026-12-04)",
+    "orders fill only within 5% of the mark and liquidations within mm_bps/2 (limits are clamped); after any order the user's equity must stay >= 0",
+    "while paused, only users with an open position can deposit (to add margin); fund_insurance is always open"
   ]
 }

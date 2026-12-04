@@ -76,13 +76,6 @@ pub fn process(accounts: &[AccountInfo], args: &[u8]) -> ProgramResult {
     if margin.equity >= margin.maintenance {
         return Err(PoolError::NotLiquidatable.into());
     }
-    if user_state
-        .positions
-        .iter()
-        .all(|position| position.base_lots == 0)
-    {
-        return write_off(pool, user, user_state);
-    }
     let market = market::fresh(markets[index], slot)?;
     let slot_index = user_state
         .positions
@@ -93,7 +86,12 @@ pub fn process(accounts: &[AccountInfo], args: &[u8]) -> ProgramResult {
     let funding = settle_funding(&mut user_state.positions[slot_index], &market)?;
     let size = user_state.positions[slot_index].base_lots;
     let sell = size > 0;
-    let limit = market::bounded_limit(&market, !sell, if sell { 1 } else { u64::MAX });
+    let limit = market::bounded_limit(
+        &market,
+        !sell,
+        if sell { 1 } else { u64::MAX },
+        u64::from(config.mm_bps / 2),
+    );
     let fill = execute(
         &OrderAccounts {
             pool,
@@ -155,29 +153,6 @@ pub fn process(accounts: &[AccountInfo], args: &[u8]) -> ProgramResult {
     pool_mut.insurance = pool_mut
         .insurance
         .checked_add(to_i64(to_insurance)?)
-        .ok_or(PoolError::MathOverflow)?;
-    if pool_mut.insurance < 0 {
-        pool_mut.paused = 1;
-    }
-    Ok(())
-}
-
-fn write_off(pool: &AccountInfo, user: &AccountInfo, mut user_state: UserAccount) -> ProgramResult {
-    if user_state.collateral >= 0 {
-        return Err(PoolError::NotLiquidatable.into());
-    }
-    let loss = user_state.collateral;
-    user_state.collateral = 0;
-    *UserAccount::load_mut(&mut user.try_borrow_mut_data()?)? = user_state;
-    let mut pool_data = pool.try_borrow_mut_data()?;
-    let pool_mut = Pool::load_mut(&mut pool_data)?;
-    pool_mut.total_collateral = pool_mut
-        .total_collateral
-        .checked_sub(loss)
-        .ok_or(PoolError::MathOverflow)?;
-    pool_mut.insurance = pool_mut
-        .insurance
-        .checked_add(loss)
         .ok_or(PoolError::MathOverflow)?;
     if pool_mut.insurance < 0 {
         pool_mut.paused = 1;

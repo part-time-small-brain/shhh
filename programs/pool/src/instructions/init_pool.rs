@@ -10,10 +10,10 @@ use pinocchio::seeds;
 use crate::state::{Account, POOL_SEED, Pool};
 use crate::{PoolError, checks};
 
-pub const ADMIN: Option<[u8; 32]> = match option_env!("POOL_ADMIN") {
-    Some(key) => Some(five8_const::decode_32_const(key)),
-    None => None,
-};
+#[cfg(target_os = "solana")]
+pub const ADMIN: Option<[u8; 32]> = Some(five8_const::decode_32_const(env!("POOL_ADMIN")));
+#[cfg(not(target_os = "solana"))]
+pub const ADMIN: Option<[u8; 32]> = None;
 
 #[derive(BorshDeserialize)]
 pub struct InitPoolArgs {

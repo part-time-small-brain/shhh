@@ -32,11 +32,11 @@ pnpm -r test
 cargo test -p pool --lib
 cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all
-cargo build-sbf --arch v3 --manifest-path programs/pool/Cargo.toml
+POOL_ADMIN=CFupopDymBDnia6zh8vRxY6oKJp8WPaKahv4ooFebyEw cargo build-sbf --arch v3 --manifest-path programs/pool/Cargo.toml
 PHOENIX_MAINNET_BPF_PROGRAMS=1 cargo test -p pool --test '*'
 ```
 
-The integration tests load `target/deploy/pool.so` (build it first) and fetch Phoenix's mainnet programs, so they run locally only. CI runs the unit tests. The tests set Phoenix's deposit cooldown to mainnet's value (0 slots on 2026-12-04).
+The integration tests load `target/deploy/pool.so` (build it first, with `POOL_ADMIN` set to the LiteSVM fixture payer as above; mainnet builds set the real admin) and fetch Phoenix's mainnet programs, so they run locally only. CI runs the unit tests. The tests set Phoenix's deposit cooldown to mainnet's value (0 slots on 2026-12-04).
 
 Toolchain: Node 24, pnpm, Rust and Solana toolchain versions per `.research/solana-programs.md`. Program tests run in LiteSVM against Phoenix's mainnet programs (see `Ellipsis-Labs/rise-public/rust/litesvm-test`).
 

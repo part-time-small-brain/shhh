@@ -20,8 +20,19 @@ use solana_instruction::{AccountMeta, Instruction};
 use solana_pubkey::Pubkey;
 
 pub const DEPOSIT: u64 = 1_000_000_000;
+pub const TEST_ADMIN: &str = "CFupopDymBDnia6zh8vRxY6oKJp8WPaKahv4ooFebyEw";
 pub const MAINNET_DEPOSIT_COOLDOWN_SLOTS: u64 = 0;
 const DEPOSIT_COOLDOWN_OFFSET: usize = 512;
+
+pub const MAINNET_WITHDRAWAL_FEE: u64 = 500_000;
+const WITHDRAWAL_FEE_OFFSET: usize = 64;
+
+pub fn set_withdrawal_fee(context: &mut SdkLocalnetContext, fee: u64) {
+    let queue = parse_pubkey(&context.fixture.addresses.withdraw_queue).unwrap();
+    let mut account = context.svm.get_account(&queue).unwrap();
+    account.data[WITHDRAWAL_FEE_OFFSET..WITHDRAWAL_FEE_OFFSET + 8].copy_from_slice(&fee.to_le_bytes());
+    context.svm.set_account(queue, account).unwrap();
+}
 
 pub fn set_deposit_cooldown(context: &mut SdkLocalnetContext, slots: u64) {
     let mut account = context.svm.get_account(&PHOENIX_GLOBAL_CONFIGURATION).unwrap();
@@ -89,6 +100,7 @@ impl Harness {
         context.execute_setup();
         context.svm.warp_to_slot(200);
         set_deposit_cooldown(&mut context, MAINNET_DEPOSIT_COOLDOWN_SLOTS);
+        set_withdrawal_fee(&mut context, MAINNET_WITHDRAWAL_FEE);
 
         let pool = Pubkey::find_program_address(&[POOL_SEED], &program_id).0;
         let pool_trader = trader_pda(&pool);

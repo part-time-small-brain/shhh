@@ -12,8 +12,10 @@ use crate::state::{MAX_MARKETS, Pool, UserAccount};
 pub const MAX_MARK_AGE_SLOTS: u64 = 150;
 pub const PRICE_BAND_BPS: u64 = 500;
 
-pub fn bounded_limit(market: &MarketData, buy: bool, requested: u64) -> u64 {
-    let band = (u128::from(market.mark_ticks) * u128::from(PRICE_BAND_BPS) / 10_000) as u64;
+const _: () = assert!(PRICE_BAND_BPS <= crate::instructions::set_config::MIN_MM_BPS as u64);
+
+pub fn bounded_limit(market: &MarketData, buy: bool, requested: u64, band_bps: u64) -> u64 {
+    let band = (u128::from(market.mark_ticks) * u128::from(band_bps) / 10_000) as u64;
     if buy {
         requested.min(market.mark_ticks.saturating_add(band))
     } else {
@@ -72,6 +74,9 @@ pub fn read_markets(
 
 pub fn fresh(market: Option<MarketData>, slot: u64) -> Result<MarketData, ProgramError> {
     let market = market.ok_or(PoolError::MarketDisabled)?;
+    if market.mark_ticks == 0 {
+        return Err(PoolError::StaleMark.into());
+    }
     if slot.saturating_sub(market.mark_slot) > MAX_MARK_AGE_SLOTS {
         return Err(PoolError::StaleMark.into());
     }

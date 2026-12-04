@@ -140,12 +140,17 @@ pub fn process(accounts: &[AccountInfo], args: &[u8]) -> ProgramResult {
         return Err(ProgramError::NotEnoughAccountKeys);
     };
     checks::owned_by_pool_program(user)?;
-    if &UserAccount::load(&user.try_borrow_data()?)?.owner != alias.key() {
-        return Err(PoolError::Unauthorized.into());
-    }
+    let has_position = {
+        let data = user.try_borrow_data()?;
+        let state = UserAccount::load(&data)?;
+        if &state.owner != alias.key() {
+            return Err(PoolError::Unauthorized.into());
+        }
+        state.positions.iter().any(|position| position.base_lots != 0)
+    };
     let pool = rest.first().ok_or(ProgramError::NotEnoughAccountKeys)?;
     checks::owned_by_pool_program(pool)?;
-    if Pool::load(&pool.try_borrow_data()?)?.paused != 0 {
+    if Pool::load(&pool.try_borrow_data()?)?.paused != 0 && !has_position {
         return Err(PoolError::Paused.into());
     }
     move_in(alias, rest, &args)?;

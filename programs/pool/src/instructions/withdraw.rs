@@ -1,5 +1,4 @@
 use borsh::BorshDeserialize;
-use phoenix_rise::accounts::withdraw_queue::WithdrawQueueHeader;
 use phoenix_rise::ix;
 use phoenix_rise::ix::constants::{EMBER_PROGRAM_ID, PHOENIX_PROGRAM_ID, SPL_TOKEN_PROGRAM_ID};
 use pinocchio::ProgramResult;
@@ -96,14 +95,7 @@ pub fn process(accounts: &[AccountInfo], args: &[u8]) -> ProgramResult {
         let margin = market::margin(&user_state, &pool_state, &markets, Clock::get()?.slot)?;
         (margin.equity - margin.initial).min(i128::from(user_state.collateral))
     };
-    let withdrawal_fee = {
-        let data = withdraw_queue.try_borrow_data()?;
-        WithdrawQueueHeader::try_from_account_bytes(&data)
-            .map_err(|_| PoolError::InvalidAccount)?
-            .withdrawal_fee()
-            .as_inner()
-    };
-    if i128::from(args.amount) + i128::from(withdrawal_fee) > free {
+    if i128::from(args.amount) > free {
         return Err(PoolError::InsufficientMargin.into());
     }
     checks::token_account_of(pool_usdc, pool.key())?;
@@ -139,13 +131,11 @@ pub fn process(accounts: &[AccountInfo], args: &[u8]) -> ProgramResult {
         &mut phoenix_scratch,
     )?;
 
-    let received = checks::token_balance(pool_phoenix)?
-        .checked_sub(canonical_before)
-        .ok_or(PoolError::MathOverflow)?;
-    if received == 0 || received + withdrawal_fee < args.amount {
+    if checks::token_balance(pool_phoenix)? != canonical_before + args.amount {
         return Err(PoolError::PhoenixWithdrawQueued.into());
     }
-    let debited = i64::try_from(received + withdrawal_fee).map_err(|_| PoolError::MathOverflow)?;
+    let usdc_before = checks::token_balance(pool_usdc)?;
+    let debited = i64::try_from(args.amount).map_err(|_| PoolError::MathOverflow)?;
 
     let mut ember_scratch = ix::cpi::CpiScratch::<
         { ix::cpi::ember::EmberWithdraw::ACCOUNT_COUNT },
@@ -164,17 +154,20 @@ pub fn process(accounts: &[AccountInfo], args: &[u8]) -> ProgramResult {
     }
     .invoke_signed(
         ix::cpi::ember::EmberWithdrawArgs {
-            amount: Some(received),
+            amount: Some(args.amount),
         },
         &signer,
         &mut ember_scratch,
     )?;
 
+    if checks::token_balance(pool_usdc)? != usdc_before + args.amount {
+        return Err(PoolError::InvalidAccount.into());
+    }
     Transfer {
         from: pool_usdc,
         to: destination_usdc,
         authority: pool,
-        amount: received,
+        amount: args.amount,
     }
     .invoke_signed(&signer)?;
 
