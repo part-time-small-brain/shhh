@@ -142,3 +142,22 @@ One alias per user trading Phoenix directly: same rails, core, guard and web app
 - Never edit the other workstream's files without saying so in the PR.
 - Record every check result in `checks.md` with the date as soon as you have it.
 - Never sign, spend or deploy. Prepare the exact command; a human runs it.
+
+## Mainnet commands (a human runs these)
+
+Phoenix CLI is installed (`phoenix-rise`, 0.15.0). C1, register the pool's Phoenix trader (~0.03 SOL rent, payer needs SOL):
+
+```bash
+phoenix-rise --payer-keypair ~/.config/solana/nameless/payer.json --json trader register \
+  --authority AqQeFmqEcDgkAdH7KWRojZ2qX1paE7ZmL9ggPEefquDH
+```
+
+Deploy (program is ~160 KB, about 0.85 SOL rent, plus the same again held in the buffer during deploy), built with the admin pinned:
+
+```bash
+POOL_ADMIN=<admin pubkey> cargo build-sbf --arch v3 --manifest-path programs/pool/Cargo.toml
+solana program deploy target/deploy/pool.so --program-id ~/.config/solana/nameless/pool-program.json \
+  --keypair ~/.config/solana/nameless/payer.json --url <helius mainnet rpc> --with-compute-unit-price 50000 --use-rpc
+```
+
+Then `init_pool` (signed by the admin) and `set_config` AddMarket for SOL and BTC.
