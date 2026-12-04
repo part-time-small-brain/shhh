@@ -303,10 +303,99 @@
         "...global_trader_index (w)",
         "...active_trader_buffer (w)"
       ]
+    },
+    "place_market_order": {
+      "args": [
+        [
+          "market_index",
+          "u8"
+        ],
+        [
+          "side",
+          "u8 0=buy 1=sell"
+        ],
+        [
+          "base_lots",
+          "u64"
+        ],
+        [
+          "limit_price_ticks",
+          "u64"
+        ],
+        [
+          "reduce_only",
+          "u8 0|1"
+        ],
+        [
+          "global_trader_index_count",
+          "u8"
+        ],
+        [
+          "active_trader_buffer_count",
+          "u8"
+        ]
+      ],
+      "accounts": [
+        "alias (signer)",
+        "user_account (w)",
+        "pool (w)",
+        "pool_phoenix_trader (w)",
+        "phoenix_program",
+        "phoenix_log_authority",
+        "phoenix_global_config (w)",
+        "phoenix_perp_asset_map (w)",
+        "market orderbook (w)",
+        "market spline_collection (w)",
+        "...global_trader_index (w)",
+        "...active_trader_buffer (w)"
+      ],
+      "compute_units": "set 1,400,000"
+    },
+    "liquidate": {
+      "args": [
+        [
+          "market_index",
+          "u8"
+        ],
+        [
+          "global_trader_index_count",
+          "u8"
+        ],
+        [
+          "active_trader_buffer_count",
+          "u8"
+        ]
+      ],
+      "accounts": [
+        "liquidator (signer)",
+        "liquidator_user_account (w, owned by liquidator)",
+        "target user_account (w)",
+        "pool (w)",
+        "pool_phoenix_trader (w)",
+        "phoenix_program",
+        "phoenix_log_authority",
+        "phoenix_global_config (w)",
+        "phoenix_perp_asset_map (w)",
+        "market orderbook (w)",
+        "market spline_collection (w)",
+        "...global_trader_index (w)",
+        "...active_trader_buffer (w)"
+      ],
+      "compute_units": "set 1,400,000"
+    },
+    "set_config": {
+      "args": "borsh enum: 0 Caps{user_cap u64, pool_cap u64} | 1 Paused{paused u8} | 2 AddMarket{index u8, symbol [u8;8], im_bps u16, mm_bps u16, liq_fee_bps u16} | 3 DisableMarket{index u8}",
+      "accounts": [
+        "admin (signer)",
+        "pool (w)",
+        "AddMarket only: market orderbook"
+      ]
     }
   },
   "notes": [
     "collateral and caps are in Phoenix quote lots; deposit credits the exact Phoenix collateral delta, withdraw debits it (Phoenix fees included)",
-    "pool USDC and canonical token accounts can be any token accounts owned by the pool PDA; the program checks the owner"
+    "pool USDC and canonical token accounts can be any token accounts owned by the pool PDA; the program checks the owner",
+    "place_market_order fills at the actual Phoenix price; the user's position mirrors Phoenix's TraderPosition (base_lots, virtual_quote_lots); taker fee = change in the orderbook's total_taker_quote_lot_fees, charged to collateral",
+    "margin: initial im_bps, maintenance mm_bps of |base| * mark, mark = perp asset map mark ticks * tick size, stale after 150 slots"
   ]
 }

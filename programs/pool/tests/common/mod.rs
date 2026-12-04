@@ -1,6 +1,9 @@
+#![allow(dead_code)]
+
 use std::path::PathBuf;
 
 use borsh::{BorshSerialize, to_vec};
+use phoenix_rise::accounts::owned::Trader;
 use phoenix_rise::accounts::trader::TraderHeader;
 use phoenix_rise::ix::constants::{
     EMBER_PROGRAM_ID, PHOENIX_GLOBAL_CONFIGURATION, PHOENIX_LOG_AUTHORITY, PHOENIX_PROGRAM_ID,
@@ -16,7 +19,7 @@ use solana_account::Account as SolanaAccount;
 use solana_instruction::{AccountMeta, Instruction};
 use solana_pubkey::Pubkey;
 
-pub const DEPOSIT: u64 = 5_000_000;
+pub const DEPOSIT: u64 = 1_000_000_000;
 pub const MAINNET_DEPOSIT_COOLDOWN_SLOTS: u64 = 0;
 const DEPOSIT_COOLDOWN_OFFSET: usize = 512;
 
@@ -239,5 +242,203 @@ impl Harness {
 
     pub fn user_discriminator_ok(&self, alias: &Pubkey) -> bool {
         self.context.account_data(&user_pda(&self.program_id, alias))[..8] == UserAccount::discriminator()
+    }
+
+    pub fn add_market(
+        &self,
+        admin: Pubkey,
+        index: u8,
+        symbol: &str,
+        im_bps: u16,
+        mm_bps: u16,
+    ) -> Instruction {
+        let market = self.context.market(symbol);
+        let mut name = [0u8; 8];
+        name[..symbol.len()].copy_from_slice(symbol.as_bytes());
+        self.ix(
+            "set_config",
+            &(2u8, index, name, im_bps, mm_bps, 50u16),
+            vec![
+                AccountMeta::new_readonly(admin, true),
+                AccountMeta::new(self.pool, false),
+                AccountMeta::new_readonly(parse_pubkey(&market.orderbook).unwrap(), false),
+            ],
+        )
+    }
+
+    pub fn set_paused(&self, admin: Pubkey, paused: u8) -> Instruction {
+        self.ix(
+            "set_config",
+            &(1u8, paused),
+            vec![
+                AccountMeta::new_readonly(admin, true),
+                AccountMeta::new(self.pool, false),
+            ],
+        )
+    }
+
+    pub fn prime_market(&mut self) {
+        self.context.send_fixture_transaction("oracleSetPrices");
+        self.context.send_fixture_transaction("splineUpdatePrices");
+        self.context.send_fixture_transaction("orderbookPlaceLevels");
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn order(
+        &self,
+        alias: Pubkey,
+        market_index: u8,
+        symbol: &str,
+        buy: bool,
+        base_lots: u64,
+        reduce_only: bool,
+    ) -> Vec<Instruction> {
+        let market = self.context.market(symbol);
+        let addresses = &self.context.fixture.addresses;
+        let (gti, atb, tail) = self.tail();
+        let limit: u64 = if buy { u32::MAX as u64 } else { 1 };
+        let mut accounts = vec![
+            AccountMeta::new_readonly(alias, true),
+            AccountMeta::new(user_pda(&self.program_id, &alias), false),
+            AccountMeta::new(self.pool, false),
+            AccountMeta::new(self.pool_trader, false),
+            AccountMeta::new_readonly(*PHOENIX_PROGRAM_ID, false),
+            AccountMeta::new_readonly(*PHOENIX_LOG_AUTHORITY, false),
+            AccountMeta::new(*PHOENIX_GLOBAL_CONFIGURATION, false),
+            AccountMeta::new(parse_pubkey(&addresses.perp_asset_map).unwrap(), false),
+            AccountMeta::new(parse_pubkey(&market.orderbook).unwrap(), false),
+            AccountMeta::new(parse_pubkey(&market.spline).unwrap(), false),
+        ];
+        accounts.extend(tail);
+        let ix = self.ix(
+            "place_market_order",
+            &(
+                market_index,
+                u8::from(!buy),
+                base_lots,
+                limit,
+                u8::from(reduce_only),
+                gti,
+                atb,
+            ),
+            accounts,
+        );
+        vec![
+            solana_compute_budget_interface::ComputeBudgetInstruction::set_compute_unit_limit(1_400_000),
+            ix,
+        ]
+    }
+
+    pub fn pool_trader_base(&self) -> i64 {
+        let data = self.context.account_data(&self.pool_trader);
+        Trader::try_from_account_bytes(&data)
+            .unwrap()
+            .position_entries()
+            .map(|entry| entry.position.base_lot_position.as_inner())
+            .sum()
+    }
+
+    pub fn pool_trader_virtual_quote(&self) -> i64 {
+        let data = self.context.account_data(&self.pool_trader);
+        Trader::try_from_account_bytes(&data)
+            .unwrap()
+            .position_entries()
+            .map(|entry| entry.position.virtual_quote_lot_position.as_inner())
+            .sum()
+    }
+
+    pub fn liquidate(
+        &self,
+        liquidator: Pubkey,
+        target: Pubkey,
+        market_index: u8,
+        symbol: &str,
+    ) -> Vec<Instruction> {
+        let market = self.context.market(symbol);
+        let addresses = &self.context.fixture.addresses;
+        let (gti, atb, tail) = self.tail();
+        let mut accounts = vec![
+            AccountMeta::new_readonly(liquidator, true),
+            AccountMeta::new(user_pda(&self.program_id, &liquidator), false),
+            AccountMeta::new(user_pda(&self.program_id, &target), false),
+            AccountMeta::new(self.pool, false),
+            AccountMeta::new(self.pool_trader, false),
+            AccountMeta::new_readonly(*PHOENIX_PROGRAM_ID, false),
+            AccountMeta::new_readonly(*PHOENIX_LOG_AUTHORITY, false),
+            AccountMeta::new(*PHOENIX_GLOBAL_CONFIGURATION, false),
+            AccountMeta::new(parse_pubkey(&addresses.perp_asset_map).unwrap(), false),
+            AccountMeta::new(parse_pubkey(&market.orderbook).unwrap(), false),
+            AccountMeta::new(parse_pubkey(&market.spline).unwrap(), false),
+        ];
+        accounts.extend(tail);
+        let ix = self.ix("liquidate", &(market_index, gti, atb), accounts);
+        vec![
+            solana_compute_budget_interface::ComputeBudgetInstruction::set_compute_unit_limit(1_400_000),
+            ix,
+        ]
+    }
+
+    pub fn rest_bid(&mut self, symbol: &str, price_usd: f64, base_lots: u64) {
+        let market = self.context.market(symbol);
+        let addresses = &self.context.fixture.addresses;
+        let ticks = market.price_usd_to_ticks(price_usd, self.context.fixture_mint("fakeUsdc").decimals);
+        let params = phoenix_rise::ix::limit_order::LimitOrderParams::builder()
+            .trader(self.context.actor_pubkey("orderbookTrader"))
+            .trader_account(self.context.actor_trader("orderbookTrader"))
+            .perp_asset_map(parse_pubkey(&addresses.perp_asset_map).unwrap())
+            .orderbook(parse_pubkey(&market.orderbook).unwrap())
+            .spline_collection(parse_pubkey(&market.spline).unwrap())
+            .global_trader_index(parse_pubkeys(&addresses.global_trader_index))
+            .active_trader_buffer(parse_pubkeys(&addresses.active_trader_buffer))
+            .side(phoenix_rise::ix::types::Side::Bid)
+            .price_in_ticks(ticks)
+            .num_base_lots(base_lots)
+            .symbol(symbol)
+            .subaccount_index(0)
+            .build()
+            .expect("limit params");
+        let ix = phoenix_rise::ix::limit_order::create_place_limit_order_ix(params).expect("limit ix");
+        self.context
+            .send_instructions(vec![ix.into()], "payer", "rest-bid");
+    }
+
+    pub fn mark(&self, symbol: &str) -> i64 {
+        let market = self.context.market(symbol);
+        let orderbook = parse_pubkey(&market.orderbook).unwrap();
+        let data = self
+            .context
+            .account_data(&parse_pubkey(&self.context.fixture.addresses.perp_asset_map).unwrap());
+        let map =
+            phoenix_rise::accounts::perp_asset_map::PerpAssetMap::try_from_account_bytes(&data).unwrap();
+        for entry in map.iter() {
+            let metadata = entry.unwrap().metadata;
+            let params = metadata.static_market_params();
+            if params.market_account == orderbook.to_bytes() {
+                let ticks = metadata.oracle_price().mark_price.price.ticks.as_inner();
+                return (ticks * params.tick_size.as_inner()) as i64;
+            }
+        }
+        panic!("market {symbol} not in perp asset map")
+    }
+
+    pub fn pool_trader_equity(&self, mark: i64) -> i128 {
+        let base = i128::from(self.pool_trader_base());
+        let quote = i128::from(self.pool_trader_virtual_quote());
+        let upnl = if base == 0 {
+            0
+        } else {
+            base * i128::from(mark) + quote
+        };
+        i128::from(self.pool_trader_collateral()) + upnl
+    }
+
+    pub fn user_equity(&self, alias: &Pubkey, mark: i64) -> i128 {
+        let user = self.user_state(alias);
+        let upnl: i128 = user
+            .positions
+            .iter()
+            .map(|position| pool::math::unrealized_pnl(position, mark))
+            .sum();
+        i128::from(user.collateral) + upnl
     }
 }

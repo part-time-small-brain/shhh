@@ -6,8 +6,10 @@ use pinocchio::account_info::AccountInfo;
 use pinocchio::instruction::Signer;
 use pinocchio::program_error::ProgramError;
 use pinocchio::seeds;
+use pinocchio::sysvars::{Sysvar, clock::Clock};
 use pinocchio_token::instructions::Transfer;
 
+use crate::market;
 use crate::state::{Account, POOL_SEED, Pool, UserAccount};
 use crate::{PoolError, checks};
 
@@ -67,23 +69,28 @@ pub fn process(accounts: &[AccountInfo], args: &[u8]) -> ProgramResult {
         return Err(ProgramError::InvalidInstructionData);
     }
 
-    let bump = {
-        let data = pool.try_borrow_data()?;
-        let state = Pool::load(&data)?;
-        if pool_trader.key() != &state.phoenix_trader {
-            return Err(PoolError::InvalidAccount.into());
-        }
-        state.bump
-    };
+    let pool_state = *Pool::load(&pool.try_borrow_data()?)?;
+    if pool_trader.key() != &pool_state.phoenix_trader {
+        return Err(PoolError::InvalidAccount.into());
+    }
+    let bump = pool_state.bump;
+    let user_state = *UserAccount::load(&user.try_borrow_data()?)?;
+    if &user_state.owner != alias.key() {
+        return Err(PoolError::Unauthorized.into());
+    }
+    let free = if user_state
+        .positions
+        .iter()
+        .all(|position| position.base_lots == 0)
     {
-        let data = user.try_borrow_data()?;
-        let state = UserAccount::load(&data)?;
-        if &state.owner != alias.key() {
-            return Err(PoolError::Unauthorized.into());
-        }
-        if state.positions.iter().any(|position| position.base_lots != 0) {
-            return Err(PoolError::InsufficientMargin.into());
-        }
+        i128::from(user_state.collateral)
+    } else {
+        let markets = market::read_markets(perp_asset_map, &pool_state)?;
+        let margin = market::margin(&user_state, &pool_state, &markets, Clock::get()?.slot)?;
+        (margin.equity - margin.initial).min(i128::from(user_state.collateral))
+    };
+    if i128::from(args.amount) > free {
+        return Err(PoolError::InsufficientMargin.into());
     }
     checks::token_account_of(pool_usdc, pool.key())?;
     checks::token_account_of(pool_phoenix, pool.key())?;
@@ -159,7 +166,7 @@ pub fn process(accounts: &[AccountInfo], args: &[u8]) -> ProgramResult {
     let pool_state = Pool::load_mut(&mut pool_data)?;
     let mut user_data = user.try_borrow_mut_data()?;
     let user_state = UserAccount::load_mut(&mut user_data)?;
-    if debited > user_state.collateral {
+    if i128::from(debited) > free {
         return Err(PoolError::InsufficientMargin.into());
     }
     user_state.collateral -= debited;
