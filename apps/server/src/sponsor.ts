@@ -1,5 +1,13 @@
-import { POOL_PROGRAM } from '@nameless/sdk'
-import { type Address, getCompiledTransactionMessageDecoder, getTransactionDecoder } from '@solana/kit'
+import { isIPv6 } from 'node:net'
+import { POOL_PROGRAM, poolTransaction } from '@nameless/sdk'
+import {
+  type Address,
+  type Blockhash,
+  compileTransactionMessage,
+  createNoopSigner,
+  getCompiledTransactionMessageDecoder,
+  getTransactionDecoder,
+} from '@solana/kit'
 import vectors from '../../../testdata/vectors.json' with { type: 'json' }
 
 const OPEN_USER = vectors.discriminators.open_user
@@ -10,14 +18,39 @@ const SPONSORED = new Set([
   vectors.discriminators.place_market_order,
 ])
 const OPEN_USER_PAYER = 1
+const FEE_LAMPORTS = 60_000
+const OPEN_USER_RENT_LAMPORTS = 3_507_840
+const LIMITS = {
+  perAddressPerMinute: 30,
+  perAliasPerMinute: 10,
+  openUserPerAddressPerHour: 3,
+}
+const KORA_TIMEOUT_MS = 90_000
 
 export class Refused extends Error {}
 
-export function checkSponsorable(wire: Uint8Array, sponsor: Address): { opensUser: boolean } {
-  const message = getCompiledTransactionMessageDecoder().decode(getTransactionDecoder().decode(wire).messageBytes)
+const json = (value: unknown) => JSON.stringify(value, (_, field) => (typeof field === 'bigint' ? field.toString() : field))
+
+function policyConfig(sponsor: Address) {
+  const lifetime = { blockhash: '11111111111111111111111111111111' as Blockhash, lastValidBlockHeight: 0n }
+  const reference = compileTransactionMessage(poolTransaction(createNoopSigner(sponsor), lifetime, []))
+  return json([reference.configMask, reference.configValues])
+}
+
+export function checkSponsorable(wire: Uint8Array, sponsor: Address): { opensUser: boolean; alias: Address } {
+  let message
+  try {
+    message = getCompiledTransactionMessageDecoder().decode(getTransactionDecoder().decode(wire).messageBytes)
+  } catch {
+    throw new Refused('not a valid transaction')
+  }
   if (message.version !== 1) throw new Refused('only v1 transactions are sponsored')
   if (message.staticAccounts[0] !== sponsor) throw new Refused('the sponsor must be the fee payer')
-  if (message.instructionHeaders.length === 0) throw new Refused('empty transaction')
+  const alias = message.staticAccounts[1]
+  if (message.header.numSignerAccounts !== 2 || !alias) throw new Refused('exactly one alias must sign')
+  if (json([message.configMask, message.configValues]) !== policyConfig(sponsor)) {
+    throw new Refused('use the app transaction policy')
+  }
   let opensUser = false
   for (const [i, header] of message.instructionHeaders.entries()) {
     const payload = message.instructionPayloads[i]
@@ -31,20 +64,43 @@ export function checkSponsorable(wire: Uint8Array, sponsor: Address): { opensUse
     if (sponsorAt.join() !== allowed.join()) throw new Refused('the sponsor may only pay rent for open_user')
     opensUser ||= discriminator === OPEN_USER
   }
-  return { opensUser }
+  return { opensUser, alias }
 }
 
-export function limiter(max: number, windowMs: number) {
-  const hits = new Map<string, number[]>()
-  return (key: string, now = Date.now()) => {
-    const recent = (hits.get(key) ?? []).filter((at) => now - at < windowMs)
-    if (recent.length >= max) {
-      hits.set(key, recent)
-      return false
-    }
-    hits.set(key, [...recent, now])
-    return true
+export function windowed(limit: number, windowMs: number) {
+  const entries = new Map<string, [number, number][]>()
+  const recent = (key: string, now: number) => (entries.get(key) ?? []).filter(([at]) => now - at < windowMs)
+  const used = (key: string, now: number) => recent(key, now).reduce((sum, [, amount]) => sum + amount, 0)
+  return {
+    fits: (key: string, amount = 1, now = Date.now()) => used(key, now) + amount <= limit,
+    add(key: string, amount = 1, now = Date.now()) {
+      entries.set(key, [...recent(key, now), [now, amount]])
+    },
+    prune(now = Date.now()) {
+      for (const key of entries.keys()) {
+        const left = recent(key, now)
+        if (left.length) entries.set(key, left)
+        else entries.delete(key)
+      }
+    },
+    size: () => entries.size,
   }
+}
+
+export function addressBucket(ip: string): string {
+  const v4 = /^(?:::ffff:)?(\d+\.\d+\.\d+\.\d+)$/i.exec(ip)?.[1]
+  if (v4) return v4
+  if (!isIPv6(ip)) return ip
+  const [head = '', tail = ''] = ip.toLowerCase().split('::')
+  const left = head ? head.split(':') : []
+  const right = tail ? tail.split(':') : []
+  const groups = [...left, ...Array<string>(Math.max(8 - left.length - right.length, 0)).fill('0'), ...right]
+  return `${groups.slice(0, 4).map((group) => Number.parseInt(group || '0', 16).toString(16)).join(':')}::/64`
+}
+
+export function clientIp(forwardedFor: string | undefined, remote: string | undefined, trustProxy: boolean): string {
+  const viaProxy = trustProxy ? forwardedFor?.split(',').at(-1)?.trim() : undefined
+  return viaProxy || remote || 'unknown'
 }
 
 export type Kora = (method: string, params: Record<string, unknown>) => Promise<Record<string, unknown>>
@@ -53,8 +109,9 @@ export function koraClient(url: string, apiKey: string): Kora {
   return async (method, params) => {
     const response = await fetch(url, {
       method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-api-key': apiKey },
+      headers: { 'content-type': 'application/json', ...(apiKey ? { 'x-api-key': apiKey } : {}) },
       body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
+      signal: AbortSignal.timeout(KORA_TIMEOUT_MS),
     })
     if (!response.ok) throw new Error(`kora ${method}: HTTP ${response.status}`)
     const body = (await response.json()) as { result?: Record<string, unknown>; error?: { message?: string } }
@@ -63,22 +120,49 @@ export function koraClient(url: string, apiKey: string): Kora {
   }
 }
 
-const OPEN_USER_PER_IP_PER_HOUR = 3
-const REQUESTS_PER_IP_PER_MINUTE = 30
+type Reply = { status: number; body: Record<string, unknown> }
 
-export function sponsorService(kora: Kora, sponsor: Address) {
-  const requests = limiter(REQUESTS_PER_IP_PER_MINUTE, 60_000)
-  const opens = limiter(OPEN_USER_PER_IP_PER_HOUR, 3_600_000)
-  return async (transaction: string, ip: string): Promise<{ status: number; body: Record<string, unknown> }> => {
-    if (!requests(ip)) return { status: 429, body: { error: 'too many requests' } }
+export function sponsorService(
+  kora: Kora,
+  sponsor: Address,
+  log: (event: string, data: Record<string, unknown>) => void,
+  lamportsPerHour: number,
+) {
+  const requests = windowed(LIMITS.perAddressPerMinute, 60_000)
+  const aliases = windowed(LIMITS.perAliasPerMinute, 60_000)
+  const opens = windowed(LIMITS.openUserPerAddressPerHour, 3_600_000)
+  const budget = windowed(lamportsPerHour, 3_600_000)
+  const send = async (transaction: string, ip: string): Promise<Reply> => {
+    const bucket = addressBucket(ip)
+    if (!requests.fits(bucket)) return { status: 429, body: { error: 'too many requests' } }
+    requests.add(bucket)
+    let checked
     try {
-      const { opensUser } = checkSponsorable(new Uint8Array(Buffer.from(transaction, 'base64')), sponsor)
-      if (opensUser && !opens(ip)) return { status: 429, body: { error: 'too many new accounts from this address' } }
+      checked = checkSponsorable(new Uint8Array(Buffer.from(transaction, 'base64')), sponsor)
+    } catch (error) {
+      return { status: 400, body: { error: error instanceof Refused ? error.message : 'not a valid transaction' } }
+    }
+    const cost = FEE_LAMPORTS + (checked.opensUser ? OPEN_USER_RENT_LAMPORTS : 0)
+    if (!aliases.fits(checked.alias)) return { status: 429, body: { error: 'too many requests for this account' } }
+    if (checked.opensUser && !opens.fits(bucket)) {
+      return { status: 429, body: { error: 'too many new accounts from this address' } }
+    }
+    if (!budget.fits('all', cost)) return { status: 503, body: { error: 'sponsor budget used up, try again later' } }
+    aliases.add(checked.alias)
+    if (checked.opensUser) opens.add(bucket)
+    try {
       const { signature } = await kora('signAndSendTransaction', { transaction })
+      if (typeof signature !== 'string') throw new Error('kora returned no signature')
+      budget.add('all', cost)
       return { status: 200, body: { signature } }
     } catch (error) {
-      if (error instanceof Refused) return { status: 400, body: { error: error.message } }
-      return { status: 400, body: { error: 'not a valid transaction' } }
+      const message = error instanceof Error ? error.message : String(error)
+      log(error instanceof Refused ? 'sponsor-refused' : 'sponsor-error', { error: message })
+      return error instanceof Refused ? { status: 400, body: { error: message } } : { status: 502, body: { error: 'sponsor unavailable' } }
     }
   }
+  const prune = () => {
+    for (const limit of [requests, aliases, opens, budget]) limit.prune()
+  }
+  return { send, prune }
 }
