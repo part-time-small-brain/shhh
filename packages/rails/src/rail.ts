@@ -1,4 +1,4 @@
-import type { Chunk, RailTerms } from '@nameless/core'
+import type { RailTerms } from '@nameless/core'
 import type { Address } from '@solana/kit'
 import type { Connection, VersionedTransaction } from '@solana/web3.js'
 
@@ -8,17 +8,19 @@ export interface RailOwner {
   signTransaction(transaction: VersionedTransaction): Promise<VersionedTransaction>
 }
 
-export interface RailOptions {
+interface RailOptions {
   connections: { owner: Connection; recipient: Connection }
   keyBasePath: string
   keepOut: readonly Address[]
+  origin: string
+  plan: string
 }
 
 export interface RailSession {
   terms(): Promise<RailTerms>
   balance(): Promise<bigint>
   deposit(amount: bigint): Promise<string>
-  withdrawTo(to: Address, chunk: Pick<Chunk, 'amount' | 'gross'>): Promise<string>
+  withdrawTo(to: Address, amount: bigint): Promise<string>
 }
 
 export interface RailAdapter {
@@ -27,11 +29,9 @@ export interface RailAdapter {
   open(owner: RailOwner, options: RailOptions): Promise<RailSession>
 }
 
-export type RailOutcome = 'refused' | 'failed' | 'unknown'
-
 export class RailError extends Error {
   constructor(
-    readonly outcome: RailOutcome,
+    readonly outcome: 'refused' | 'failed' | 'unknown',
     message: string,
   ) {
     super(message)

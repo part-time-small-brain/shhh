@@ -375,7 +375,7 @@ How adapter methods map to each SDK:
 
 | Adapter method | Privacy Cash | Cloak | Nimbus | Houdini | Aurora CI | MagicBlock |
 |---|---|---|---|---|---|---|
-| `open` | sign "Privacy Money account sign in" → `EncryptionService.deriveEncryptionKeyFromSignature`; load hasher | `createCloak({wallet, rpc})` | `loadNimbusSdk` → `openNimbusSession({gatewayToken})` → ensure registered | store API key or x402 payer | API key | challenge → login → bearer |
+| `open` | sign a per-plan SIWS-shaped note-key message (origin, owner, plan id; not the generic "Privacy Money account sign in", which any site can request) → `EncryptionService.deriveEncryptionKeyFromSignature`; load hasher | `createCloak({wallet, rpc})` | `loadNimbusSdk` → `openNimbusSession({gatewayToken})` → ensure registered | store API key or x402 payer | API key | challenge → login → bearer |
 | `quote` | `/config` fees + mins (compute locally) | `cloak.quote` | `prepared` progress stage / fee policy | `GET /v2/quotes/private-send` | `POST /api/quote` (`dry:true`) | compute 0.1% + lamports |
 | `deposit` | `deposit` / `depositSPL` | `cloak.shield` | deposit context + `deposit` | — | — | `POST /v1/spl/deposit` (optional) |
 | `balance` | `getPrivateBalance[Spl]` | `cloak.balance` | balances helper | — | — | `/v1/spl/private-balance` |

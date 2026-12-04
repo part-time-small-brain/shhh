@@ -1,8 +1,8 @@
 import { RailError } from './rail.ts'
 
-export type OpState = 'planned' | 'submitting' | 'done' | 'refused' | 'failed' | 'unknown'
+type OpState = 'planned' | 'submitting' | 'done' | 'refused' | 'failed' | 'unknown'
 
-export type OpAction = { kind: 'deposit'; amount: bigint } | { kind: 'withdraw'; amount: bigint; gross: bigint }
+type OpAction = { kind: 'deposit'; amount: bigint } | { kind: 'withdraw'; amount: bigint }
 
 export interface Op {
   id: string
@@ -10,16 +10,20 @@ export interface Op {
   atMs: number
   action: OpAction
   state: OpState
+  claim?: { railBalance: bigint; delta: bigint; at: number }
+  doneAt?: number
 }
 
 export interface Journal {
   add(ops: Op[]): Promise<void>
   resume(): Promise<Op[]>
-  run(id: string, send: () => Promise<unknown>): Promise<void>
+  run(id: string, expected: { railBalance: bigint; delta: bigint }, send: () => Promise<unknown>): Promise<void>
+  settle(id: string, railBalanceNow: bigint): Promise<OpState>
   clear(): Promise<void>
 }
 
 const STORE = 'ops'
+const SETTLE_AFTER_MS = 5 * 60_000
 
 export async function openJournal(name: string): Promise<Journal> {
   const opening = indexedDB.open(name, 1)
@@ -27,10 +31,10 @@ export async function openJournal(name: string): Promise<Journal> {
   const db = await request(opening)
   const store = () => db.transaction(STORE, 'readwrite', { durability: 'strict' }).objectStore(STORE)
 
-  async function setState(id: string, state: OpState) {
+  async function update(id: string, changes: Partial<Op>) {
     const ops = store()
     const op = (await request(ops.get(id))) as Op
-    await request(ops.put({ ...op, state }))
+    await request(ops.put({ ...op, ...changes }))
   }
 
   return {
@@ -49,23 +53,40 @@ export async function openJournal(name: string): Promise<Journal> {
       return resumed
     },
 
-    async run(id, send) {
+    async run(id, { railBalance, delta }, send) {
       const ops = store()
       const op = (await request(ops.get(id))) as Op | undefined
       if (op?.state !== 'planned') throw new Error(`op ${id} is ${op?.state ?? 'missing'}, not planned`)
-      ops.put({ ...op, state: 'submitting' })
+      ops.put({ ...op, state: 'submitting', claim: { railBalance, delta, at: Date.now() } })
       await committed(ops.transaction)
       try {
         await send()
       } catch (error) {
-        await setState(id, error instanceof RailError ? error.outcome : 'unknown')
+        await update(id, { state: error instanceof RailError ? error.outcome : 'unknown' })
         throw error
       }
-      await setState(id, 'done')
+      await update(id, { state: 'done', doneAt: Date.now() })
+    },
+
+    async settle(id, railBalanceNow) {
+      const op = (await request(store().get(id))) as Op | undefined
+      if (op?.state !== 'unknown' || !op.claim) throw new Error(`op ${id} is ${op?.state ?? 'missing'}, not unknown`)
+      const { railBalance, delta, at } = op.claim
+      if (railBalanceNow === railBalance + delta) {
+        await update(id, { state: 'done', doneAt: Date.now() })
+        return 'done'
+      }
+      if (railBalanceNow === railBalance && Date.now() - at >= SETTLE_AFTER_MS) {
+        await update(id, { state: 'failed' })
+        return 'failed'
+      }
+      return 'unknown'
     },
 
     async clear() {
-      await request(store().clear())
+      const ops = store()
+      ops.clear()
+      await committed(ops.transaction)
     },
   }
 }
@@ -80,7 +101,6 @@ function request<T>(req: IDBRequest<T>): Promise<T> {
 function committed(transaction: IDBTransaction): Promise<void> {
   return new Promise((resolve, reject) => {
     transaction.oncomplete = () => resolve()
-    transaction.onerror = () => reject(transaction.error)
     transaction.onabort = () => reject(transaction.error)
   })
 }
