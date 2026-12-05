@@ -1,6 +1,6 @@
 import { type AliasSigner, planFunding, type PrivacyLevel } from '@nameless/core'
 import { openJournal, type RailId } from '@nameless/rails'
-import { ata, createAta, lockCloseAuthority, openUser, poolKeys, USDC_MINT, userAccount } from '@nameless/sdk'
+import { ata, createAta, lockCloseAuthority, openUser, poolKeys, USDC_MINT } from '@nameless/sdk'
 import type { Address } from '@solana/kit'
 import { Connection, PublicKey } from '@solana/web3.js'
 import { useEffect, useState } from 'react'
@@ -12,7 +12,7 @@ import { PlanPreview } from './PlanPreview.tsx'
 import { fundingRefusal, usdcAccountSetup } from './plans.ts'
 import { mainRailOwner } from './railOwners.ts'
 import { RAILS } from './rails.ts'
-import { LEVELS, usePlans } from './usePlans.ts'
+import { LEVELS, message, usePlans } from './usePlans.ts'
 import type { MainWallet } from './wallet.ts'
 
 const SPONSOR = [
@@ -46,8 +46,10 @@ const owner = new Connection(OWNER_RPC_URL, 'confirmed')
 const recipient = new Connection(ALIAS_RPC_URL, 'confirmed')
 const journal = openJournal('nameless-funding')
 
+const hasUsdcAccount = async (alias: Address) => Boolean(await recipient.getAccountInfo(new PublicKey(await ata(alias, USDC_MINT))))
+
 const openSession = async (main: MainWallet, alias: Address, plan: string, rail: RailId) => {
-  const refused = fundingRefusal(rail, Boolean(await recipient.getAccountInfo(new PublicKey(await ata(alias, USDC_MINT)))))
+  const refused = await fundingRefusal(rail, () => hasUsdcAccount(alias))
   if (refused) throw new Error(refused)
   return RAILS[rail].open(mainRailOwner(main), {
     connections: { owner, recipient },
@@ -57,12 +59,6 @@ const openSession = async (main: MainWallet, alias: Address, plan: string, rail:
     plan,
     token: 'USDC',
   })
-}
-
-const exists = async (account: Address) => Boolean(await recipient.getAccountInfo(new PublicKey(account)))
-
-async function setupFor(rail: RailId, alias: Address) {
-  return usdcAccountSetup(rail, await exists(await ata(alias, USDC_MINT)), await exists(await userAccount(alias)))
 }
 
 async function sponsorUsdcAccount(alias: AliasSigner) {
@@ -76,8 +72,10 @@ async function sponsorUsdcAccount(alias: AliasSigner) {
 
 export function Fund({ main, aliasSigner }: { main: MainWallet; aliasSigner: AliasSigner }) {
   const alias = aliasSigner.address
-  const [setup, setSetup] = useState<Awaited<ReturnType<typeof setupFor>>>()
+  const [setup, setSetup] = useState<Awaited<ReturnType<typeof usdcAccountSetup>>>()
   const [setupError, setSetupError] = useState<string>()
+  const [settingUp, setSettingUp] = useState(false)
+  const [sponsored, setSponsored] = useState(0)
   const [amount, setAmount] = useState('')
   const [rail, setRail] = useState<RailId>('privacy-cash')
   const [privacyLevel, setLevel] = useState<PrivacyLevel>('balanced')
@@ -93,9 +91,29 @@ export function Fund({ main, aliasSigner }: { main: MainWallet; aliasSigner: Ali
   const levels = LEVELS.filter((option) => rail !== 'cloak' || CLOAK_LEVELS.includes(option.level))
 
   useEffect(() => {
+    let live = true
     setSetup(undefined)
-    void setupFor(rail, alias).then(setSetup, (error: unknown) => setSetupError(String(error)))
-  }, [rail, alias])
+    setSetupError(undefined)
+    usdcAccountSetup(rail, () => hasUsdcAccount(alias)).then(
+      (value) => {
+        if (live) setSetup(value)
+      },
+      (error: unknown) => {
+        if (live) setSetupError(message(error))
+      },
+    )
+    return () => {
+      live = false
+    }
+  }, [rail, alias, sponsored])
+
+  function setUpForCloak() {
+    setSettingUp(true)
+    setSetupError(undefined)
+    void sponsorUsdcAccount(aliasSigner)
+      .then(() => setSponsored((count) => count + 1), (error: unknown) => setSetupError(message(error)))
+      .finally(() => setSettingUp(false))
+  }
 
   return (
     <section>
@@ -125,23 +143,12 @@ export function Fund({ main, aliasSigner }: { main: MainWallet; aliasSigner: Ali
           {setup === 'sponsor' && (
             <p>
               Cloak needs your private account to have a USDC account already. Our sponsor can create it together with
-              your pool account and lock it so it can never be closed: no SOL from you, and your wallet stays out of it.{' '}
-              <button
-                disabled={busy}
-                onClick={() =>
-                  void sponsorUsdcAccount(aliasSigner)
-                    .then(() => setupFor(rail, alias))
-                    .then(setSetup, (error: unknown) => setSetupError(error instanceof Error ? error.message : String(error)))
-                }
-              >
-                Set up for Cloak
+              your pool account and lock it so only the pool program could close it: no SOL from you, and your wallet stays
+              out of it. The set-up is public and Cloak's crowd is tiny, so its timing can narrow you down: do it well
+              before you deposit.{' '}
+              <button disabled={busy || settingUp} onClick={setUpForCloak}>
+                {settingUp ? 'Setting up…' : 'Set up for Cloak'}
               </button>
-            </p>
-          )}
-          {setup === 'fund-through-privacy-cash' && (
-            <p className="warn">
-              Your private account already has a pool account but no USDC account: fund it once through Privacy Cash, whose
-              relayer creates it, then Cloak works.
             </p>
           )}
           {setupError && <p className="error">{setupError}</p>}

@@ -51,18 +51,13 @@ export function recordedRail(plan: readonly Op[], ownerHash: string): RailId {
   return deposit.rail
 }
 
-export function fundingRefusal(rail: RailId, aliasHasUsdcAccount: boolean): string | undefined {
-  if (CREATES_USDC_ACCOUNT[rail] || aliasHasUsdcAccount) return undefined
-  return "Cloak does not create your private account's USDC account and your wallet must not: set it up below first"
+export async function usdcAccountSetup(rail: RailId, aliasHasUsdcAccount: () => Promise<boolean>): Promise<'ready' | 'sponsor'> {
+  return CREATES_USDC_ACCOUNT[rail] || (await aliasHasUsdcAccount()) ? 'ready' : 'sponsor'
 }
 
-export function usdcAccountSetup(
-  rail: RailId,
-  aliasHasUsdcAccount: boolean,
-  aliasHasPoolAccount: boolean,
-): 'ready' | 'sponsor' | 'fund-through-privacy-cash' {
-  if (CREATES_USDC_ACCOUNT[rail] || aliasHasUsdcAccount) return 'ready'
-  return aliasHasPoolAccount ? 'fund-through-privacy-cash' : 'sponsor'
+export async function fundingRefusal(rail: RailId, aliasHasUsdcAccount: () => Promise<boolean>): Promise<string | undefined> {
+  if ((await usdcAccountSetup(rail, aliasHasUsdcAccount)) === 'ready') return undefined
+  return "Cloak does not create your private account's USDC account and your wallet must not: use Set up for Cloak first"
 }
 
 export type Checked = { wallet: Address; rail: RailId }

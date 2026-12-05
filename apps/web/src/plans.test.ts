@@ -102,20 +102,19 @@ describe('recordedRail', () => {
   })
 })
 
-describe('usdcAccountSetup', () => {
-  it('lets the sponsor create the account only for a fresh private account on a rail whose relayer does not', () => {
-    expect(usdcAccountSetup('cloak', false, false)).toBe('sponsor')
-    expect(usdcAccountSetup('cloak', false, true)).toBe('fund-through-privacy-cash')
-    expect(usdcAccountSetup('cloak', true, true)).toBe('ready')
-    expect(usdcAccountSetup('privacy-cash', false, false)).toBe('ready')
-  })
-})
+describe('usdcAccountSetup and fundingRefusal', () => {
+  const unasked = () => Promise.reject(new Error('looked up the alias'))
 
-describe('fundingRefusal', () => {
-  it('refuses Cloak funding until the private account has a USDC account, never Privacy Cash, whose relayer creates it', () => {
-    expect(fundingRefusal('cloak', false)).toContain('set it up below first')
-    expect(fundingRefusal('cloak', true)).toBeUndefined()
-    expect(fundingRefusal('privacy-cash', false)).toBeUndefined()
+  it('offers the sponsor only on a rail whose relayer does not create the account, and never asks the alias RPC for Privacy Cash', async () => {
+    expect(await usdcAccountSetup('cloak', async () => false)).toBe('sponsor')
+    expect(await usdcAccountSetup('cloak', async () => true)).toBe('ready')
+    expect(await usdcAccountSetup('privacy-cash', unasked)).toBe('ready')
+  })
+
+  it('refuses Cloak funding until the private account has a USDC account, pointing at the set-up, never Privacy Cash', async () => {
+    expect(await fundingRefusal('cloak', async () => false)).toContain('use Set up for Cloak first')
+    expect(await fundingRefusal('cloak', async () => true)).toBeUndefined()
+    expect(await fundingRefusal('privacy-cash', unasked)).toBeUndefined()
   })
 })
 
