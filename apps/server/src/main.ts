@@ -92,8 +92,8 @@ async function followCrowd() {
 function startServer() {
   let sponsor: Awaited<ReturnType<typeof connectSponsor>> | undefined
   const sponsoring = Boolean(process.env.KORA_URL && process.env.KORA_API_KEY)
-  if (process.env.RANGE_API_KEY && !process.env.COUNTRY_HEADER) {
-    throw new Error('screening without a geofence would clear every region: set COUNTRY_HEADER')
+  if (process.env.RANGE_API_KEY && (!process.env.COUNTRY_HEADER || process.env.TRUST_PROXY !== '1')) {
+    throw new Error('screening runs behind a proxy: set COUNTRY_HEADER for the geofence and TRUST_PROXY=1 for per-client limits')
   }
   if (sponsoring && process.env.RANGE_API_KEY) {
     throw new Error('screening and sponsoring must run as separate deployments: one sees the wallet, the other the private account')
