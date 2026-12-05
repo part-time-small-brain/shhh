@@ -3,12 +3,15 @@ import { loadPhoenixAccounts, type PhoenixAccounts, poolKeys, type UserAccount, 
 import { type Address, address, createKeyPairSignerFromBytes, createSolanaRpc, createSolanaRpcSubscriptions } from '@solana/kit'
 import { type Clients, rpcChain, watchUsers } from './chain.ts'
 import { CROWD_WINDOW_MS, crowdTracker } from './crowd.ts'
+import { blockedRegion } from './geofence.ts'
 import { tick } from './liquidator.ts'
-import { clientIp, koraClient, sponsorService } from './sponsor.ts'
+import { screen } from './screen.ts'
+import { addressBucket, clientIp, koraClient, sponsorService, windowed } from './sponsor.ts'
 
 const port = Number(process.env.PORT ?? 8787)
 const MAX_BODY_BYTES = 16_384
 const PHOENIX_REFRESH_MS = 10 * 60_000
+const SCREENS_PER_MINUTE = 10
 
 const log = (event: string, data: Record<string, unknown>) =>
   console.log(JSON.stringify({ at: new Date().toISOString(), event, ...data }))
@@ -94,11 +97,34 @@ function startServer() {
   const cors: Record<string, string> = origin
     ? { 'access-control-allow-origin': origin, 'access-control-allow-headers': 'content-type' }
     : {}
+  const countryHeader = process.env.COUNTRY_HEADER?.toLowerCase()
+  const rangeKey = process.env.RANGE_API_KEY
+  const screens = windowed(SCREENS_PER_MINUTE, 60_000)
+  setInterval(() => screens.prune(), 60_000).unref()
+  const ipOf = (req: IncomingMessage) => {
+    const forwardedFor = req.headers['x-forwarded-for']
+    return clientIp(Array.isArray(forwardedFor) ? forwardedFor.join(',') : forwardedFor, req.socket.remoteAddress, process.env.TRUST_PROXY === '1')
+  }
 
   createServer(async (req, res) => {
     const json = (status: number, body: unknown) =>
       res.writeHead(status, { 'content-type': 'application/json', ...cors }).end(JSON.stringify(body))
     if (req.url === '/health') return json(200, { ok: true })
+    if (countryHeader && blockedRegion(req.headers[countryHeader])) return json(451, { error: 'not available in your region' })
+    if (req.url === '/screen') {
+      if (req.method === 'OPTIONS') return res.writeHead(204, cors).end()
+      if (req.method !== 'POST') return json(405, { error: 'method not allowed' })
+      if (!rangeKey) return json(503, { error: 'sanctions screening is not configured' })
+      const bucket = addressBucket(ipOf(req))
+      if (!screens.fits(bucket)) return json(429, { error: 'too many screening requests' })
+      screens.add(bucket)
+      try {
+        const { address: wallet } = JSON.parse(await readBody(req)) as { address?: unknown }
+        return json(200, { verdict: await screen(typeof wallet === 'string' ? wallet : '', rangeKey) })
+      } catch {
+        return json(400, { error: 'send { address }' })
+      }
+    }
     if (req.url === '/crowd' && req.method === 'GET') {
       if (!crowd) return json(404, { error: 'not found' })
       return json(200, {
@@ -121,19 +147,13 @@ function startServer() {
     try {
       const { transaction } = JSON.parse(await readBody(req)) as { transaction?: unknown }
       if (typeof transaction !== 'string') return json(400, { error: 'send { transaction: base64 }' })
-      const forwardedFor = req.headers['x-forwarded-for']
-      const ip = clientIp(
-        Array.isArray(forwardedFor) ? forwardedFor.join(',') : forwardedFor,
-        req.socket.remoteAddress,
-        process.env.TRUST_PROXY === '1',
-      )
-      const { status, body } = await sponsor.send(transaction, ip)
+      const { status, body } = await sponsor.send(transaction, ipOf(req))
       return json(status, body)
     } catch {
       return json(400, { error: 'bad request' })
     }
   }).listen(port)
-  log('server-started', { port, sponsor: sponsoring })
+  log('server-started', { port, sponsor: sponsoring, geofence: countryHeader ?? 'off', screening: Boolean(rangeKey) })
 }
 
 async function startLiquidator(clients: Clients, secret: string) {
