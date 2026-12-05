@@ -1,5 +1,5 @@
 import { WasmFactory } from '@lightprotocol/hasher.rs'
-import { assertUnlinked, grossFor, signDeterministic, walletLinks } from '@nameless/core'
+import { assertUnlinked, grossFor, noteKeyMessage, signDeterministic, walletLinks } from '@nameless/core'
 import { type Address, getBase58Decoder, type Transaction } from '@solana/kit'
 import { type BlockhashWithExpiryBlockHeight, type Connection, PublicKey, type VersionedTransaction } from '@solana/web3.js'
 import { deposit, depositSPL, EncryptionService, getConfig, getUtxos, getUtxosSPL, setLogger, withdraw, withdrawSPL } from 'privacycash/utils'
@@ -160,17 +160,6 @@ export const privacyCash: RailAdapter = {
       },
     }
   },
-}
-
-function noteKeyMessage(origin: string, wallet: Address, plan: string): Uint8Array {
-  const url = URL.parse(origin)
-  if (url?.origin !== origin) throw new Error(`not an origin: ${origin}`)
-  if (!/^[\w-]+$/.test(plan)) throw new Error(`bad plan id: ${plan}`)
-  return new TextEncoder().encode(
-    `${url.host} wants you to sign in with your Solana account:\n${wallet}\n\n` +
-      `Unlock the private funding notes for plan ${plan}. This signature is the key to the funds in that plan: anyone who has it can withdraw them. Only sign on ${url.host}.\n\n` +
-      `URI: ${origin}\nVersion: 1`,
-  )
 }
 
 function noteReader(connection: Connection, spent: (nullifiers: PublicKey[]) => Promise<unknown[]>) {

@@ -180,8 +180,13 @@ function ExitFlow({ main, funder, alias, exitRpc }: Props & { exitRpc: Connectio
               {gas.draft && (
                 <>
                   <p>
-                    Rail fee: {sol(grossFor(GAS, gas.draft.terms.fee) - GAS)}. Arrives{' '}
-                    {gas.draft.chunks[0]!.atMs === 0 ? 'right away' : `after ${Math.round(gas.draft.chunks[0]!.atMs / 60_000)} min`}.
+                    Rail fee: {sol(grossFor(GAS, gas.draft.terms.fee) - GAS)}. Stays in Privacy Cash under this plan:{' '}
+                    {sol(gas.draft.deposit - grossFor(GAS, gas.draft.terms.fee))}, never sent to your private account so its
+                    total doesn't match your deposit. Arrives{' '}
+                    {gas.draft.chunks[0]!.atMs === 0
+                      ? "right away, which also lets the private account's RPC see it check for the SOL seconds after your deposit"
+                      : `after ${Math.round(gas.draft.chunks[0]!.atMs / 60_000)} min`}
+                    .
                   </p>
                   <button disabled={busy || !gas.ready} onClick={() => gas.start(gas.draft!)}>
                     Deposit {sol(gas.draft.deposit)} from your wallet and start
@@ -190,7 +195,7 @@ function ExitFlow({ main, funder, alias, exitRpc }: Props & { exitRpc: Connectio
               )}
             </>
           )}
-          <PlanList flow={gas} from="your wallet" to="your private account" sweep={false} />
+          <PlanList flow={gas} from="your wallet" to="your private account" keyOwner="your wallet" sweep={false} />
         </>
       )}
 
@@ -202,7 +207,15 @@ function ExitFlow({ main, funder, alias, exitRpc }: Props & { exitRpc: Connectio
               Exit is off: we couldn't look up who funded your main wallet ({funder.error}). Reload and reconnect to retry.
             </p>
           )}
-          <input placeholder="fresh wallet address" value={destination} onChange={(event) => setDestination(event.target.value)} />
+          <input
+            placeholder="fresh wallet address"
+            value={destination}
+            onChange={(event) => {
+              setDestination(event.target.value)
+              setChecked(undefined)
+              setRefusal(undefined)
+            }}
+          />
           <button
             disabled={busy || 'error' in funder || !isAddress(destination.trim())}
             onClick={() => void check().catch((error: unknown) => setRefusal(message(error)))}
@@ -215,7 +228,7 @@ function ExitFlow({ main, funder, alias, exitRpc }: Props & { exitRpc: Connectio
               Withdrawals go to <code>{checked}</code>.
             </p>
           )}
-          <PlanList flow={exit} from="your private account" to="the fresh wallet" needs={checked ? undefined : 'Check the destination wallet to continue.'} />
+          <PlanList flow={exit} from="your private account" to="the fresh wallet" keyOwner="your private account" needs={checked ? undefined : 'Check the destination wallet to continue.'} />
           {!needsGas && exit.idle && (
             <>
               <input
