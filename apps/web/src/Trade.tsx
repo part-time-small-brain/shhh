@@ -17,10 +17,11 @@ import {
   unrealizedPnl,
   withdraw,
 } from '@nameless/sdk'
-import { type Address, address, type Instruction, isAddress, type TransactionPartialSigner } from '@solana/kit'
+import type { Address, Instruction, TransactionPartialSigner } from '@solana/kit'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { assertFreshExit, exitUsdcAccount, phoenixAccounts, sendSponsored, type Snapshot, snapshotReader, sponsorSigner } from './chain.ts'
+import { phoenixAccounts, sendSponsored, type Snapshot, snapshotReader, sponsorSigner } from './chain.ts'
 import { SLIPPAGE_BPS } from './config.ts'
+import { DirectExit } from './DirectExit.tsx'
 import { errorText, parseAmount, price, size, usd } from './format.ts'
 import type { MainWallet } from './wallet.ts'
 
@@ -46,8 +47,6 @@ export function Trade({ main, funder, alias }: { main: MainWallet; funder: Addre
   const [amount, setAmount] = useState('')
   const [marketIndex, setMarketIndex] = useState<number>()
   const [orderSize, setOrderSize] = useState('')
-  const [destination, setDestination] = useState('')
-  const [exitAmount, setExitAmount] = useState('')
   const latest = useRef(0)
 
   useEffect(() => {
@@ -142,13 +141,6 @@ export function Trade({ main, funder, alias }: { main: MainWallet; funder: Addre
     })
   }
 
-  async function exit(): Promise<Instruction[]> {
-    const wallet = address(destination.trim())
-    await assertFreshExit(wallet, main, funder, alias.address)
-    return [await withdraw(alias, await keys, phoenix!, await exitUsdcAccount(wallet), parseAmount(exitAmount, 6)!)]
-  }
-
-  const exitUsdc = parseAmount(exitAmount, 6)
   const decimals = (index: number) => markets.get(index)?.baseLotDecimals ?? 0
   const blockedOrder = busy || !user || pool.paused || !market || stale(marketData) || !baseLots
 
@@ -310,34 +302,15 @@ export function Trade({ main, funder, alias }: { main: MainWallet; funder: Addre
           </div>
         </section>
       )}
-      <section id="exit">
-        <h2>
-          <span className="step">4</span>Exit to a fresh wallet
-        </h2>
-        <p>Sends USDC from the pool straight to a wallet you name.</p>
-        <p className="warn">
-          On-chain this links your private account to that wallet. Your main wallet has no direct on-chain link to it;
-          amounts and timing can still narrow it, especially with Fast. Use a wallet that never touched your main wallet, let
-          funds rest first, and don't exit exactly what you deposited.
-        </p>
-        <div className="field">
-          <input className="wide" placeholder="fresh wallet address" value={destination} onChange={(event) => setDestination(event.target.value)} />
-          <input placeholder="USDC amount" value={exitAmount} onChange={(event) => setExitAmount(event.target.value)} />
-          <button
-            disabled={
-              busy ||
-              !isAddress(destination.trim()) ||
-              !exitUsdc ||
-              !health ||
-              exitUsdc > health.free ||
-              (hasPositions && anyStale)
-            }
-            onClick={() => act('Exit', exit)}
-          >
-            Exit
-          </button>
-        </div>
-      </section>
+      <DirectExit
+        main={main}
+        funder={funder}
+        alias={alias}
+        phoenix={phoenix}
+        free={health?.free}
+        blocked={busy || (hasPositions && anyStale)}
+        act={act}
+      />
       <div className="trade-status">
         {status && <p className="status">{status}</p>}
         <p className="status">
