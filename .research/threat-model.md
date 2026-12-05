@@ -308,7 +308,7 @@ The data comes from public pool events, which we read client-side from RPC or Du
 4. **Operators can see metadata.** Rail relayers, indexers and screeners (and Helius when proving server-side), RPCs and venues see IPs and sometimes the note being spent. We rely on their no-log policies; logs are subpoenable.
 5. **One mistake is retroactive.** A single link exposes the alias's *entire* history. Aliases should be rotated.
 6. **KYC venues aren't anonymous.** DFlow/Kalshi Proof binds identity to the wallet.
-7. **Not a tool to evade the law.** Sanctions screening and geo-blocks are enforced. Trading on material non-public information stays illegal (CFTC Rule 180.1) and venues surveil for it. Users can produce a disclosure bundle.
+7. **Not a tool to evade the law.** The app checks the wallet against OFAC's listed Solana addresses (4 as of 2026-11-20, exact match, no exposure analysis; a modified client skips it) and our servers geo-block; Privacy Cash's relayer screens deposits on its side. Trading on material non-public information stays illegal (CFTC Rule 180.1) and venues surveil for it. Users can produce a disclosure bundle.
 8. **Hackathon build.** Unaudited app code; demo-mode timing shortcuts give weak privacy, and the score shows it. Out of scope: global network adversaries and compromised devices.
 9. **Rail risk.** Rails can pause deposits (Privacy Cash, 2026-11-04) and have upgradeable programs (multisig). Withdrawals stayed open in that incident.
 

@@ -1,6 +1,6 @@
 import { address } from '@solana/kit'
 import { describe, expect, it, vi } from 'vitest'
-import { earliestFunder } from './owner.ts'
+import { checkConnect, earliestFunder } from './owner.ts'
 
 const MAIN = address('97rSMQUukMDjA7PYErccyx7ZxbHvSDaeXp2ig5BwSrTf')
 const funder = address('CFupopDymBDnia6zh8vRxY6oKJp8WPaKahv4ooFebyEw')
@@ -37,5 +37,26 @@ describe('earliestFunder', () => {
   it('fails instead of guessing when the RPC errors or lost the transaction', async () => {
     await expect(earliestFunder(fakeRpc(['oldest'], { oldest: funder }, true), MAIN)).rejects.toThrow('rate limited')
     await expect(earliestFunder(fakeRpc(['oldest'], { oldest: null }), MAIN)).rejects.toThrow('no transaction oldest')
+  })
+})
+
+describe('checkConnect', () => {
+  const listed = address('42RLPACwZPx3vYYmxSueqsogfynBDqXK298EDsNoyoHi')
+
+  it('refuses a listed wallet or shared account before asking the RPC anything', async () => {
+    for (const wallet of [{ address: listed, accounts: [] }, { address: MAIN, accounts: [later, listed] }]) {
+      const rpc = fakeRpc(['oldest'], { oldest: funder })
+      await expect(checkConnect(rpc, wallet)).rejects.toThrow("OFAC's sanctions list")
+      expect(rpc.getSignaturesForAddress).not.toHaveBeenCalled()
+    }
+  })
+
+  it('refuses a wallet funded by a listed address, and refuses when the funder cannot be looked up', async () => {
+    await expect(checkConnect(fakeRpc(['oldest'], { oldest: listed }), { address: MAIN, accounts: [] })).rejects.toThrow("OFAC's sanctions list")
+    await expect(checkConnect(fakeRpc(['oldest'], { oldest: funder }, true), { address: MAIN, accounts: [] })).rejects.toThrow("can't finish")
+  })
+
+  it('returns the funder for a clean wallet', async () => {
+    expect(await checkConnect(fakeRpc(['oldest'], { oldest: funder }), { address: MAIN, accounts: [later] })).toBe(funder)
   })
 })

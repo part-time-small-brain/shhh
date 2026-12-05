@@ -34,7 +34,7 @@ Non-custodial: only the private account that owns a position can withdraw it, th
 
 ## Who else sees what (also said in the app)
 
-- None of our servers sees your wallet: the sanctions check runs in your browser against OFAC's sanctioned Solana addresses.
+- None of our servers sees your wallet: the sanctions check runs in your browser against the few Solana addresses OFAC lists (4 as of 2026-11-20, exact match, no exposure analysis, so a modified client skips it); Privacy Cash's relayer screens deposits on its side.
 - Our sponsor's host sees your private account with your IP, and gets a request from your IP when you preview a plan (not its amounts). It logs no IPs or private accounts (IPs are held in memory for rate limits only); you trust us and the proxy in front of it.
 - Privacy Cash's relayer sees your IP and both sides of a funding or exit.
 - Each RPC provider sees your IP with one side: your wallet's, your private account's, or a Privacy Cash exit's destination.

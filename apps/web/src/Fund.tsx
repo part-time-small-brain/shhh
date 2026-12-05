@@ -15,7 +15,7 @@ const CHECKLIST = [
   'Proof made in this browser: yes',
   'Wallet and private account use different RPC hosts: yes',
   'The Privacy Cash relayer sees your IP and both sides: a VPN hides your IP from it, but our region rule applies to where you are, not where a VPN exits',
-  "Our sponsor sees your private account's trades and your IP, never your wallet, and keeps no logs of either",
+  "Our sponsor sees your private account's trades and your IP, never your wallet, and logs neither (IPs held in memory for rate limits only)",
 ]
 
 const owner = new Connection(OWNER_RPC_URL, 'confirmed')
