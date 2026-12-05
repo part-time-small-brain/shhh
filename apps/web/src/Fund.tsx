@@ -1,4 +1,4 @@
-import { grossFor, planFunding, type PrivacyLevel } from '@nameless/core'
+import { planFunding, type PrivacyLevel } from '@nameless/core'
 import { privacyCash } from '@nameless/rails'
 import type { Address } from '@solana/kit'
 import { Connection } from '@solana/web3.js'
@@ -6,10 +6,18 @@ import { useState } from 'react'
 import { ALIAS_RPC_URL, ORIGIN, OWNER_RPC_URL } from './config.ts'
 import { parseAmount, usd } from './format.ts'
 import { LEVELS, usePlan } from './plan.ts'
+import { PlanPreview } from './PlanPreview.tsx'
 import { mainRailOwner } from './railOwners.ts'
 import type { MainWallet } from './wallet.ts'
 
 const JOURNAL = 'nameless-funding'
+const CHECKLIST = [
+  'Proof made in this browser: yes',
+  'Wallet and private account use different RPC providers: yes',
+  'The Privacy Cash relayer sees your IP and both sides: use a VPN',
+  "Our sponsor sees your private account's trades and your IP; it never sees your wallet",
+  'Our server keeps no logs of IPs or accounts',
+]
 
 const owner = new Connection(OWNER_RPC_URL, 'confirmed')
 const recipient = new Connection(ALIAS_RPC_URL, 'confirmed')
@@ -26,7 +34,7 @@ const openSession = (main: MainWallet, alias: Address, plan: string) =>
 
 export function Fund({ main, alias }: { main: MainWallet; alias: Address }) {
   const [amount, setAmount] = useState('')
-  const [level, setLevel] = useState<PrivacyLevel>('balanced')
+  const [privacyLevel, setLevel] = useState<PrivacyLevel>('balanced')
   const funding = usePlan(JOURNAL, { open: (plan) => openSession(main, alias, plan), to: alias, owner, recipient })
   const { plan, ops, busy, status, unknown, pending, finished } = funding
   const deposit = parseAmount(amount, 6)
@@ -46,7 +54,7 @@ export function Fund({ main, alias }: { main: MainWallet; alias: Address }) {
             {LEVELS.map((option) => (
               <button
                 key={option.level}
-                className={option.level === level ? 'selected' : ''}
+                className={option.level === privacyLevel ? 'selected' : ''}
                 onClick={() => {
                   setLevel(option.level)
                   funding.clearPlan()
@@ -56,38 +64,15 @@ export function Fund({ main, alias }: { main: MainWallet; alias: Address }) {
               </button>
             ))}
           </div>
-          <p>{LEVELS.find((option) => option.level === level)?.spacing}</p>
+          <p>{LEVELS.find((option) => option.level === privacyLevel)?.spacing}</p>
           {!plan && (
-            <button disabled={busy || !deposit} onClick={() => funding.preview(deposit!, (terms) => planFunding(deposit!, level, terms))}>
+            <button disabled={busy || !deposit} onClick={() => funding.preview(deposit!, (terms) => planFunding(deposit!, privacyLevel, terms))}>
               Preview fees and timing
             </button>
           )}
           {plan && (
             <>
-              <table>
-                <thead>
-                  <tr>
-                    <th>Arrives</th>
-                    <th>Amount</th>
-                    <th>Rail fee</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {plan.chunks.map((chunk, i) => (
-                    <tr key={i}>
-                      <td>{chunk.atMs === 0 ? 'right away' : `after ${Math.round(chunk.atMs / 60_000)} min`}</td>
-                      <td>{usd(chunk.amount)}</td>
-                      <td>{usd(grossFor(chunk.amount, plan.terms.fee) - chunk.amount)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              <p>
-                Arrives: {usd(plan.chunks.reduce((sum, chunk) => sum + chunk.amount, 0n))}. Rail fees:{' '}
-                {usd(plan.chunks.reduce((sum, chunk) => sum + grossFor(chunk.amount, plan.terms.fee) - chunk.amount, 0n))}.
-                Left in Privacy Cash under this plan: {usd(plan.deposit - plan.chunks.reduce((sum, chunk) => sum + grossFor(chunk.amount, plan.terms.fee), 0n))}.
-                Same token in and out, and amounts plus timing can still narrow who you are in a small crowd.
-              </p>
+              <PlanPreview plan={plan} checklist={CHECKLIST} />
               <button disabled={busy} onClick={funding.start}>
                 Deposit {usd(plan.deposit)} and start
               </button>

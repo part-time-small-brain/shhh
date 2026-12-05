@@ -1,8 +1,9 @@
-import { type Chunk, grossFor, type PrivacyLevel, type RailTerms } from '@nameless/core'
+import { type Chunk, chunkBits, type Deposit, grossFor, type PrivacyLevel, type RailTerms } from '@nameless/core'
 import { type Journal, type Op, openJournal, type RailSession } from '@nameless/rails'
 import type { Address } from '@solana/kit'
 import type { Connection } from '@solana/web3.js'
 import { useEffect, useRef, useState } from 'react'
+import { SERVER_URL } from './config.ts'
 
 const DEPOSIT_OP = 'deposit'
 
@@ -12,7 +13,26 @@ export const LEVELS: { level: PrivacyLevel; label: string; spacing: string }[] =
   { level: 'max', label: 'Max', spacing: '5 withdrawals over a few hours, keep this tab open' },
 ]
 
-export type Plan = { id: string; deposit: bigint; chunks: Chunk[]; terms: RailTerms }
+export type Plan = { id: string; deposit: bigint; chunks: Chunk[]; terms: RailTerms; bits?: number[] | undefined }
+
+async function crowd(): Promise<{ windowMs: number; deposits: Deposit[] }> {
+  const response = await fetch(`${SERVER_URL}/crowd`)
+  if (!response.ok) throw new Error(`crowd data unavailable (${response.status})`)
+  const body = (await response.json()) as { windowMs: number; deposits: [string, number][] }
+  if (body.deposits.length === 0) throw new Error('crowd data still loading on the server, try again in a few minutes')
+  return { windowMs: body.windowMs, deposits: body.deposits.map(([amount, at]) => ({ amount: BigInt(amount), at })) }
+}
+
+async function score(deposit: bigint, chunks: Chunk[], terms: RailTerms): Promise<number[]> {
+  const { windowMs, deposits } = await crowd()
+  const now = Date.now()
+  return chunks.map((chunk) =>
+    chunkBits(
+      { gross: grossFor(chunk.amount, terms.fee), arrivesAt: now + chunk.atMs, depositAt: now, ownDeposit: deposit, sameToken: true, windowMs, fee: terms.fee },
+      deposits,
+    ),
+  )
+}
 
 export type PlanRail = {
   open(plan: string): Promise<RailSession>
@@ -64,11 +84,12 @@ export function usePlan(journalName: string, rail: PlanRail) {
     }
   }
 
-  async function preview(deposit: bigint, chunksFor: (terms: RailTerms) => Chunk[]) {
+  async function preview(deposit: bigint, chunksFor: (terms: RailTerms) => Chunk[], scored: boolean) {
     const id = crypto.randomUUID()
     session.current = await rail.open(id)
     const terms = await session.current.terms()
-    setPlan({ id, deposit, chunks: chunksFor(terms), terms })
+    const chunks = chunksFor(terms)
+    setPlan({ id, deposit, chunks, terms, bits: scored ? await score(deposit, chunks, terms) : undefined })
   }
 
   async function start() {
@@ -133,7 +154,9 @@ export function usePlan(journalName: string, rail: PlanRail) {
     unknown,
     pending,
     finished: ops.length > 0 && !pending && !unknown,
-    preview: (deposit: bigint, chunksFor: (terms: RailTerms) => Chunk[]) => step('Preparing', () => preview(deposit, chunksFor)),
+    // only USDC plans are scored: the server tracks the Privacy Cash USDC vault
+    preview: (deposit: bigint, chunksFor: (terms: RailTerms) => Chunk[], scored = true) =>
+      step('Preparing', () => preview(deposit, chunksFor, scored)),
     start: () => step('Starting', start),
     resume: () => step('Continuing', withdrawals),
     settle: () => step('Checking', settle),

@@ -8,6 +8,7 @@ import { ALIAS_RPC_URL, EXIT_RPC_URL, ORIGIN, OWNER_RPC_URL } from './config.ts'
 import { parseAmount, usd } from './format.ts'
 import { earliestFunder } from './owner.ts'
 import { LEVELS, usePlan } from './plan.ts'
+import { PlanPreview } from './PlanPreview.tsx'
 import { aliasRailOwner, mainRailOwner } from './railOwners.ts'
 import type { MainWallet } from './wallet.ts'
 
@@ -16,6 +17,12 @@ const GAS = 10_000_000n
 // the SDK refuses a USDC deposit unless its signer holds 0.002 SOL; the rest pays the fee and the deposit's new accounts
 const GAS_NEEDED = 5_000_000n
 const KEYS = `${ORIGIN}/circuit2/transaction2`
+const CHECKLIST = [
+  'Proof made in this browser: yes',
+  'Exit withdrawals use a third RPC provider, apart from your wallet and private account: yes',
+  'The Privacy Cash relayer sees your IP and both sides: use a VPN',
+  'Our server keeps no logs of IPs or accounts',
+]
 
 const owner = new Connection(OWNER_RPC_URL, 'confirmed')
 const aliasRpc = new Connection(ALIAS_RPC_URL, 'confirmed')
@@ -123,7 +130,7 @@ function ExitFlow({ main, alias, exitRpc }: { main: MainWallet; alias: AliasSign
             down in a small crowd.
           </p>
           {gas.ops.length === 0 && !gas.plan && (
-            <button disabled={busy} onClick={() => gas.preview(GAS_DEPOSIT, () => [{ amount: GAS, atMs: 0 }])}>
+            <button disabled={busy} onClick={() => gas.preview(GAS_DEPOSIT, () => [{ amount: GAS, atMs: 0 }], false)}>
               Preview the SOL fee
             </button>
           )}
@@ -176,13 +183,7 @@ function ExitFlow({ main, alias, exitRpc }: { main: MainWallet; alias: AliasSign
               )}
               {exit.plan && (
                 <>
-                  <p>
-                    Arrives at the fresh wallet: {usd(exit.plan.chunks.reduce((sum, chunk) => sum + chunk.amount, 0n))} in{' '}
-                    {exit.plan.chunks.length} round amounts. Rail fees:{' '}
-                    {usd(exit.plan.chunks.reduce((sum, chunk) => sum + grossFor(chunk.amount, exit.plan!.terms.fee) - chunk.amount, 0n))}.
-                    Left in Privacy Cash under this plan:{' '}
-                    {usd(exit.plan.deposit - exit.plan.chunks.reduce((sum, chunk) => sum + grossFor(chunk.amount, exit.plan!.terms.fee), 0n))}.
-                  </p>
+                  <PlanPreview plan={exit.plan} checklist={CHECKLIST} />
                   <button disabled={busy || !checked} onClick={exit.start}>
                     Deposit {usd(exit.plan.deposit)} from your private account and start
                   </button>
