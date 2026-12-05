@@ -6,7 +6,8 @@ Run: `VITE_ALIAS_RPC_URL=<alias rpc> VITE_OWNER_RPC_URL=<main wallet rpc> VITE_S
 
 - The main wallet only signs the alias message (twice) through Wallet Standard; it never appears in a trade.
 - Every alias transaction is built with the sdk's `poolTransaction`, signed by the alias in the tab and paid by the sponsor.
-- Orders fill within 1% of Phoenix's mark or not at all; the program clamps any limit to 5%.
+- Orders fill at most 1% from the mark shown, possibly partly; the program clamps any limit to 5% of the on-chain mark. Stale marks (older than 150 slots, as the program counts them) are labelled and block orders and withdrawals with open positions.
+- Restrict the alias RPC key to this app's origin in the provider dashboard: it ships in the bundle.
 - Marks come from Phoenix's perp asset map on the alias RPC, the same account the program reads.
 - The alias is derived per origin: localhost and production give different accounts.
 - Funding: the preview opens a rail session (the wallet signs the plan's note-key message twice) and shows each chunk, its fee and when it arrives before anything is sent. The journal in IndexedDB resumes a plan after reload; Balanced and Max need the tab open until the last chunk. What a plan leaves in Privacy Cash stays under that plan's key, so the app never clears a plan's journal. Privacy Cash only runs on mainnet: the deposit path is check C4.

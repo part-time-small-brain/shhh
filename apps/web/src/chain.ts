@@ -6,9 +6,11 @@ import {
   findMarketEntries,
   type MarketData,
   PERP_ASSET_MAP_ENTRY,
+  PHOENIX_PROGRAM,
   type PhoenixAccounts,
   type Pool,
   POOL_ERRORS,
+  POOL_PROGRAM,
   poolKeys,
   poolTransaction,
   USDC_MINT,
@@ -23,12 +25,15 @@ import {
   getBase64EncodedWireTransaction,
   type Instruction,
   partiallySignTransactionMessageWithSigners,
+  type Signature,
 } from '@solana/kit'
 import { ALIAS_RPC_URL, SERVER_URL } from './config.ts'
 
-export const rpc = createSolanaRpc(ALIAS_RPC_URL)
+const rpc = createSolanaRpc(ALIAS_RPC_URL)
+const CONFIRM_POLL_MS = 1_000
 
 const bytes = (data: readonly [string, string]) => Uint8Array.from(atob(data[0]), (char) => char.charCodeAt(0))
+const tokenAmount = (data: Uint8Array) => new DataView(data.buffer, data.byteOffset).getBigUint64(64, true)
 
 export type Snapshot = {
   pool: Pool
@@ -38,10 +43,18 @@ export type Snapshot = {
   slot: bigint
 }
 
+async function json<T>(response: Response): Promise<T> {
+  if (!(response.headers.get('content-type') ?? '').includes('application/json')) {
+    throw new Error(`server answered ${response.status}`)
+  }
+  return (await response.json()) as T
+}
+
 export async function phoenixAccounts(): Promise<PhoenixAccounts> {
-  const response = await fetch(`${SERVER_URL}/phoenix`)
-  if (!response.ok) throw new Error(`server /phoenix answered ${response.status}`)
-  const body = (await response.json()) as Record<keyof PhoenixAccounts, string & string[]>
+  const body = await json<Record<keyof PhoenixAccounts, string & string[]> & { error?: string }>(
+    await fetch(`${SERVER_URL}/phoenix`),
+  )
+  if (body.error) throw new Error(body.error)
   return {
     globalVault: address(body.globalVault),
     perpAssetMap: address(body.perpAssetMap),
@@ -52,42 +65,53 @@ export async function phoenixAccounts(): Promise<PhoenixAccounts> {
 }
 
 export function snapshotReader(alias: Address, phoenix: PhoenixAccounts) {
-  let entries: Map<Address, number> | undefined
+  let entries: Promise<Map<Address, number>> | undefined
+  const scan = async (orderbooks: Address[]) => {
+    const { value } = await rpc.getAccountInfo(phoenix.perpAssetMap, { encoding: 'base64' }).send()
+    if (value?.owner !== PHOENIX_PROGRAM) throw new Error('Phoenix perp asset map not found')
+    return findMarketEntries(bytes(value.data), orderbooks)
+  }
   return async (): Promise<Snapshot> => {
     const keys = await poolKeys()
-    const [poolInfo, userInfo] = (
+    const [poolInfo, userInfo, usdcInfo] = (
       await rpc
-        .getMultipleAccounts([keys.pool, await userAccount(alias)], { encoding: 'base64', commitment: 'confirmed' })
+        .getMultipleAccounts([keys.pool, await userAccount(alias), await ata(alias, USDC_MINT)], {
+          encoding: 'base64',
+          commitment: 'confirmed',
+        })
         .send()
     ).value
-    if (!poolInfo) throw new Error('the pool is not initialized on this cluster')
+    if (poolInfo?.owner !== POOL_PROGRAM) throw new Error('the pool is not initialized on this cluster')
     const pool = decodePool(bytes(poolInfo.data))
-    const orderbooks = pool.markets.map((market) => market.phoenixMarket)
-    if (!entries) {
-      const { value } = await rpc.getAccountInfo(phoenix.perpAssetMap, { encoding: 'base64' }).send()
-      if (!value) throw new Error('Phoenix perp asset map not found')
-      entries = findMarketEntries(bytes(value.data), orderbooks)
-    }
+    entries ??= scan(pool.markets.map((market) => market.phoenixMarket)).catch((error: unknown) => {
+      entries = undefined
+      throw error
+    })
+    const offsets = await entries
     const markets = new Map<number, MarketData>()
+    let slot = 0n
     for (const market of pool.markets) {
-      const offset = entries.get(market.phoenixMarket)
+      const offset = offsets.get(market.phoenixMarket)
       if (offset === undefined) continue
-      const { value } = await rpc
+      const { context, value } = await rpc
         .getAccountInfo(phoenix.perpAssetMap, {
           encoding: 'base64',
           dataSlice: { offset, length: PERP_ASSET_MAP_ENTRY },
           commitment: 'confirmed',
         })
         .send()
-      if (value) markets.set(market.index, decodeMarketEntry(bytes(value.data)))
+      slot = context.slot
+      const data = value ? decodeMarketEntry(bytes(value.data)) : undefined
+      if (data?.orderbook === market.phoenixMarket) markets.set(market.index, data)
+      else entries = undefined
     }
-    const usdc = await rpc
-      .getTokenAccountBalance(await ata(alias, USDC_MINT), { commitment: 'confirmed' })
-      .send()
-      .then(({ value }) => BigInt(value.amount))
-      .catch(() => 0n)
-    const slot = await rpc.getSlot({ commitment: 'confirmed' }).send()
-    return { pool, user: userInfo ? decodeUserAccount(bytes(userInfo.data)) : null, markets, aliasUsdc: usdc, slot }
+    return {
+      pool,
+      user: userInfo ? decodeUserAccount(bytes(userInfo.data)) : null,
+      markets,
+      aliasUsdc: usdcInfo ? tokenAmount(bytes(usdcInfo.data)) : 0n,
+      slot,
+    }
   }
 }
 
@@ -95,8 +119,8 @@ let feePayer: Promise<Address> | undefined
 
 function sponsor(): Promise<Address> {
   feePayer ??= fetch(`${SERVER_URL}/sponsor`)
-    .then(async (response) => {
-      const body = (await response.json()) as { feePayer?: string; error?: string }
+    .then((response) => json<{ feePayer?: string; error?: string }>(response))
+    .then((body) => {
       if (!body.feePayer) throw new Error(body.error ?? 'sponsor unavailable')
       return address(body.feePayer)
     })
@@ -111,6 +135,18 @@ export async function sponsorSigner() {
   return createNoopSigner(await sponsor())
 }
 
+async function confirmed(signature: Signature, lastValidBlockHeight: bigint) {
+  for (;;) {
+    const [status] = (await rpc.getSignatureStatuses([signature]).send()).value
+    if (status?.err) throw new Error(explain(JSON.stringify(status.err, (_, v) => (typeof v === 'bigint' ? Number(v) : v))))
+    if (status?.confirmationStatus === 'confirmed' || status?.confirmationStatus === 'finalized') return
+    if ((await rpc.getBlockHeight({ commitment: 'confirmed' }).send()) > lastValidBlockHeight) {
+      throw new Error(`transaction ${signature} expired without landing`)
+    }
+    await new Promise((resolve) => setTimeout(resolve, CONFIRM_POLL_MS))
+  }
+}
+
 export async function sendSponsored(instructions: Instruction[]): Promise<string> {
   const { value: blockhash } = await rpc.getLatestBlockhash({ commitment: 'confirmed' }).send()
   const message = poolTransaction(createNoopSigner(await sponsor()), blockhash, instructions)
@@ -120,13 +156,16 @@ export async function sendSponsored(instructions: Instruction[]): Promise<string
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ transaction: getBase64EncodedWireTransaction(transaction) }),
   })
-  const body = (await response.json()) as { signature?: string; error?: string }
+  const body = await json<{ signature?: string; error?: string }>(response)
   if (!body.signature) throw new Error(explain(body.error ?? `sponsor answered ${response.status}`))
+  await confirmed(body.signature as Signature, blockhash.lastValidBlockHeight)
   return body.signature
 }
 
-export function explain(message: string): string {
-  const code = /custom program error: 0x([0-9a-f]+)/i.exec(message)?.[1]
-  const name = code ? POOL_ERRORS[Number.parseInt(code, 16) as keyof typeof POOL_ERRORS] : undefined
-  return name ? `${name} (${message.slice(0, 120)})` : message
+function explain(message: string): string {
+  const hex = /custom program error: 0x([0-9a-f]+)/i.exec(message)?.[1]
+  const custom = /"Custom":(\d+)/.exec(message)?.[1]
+  const code = hex ? Number.parseInt(hex, 16) : custom ? Number(custom) : undefined
+  const name = code === undefined ? undefined : POOL_ERRORS[code as keyof typeof POOL_ERRORS]
+  return name ? `${name} (code ${code}; ${message.slice(0, 160)})` : message
 }

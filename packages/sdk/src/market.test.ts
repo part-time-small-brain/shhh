@@ -9,15 +9,20 @@ import {
   margin,
   PERP_ASSET_MAP_ENTRY,
   PERP_ASSET_MAP_FIRST_ENTRY,
+  PERP_ASSET_MAP_STRIDE,
+  closeOrder,
+  isStale,
+  limitTicks,
   usdPerUnit,
 } from './market.ts'
 
 const SOL = address('71Si24E4uc3oCaPbPZTozC1ptSNNqygjjebxSmErSsC2')
 const BTC = address('AXFz1MuzMUBHi5UKJuK3FDCQ73o3rSzubGU2mPr4LLU7')
 
-function entry(orderbook: string, markTicks: bigint, tickSize: bigint, funding: bigint, slot = 1n) {
+function entry(orderbook: string, markTicks: bigint, tickSize: bigint, funding: bigint, slot = 1n, decimals = 2) {
   const data = new Uint8Array(PERP_ASSET_MAP_ENTRY)
   const view = new DataView(data.buffer)
+  view.setInt8(946, decimals)
   view.setBigUint64(16, slot, true)
   view.setBigUint64(24, markTicks, true)
   data.set(getAddressEncoder().encode(address(orderbook)), 904)
@@ -44,24 +49,32 @@ const marketAt = (mark: bigint, cumulativeFunding = 0n): MarketData => ({
   markTicks: mark,
   markSlot: 1n,
   tickSize: 1n,
+  baseLotDecimals: 2,
   cumulativeFunding,
 })
 
 describe('perp asset map', () => {
   it('reads mark, tick size and funding at the offsets the Rust accounts crate uses', () => {
-    const map = new Uint8Array(PERP_ASSET_MAP_FIRST_ENTRY + 3 * PERP_ASSET_MAP_ENTRY)
-    map.set(entry(BTC, 43_990n, 100n, 76_403n), PERP_ASSET_MAP_FIRST_ENTRY + 2 * PERP_ASSET_MAP_ENTRY)
+    const map = new Uint8Array(48 + 4 * PERP_ASSET_MAP_STRIDE)
+    map.set(entry(BTC, 43_990n, 100n, 76_403n, 1n, 4), PERP_ASSET_MAP_FIRST_ENTRY + 3 * PERP_ASSET_MAP_STRIDE)
     map.set(entry(SOL, 5_546n, 100n, -51_707n, 477_610_861n), PERP_ASSET_MAP_FIRST_ENTRY)
+    const tombstoned = entry(BTC, 1n, 1n, 0n)
+    tombstoned[1482] = 1
+    map.set(tombstoned, PERP_ASSET_MAP_FIRST_ENTRY + PERP_ASSET_MAP_STRIDE)
+    const spot = entry(BTC, 1n, 1n, 0n)
+    spot[1567] = 1
+    map.set(spot, PERP_ASSET_MAP_FIRST_ENTRY + 2 * PERP_ASSET_MAP_STRIDE)
     const found = findMarketEntries(map, [SOL, BTC])
     expect([...found]).toEqual([
       [SOL, 64],
-      [BTC, 64 + 2 * 1584],
+      [BTC, 64 + 3 * 1584],
     ])
     expect(decodeMarketEntry(map.subarray(64, 64 + PERP_ASSET_MAP_ENTRY))).toEqual({
       orderbook: SOL,
       markSlot: 477_610_861n,
       markTicks: 5_546n,
       tickSize: 100n,
+      baseLotDecimals: 2,
       cumulativeFunding: -51_707n,
     })
   })
@@ -123,5 +136,25 @@ describe('liquidation mark', () => {
       checked++
     }
     expect(checked).toBeGreaterThan(250)
+  })
+})
+
+describe('orders the program will accept', () => {
+  it('treats a mark older than 150 slots or zero as stale, like the program', () => {
+    expect(isStale(marketAt(5n), 151n)).toBe(false)
+    expect(isStale(marketAt(5n), 152n)).toBe(true)
+    expect(isStale(marketAt(0n), 1n)).toBe(true)
+  })
+
+  it('bounds limits around the mark and never sends a zero sell limit', () => {
+    expect(limitTicks(5_546n, 'buy', 100n)).toBe(5_601n)
+    expect(limitTicks(5_546n, 'sell', 100n)).toBe(5_491n)
+    expect(limitTicks(1n, 'sell', 10_000n)).toBe(1n)
+    expect(limitTicks(99n, 'buy', 100n)).toBe(99n)
+  })
+
+  it('closes with the opposite side and the full size', () => {
+    expect(closeOrder(position(0, 25n, -1n))).toEqual({ side: 'sell', baseLots: 25n })
+    expect(closeOrder(position(0, -7n, 1n))).toEqual({ side: 'buy', baseLots: 7n })
   })
 })

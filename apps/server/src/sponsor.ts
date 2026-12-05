@@ -148,12 +148,12 @@ export function sponsorService(
       return { status: 429, body: { error: 'too many new accounts from this address' } }
     }
     if (!budget.fits('all', cost)) return { status: 503, body: { error: 'sponsor budget used up, try again later' } }
-    aliases.add(checked.alias)
-    if (checked.opensUser) opens.add(bucket)
     try {
       const { signature } = await kora('signAndSendTransaction', { transaction })
       if (typeof signature !== 'string') throw new Error('kora returned no signature')
       budget.add('all', cost)
+      aliases.add(checked.alias)
+      if (checked.opensUser) opens.add(bucket)
       return { status: 200, body: { signature } }
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)

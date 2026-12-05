@@ -18,7 +18,7 @@ type Snapshot = {
 }
 
 export async function loadPhoenixAccounts(): Promise<PhoenixAccounts> {
-  const response = await fetch(PHOENIX_SNAPSHOT_URL)
+  const response = await fetch(PHOENIX_SNAPSHOT_URL, { signal: AbortSignal.timeout(10_000) })
   if (!response.ok) throw new Error(`${PHOENIX_SNAPSHOT_URL}: ${response.status}`)
   const { exchange } = (await response.json()) as Snapshot
   if (

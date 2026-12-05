@@ -49,15 +49,18 @@ async function connectSponsor(): Promise<ReturnType<typeof sponsorService> & { f
   }
 }
 
-let phoenixCache: { at: number; accounts: Promise<PhoenixAccounts> } | undefined
+let phoenixLast: { at: number; accounts: PhoenixAccounts } | undefined
+let phoenixLoading: Promise<PhoenixAccounts> | undefined
 
 function phoenix(): Promise<PhoenixAccounts> {
-  if (!phoenixCache || Date.now() - phoenixCache.at > PHOENIX_REFRESH_MS) {
-    const accounts = loadPhoenixAccounts()
-    phoenixCache = { at: Date.now(), accounts }
-    accounts.catch(() => (phoenixCache = undefined))
-  }
-  return phoenixCache.accounts
+  if (phoenixLast && Date.now() - phoenixLast.at < PHOENIX_REFRESH_MS) return Promise.resolve(phoenixLast.accounts)
+  phoenixLoading ??= loadPhoenixAccounts()
+    .then((accounts) => {
+      phoenixLast = { at: Date.now(), accounts }
+      return accounts
+    })
+    .finally(() => (phoenixLoading = undefined))
+  return phoenixLast ? phoenixLoading.catch(() => phoenixLast!.accounts) : phoenixLoading
 }
 
 function startServer() {
@@ -117,20 +120,10 @@ async function startLiquidator(rpcUrl: string, secret: string) {
     throw new Error(`liquidator ${signer.address} needs its own user account (pnpm user open)`)
   }
   const chain = rpcChain(clients, signer, keys)
-  let phoenix = await loadPhoenixAccounts()
-  let phoenixLoadedAt = Date.now()
   log('liquidator-started', { liquidator: signer.address, users: users.size })
   for (;;) {
-    if (Date.now() - phoenixLoadedAt > PHOENIX_REFRESH_MS) {
-      phoenixLoadedAt = Date.now()
-      try {
-        phoenix = await loadPhoenixAccounts()
-      } catch (error) {
-        log('phoenix-refresh-failed', { error: error instanceof Error ? error.message : String(error) })
-      }
-    }
     try {
-      await tick(chain, { signer, keys, phoenix, users, log })
+      await tick(chain, { signer, keys, phoenix: await phoenix(), users, log })
     } catch (error) {
       log('tick-failed', { error: error instanceof Error ? error.message : String(error) })
     }

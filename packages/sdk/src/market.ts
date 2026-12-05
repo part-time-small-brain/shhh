@@ -2,15 +2,27 @@ import { type Address, getAddressDecoder } from '@solana/kit'
 import type { Pool, Position, UserAccount } from './accounts.ts'
 
 export const PERP_ASSET_MAP_FIRST_ENTRY = 64
-export const PERP_ASSET_MAP_ENTRY = 1584
+export const PERP_ASSET_MAP_STRIDE = 1584
+export const PERP_ASSET_MAP_ENTRY = 1568
+export const MAX_MARK_AGE_SLOTS = 150n
 const MARK_SLOT = 16
 const MARK_TICKS = 24
 const MARKET = 904
 const TICK_SIZE = 936
+const BASE_LOT_DECIMALS = 946
 const CUMULATIVE_FUNDING = 1312
+const TOMBSTONED = 1482
+const VARIANT = 1567
 const BPS = 10_000n
 
-export type MarketData = { orderbook: Address; markTicks: bigint; markSlot: bigint; tickSize: bigint; cumulativeFunding: bigint }
+export type MarketData = {
+  orderbook: Address
+  markTicks: bigint
+  markSlot: bigint
+  tickSize: bigint
+  baseLotDecimals: number
+  cumulativeFunding: bigint
+}
 
 export function decodeMarketEntry(entry: Uint8Array): MarketData {
   const view = new DataView(entry.buffer, entry.byteOffset, entry.byteLength)
@@ -19,13 +31,15 @@ export function decodeMarketEntry(entry: Uint8Array): MarketData {
     markSlot: view.getBigUint64(MARK_SLOT, true),
     markTicks: view.getBigUint64(MARK_TICKS, true),
     tickSize: view.getBigUint64(TICK_SIZE, true),
+    baseLotDecimals: view.getInt8(BASE_LOT_DECIMALS),
     cumulativeFunding: view.getBigInt64(CUMULATIVE_FUNDING, true),
   }
 }
 
 export function findMarketEntries(perpAssetMap: Uint8Array, orderbooks: readonly Address[]): Map<Address, number> {
   const found = new Map<Address, number>()
-  for (let at = PERP_ASSET_MAP_FIRST_ENTRY; at + PERP_ASSET_MAP_ENTRY <= perpAssetMap.length; at += PERP_ASSET_MAP_ENTRY) {
+  for (let at = PERP_ASSET_MAP_FIRST_ENTRY; at + PERP_ASSET_MAP_ENTRY <= perpAssetMap.length; at += PERP_ASSET_MAP_STRIDE) {
+    if (perpAssetMap[at + TOMBSTONED] !== 0 || perpAssetMap[at + VARIANT] !== 0) continue
     const { orderbook } = decodeMarketEntry(perpAssetMap.subarray(at, at + PERP_ASSET_MAP_ENTRY))
     if (orderbooks.includes(orderbook)) found.set(orderbook, at)
   }
@@ -34,7 +48,22 @@ export function findMarketEntries(perpAssetMap: Uint8Array, orderbooks: readonly
 
 export const markOf = (market: MarketData) => market.markTicks * market.tickSize
 
-const requirement = (notional: bigint, bps: number) => (notional * BigInt(bps) + BPS - 1n) / BPS
+export const isStale = (market: MarketData, slot: bigint) =>
+  market.markTicks === 0n || slot - market.markSlot > MAX_MARK_AGE_SLOTS
+
+export const requirement = (notional: bigint, bps: number) => (notional * BigInt(bps) + BPS - 1n) / BPS
+
+export function limitTicks(markTicks: bigint, side: 'buy' | 'sell', slippageBps: bigint): bigint {
+  const band = (markTicks * slippageBps) / BPS
+  if (side === 'buy') return markTicks + band
+  return markTicks - band > 1n ? markTicks - band : 1n
+}
+
+export function closeOrder(position: Position): { side: 'buy' | 'sell'; baseLots: bigint } {
+  return position.baseLots > 0n
+    ? { side: 'sell', baseLots: position.baseLots }
+    : { side: 'buy', baseLots: -position.baseLots }
+}
 const abs = (value: bigint) => (value < 0n ? -value : value)
 
 export function fundingPayment(position: Position, cumulativeFunding: bigint): bigint {
@@ -83,6 +112,6 @@ export function liquidationMark(
   return mark > 0n ? mark : undefined
 }
 
-export function usdPerUnit(quoteLotsPerBaseLot: bigint, baseLotsDecimals: number): number {
-  return Number(quoteLotsPerBaseLot) * 10 ** (baseLotsDecimals - 6)
+export function usdPerUnit(quoteLotsPerBaseLot: bigint, baseLotDecimals: number): number {
+  return Number(quoteLotsPerBaseLot) * 10 ** (baseLotDecimals - 6)
 }

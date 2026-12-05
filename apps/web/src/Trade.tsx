@@ -1,97 +1,146 @@
 import {
   ata,
+  closeOrder,
   deposit,
+  isStale,
+  limitTicks,
   liquidationMark,
+  type MarketData,
   margin,
   markOf,
   openUser,
   type PhoenixAccounts,
   placeMarketOrder,
   poolKeys,
+  requirement,
   USDC_MINT,
   unrealizedPnl,
   withdraw,
 } from '@nameless/sdk'
 import type { Instruction, TransactionPartialSigner } from '@solana/kit'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { phoenixAccounts, sendSponsored, type Snapshot, snapshotReader, sponsorSigner } from './chain.ts'
 import { SLIPPAGE_BPS } from './config.ts'
-import { BASE_LOT_DECIMALS, parseAmount, price, size, usd } from './format.ts'
+import { parseAmount, price, size, usd } from './format.ts'
 
 const POLL_MS = 3_000
-const BPS = 10_000n
+const RETRY_MS = 5_000
+const keys = poolKeys()
+
+function attempt<T>(compute: () => T): T | undefined {
+  try {
+    return compute()
+  } catch {
+    return undefined
+  }
+}
 
 export function Trade({ alias }: { alias: TransactionPartialSigner }) {
   const [phoenix, setPhoenix] = useState<PhoenixAccounts>()
   const [snapshot, setSnapshot] = useState<Snapshot>()
+  const [updatedAt, setUpdatedAt] = useState(0)
+  const [pollError, setPollError] = useState<string>()
   const [status, setStatus] = useState<string>()
   const [busy, setBusy] = useState(false)
   const [amount, setAmount] = useState('')
-  const [marketIndex, setMarketIndex] = useState(0)
+  const [marketIndex, setMarketIndex] = useState<number>()
   const [orderSize, setOrderSize] = useState('')
+  const latest = useRef(0)
 
   useEffect(() => {
-    phoenixAccounts().then(setPhoenix, (error: unknown) => setStatus(String(error)))
+    let live = true
+    let timer: ReturnType<typeof setTimeout>
+    const load = () =>
+      phoenixAccounts().then(
+        (accounts) => live && setPhoenix(accounts),
+        (error: unknown) => {
+          if (!live) return
+          setPollError(`Phoenix accounts unavailable: ${String(error)}`)
+          timer = setTimeout(load, RETRY_MS)
+        },
+      )
+    load()
+    return () => {
+      live = false
+      clearTimeout(timer)
+    }
   }, [])
 
   const read = useMemo(() => (phoenix ? snapshotReader(alias.address, phoenix) : undefined), [alias, phoenix])
+
+  async function refresh() {
+    if (!read) return
+    const ticket = ++latest.current
+    try {
+      const next = await read()
+      if (ticket !== latest.current) return
+      setSnapshot(next)
+      setUpdatedAt(Date.now())
+      setPollError(undefined)
+    } catch (error) {
+      if (ticket === latest.current) setPollError(error instanceof Error ? error.message : String(error))
+    }
+  }
+
   useEffect(() => {
     if (!read) return
     let live = true
-    const tick = () =>
-      read().then(
-        (next) => live && setSnapshot(next),
-        (error: unknown) => live && setStatus(error instanceof Error ? error.message : String(error)),
-      )
-    tick()
-    const timer = setInterval(tick, POLL_MS)
+    let timer: ReturnType<typeof setTimeout>
+    const loop = async () => {
+      if (!document.hidden) await refresh()
+      if (live) timer = setTimeout(loop, POLL_MS)
+    }
+    void loop()
     return () => {
       live = false
-      clearInterval(timer)
+      clearTimeout(timer)
     }
   }, [read])
 
-  if (!snapshot || !phoenix) return <section>{status ?? 'Loading the pool…'}</section>
-  const { pool, user, markets, aliasUsdc } = snapshot
-  const health = user ? margin(user, pool, markets) : undefined
-  const market = pool.markets.find((candidate) => candidate.index === marketIndex)
-  const marketData = markets.get(marketIndex)
-  const symbol = market?.symbol ?? ''
-  const decimals = BASE_LOT_DECIMALS[symbol] ?? 0
-  const baseLots = parseAmount(orderSize, decimals)
+  if (!snapshot || !phoenix) return <section>{pollError ?? 'Loading the pool…'}</section>
+  const { pool, user, markets, aliasUsdc, slot } = snapshot
+  const tradable = pool.markets.filter((candidate) => candidate.enabled && markets.has(candidate.index))
+  const market = tradable.find((candidate) => candidate.index === marketIndex) ?? tradable[0]
+  const marketData = market ? markets.get(market.index) : undefined
+  const stale = (data: MarketData | undefined) => !data || isStale(data, slot)
+  const health = user ? attempt(() => margin(user, pool, markets)) : undefined
+  const hasPositions = (user?.positions.length ?? 0) > 0
+  const anyStale = user?.positions.some((position) => stale(markets.get(position.marketIndex))) ?? false
+  const baseLots = marketData ? parseAmount(orderSize, marketData.baseLotDecimals) : undefined
   const notional = baseLots && marketData ? baseLots * markOf(marketData) : undefined
+  const usdcAmount = parseAmount(amount, 6)
+  const depositRoom = pool.userCap - (user && user.collateral > 0n ? user.collateral : 0n)
 
   async function act(label: string, build: () => Promise<Instruction[]>) {
     setBusy(true)
     setStatus(`${label}…`)
     try {
       const signature = await sendSponsored(await build())
-      setStatus(`${label} done: ${signature.slice(0, 16)}…`)
-      setSnapshot(await read!())
+      setStatus(`${label} confirmed: ${signature.slice(0, 16)}…`)
     } catch (error) {
       setStatus(`${label} failed: ${error instanceof Error ? error.message : String(error)}`)
     } finally {
+      await refresh()
       setBusy(false)
     }
   }
 
-  const usdcAmount = parseAmount(amount, 6)
-  const keys = poolKeys()
-
-  async function order(side: 'buy' | 'sell', lots: bigint, reduceOnly: boolean, index = marketIndex) {
+  async function order(index: number, side: 'buy' | 'sell', lots: bigint, reduceOnly: boolean) {
     const target = pool.markets.find((candidate) => candidate.index === index)
     const data = markets.get(index)
     if (!target || !data) throw new Error('market not loaded')
-    const band = (data.markTicks * SLIPPAGE_BPS) / BPS
     return placeMarketOrder(alias, await keys, phoenix!, {
       marketIndex: index,
       orderbook: target.phoenixMarket,
       side,
       baseLots: lots,
-      limitPriceTicks: side === 'buy' ? data.markTicks + band : data.markTicks - band,
+      limitPriceTicks: limitTicks(data.markTicks, side, SLIPPAGE_BPS),
       reduceOnly,
     })
   }
+
+  const decimals = (index: number) => markets.get(index)?.baseLotDecimals ?? 0
+  const blockedOrder = busy || !user || pool.paused || !market || stale(marketData) || !baseLots
 
   return (
     <>
@@ -102,18 +151,18 @@ export function Trade({ alias }: { alias: TransactionPartialSigner }) {
           <dd>{usd(aliasUsdc)} USDC</dd>
           <dt>Collateral in the pool</dt>
           <dd>{user ? usd(user.collateral) : 'no pool account yet'}</dd>
-          {health && (
+          {user && (
             <>
               <dt>Equity</dt>
-              <dd>{usd(health.equity)}</dd>
+              <dd>{health ? usd(health.equity) : 'mark unavailable'}</dd>
               <dt>Withdrawable</dt>
-              <dd>{usd(health.free)}</dd>
+              <dd>{health ? usd(health.free) : 'mark unavailable'}</dd>
             </>
           )}
         </dl>
         <input placeholder="USDC amount" value={amount} onChange={(event) => setAmount(event.target.value)} />
         <button
-          disabled={busy || !usdcAmount || usdcAmount > aliasUsdc}
+          disabled={busy || pool.paused || !usdcAmount || usdcAmount > aliasUsdc || usdcAmount > depositRoom}
           onClick={() =>
             act('Deposit', async () => [
               ...(user ? [] : [await openUser(alias, await sponsorSigner())]),
@@ -124,7 +173,7 @@ export function Trade({ alias }: { alias: TransactionPartialSigner }) {
           Deposit to pool
         </button>
         <button
-          disabled={busy || !usdcAmount || !health || usdcAmount > health.free}
+          disabled={busy || !usdcAmount || !health || usdcAmount > health.free || (hasPositions && anyStale)}
           onClick={() =>
             act('Withdraw', async () => [
               await withdraw(alias, await keys, phoenix, await ata(alias.address, USDC_MINT), usdcAmount!),
@@ -133,47 +182,50 @@ export function Trade({ alias }: { alias: TransactionPartialSigner }) {
         >
           Withdraw to private account
         </button>
+        <p className="status">Deposit limit per account: {usd(pool.userCap)}.</p>
         {pool.paused && <p className="warn">The pool is paused: new orders and deposits are off. Withdrawals still work.</p>}
+        {hasPositions && anyStale && (
+          <p className="warn">Phoenix's mark is stale: orders and withdrawals with open positions wait until it updates.</p>
+        )}
       </section>
 
       <section>
         <h2>Trade</h2>
         <div className="row">
-          {pool.markets
-            .filter((candidate) => candidate.enabled)
-            .map((candidate) => {
-              const data = markets.get(candidate.index)
-              return (
-                <button
-                  key={candidate.index}
-                  className={candidate.index === marketIndex ? 'selected' : ''}
-                  onClick={() => setMarketIndex(candidate.index)}
-                >
-                  {candidate.symbol} {data ? price(markOf(data), candidate.symbol) : '…'}
-                </button>
-              )
-            })}
+          {tradable.map((candidate) => {
+            const data = markets.get(candidate.index)
+            return (
+              <button
+                key={candidate.index}
+                className={candidate.index === market?.index ? 'selected' : ''}
+                onClick={() => setMarketIndex(candidate.index)}
+              >
+                {candidate.symbol} {data ? price(markOf(data), data.baseLotDecimals) : '…'}
+                {stale(data) ? ' (stale)' : ''}
+              </button>
+            )
+          })}
         </div>
         <input
-          placeholder={`size in ${symbol}`}
+          placeholder={`size in ${market?.symbol ?? ''}`}
           value={orderSize}
           onChange={(event) => setOrderSize(event.target.value)}
         />
         {notional !== undefined && market && (
           <p>
-            Notional {usd(notional)} · margin needed {usd((notional * BigInt(market.imBps)) / BPS)} · fills within{' '}
-            {Number(SLIPPAGE_BPS) / 100}% of the mark or not at all
+            Notional {usd(notional)} · initial margin {usd(requirement(notional, market.imBps))} plus fees · fills at most{' '}
+            {Number(SLIPPAGE_BPS) / 100}% from the mark shown, possibly partly
           </p>
         )}
-        <button disabled={busy || !baseLots || !user} onClick={() => act('Buy', async () => [await order('buy', baseLots!, false)])}>
+        <button disabled={blockedOrder} onClick={() => act('Buy', async () => [await order(market!.index, 'buy', baseLots!, false)])}>
           Long
         </button>
-        <button disabled={busy || !baseLots || !user} onClick={() => act('Sell', async () => [await order('sell', baseLots!, false)])}>
+        <button disabled={blockedOrder} onClick={() => act('Sell', async () => [await order(market!.index, 'sell', baseLots!, false)])}>
           Short
         </button>
       </section>
 
-      {user && user.positions.length > 0 && (
+      {user && hasPositions && (
         <section>
           <h2>Positions</h2>
           <table>
@@ -183,7 +235,7 @@ export function Trade({ alias }: { alias: TransactionPartialSigner }) {
                 <th>Size</th>
                 <th>Entry</th>
                 <th>Mark</th>
-                <th>PnL</th>
+                <th>PnL (excl. funding)</th>
                 <th>Liquidation</th>
                 <th />
               </tr>
@@ -192,22 +244,24 @@ export function Trade({ alias }: { alias: TransactionPartialSigner }) {
               {user.positions.map((position) => {
                 const config = pool.markets.find((candidate) => candidate.index === position.marketIndex)
                 const data = markets.get(position.marketIndex)
-                if (!config || !data) return null
-                const liquidation = liquidationMark(user, pool, markets, position.marketIndex)
-                const close = position.baseLots > 0n ? 'sell' : 'buy'
-                const lots = position.baseLots > 0n ? position.baseLots : -position.baseLots
+                const symbol = config?.symbol ?? `market ${position.marketIndex}`
+                const places = decimals(position.marketIndex)
+                const liquidation = attempt(() => liquidationMark(user, pool, markets, position.marketIndex))
+                const close = closeOrder(position)
                 return (
                   <tr key={position.marketIndex}>
-                    <td>{config.symbol}</td>
-                    <td>{size(position.baseLots, config.symbol)}</td>
-                    <td>{price(-position.virtualQuoteLots / position.baseLots, config.symbol)}</td>
-                    <td>{price(markOf(data), config.symbol)}</td>
-                    <td>{usd(unrealizedPnl(position, markOf(data)))}</td>
-                    <td>{liquidation ? price(liquidation, config.symbol) : '—'}</td>
+                    <td>{symbol}</td>
+                    <td>{size(position.baseLots, places, symbol)}</td>
+                    <td>{price(-position.virtualQuoteLots / position.baseLots, places)}</td>
+                    <td>{data ? price(markOf(data), places) : 'unavailable'}</td>
+                    <td>{data ? usd(unrealizedPnl(position, markOf(data))) : '—'}</td>
+                    <td>{liquidation ? price(liquidation, places) : '—'}</td>
                     <td>
                       <button
-                        disabled={busy}
-                        onClick={() => act('Close', async () => [await order(close, lots, true, position.marketIndex)])}
+                        disabled={busy || stale(data)}
+                        onClick={() =>
+                          act('Close', async () => [await order(position.marketIndex, close.side, close.baseLots, true)])
+                        }
                       >
                         Close
                       </button>
@@ -220,6 +274,9 @@ export function Trade({ alias }: { alias: TransactionPartialSigner }) {
         </section>
       )}
       {status && <p className="status">{status}</p>}
+      <p className="status">
+        {pollError ? `Not updating: ${pollError}` : `Updated ${new Date(updatedAt).toLocaleTimeString()}`}
+      </p>
     </>
   )
 }

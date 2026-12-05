@@ -10,7 +10,6 @@ import type { Wallet } from '@wallet-standard/base'
 import { StandardConnect, type StandardConnectFeature } from '@wallet-standard/features'
 
 export type MainWallet = {
-  name: string
   address: Address
   signMessage(message: Uint8Array): Promise<Uint8Array>
   signTransaction(transaction: Uint8Array): Promise<Uint8Array>
@@ -40,7 +39,6 @@ export async function connect(wallet: Wallet): Promise<MainWallet> {
   const account = accounts[0]
   if (!account) throw new Error(`${wallet.name} shared no account`)
   return {
-    name: wallet.name,
     address: address(account.address),
     async signMessage(message) {
       const [output] = await features[SolanaSignMessage].signMessage({ account, message })
