@@ -5,7 +5,7 @@ import { type Address, address, isAddress } from '@solana/kit'
 import { Connection, PublicKey } from '@solana/web3.js'
 import { useEffect, useState } from 'react'
 import { assertFreshExit } from './chain.ts'
-import { ALIAS_RPC_URL, EXIT_RPC_URL, KEY_BASE_PATH, ORIGIN, OWNER_RPC_URL } from './config.ts'
+import { ALIAS_RPC_URL, EXIT_RPC_URL, KEY_BASE_PATH, ORIGIN, OWNER_RPC_URL, sameProvider } from './config.ts'
 import { parseAmount, sol, usd } from './format.ts'
 import { GAS, gasChunks, gasDeposit } from './gas.ts'
 import type { Funder } from './owner.ts'
@@ -19,15 +19,15 @@ const GAS_NEEDED = 5_000_000n
 const CHECKLIST = [
   'Proof made in this browser: yes',
   "Exit withdrawals use a third RPC host, apart from your wallet's and private account's: yes",
-  'The Privacy Cash relayer sees your IP and both sides: use a VPN',
-  'Our server keeps no logs of IPs or accounts',
+  'The Privacy Cash relayer sees your IP and both sides: a VPN hides your IP from it, but our region rule applies to where you are, not where a VPN exits',
+  'Range, which runs our sanctions check, knows your wallet uses nameless',
+  "Our screening server saw your wallet and our sponsor your private account; we run both, keep no logs, and a proxy in front of both could see both",
 ]
 
 const owner = new Connection(OWNER_RPC_URL, 'confirmed')
 const aliasRpc = new Connection(ALIAS_RPC_URL, 'confirmed')
 const gasJournal = openJournal('nameless-exit-gas')
 const exitJournal = openJournal('nameless-exit')
-const host = (url: string) => new URL(url).host
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
 type Props = { main: MainWallet; funder: Funder; alias: AliasSigner }
@@ -35,7 +35,7 @@ type Props = { main: MainWallet; funder: Funder; alias: AliasSigner }
 export function Exit(props: Props) {
   const exitUrl = EXIT_RPC_URL
   if (!exitUrl) return <ExitUnavailable reason="Set VITE_EXIT_RPC_URL to a third RPC provider to exit through Privacy Cash." />
-  if ([OWNER_RPC_URL, ALIAS_RPC_URL].some((url) => host(url) === host(exitUrl))) {
+  if ([OWNER_RPC_URL, ALIAS_RPC_URL].some((url) => sameProvider(url, exitUrl))) {
     return <ExitUnavailable reason="VITE_EXIT_RPC_URL must use a different provider than your wallet's and your private account's RPC." />
   }
   return <ExitFlow {...props} exitRpc={new Connection(exitUrl, 'confirmed')} />

@@ -14,9 +14,9 @@ import type { MainWallet } from './wallet.ts'
 const CHECKLIST = [
   'Proof made in this browser: yes',
   'Wallet and private account use different RPC hosts: yes',
-  'The Privacy Cash relayer sees your IP and both sides: use a VPN',
-  "Our sponsor sees your private account's trades and your IP; it never sees your wallet",
-  'Our server keeps no logs of IPs or accounts',
+  'The Privacy Cash relayer sees your IP and both sides: a VPN hides your IP from it, but our region rule applies to where you are, not where a VPN exits',
+  'Range, which runs our sanctions check, knows your wallet uses nameless: against Range your crowd is nameless users, not every Privacy Cash depositor',
+  "Our screening server saw your wallet and our sponsor sees your private account's trades, each with your IP. They are separate servers that keep no logs, but we run both and a proxy in front of both could see both: you trust us not to join them",
 ]
 
 const owner = new Connection(OWNER_RPC_URL, 'confirmed')
