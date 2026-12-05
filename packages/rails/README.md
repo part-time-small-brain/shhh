@@ -20,5 +20,4 @@ What each side sees:
 
 The plan id is not derivable: persist it durably (the journal's deposit op) before the deposit and keep it until its rail balance is 0. Losing it strands that plan's funds. Plan notes don't show on privacycash.org, which only knows the generic sign-in key.
 
-
 Browser builds need `Buffer`, `process` and Node `crypto` shims: the SDK reads `process.env` at import and encrypts notes with Node `crypto`.
