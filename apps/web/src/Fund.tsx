@@ -1,35 +1,21 @@
 import { grossFor, planFunding, type PrivacyLevel } from '@nameless/core'
 import { privacyCash } from '@nameless/rails'
 import type { Address } from '@solana/kit'
-import { Connection, VersionedTransaction } from '@solana/web3.js'
+import { Connection } from '@solana/web3.js'
 import { useState } from 'react'
 import { ALIAS_RPC_URL, ORIGIN, OWNER_RPC_URL } from './config.ts'
 import { parseAmount, usd } from './format.ts'
-import { usePlan } from './plan.ts'
+import { LEVELS, usePlan } from './plan.ts'
+import { mainRailOwner } from './railOwners.ts'
 import type { MainWallet } from './wallet.ts'
 
 const JOURNAL = 'nameless-funding'
-const LEVELS: { level: PrivacyLevel; label: string; spacing: string }[] = [
-  { level: 'fast', label: 'Fast', spacing: 'one withdrawal right away' },
-  { level: 'balanced', label: 'Balanced', spacing: '3 withdrawals a few minutes apart' },
-  { level: 'max', label: 'Max', spacing: '5 withdrawals over a few hours, keep this tab open' },
-]
 
 const owner = new Connection(OWNER_RPC_URL, 'confirmed')
 const recipient = new Connection(ALIAS_RPC_URL, 'confirmed')
 
-function railOwner(main: MainWallet) {
-  return {
-    address: main.address,
-    signMessage: main.signMessage,
-    async signTransaction(transaction: VersionedTransaction) {
-      return VersionedTransaction.deserialize(await main.signTransaction(transaction.serialize()))
-    },
-  }
-}
-
 const openSession = (main: MainWallet, alias: Address, plan: string) =>
-  privacyCash.open(railOwner(main), {
+  privacyCash.open(mainRailOwner(main), {
     connections: { owner, recipient },
     keyBasePath: `${ORIGIN}/circuit2/transaction2`,
     keepOut: [alias],

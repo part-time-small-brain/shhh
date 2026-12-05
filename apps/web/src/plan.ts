@@ -1,4 +1,4 @@
-import { type Chunk, grossFor, type RailTerms } from '@nameless/core'
+import { type Chunk, grossFor, type PrivacyLevel, type RailTerms } from '@nameless/core'
 import { type Journal, type Op, openJournal, type RailSession } from '@nameless/rails'
 import type { Address } from '@solana/kit'
 import type { Connection } from '@solana/web3.js'
@@ -6,11 +6,17 @@ import { useEffect, useRef, useState } from 'react'
 
 const DEPOSIT_OP = 'deposit'
 
+export const LEVELS: { level: PrivacyLevel; label: string; spacing: string }[] = [
+  { level: 'fast', label: 'Fast', spacing: 'one withdrawal right away' },
+  { level: 'balanced', label: 'Balanced', spacing: '3 withdrawals a few minutes apart' },
+  { level: 'max', label: 'Max', spacing: '5 withdrawals over a few hours, keep this tab open' },
+]
+
 export type Plan = { id: string; deposit: bigint; chunks: Chunk[]; terms: RailTerms }
 
 export type PlanRail = {
   open(plan: string): Promise<RailSession>
-  to: Address
+  to: Address | undefined
   owner: Connection
   recipient: Connection
 }
@@ -83,6 +89,8 @@ export function usePlan(journalName: string, rail: PlanRail) {
   }
 
   async function withdrawals() {
+    const to = rail.to
+    if (!to) throw new Error('name where the withdrawals go first')
     const opened = journal.current!
     session.current ??= await rail.open(planId!)
     const current = session.current
@@ -100,7 +108,7 @@ export function usePlan(journalName: string, rail: PlanRail) {
         continue
       }
       await opened.run(next.id, { railBalance: await current.balance(), delta: -grossFor(next.action.amount, fee) }, () =>
-        current.withdrawTo(rail.to, next.action.amount),
+        current.withdrawTo(to, next.action.amount),
       )
     }
   }

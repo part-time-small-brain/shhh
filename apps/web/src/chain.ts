@@ -22,6 +22,7 @@ import {
   address,
   createNoopSigner,
   createSolanaRpc,
+  getAddressDecoder,
   getAddressEncoder,
   getBase64EncodedWireTransaction,
   type Instruction,
@@ -32,6 +33,9 @@ import { ALIAS_RPC_URL, SERVER_URL } from './config.ts'
 
 const rpc = createSolanaRpc(ALIAS_RPC_URL)
 const TOKEN_PROGRAM = address('TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA')
+const LOOKUP_TABLE_PROGRAM = address('AddressLookupTab1e1111111111111111111111111')
+// LOOKUP_TABLE_META_SIZE in the address lookup table program
+const LOOKUP_TABLE_HEADER = 56
 const USDC_BYTES = getAddressEncoder().encode(USDC_MINT)
 const CONFIRM_POLL_MS = 1_000
 
@@ -116,6 +120,32 @@ export function snapshotReader(alias: Address, phoenix: PhoenixAccounts) {
       slot,
     }
   }
+}
+
+export function lookupTableAddresses(data: Uint8Array): Address[] {
+  const decoder = getAddressDecoder()
+  const addresses: Address[] = []
+  for (let at = LOOKUP_TABLE_HEADER; at + 32 <= data.length; at += 32) addresses.push(decoder.decode(data.subarray(at, at + 32)))
+  return addresses
+}
+
+export async function lookupTables(tables: Address[]): Promise<Record<Address, Address[]>> {
+  const entries = await Promise.all(
+    tables.map(async (table) => {
+      const { value } = await rpc.getAccountInfo(table, { encoding: 'base64' }).send()
+      if (value?.owner !== LOOKUP_TABLE_PROGRAM) throw new Error(`lookup table ${table} not found`)
+      return [table, lookupTableAddresses(bytes(value.data))] as const
+    }),
+  )
+  return Object.fromEntries(entries) as Record<Address, Address[]>
+}
+
+export async function aliasBalances(alias: Address): Promise<{ lamports: bigint; usdc: bigint }> {
+  const [lamports, usdc] = await Promise.all([
+    rpc.getBalance(alias).send(),
+    ata(alias, USDC_MINT).then((account) => rpc.getAccountInfo(account, { encoding: 'base64' }).send()),
+  ])
+  return { lamports: lamports.value, usdc: usdc.value ? tokenAmount(bytes(usdc.value.data)) : 0n }
 }
 
 export async function isUsdcAccount(account: Address): Promise<boolean> {
