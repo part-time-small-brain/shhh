@@ -42,14 +42,13 @@ function depositOf(plan: readonly Op[]) {
 }
 
 export function railOf(plan: readonly Op[]): RailId | undefined {
-  const deposit = depositOf(plan)
-  return deposit && (deposit.rail ?? 'privacy-cash')
+  return depositOf(plan)?.rail
 }
 
 export function recordedRail(plan: readonly Op[], ownerHash: string): RailId {
   const deposit = depositOf(plan)
   if (deposit?.ownerHash !== ownerHash) throw new Error('this plan was started from a different wallet: connect that wallet to continue it')
-  return deposit.rail ?? 'privacy-cash'
+  return deposit.rail
 }
 
 export function fundingRefusal(rail: RailId, aliasHasUsdcAccount: boolean): string | undefined {

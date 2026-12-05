@@ -86,19 +86,13 @@ describe('railOf', () => {
     expect(railOf([deposit('planned'), chunk(0, 5, 'planned')])).toBe('privacy-cash')
     expect(railOf([chunk(0, 5, 'planned')])).toBeUndefined()
   })
-
-  it('reads a deposit op saved before rails were recorded as Privacy Cash, the only rail then', () => {
-    expect(railOf([deposit('done', { action: { kind: 'deposit', amount: 100n * USDC, plan: 'p', ownerHash: 'h' } })])).toBe('privacy-cash')
-  })
 })
 
 describe('recordedRail', () => {
   const cloakDeposit = deposit('done', { action: { kind: 'deposit', amount: 100n * USDC, plan: 'p', rail: 'cloak', ownerHash: 'h' } })
-  const unrecorded = deposit('done', { action: { kind: 'deposit', amount: 100n * USDC, plan: 'p', ownerHash: 'h' } })
 
-  it('reopens the rail the deposit recorded, and Privacy Cash for a plan saved before rails were recorded', () => {
+  it('reopens the rail the deposit recorded', () => {
     expect(recordedRail([chunk(0, 5, 'planned'), cloakDeposit], 'h')).toBe('cloak')
-    expect(recordedRail([unrecorded, chunk(0, 5, 'planned')], 'h')).toBe('privacy-cash')
   })
 
   it('refuses a plan started from another wallet, or one with no deposit op', () => {
