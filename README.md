@@ -8,18 +8,19 @@ Status: in development for the Solana Perps and Prediction Markets hackathon. No
 
 ## How it works
 
-1. Connect your wallet. Your browser derives an alias from one signature.
-2. Pick a privacy level. Privacy Cash pays the alias from its shared pool, so nothing on-chain links your wallet to it.
-3. The alias deposits into the pool program and trades Phoenix perps. All pool trades go through one Phoenix account. Fees and rent are sponsored, so the alias never needs SOL from you.
-4. Withdraw from the pool and exit through Privacy Cash to any address you choose.
+1. Connect your wallet. Your browser derives a private account (alias) from one signature, signed twice.
+2. Pick a privacy level and see its fees, timing and privacy score. Privacy Cash pays the alias round amounts from its shared pool, so there is no direct on-chain link to your wallet; amounts and timing can still narrow it, and the score says by how much.
+3. The alias deposits into the pool program and trades Phoenix perps (SOL, BTC). All pool trades go through one Phoenix account. Fees and rent are sponsored, so the alias never holds SOL.
+4. Withdraw from the pool, or exit straight to a fresh wallet. The exit links the alias to that wallet on-chain; an exit back through Privacy Cash is next.
 
 The pool program holds the funds. Only your alias can withdraw them, and withdrawals can't be paused.
 
 ## What stays public
 
-- Your deposit into Privacy Cash.
+- Your deposit into Privacy Cash, labelled by analytics firms as privacy-pool exposure.
 - Your alias's collateral and positions in the pool program. Who owns the alias is hidden.
 - The pool's total position on Phoenix.
+- The exit from your alias to the wallet you name.
 
 ## Develop
 
