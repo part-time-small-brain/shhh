@@ -3,7 +3,6 @@ import { type Address, address, type createSolanaRpc, type Signature } from '@so
 import { short, usd } from './format.ts'
 
 const PRIVACY_CASH = address('9fhQBbumKEFuXtMBDw8AaQyAjCorLGJQiS3skWZdQyQD')
-const PAGE = 1000
 const CAP = 300
 const BATCH = 10
 
@@ -43,9 +42,12 @@ export function touching(txs: readonly SeenTx[], others: readonly Address[]): Se
   return txs.filter((tx) => [...tx.keys, ...tx.owners].some((key) => others.includes(key)))
 }
 
-export function verdict(wallet: History, account: History, shared: number): { level: 'green' | 'yellow' | 'red'; text: string } {
-  if (shared > 0) {
-    return { level: 'red', text: `${shared} transaction${shared === 1 ? '' : 's'} contain both your wallet and your private account, so anyone can link them.` }
+export function verdict(wallet: History, account: History, shared: readonly string[]): { level: 'green' | 'yellow' | 'red'; text: string } {
+  if (shared.length > 0) {
+    return {
+      level: 'red',
+      text: `${shared.length === 1 ? '1 transaction contains' : `${shared.length} transactions contain`} both your wallet and your private account, so anyone can link them: ${shared.map(short).join(', ')}.`,
+    }
   }
   const unreadable = wallet.unreadable + account.unreadable
   const gaps = [
@@ -66,20 +68,9 @@ const fetchTx = (rpc: Rpc, signature: Signature) => rpc.getTransaction(signature
 type Loaded = NonNullable<Awaited<ReturnType<typeof fetchTx>>>
 
 export async function history(rpc: Rpc, owner: Address, since?: number): Promise<History> {
-  const signatures: { signature: Signature; blockTime: bigint | null }[] = []
-  let complete = false
-  for (let before: Signature | undefined; signatures.length < CAP; ) {
-    const page = await rpc.getSignaturesForAddress(owner, before ? { limit: PAGE, before } : { limit: PAGE }).send()
-    const kept = since === undefined ? page : page.filter((entry) => entry.blockTime === null || Number(entry.blockTime) * 1000 >= since)
-    signatures.push(...kept)
-    if (page.length < PAGE || kept.length < page.length) {
-      complete = true
-      break
-    }
-    before = page.at(-1)!.signature
-  }
-  const checked = signatures.slice(0, CAP)
-  complete &&= checked.length === signatures.length
+  const listed = await rpc.getSignaturesForAddress(owner, { limit: CAP + 1 }).send()
+  const checked = listed.slice(0, CAP)
+  const reachesSince = since !== undefined && checked.some((entry) => entry.blockTime !== null && Number(entry.blockTime) * 1000 < since)
   const txs: SeenTx[] = []
   let unreadable = 0
   for (let at = 0; at < checked.length; at += BATCH) {
@@ -90,14 +81,16 @@ export async function history(rpc: Rpc, owner: Address, since?: number): Promise
       else txs.push(read(batch[i]!.signature, owner, tx))
     })
   }
-  return { txs, complete, unreadable }
+  return { txs, complete: listed.length <= CAP || reachesSince, unreadable }
 }
 
 function read(signature: string, owner: Address, tx: Loaded): SeenTx {
   const meta = tx.meta!
   const keys = [...tx.transaction.message.accountKeys, ...(meta.loadedAddresses?.writable ?? []), ...(meta.loadedAddresses?.readonly ?? [])]
   const usdc = (balances: typeof meta.preTokenBalances, of: Address | undefined) =>
-    BigInt(balances?.find((balance) => balance.owner === of && balance.mint === USDC_MINT)?.uiTokenAmount.amount ?? '0')
+    (balances ?? [])
+      .filter((balance) => balance.owner === of && balance.mint === USDC_MINT)
+      .reduce((sum, balance) => sum + BigInt(balance.uiTokenAmount.amount), 0n)
   const owners = [...(meta.preTokenBalances ?? []), ...(meta.postTokenBalances ?? [])].flatMap((balance) => (balance.owner ? [balance.owner] : []))
   const paidOut = (meta.postTokenBalances ?? [])
     .filter((balance) => balance.mint === USDC_MINT && balance.owner && balance.owner !== owner)

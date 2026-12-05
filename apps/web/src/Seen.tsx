@@ -2,6 +2,7 @@ import { walletLinks } from '@nameless/core'
 import type { Address } from '@solana/kit'
 import { useState } from 'react'
 import { aliasRpc } from './chain.ts'
+import { ALIAS_RPC_URL, OWNER_RPC_URL } from './config.ts'
 import { ownerRpc } from './owner.ts'
 import { type History, history, type SeenTx, summarize, touching, verdict } from './seen.ts'
 
@@ -14,12 +15,16 @@ export function Seen({ main, alias }: { main: Address; alias: Address }) {
   const [status, setStatus] = useState<string>()
 
   async function look() {
+    if (new URL(ALIAS_RPC_URL).host === new URL(OWNER_RPC_URL).host) {
+      return setStatus('Your wallet and private account use the same RPC host, so this panel would hand it both histories. Use different providers.')
+    }
     setStatus('Reading the chain…')
     try {
       const account = await history(aliasRpc, alias)
       const first = account.txs.reduce((earliest, tx) => Math.min(earliest, tx.at ?? earliest), Date.now())
       const wallet = await history(ownerRpc, main, account.complete ? first : undefined)
-      const shared = touching(wallet.txs, await walletLinks(alias)).length + touching(account.txs, await walletLinks(main)).length
+      const linking = [...touching(wallet.txs, await walletLinks(alias)), ...touching(account.txs, await walletLinks(main))]
+      const shared = [...new Set(linking.map((tx) => tx.signature))]
       setView({ wallet, account, result: verdict(wallet, account, shared) })
       setStatus(undefined)
     } catch (error) {

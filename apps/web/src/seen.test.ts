@@ -20,16 +20,16 @@ type Fake = {
   at?: number
 }
 
-function rpcWith(owner: Address, txs: Fake[]) {
+function rpcWith(owner: Address, txs: Fake[], fetched: string[] = []) {
   const send = <T>(value: T) => ({ send: async () => value })
   const entries = txs.map((tx, i) => ({ signature: `sig${i}`, blockTime: BigInt(tx.at ?? 1_700_000_000 - i) }))
   return {
-    getSignaturesForAddress: (asked: Address, { limit, before }: { limit: number; before?: string }) => {
+    getSignaturesForAddress: (asked: Address, { limit }: { limit: number }) => {
       expect(asked).toBe(owner)
-      const from = before ? entries.findIndex((entry) => entry.signature === before) + 1 : 0
-      return send(entries.slice(from, from + limit))
+      return send(entries.slice(0, limit))
     },
     getTransaction: (signature: string) => {
+      fetched.push(signature)
       const tx = txs[Number(signature.slice(3))]!
       if (tx.missing) return send(null)
       const balances = (pick: 0 | 1) =>
@@ -62,42 +62,43 @@ describe('what the chain sees', () => {
     expect(touching(txs, [MAIN]).map((tx) => tx.signature)).toEqual(['sig0', 'sig1'])
   })
 
-  it('reads the whole history across pages, but calls it incomplete past the cap', async () => {
+  it('reads up to the cap and calls anything longer incomplete', async () => {
     const many = Array.from({ length: 301 }, (): Fake => ({ keys: [ALIAS, POOL_PROGRAM], program: POOL_PROGRAM }))
     const capped = await history(rpcWith(ALIAS, many), ALIAS)
     expect(capped.txs).toHaveLength(300)
     expect(capped.complete).toBe(false)
-    expect(verdict(clean, capped, 0).level).toBe('yellow')
+    expect(verdict(clean, capped, []).level).toBe('yellow')
   })
 
-  it("stops the wallet's history at the private account's first transaction and still calls it complete", async () => {
-    const wallet = await history(
-      rpcWith(MAIN, [
-        { keys: [MAIN, PRIVACY_CASH], program: PRIVACY_CASH, at: 2_000 },
-        { keys: [MAIN, PRIVACY_CASH], program: PRIVACY_CASH, at: 1_000 },
-      ]),
-      MAIN,
-      1_500_000,
-    )
-    expect(wallet.txs.map((tx) => tx.signature)).toEqual(['sig0'])
+  it("asks the wallet RPC for the same transactions whatever the private account's start, and still lists the funding deposit", async () => {
+    const txs: Fake[] = [
+      { keys: [MAIN, PRIVACY_CASH], program: PRIVACY_CASH, at: 2_000 },
+      { keys: [MAIN, PRIVACY_CASH], program: PRIVACY_CASH, at: 1_000 },
+    ]
+    const plain: string[] = []
+    const bounded: string[] = []
+    await history(rpcWith(MAIN, txs, plain), MAIN)
+    const wallet = await history(rpcWith(MAIN, txs, bounded), MAIN, 1_500_000)
+    expect(bounded).toEqual(plain)
+    expect(wallet.txs.map((tx) => tx.signature)).toEqual(['sig0', 'sig1'])
     expect(wallet.complete).toBe(true)
   })
 
   it('never shows green when a transaction could not be read', async () => {
     const account = await history(rpcWith(ALIAS, [{ keys: [ALIAS], program: POOL_PROGRAM, missing: true }]), ALIAS)
     expect(account.unreadable).toBe(1)
-    expect(verdict(clean, account, 0)).toMatchObject({ level: 'yellow', text: expect.stringContaining('1 transaction could not be read') })
+    expect(verdict(clean, account, [])).toMatchObject({ level: 'yellow', text: expect.stringContaining('1 transaction could not be read') })
   })
 
   it('shows red for a link even when the rest of the check was incomplete, and green only for a full clean check', () => {
-    expect(verdict({ ...clean, complete: false }, clean, 1).level).toBe('red')
-    expect(verdict(clean, clean, 0).level).toBe('green')
+    expect(verdict({ ...clean, complete: false }, clean, ['sigLinking1234'])).toMatchObject({ level: 'red', text: expect.stringContaining('1 transaction contains both') })
+    expect(verdict(clean, clean, []).level).toBe('green')
   })
 
-  it("counts only the owner's own USDC, and names a pool withdrawal paid straight to another wallet", async () => {
+  it("counts every USDC account the owner holds and no one else's, and names a pool withdrawal paid straight to another wallet", async () => {
     const { txs } = await history(
       rpcWith(ALIAS, [
-        { keys: [RELAYER, ALIAS, PRIVACY_CASH], program: PRIVACY_CASH, balances: [[RELAYER, USDC_MINT, '900000000', '0'], [ALIAS, USDC_MINT, '0', '400000000']] },
+        { keys: [RELAYER, ALIAS, PRIVACY_CASH], program: PRIVACY_CASH, balances: [[RELAYER, USDC_MINT, '900000000', '0'], [ALIAS, USDC_MINT, '0', '300000000'], [ALIAS, USDC_MINT, '0', '100000000']] },
         { keys: [RELAYER, ALIAS, POOL_PROGRAM], program: POOL_PROGRAM, balances: [[FRESH, USDC_MINT, '0', '250000000'], [RELAYER, USDC_MINT, '250000000', '0']] },
       ]),
       ALIAS,
