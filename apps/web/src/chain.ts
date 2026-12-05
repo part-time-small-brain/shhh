@@ -140,12 +140,12 @@ export async function lookupTables(tables: Address[]): Promise<Record<Address, A
 }
 
 export async function assertFreshExit(wallet: Address, main: MainWallet, funder: Address | undefined, alias: Address): Promise<void> {
-  const sponsor = await sponsorAddress()
+  await runningSponsor()
   const refusal = await exitRefusal(wallet, {
     main: main.address,
     alias,
     mainFunder: funder,
-    seen: sponsor ? [...main.accounts, sponsor] : main.accounts,
+    seen: [...main.accounts, ...sponsorsRead],
   })
   if (refusal) throw new Error(`refused: ${refusal}. Exit to a fresh wallet that never touched your main wallet.`)
 }
@@ -159,23 +159,23 @@ export async function exitUsdcAccount(wallet: Address): Promise<Address> {
   return account
 }
 
-let knownSponsor: Address | undefined
+const sponsorsRead: Address[] = []
 
-async function sponsorAddress(): Promise<Address | null> {
-  if (knownSponsor) return knownSponsor
+async function runningSponsor(): Promise<Address | undefined> {
   const body = await answerWithin(
     fetch(`${SERVER_URL}/sponsor`).then((response) => json<{ feePayer?: string | null; error?: string }>(response)),
     SERVER_WAIT_MS,
     'our server',
   )
-  if (body.feePayer === null) return null
+  if (body.feePayer === null) return undefined
   if (!body.feePayer) throw new Error(body.error ?? 'sponsor unavailable')
-  knownSponsor = address(body.feePayer)
-  return knownSponsor
+  const sponsor = address(body.feePayer)
+  sponsorsRead.push(sponsor)
+  return sponsor
 }
 
 export async function sponsorSigner() {
-  const sponsor = await sponsorAddress()
+  const sponsor = sponsorsRead.at(-1) ?? (await runningSponsor())
   if (!sponsor) throw new Error('sponsor unavailable')
   return createNoopSigner(sponsor)
 }

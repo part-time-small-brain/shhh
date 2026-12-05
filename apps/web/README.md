@@ -71,7 +71,7 @@ Rail-specific behaviour in the app:
 
 ## Exit checks
 
-Both exits refuse the main wallet, its shared accounts, its earliest funder, the alias and the sponsor (as wallet or USDC account), OFAC-listed addresses (`exitRefusal`), token accounts, off-curve wallets, and USDC accounts that are frozen, someone else's or missing (`usdcAccountRefusal`). A missing account is allowed for a rail exit through a rail that creates it (not Cloak, nor while a Cloak exit plan is open). Rail-exit lookups and withdrawals run on the exit RPC. The destination is not stored: check it again after a reload. A check counts only for the rail picked when it started. The direct exit links the alias to the destination on-chain; the card says so.
+Both exits refuse the main wallet, its shared accounts, its earliest funder, the alias and every sponsor the server named this session, asked again on each check (as wallet or USDC account), OFAC-listed addresses (`exitRefusal`), token accounts, off-curve wallets, and USDC accounts that are frozen, someone else's or missing (`usdcAccountRefusal`). A missing account is allowed for a rail exit through a rail that creates it (not Cloak, nor while a Cloak exit plan is open). Rail-exit lookups and withdrawals run on the exit RPC. The destination is not stored: check it again after a reload. A check counts only for the rail picked when it started. The direct exit links the alias to the destination on-chain; the card says so.
 
 ## Trading
 

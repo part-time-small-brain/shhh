@@ -35,7 +35,7 @@ describe('assertFreshExit and sponsorSigner', () => {
     await expect(assertFreshExit(SPONSOR, main, undefined, ALIAS)).rejects.toThrow('this session')
   })
 
-  it('keeps the sponsor it read for the session, and never signs for a sponsor the server says is not running', async () => {
+  it('never signs for a sponsor the server says is not running, and keeps the one it signed for', async () => {
     sponsorAnswers(200, { feePayer: null })
     await expect(sponsorSigner()).rejects.toThrow('sponsor unavailable')
     vi.restoreAllMocks()
@@ -43,8 +43,24 @@ describe('assertFreshExit and sponsorSigner', () => {
     expect((await sponsorSigner()).address).toBe(SPONSOR)
     vi.restoreAllMocks()
     const fetch = sponsorAnswers(503, { error: 'sponsor starting' })
-    await expect(assertFreshExit(SPONSOR, main, undefined, ALIAS)).rejects.toThrow('this session')
+    expect((await sponsorSigner()).address).toBe(SPONSOR)
     expect(fetch).not.toHaveBeenCalled()
+  })
+
+  it('asks the server on every exit check even after signing for a sponsor, and refuses every sponsor it read this session', async () => {
+    sponsorAnswers(200, { feePayer: SPONSOR })
+    await sponsorSigner()
+    vi.restoreAllMocks()
+    sponsorAnswers(503, { error: 'sponsor starting' })
+    await expect(assertFreshExit(FRESH, main, undefined, ALIAS)).rejects.toThrow('sponsor starting')
+    vi.restoreAllMocks()
+    sponsorAnswers(200, { feePayer: FRESH })
+    await expect(assertFreshExit(FRESH, main, undefined, ALIAS)).rejects.toThrow('this session')
+    await expect(assertFreshExit(SPONSOR, main, undefined, ALIAS)).rejects.toThrow('this session')
+    vi.restoreAllMocks()
+    sponsorAnswers(200, { feePayer: null })
+    await expect(assertFreshExit(SPONSOR, main, undefined, ALIAS)).rejects.toThrow('this session')
+    await expect(assertFreshExit(FRESH, main, undefined, ALIAS)).rejects.toThrow('this session')
   })
 
   it('gives up on a server that never answers instead of leaving the check hanging', async () => {
