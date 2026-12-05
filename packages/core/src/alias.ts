@@ -3,15 +3,18 @@ import {
   createKeyPairSignerFromPrivateKeyBytes,
   getPublicKeyFromAddress,
   isSignatureBytes,
+  signBytes,
   type TransactionPartialSigner,
   verifySignature,
 } from '@solana/kit'
-import { guardSigner, walletLinks } from './guard.ts'
+import { guardSigner, type LookupResolver, walletLinks } from './guard.ts'
 
 export interface WalletMessageSigner {
   address: Address
   signMessage(message: Uint8Array): Promise<Uint8Array>
 }
+
+export type AliasSigner = TransactionPartialSigner & WalletMessageSigner
 
 function aliasMessage(origin: string, wallet: Address, index: number): Uint8Array {
   const url = URL.parse(origin)
@@ -36,9 +39,31 @@ export async function signDeterministic(wallet: WalletMessageSigner, message: Ui
   return first
 }
 
-export async function deriveAlias(wallet: WalletMessageSigner, origin: string, index: number): Promise<TransactionPartialSigner> {
+export async function deriveAlias(
+  wallet: WalletMessageSigner,
+  origin: string,
+  index: number,
+  resolve?: LookupResolver,
+): Promise<AliasSigner> {
   const signature = await signDeterministic(wallet, aliasMessage(origin, wallet.address, index))
   const seed = new Uint8Array(await crypto.subtle.digest('SHA-256', new Uint8Array(signature)))
   const alias = await createKeyPairSignerFromPrivateKeyBytes(seed)
-  return guardSigner(alias, await walletLinks(wallet.address))
+  return {
+    ...guardSigner(alias, await walletLinks(wallet.address), resolve),
+    async signMessage(message) {
+      if (!isSignInFor(alias.address, message)) throw new Error('the private account only signs sign-in messages that name it')
+      return signBytes(alias.keyPair.privateKey, message)
+    },
+  }
+}
+
+function isSignInFor(account: Address, message: Uint8Array): boolean {
+  let text: string
+  try {
+    text = new TextDecoder('utf-8', { fatal: true }).decode(message)
+  } catch {
+    return false
+  }
+  const [intro, named] = text.split('\n')
+  return /^\S+ wants you to sign in with your Solana account:$/.test(intro ?? '') && named === account
 }

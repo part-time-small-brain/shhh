@@ -42,14 +42,24 @@ export function assertUnlinked(
   if (hit) throw new Error(`transaction touches linked address ${hit}`)
 }
 
-export function guardSigner(signer: TransactionPartialSigner, linked: readonly Address[]): TransactionPartialSigner {
+export type LookupResolver = (tables: Address[]) => Promise<Readonly<Record<Address, readonly Address[]>>>
+
+export function guardSigner(
+  signer: TransactionPartialSigner,
+  linked: readonly Address[],
+  resolve: LookupResolver = async () => ({}),
+): TransactionPartialSigner {
   return {
     address: signer.address,
     async signTransactions(transactions, config) {
       const copies = transactions.map((transaction) =>
         Object.freeze({ ...transaction, messageBytes: copyBytes(transaction.messageBytes) }),
       )
-      for (const copy of copies) assertUnlinked(copy, linked)
+      for (const copy of copies) {
+        const message = getCompiledTransactionMessageDecoder().decode(copy.messageBytes)
+        const tables = message.version === 0 ? (message.addressTableLookups ?? []).map((lookup) => lookup.lookupTableAddress) : []
+        assertUnlinked(copy, linked, tables.length ? await resolve(tables) : {})
+      }
       return signer.signTransactions(copies, config)
     },
   }
