@@ -1,0 +1,67 @@
+name: nameless
+
+x-app: &app
+  image: nameless-app
+  platform: linux/amd64
+  build: { context: .., dockerfile: deploy/Dockerfile, target: app }
+  restart: unless-stopped
+
+services:
+  kora:
+    image: nameless-kora
+    platform: linux/amd64
+    build: { context: .., dockerfile: deploy/Dockerfile, target: kora }
+    restart: unless-stopped
+    environment: [RUST_LOG=warn]
+    secrets: [RPC_URL, KORA_API_KEY, KORA_SPONSOR_PRIVATE_KEY]
+    networks: [kora, kora-egress]
+
+  api:
+    <<: *app
+    environment:
+      - PORT=8787
+      - KORA_URL=http://kora:8080
+      - WEB_ORIGIN=https://${APP_HOST:?}
+      - COUNTRY_HEADER=CF-IPCountry
+      - TRUST_PROXY=1
+      - SPONSOR_LAMPORTS_PER_HOUR
+    secrets: [RPC_URL, KORA_API_KEY, LIQUIDATOR_KEYPAIR]
+    networks: [default, kora]
+    depends_on: [kora]
+
+  web:
+    image: nameless-web
+    platform: linux/amd64
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+      target: web
+      args:
+        VITE_ALIAS_RPC_URL: ${VITE_ALIAS_RPC_URL:?}
+        VITE_OWNER_RPC_URL: ${VITE_OWNER_RPC_URL:?}
+        VITE_EXIT_RPC_URL: ${VITE_EXIT_RPC_URL:-}
+        VITE_SERVER_URL: https://${API_HOST:?}
+    restart: unless-stopped
+    environment: [APP_HOST, API_HOST, "TUNNEL_IP=${SUBNET:?}.86"]
+    depends_on: [api]
+
+  tunnel:
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment: [TUNNEL_TOKEN_FILE=/run/secrets/TUNNEL_TOKEN]
+    secrets: [TUNNEL_TOKEN]
+    depends_on: [web]
+    networks: { default: { ipv4_address: "${SUBNET:?}.86" } }
+
+networks:
+  default: { ipam: { config: [{ subnet: "${SUBNET:?}.0/24", ip_range: "${SUBNET:?}.128/25" }] } }
+  kora: { internal: true }
+  kora-egress: {}
+
+secrets:
+  RPC_URL: { file: "${SECRETS_ROOT:?}/RPC_URL" }
+  KORA_API_KEY: { file: "${SECRETS_ROOT:?}/KORA_API_KEY" }
+  KORA_SPONSOR_PRIVATE_KEY: { file: "${SECRETS_ROOT:?}/KORA_SPONSOR_PRIVATE_KEY" }
+  LIQUIDATOR_KEYPAIR: { file: "${SECRETS_ROOT:?}/LIQUIDATOR_KEYPAIR" }
+  TUNNEL_TOKEN: { file: "${SECRETS_ROOT:?}/TUNNEL_TOKEN" }

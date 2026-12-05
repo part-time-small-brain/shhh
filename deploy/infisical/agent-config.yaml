@@ -1,0 +1,19 @@
+infisical:
+  address: https://app.infisical.com
+auth:
+  type: universal-auth
+  config:
+    client-id: /srv/infisical/client-id
+    client-secret: /srv/infisical/client-secret
+    remove_client_secret_on_read: false
+templates:
+  - template-content: '{{ range listSecrets "<project id>" "prod" "/" `{"expandSecretReferences": false}` }}{{ if eq .Key "RPC_URL" }}{{ .Value }}{{ end }}{{ end }}'
+    destination-path: /srv/nameless-secrets/RPC_URL
+  - template-content: '{{ range listSecrets "<project id>" "prod" "/" `{"expandSecretReferences": false}` }}{{ if eq .Key "KORA_API_KEY" }}{{ .Value }}{{ end }}{{ end }}'
+    destination-path: /srv/nameless-secrets/KORA_API_KEY
+  - template-content: '{{ range listSecrets "<project id>" "prod" "/" `{"expandSecretReferences": false}` }}{{ if eq .Key "KORA_SPONSOR_PRIVATE_KEY" }}{{ .Value }}{{ end }}{{ end }}'
+    destination-path: /srv/nameless-secrets/KORA_SPONSOR_PRIVATE_KEY
+  - template-content: '{{ range listSecrets "<project id>" "prod" "/" `{"expandSecretReferences": false}` }}{{ if eq .Key "LIQUIDATOR_KEYPAIR" }}{{ .Value }}{{ end }}{{ end }}'
+    destination-path: /srv/nameless-secrets/LIQUIDATOR_KEYPAIR
+  - template-content: '{{ range listSecrets "<project id>" "prod" "/" `{"expandSecretReferences": false}` }}{{ if eq .Key "TUNNEL_TOKEN" }}{{ .Value }}{{ end }}{{ end }}'
+    destination-path: /srv/nameless-secrets/TUNNEL_TOKEN

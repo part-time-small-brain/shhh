@@ -24,7 +24,7 @@ The pool program holds the funds. Only your alias can withdraw them, and withdra
 
 ## Develop
 
-See [AGENTS.md](AGENTS.md).
+See [AGENTS.md](AGENTS.md). Deploying: [deploy/README.md](deploy/README.md).
 
 ```bash
 pnpm install

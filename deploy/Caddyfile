@@ -1,0 +1,27 @@
+{
+	servers {
+		trusted_proxies static {$TUNNEL_IP}/32
+		client_ip_headers CF-Connecting-IP
+	}
+}
+
+(api) {
+	reverse_proxy {args[0]} {
+		header_up X-Forwarded-For {client_ip}
+	}
+}
+
+http://{$APP_HOST} {
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy no-referrer
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+	}
+	root * /srv
+	try_files {path} /index.html
+	file_server
+}
+
+http://{$API_HOST} {
+	import api api:8787
+}
