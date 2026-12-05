@@ -57,8 +57,8 @@ export function Seen({ main, alias, ownerRpc }: { main: Address; alias: Address;
           <h3>Anyone looking at your private account sees</h3>
           <Lines txs={view.account.txs} />
           <p>
-            Your private account's collateral and positions are public in the pool program. Privacy Cash deposits are
-            labelled by analytics firms, and amounts plus timing can still narrow who you are in a small crowd.
+            Your private account's collateral and positions are public in the pool program. Privacy Cash and Cloak
+            deposits are labelled by analytics firms, and amounts plus timing can still narrow who you are in a small crowd.
           </p>
         </>
       )}

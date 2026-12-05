@@ -75,7 +75,7 @@ export function App() {
       {attested && !main && (
         <section>
           <h2>Connect your wallet</h2>
-          <p>Our screening server checks your wallet against sanctions lists first, through Range. Range is an analytics firm: it learns that your wallet uses nameless, but not your IP. It runs apart from the server that later sponsors your private account, but we run both, and the proxy in front of both (such as Cloudflare) sees both, so you trust us and it not to join what they see. Your wallet only signs the message that creates your private account, the key message of each privacy rail plan, and its own deposits into the rail (funding, and SOL for an exit). It never appears in a trade.</p>
+          <p>Our screening server checks your wallet against sanctions lists first, through Range. Range is an analytics firm: it learns that your wallet uses nameless, but not your IP. It runs apart from the server that later sponsors your private account, but we run both, and the proxy in front of both (such as Cloudflare) sees both, so you trust us and it not to join what they see. Your wallet only signs the message that creates your private account, the key message of each privacy rail plan, its own deposits into the rail (funding, and SOL for an exit), and with Cloak the plan's key registration and each withdrawal request. It never appears in a trade.</p>
           {wallets.length === 0 && <p>No Solana wallet found in this browser.</p>}
           {wallets.map((wallet) => (
             <button

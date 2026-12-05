@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { type History, history, linkedSignatures, type SeenTx, summarize, touching, verdict, walletSince, withLiquidations } from './seen.ts'
 
 const PRIVACY_CASH = address('9fhQBbumKEFuXtMBDw8AaQyAjCorLGJQiS3skWZdQyQD')
+const CLOAK = address('zh1eLd6rSphLejbFfJEneUwzHRfMKxgzrgkfwA6qRkW')
 const WSOL = address('So11111111111111111111111111111111111111112')
 const MAIN = address('97rSMQUukMDjA7PYErccyx7ZxbHvSDaeXp2ig5BwSrTf')
 const ALIAS = address('9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM')
@@ -129,6 +130,14 @@ describe('what the chain sees', () => {
     expect(verdict(wallet, later, []).level).toBe('green')
   })
 
+  it("turns yellow on a Cloak deposit and receipt under an hour apart, but not on deposit and receipt through different rails", async () => {
+    const wallet = await history(rpcWith(MAIN, [{ keys: [MAIN, CLOAK], program: CLOAK, lamports: [40_000_000, 0], at: 1_000 }]), MAIN)
+    const viaCloak = await history(rpcWith(ALIAS, [{ keys: [RELAYER, ALIAS, CLOAK], program: CLOAK, lamports: [0, 10_000_000], at: 1_060 }]), ALIAS)
+    const viaPrivacyCash = await history(rpcWith(ALIAS, [{ keys: [RELAYER, ALIAS, PRIVACY_CASH], program: PRIVACY_CASH, lamports: [0, 10_000_000], at: 1_060 }]), ALIAS)
+    expect(verdict(wallet, viaCloak, [])).toMatchObject({ level: 'yellow', text: expect.stringContaining('a Cloak deposit on one side') })
+    expect(verdict(wallet, viaPrivacyCash, []).level).toBe('green')
+  })
+
   it("reads the wallet back to an hour before the private account began, so a funding deposit just past the cap is not missed", async () => {
     const receipt: Fake = { keys: [RELAYER, ALIAS, PRIVACY_CASH], program: PRIVACY_CASH, lamports: [0, 10_000_000], at: 100_000 + 1_800 }
     const account = await history(rpcWith(ALIAS, [receipt]), ALIAS)
@@ -227,6 +236,8 @@ describe('what the chain sees', () => {
     ['SOL gas arriving', { programs: [PRIVACY_CASH], lamports: 10_000_000n }, 'Received 0.01 SOL from Privacy Cash'],
     ['the wallet SOL deposit', { programs: [PRIVACY_CASH], lamports: -30_005_000n }, 'Deposited 0.030005 SOL into Privacy Cash'],
     ['a rail call that moved nothing for this side', { programs: [PRIVACY_CASH] }, 'Used Privacy Cash'],
+    ['a Cloak deposit', { programs: [CLOAK], usdc: -10_000_000n }, 'Deposited $10.00 into Cloak'],
+    ['a Cloak withdrawal arriving', { programs: [CLOAK], usdc: 9_500_000n }, 'Received $9.50 from Cloak'],
     ['a pool deposit', { programs: [POOL_PROGRAM], usdc: -400_000_000n }, 'Deposited $400.00 into the nameless pool'],
     ['a pool withdrawal', { programs: [POOL_PROGRAM], usdc: 380_000_000n }, 'Withdrew $380.00 from the nameless pool'],
     ['a trade', { programs: [POOL_PROGRAM] }, 'Traded or updated its nameless pool account'],

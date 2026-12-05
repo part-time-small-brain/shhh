@@ -1,5 +1,5 @@
 import { type AliasSigner, grossFor, planFunding, type PrivacyLevel, usdcAccountRefusal } from '@nameless/core'
-import { openJournal, privacyCash } from '@nameless/rails'
+import { openJournal, privacyCash, type RailId } from '@nameless/rails'
 import { ata, USDC_MINT } from '@nameless/sdk'
 import { type Address, address, isAddress } from '@solana/kit'
 import { Connection, PublicKey } from '@solana/web3.js'
@@ -12,17 +12,30 @@ import type { Funder } from './owner.ts'
 import { PlanList } from './PlanList.tsx'
 import { PlanPreview } from './PlanPreview.tsx'
 import { aliasRailOwner, mainRailOwner } from './railOwners.ts'
+import { RAILS } from './rails.ts'
 import { LEVELS, usePlans, walletBalances } from './usePlans.ts'
 import type { MainWallet } from './wallet.ts'
 
 const GAS_NEEDED = 5_000_000n
-const CHECKLIST = [
-  'Proof made in this browser: yes',
-  "Exit withdrawals use a third RPC host, apart from your wallet's and private account's: yes",
-  'The Privacy Cash relayer sees your IP and both sides: a VPN hides your IP from it, but our region rule applies to where you are, not where a VPN exits',
+const SHARED = [
   'Range, which runs our sanctions check, knows your wallet uses nameless',
   "Our screening server saw your wallet and our sponsor your private account; we run both, keep no logs, and a proxy in front of both could see both",
 ]
+const CHECKLISTS: Record<RailId, string[]> = {
+  'privacy-cash': [
+    'Proof made in this browser: yes',
+    "Exit withdrawals use a third RPC host, apart from your wallet's and private account's: yes",
+    'The Privacy Cash relayer sees your IP and both sides: a VPN hides your IP from it, but our region rule applies to where you are, not where a VPN exits',
+    ...SHARED,
+  ],
+  cloak: [
+    'Proof made in this browser: yes, with proving files from storage.googleapis.com that the Cloak SDK checks against pinned hashes',
+    "Exit withdrawals use a third RPC host, apart from your wallet's and private account's: yes",
+    "Private from the public, not from Cloak: your private account registers this plan's viewing key with Cloak and signs every withdrawal request naming the fresh wallet, so Cloak knows the link. Its relay sees your IP and both sides",
+    "Cloak's crowd is tiny (about $1,400 USDC in the pool on 2026-12-05): timing and amounts narrow you down much more than on Privacy Cash",
+    ...SHARED,
+  ],
+}
 
 const owner = new Connection(OWNER_RPC_URL, 'confirmed')
 const aliasRpc = new Connection(ALIAS_RPC_URL, 'confirmed')
@@ -34,7 +47,7 @@ type Props = { main: MainWallet; funder: Funder; alias: AliasSigner }
 
 export function Exit(props: Props) {
   const exitUrl = EXIT_RPC_URL
-  if (!exitUrl) return <ExitUnavailable reason="Set VITE_EXIT_RPC_URL to a third RPC provider to exit through Privacy Cash." />
+  if (!exitUrl) return <ExitUnavailable reason="Set VITE_EXIT_RPC_URL to a third RPC provider to exit through a privacy rail." />
   if ([OWNER_RPC_URL, ALIAS_RPC_URL].some((url) => sameProvider(url, exitUrl))) {
     return <ExitUnavailable reason="VITE_EXIT_RPC_URL must use a different provider than your wallet's and your private account's RPC." />
   }
@@ -44,7 +57,7 @@ export function Exit(props: Props) {
 function ExitUnavailable({ reason }: { reason: string }) {
   return (
     <section>
-      <h2>Exit through Privacy Cash</h2>
+      <h2>Exit through a privacy rail</h2>
       <p className="warn">{reason}</p>
     </section>
   )
@@ -57,6 +70,7 @@ function ExitFlow({ main, funder, alias, exitRpc }: Props & { exitRpc: Connectio
   const [refusal, setRefusal] = useState<string>()
   const [amount, setAmount] = useState('')
   const [level, setLevel] = useState<PrivacyLevel>('balanced')
+  const [rail, setRail] = useState<RailId>('privacy-cash')
   const [gasLater, setGasLater] = useState(true)
 
   const gas = usePlans(gasJournal, {
@@ -79,8 +93,8 @@ function ExitFlow({ main, funder, alias, exitRpc }: Props & { exitRpc: Connectio
     owner: { address: alias.address, rpc: aliasRpc },
     recipient: exitRpc,
     to: checked,
-    open: (plan) =>
-      privacyCash.open(aliasRailOwner(alias), {
+    open: (plan, planRail) =>
+      RAILS[planRail].open(aliasRailOwner(alias), {
         connections: { owner: aliasRpc, recipient: exitRpc },
         keyBasePath: KEY_BASE_PATH,
         keepOut: [main.address],
@@ -101,7 +115,8 @@ function ExitFlow({ main, funder, alias, exitRpc }: Props & { exitRpc: Connectio
     await assertFreshExit(wallet, main, funder, alias.address)
     const accounts = await exitRpc.getMultipleAccountsInfo([new PublicKey(wallet), new PublicKey(await ata(wallet, USDC_MINT))])
     const [walletInfo = null, usdcInfo = null] = accounts.map((info) => info && { owner: address(info.owner.toBase58()), data: info.data })
-    const refused = usdcAccountRefusal(wallet, { wallet: walletInfo, usdc: usdcInfo }, true)
+    const relayerCreates = rail === 'privacy-cash' && exit.plans.every((plan) => plan.rail !== 'cloak')
+    const refused = usdcAccountRefusal(wallet, { wallet: walletInfo, usdc: usdcInfo }, relayerCreates)
     if (refused) throw new Error(refused)
     setChecked(wallet)
   }
@@ -115,11 +130,13 @@ function ExitFlow({ main, funder, alias, exitRpc }: Props & { exitRpc: Connectio
 
   return (
     <section>
-      <h2>Exit through Privacy Cash</h2>
+      <h2>Exit through a privacy rail</h2>
       <p>
-        Your private account deposits USDC into Privacy Cash, then Privacy Cash pays round amounts to a fresh wallet: no
+        Your private account deposits USDC into Privacy Cash or Cloak, then the rail pays round amounts to a fresh wallet: no
         direct on-chain link; amounts and timing can still narrow it, especially with Fast. Withdraw from the pool to your
-        private account first. That deposit from your private account is public.
+        private account first. That deposit from your private account is public. The SOL for its fee always comes through
+        Privacy Cash. Cloak does not create the fresh wallet's USDC account, so it needs one already, and Cloak itself learns
+        the link.
       </p>
       {balances && (
         <p>
@@ -171,7 +188,7 @@ function ExitFlow({ main, funder, alias, exitRpc }: Props & { exitRpc: Connectio
                   disabled={busy || !gas.ready}
                   onClick={() => {
                     const deposit = gasDeposit()
-                    gas.preview(deposit, (terms) => gasChunks(terms, deposit, gasLater), false)
+                    gas.preview('privacy-cash', deposit, (terms) => gasChunks(terms, deposit, gasLater), false)
                   }}
                 >
                   Preview the SOL fee
@@ -206,6 +223,25 @@ function ExitFlow({ main, funder, alias, exitRpc }: Props & { exitRpc: Connectio
             <p className="warn">
               Exit is off: we couldn't look up who funded your main wallet ({funder.error}). Reload and reconnect to retry.
             </p>
+          )}
+          {exit.idle && (
+            <div className="row">
+              {(Object.keys(RAILS) as RailId[]).map((id) => (
+                <button
+                  key={id}
+                  className={id === rail ? 'selected' : ''}
+                  disabled={busy}
+                  onClick={() => {
+                    setRail(id)
+                    setChecked(undefined)
+                    setRefusal(undefined)
+                    exit.clearDraft()
+                  }}
+                >
+                  {RAILS[id].name}
+                </button>
+              ))}
+            </div>
           )}
           <input
             placeholder="fresh wallet address"
@@ -259,16 +295,16 @@ function ExitFlow({ main, funder, alias, exitRpc }: Props & { exitRpc: Connectio
               {!exit.draft && (
                 <button
                   disabled={busy || !exit.ready || !checked || !deposit || !balances || deposit > balances.usdc}
-                  onClick={() => exit.preview(deposit!, (terms) => planFunding(deposit!, level, terms))}
+                  onClick={() => exit.preview(rail, deposit!, (terms) => planFunding(deposit!, level, terms))}
                 >
                   Preview fees and timing
                 </button>
               )}
               {exit.draft && (
                 <>
-                  <PlanPreview plan={exit.draft} checklist={CHECKLIST} />
+                  <PlanPreview plan={exit.draft} checklist={CHECKLISTS[exit.draft.rail]} />
                   <button disabled={busy || !exit.ready || !checked} onClick={() => exit.start(exit.draft!)}>
-                    Deposit {usd(exit.draft.deposit)} from your private account and start
+                    Deposit {usd(exit.draft.deposit)} from your private account into {RAILS[exit.draft.rail].name} and start
                   </button>
                 </>
               )}

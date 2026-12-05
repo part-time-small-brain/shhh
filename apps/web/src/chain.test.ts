@@ -1,4 +1,4 @@
-import { address } from '@solana/kit'
+import { address, getAddressEncoder } from '@solana/kit'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('./config.ts', () => ({ ALIAS_RPC_URL: 'https://alias.example', SERVER_URL: 'https://server.example' }))
@@ -33,10 +33,30 @@ describe('assertFreshExit', () => {
 })
 
 describe('lookupTables', () => {
-  it("refuses any table but the rail's before asking the RPC, so a lying RPC can't vouch for one", async () => {
+  it("refuses any table but the rails' before asking the RPC, so a lying RPC can't vouch for one", async () => {
     const fetch = vi.spyOn(globalThis, 'fetch')
     const other = address('So11111111111111111111111111111111111111112')
-    await expect(lookupTables([address('HEN49U2ySJ85Vc78qprSW9y6mFDhs1NczRxyppNHjofe'), other])).rejects.toThrow("rail's lookup table")
+    await expect(lookupTables([address('HEN49U2ySJ85Vc78qprSW9y6mFDhs1NczRxyppNHjofe'), other])).rejects.toThrow("rails' lookup tables")
     expect(fetch).not.toHaveBeenCalled()
+  })
+
+  it("resolves Privacy Cash's and Cloak's tables together, and refuses one the RPC says is not a lookup table", async () => {
+    const tables = ['HEN49U2ySJ85Vc78qprSW9y6mFDhs1NczRxyppNHjofe', '329p1x7iBASenvrerfEcBML4irzJph7dCbCR6yRemAxz'].map(address)
+    const held = [MAIN, FRESH]
+    const table = (entry: string) => {
+      const data = new Uint8Array(56 + 32)
+      data.set([1, 0, 0, 0], 0)
+      data.fill(0xff, 4, 12)
+      data.set(getAddressEncoder().encode(address(entry)), 56)
+      return { owner: 'AddressLookupTab1e1111111111111111111111111', data: [btoa(String.fromCharCode(...data)), 'base64'], lamports: 1, executable: false, rentEpoch: 0, space: data.length }
+    }
+    const answer = (owners: string[]) =>
+      vi.spyOn(globalThis, 'fetch').mockImplementationOnce(
+        async () => new Response(JSON.stringify({ jsonrpc: '2.0', id: 0, result: { context: { slot: 1 }, value: held.map((entry, i) => ({ ...table(entry), owner: owners[i] })) } })),
+      )
+    answer(['AddressLookupTab1e1111111111111111111111111', 'AddressLookupTab1e1111111111111111111111111'])
+    expect(await lookupTables(tables)).toEqual({ [tables[0]!]: [MAIN], [tables[1]!]: [FRESH] })
+    answer(['AddressLookupTab1e1111111111111111111111111', '11111111111111111111111111111111'])
+    await expect(lookupTables(tables)).rejects.toThrow(`lookup table ${tables[1]} not found`)
   })
 })
