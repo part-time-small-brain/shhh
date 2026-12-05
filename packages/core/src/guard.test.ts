@@ -167,6 +167,8 @@ describe('sameProvider', () => {
     ['https://mainnet.helius-rpc.com/?api-key=a', 'https://staked.helius-rpc.com/?api-key=b'],
     ['https://owner.example', 'https://owner.example:8443/rpc'],
     ['https://RPC.Example.com', 'https://rpc.example.com'],
+    ['https://mainnet.helius-rpc.com./', 'https://staked.helius-rpc.com'],
+    ['http://10.0.0.5:8899', 'http://10.0.0.5:8900'],
   ])('treats %s and %s as one provider', (a, b) => {
     expect(sameProvider(a, b)).toBe(true)
   })
@@ -174,6 +176,8 @@ describe('sameProvider', () => {
   it.each([
     ['https://mainnet.helius-rpc.com', 'https://api.mainnet-beta.solana.com'],
     ['https://helius.example', 'https://quicknode.example'],
+    ['https://a.quicknode.com.', 'https://b.helius.com.'],
+    ['http://10.0.3.4:8899', 'http://192.168.3.4:8899'],
   ])('tells %s and %s apart', (a, b) => {
     expect(sameProvider(a, b)).toBe(false)
   })

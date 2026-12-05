@@ -66,8 +66,11 @@ export function guardSigner(
 }
 
 export function sameProvider(a: string, b: string): boolean {
-  const domain = (url: string) => new URL(url).hostname.split('.').slice(-2).join('.')
-  return domain(a) === domain(b)
+  const provider = (url: string) => {
+    const host = new URL(url).hostname.replace(/\.$/, '')
+    return /^[\d.]+$|^\[/.test(host) ? host : host.split('.').slice(-2).join('.')
+  }
+  return provider(a) === provider(b)
 }
 
 export function sameBytes(a: ArrayLike<number>, b: ArrayLike<number>): boolean {
