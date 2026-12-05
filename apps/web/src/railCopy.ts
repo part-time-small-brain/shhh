@@ -1,5 +1,6 @@
 import type { Level, PrivacyLevel } from '@nameless/core'
 import { MAGICBLOCK_LEVELS, type RailId } from '@nameless/rails'
+import { relayerCreatesAccount } from './plans.ts'
 
 const PROOF: Record<RailId, string> = {
   'privacy-cash': 'Proof made in this browser: yes',
@@ -96,6 +97,9 @@ export const FUND_NOTES: Record<RailId, string> = {
   nimbus: 'Fast, Balanced or Max, public registration',
   magicblock: 'Pays out with this tab closed',
 }
+
+export const exitNote = (rail: RailId, openPlans: readonly (RailId | undefined)[]) =>
+  relayerCreatesAccount(rail, openPlans) ? "Creates the fresh wallet's USDC account" : 'Fresh wallet needs a USDC account'
 
 export const TRADE_OFF: Record<RailId, { text: string; tone?: Level }> = {
   'privacy-cash': { text: 'Biggest crowd' },

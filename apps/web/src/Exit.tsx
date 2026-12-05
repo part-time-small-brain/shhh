@@ -11,7 +11,7 @@ import { GAS, gasChunks, gasDeposit } from './gas.ts'
 import { PlanList } from './PlanList.tsx'
 import { PlanPreview, planLevel } from './PlanPreview.tsx'
 import { answerWithin, type Checked, checkedFor, exitNeedsGas, offeredRails, refreshEvery, relayerCreatesAccount } from './plans.ts'
-import { EXIT_CHECKLISTS, LEVELS, spacing } from './railCopy.ts'
+import { EXIT_CHECKLISTS, exitNote, LEVELS, spacing } from './railCopy.ts'
 import { RailPicker } from './RailPicker.tsx'
 import { aliasRailOwner, mainRailOwner } from './railOwners.ts'
 import { openRail, RAILS } from './rails.ts'
@@ -221,7 +221,7 @@ function ExitFlow({ main, funder, alias, exitRpc }: Props & { exitRpc: Connectio
                 setRefusal(undefined)
                 exit.clearDraft()
               }}
-              notes={(id) => (relayerCreatesAccount(id, []) ? "Creates the fresh wallet's USDC account" : 'Fresh wallet needs a USDC account')}
+              notes={(id) => exitNote(id, exit.plans.map((plan) => plan.rail))}
               score={exit.draft && { rail: exit.draft.rail, level: planLevel(exit.draft) }}
             />
           )}
