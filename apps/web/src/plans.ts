@@ -8,14 +8,14 @@ export type Step =
   | { kind: 'withdraw'; op: Op; waitMs: number }
   | { kind: 'finished'; refused: Op[] }
 
-const LAMPORTS_FOR_DEPOSIT: Record<RailId, bigint> = { 'privacy-cash': 2_000_000n, cloak: 4_000_000n, nimbus: 3_000_000n }
-const CREATES_USDC_ACCOUNT: Record<RailId, boolean> = { 'privacy-cash': true, cloak: false, nimbus: true }
-const ONE_BALANCE_PER_WALLET: Record<RailId, boolean> = { 'privacy-cash': false, cloak: false, nimbus: true }
+const LAMPORTS_FOR_DEPOSIT: Record<RailId, bigint> = { 'privacy-cash': 2_000_000n, cloak: 4_000_000n, nimbus: 3_000_000n, magicblock: 5_500_000n }
+const CREATES_USDC_ACCOUNT: Record<RailId, boolean> = { 'privacy-cash': true, cloak: false, nimbus: true, magicblock: true }
+const ONE_BALANCE_PER_WALLET: Record<RailId, boolean> = { 'privacy-cash': false, cloak: false, nimbus: true, magicblock: false }
 export const EXIT_RAILS = ['privacy-cash', 'cloak'] as const
 export type ExitRail = (typeof EXIT_RAILS)[number]
 
 export function fundingRails(nimbusGatewayToken: string | undefined): RailId[] {
-  return nimbusGatewayToken ? [...EXIT_RAILS, 'nimbus'] : [...EXIT_RAILS]
+  return nimbusGatewayToken ? [...EXIT_RAILS, 'nimbus', 'magicblock'] : [...EXIT_RAILS, 'magicblock']
 }
 
 export function byPlan(ops: readonly Op[]): Map<string, Op[]> {

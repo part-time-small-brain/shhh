@@ -6,6 +6,8 @@ const RAIL_PROGRAMS = new Map<Address, string>([
   [address('9fhQBbumKEFuXtMBDw8AaQyAjCorLGJQiS3skWZdQyQD'), 'Privacy Cash'],
   [address('zh1eLd6rSphLejbFfJEneUwzHRfMKxgzrgkfwA6qRkW'), 'Cloak'],
   [address('nimBUs55CbjkNfy8UvK48DqFTY7L2mdkmZMQC9mk6LK'), 'Nimbus'],
+  [address('SPLxh1LVZzEkX99H6rqYizhytLWPZVV296zyYDPagv2'), 'MagicBlock'],
+  [address('DELeGGvXpWV2fqJUhqcF5ZSYMS4JTLjteaAMARRSaeSh'), 'MagicBlock'],
 ])
 const CAP = 300
 const BATCH = 10
@@ -79,11 +81,12 @@ export function walletSince(account: History): number | undefined {
 }
 
 function railHop(from: History, to: History): string | undefined {
-  return [...RAIL_PROGRAMS].find(([program]) => {
-    const deposits = from.txs.filter((tx) => !tx.failed && tx.programs.includes(program) && (tx.usdc < 0n || (tx.usdc === 0n && tx.lamports < 0n)))
-    const receipts = to.txs.filter((tx) => !tx.failed && tx.programs.includes(program) && (tx.usdc > 0n || tx.lamports > 0n))
+  return [...new Set(RAIL_PROGRAMS.values())].find((rail) => {
+    const uses = (tx: SeenTx) => !tx.failed && tx.programs.some((program) => RAIL_PROGRAMS.get(program) === rail)
+    const deposits = from.txs.filter((tx) => uses(tx) && (tx.usdc < 0n || (tx.usdc === 0n && tx.lamports < 0n)))
+    const receipts = to.txs.filter((tx) => uses(tx) && (tx.usdc > 0n || tx.lamports > 0n))
     return deposits.some((deposit) => receipts.some((receipt) => receipt.at! >= deposit.at! && receipt.at! - deposit.at! < HOUR))
-  })?.[1]
+  })
 }
 
 export function verdict(wallet: History, account: History, shared: readonly string[]): { level: 'green' | 'yellow' | 'red'; text: string } {

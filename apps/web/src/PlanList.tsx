@@ -20,6 +20,7 @@ export function PlanList({
   return flow.plans.map(({ id, ops, rail, next }) => {
     const depositOp = ops.find((op) => op.action.kind === 'deposit')
     const name = rail ? RAILS[rail].name : 'the rail'
+    const paysOutItself = rail === 'magicblock'
     return (
       <div key={id}>
         <table>
@@ -33,10 +34,16 @@ export function PlanList({
             ))}
           </tbody>
         </table>
-        <p className="status">
-          {name} plan <code>{id}</code>: back this up. This browser keeps the plan id and the key to its funds in {name}{' '}
-          comes from {keyOwner}'s signature over it; both are needed.
-        </p>
+        {paysOutItself ? (
+          <p className="status">
+            {name} plan <code>{id}</code>: {name} pays out by itself, this browser only checks that it arrived.
+          </p>
+        ) : (
+          <p className="status">
+            {name} plan <code>{id}</code>: back this up. This browser keeps the plan id and the key to its funds in {name}{' '}
+            comes from {keyOwner}'s signature over it; both are needed.
+          </p>
+        )}
         {needs && next.kind !== 'settle' && <p>{needs}</p>}
         {next.kind === 'deposit' && depositOp && (
           <>
@@ -66,11 +73,11 @@ export function PlanList({
               {next.refused.length > 0
                 ? `${name} refused ${next.refused.map((op) => format(op.action.amount)).join(', ')}: that money is still in ${name} under this plan.`
                 : 'Plan finished.'}{' '}
-              What's left stays in {name} under this plan.
+              {paysOutItself ? 'Everything arrived.' : `What's left stays in ${name} under this plan.`}
             </p>
             {sweep && flow.idle && (
               <button disabled={busy || needs !== undefined} onClick={() => flow.sweep(id, ops)}>
-                Withdraw what's left
+                {paysOutItself ? 'Clear plan' : "Withdraw what's left"}
               </button>
             )}
           </>
