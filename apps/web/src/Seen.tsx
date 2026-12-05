@@ -1,9 +1,10 @@
 import { walletLinks } from '@nameless/core'
+import { userAccount } from '@nameless/sdk'
 import type { Address } from '@solana/kit'
 import { useState } from 'react'
 import { aliasRpc } from './chain.ts'
 import { ALIAS_RPC_URL, OWNER_RPC_URL, sameProvider } from './config.ts'
-import { type History, history, linkedSignatures, type SeenTx, summarize, verdict, walletSince } from './seen.ts'
+import { type History, history, linkedSignatures, type SeenTx, summarize, verdict, walletSince, withLiquidations } from './seen.ts'
 
 const SHOWN = 20
 
@@ -22,7 +23,9 @@ export function Seen({ main, alias, ownerRpc }: { main: Address; alias: Address;
     setBusy(true)
     setStatus('Reading the chain…')
     try {
-      const account = await history(aliasRpc, alias)
+      const pda = await userAccount(alias)
+      const [own, poolAccount] = await Promise.all([history(aliasRpc, alias), history(aliasRpc, pda)])
+      const account = withLiquidations(own, poolAccount, pda)
       const wallet = await history(ownerRpc, main, walletSince(account))
       const shared = linkedSignatures(wallet, account, await walletLinks(main), await walletLinks(alias))
       setView({ wallet, account, result: verdict(wallet, account, shared) })

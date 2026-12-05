@@ -135,7 +135,7 @@ export async function assertFreshExit(wallet: Address, main: MainWallet, funder:
     main: main.address,
     alias,
     mainFunder: funder.found,
-    seen: [...main.accounts, (await sponsorSigner()).address],
+    seen: [...main.accounts, ...(await sponsorIfRunning())],
   })
   if (refusal) throw new Error(`refused: ${refusal}. Exit to a fresh wallet that never touched your main wallet.`)
 }
@@ -163,6 +163,13 @@ function sponsor(): Promise<Address> {
       throw error
     })
   return feePayer
+}
+
+async function sponsorIfRunning(): Promise<Address[]> {
+  const body = await fetch(`${SERVER_URL}/sponsor`).then((response) => json<{ feePayer?: string | null; error?: string }>(response))
+  if (body.feePayer === null) return []
+  if (!body.feePayer) throw new Error(body.error ?? 'sponsor unavailable')
+  return [address(body.feePayer)]
 }
 
 export async function sponsorSigner() {

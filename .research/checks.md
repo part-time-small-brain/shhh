@@ -20,8 +20,8 @@ No devnet exists for Privacy Cash, Cloak or Umbra, so rail checks use small main
 
 | # | Check | Pass when | Cost | Result | Date |
 |---|---|---|---|---|---|
-| C4 | Privacy Cash: deposit 2 USDC from W, `withdrawSPL({recipient: alias})` in the browser | alias holds USDC; W absent from the withdraw tx; alias never paid | ~0.4 USDC | | |
-| C8 | Privacy Cash: alias deposits back (exit path) with Kora as fee payer | lands, or we learn the alias needs a little SOL from the rail | ~0.01 SOL | | |
+| C4 | Privacy Cash: W funds the alias from the web app (Fund card, Fast, 10 USDC), steps in `rails-runbook.md` | alias holds USDC; W absent from the withdraw tx; alias never paid | ~1–2.3 USDC (fee plus leftover under the minimum) | | |
+| C8 | Privacy Cash exit from the web app: W sends 0.01 SOL gas through the rail, the alias deposits USDC paying its own fee, round chunks reach a fresh wallet (`rails-runbook.md`) | lands; W absent from the alias deposit, alias absent from the payout; SOL the alias spent recorded (gas threshold is 0.005) | 0.03–0.05 SOL, ~0.5–2.2 USDC (fee plus leftover under the minimum) | | |
 | R2 | Privacy Cash browser proof time and deposit→spendable lag | numbers recorded | 0 | | |
 | R5 | Cloak: same as C4 (only if time) | same as C4 | ~0.45 USDC | | |
 
@@ -58,6 +58,7 @@ No devnet exists for Privacy Cash, Cloak or Umbra, so rail checks use small main
 | A3 | Umbra gateway token (dev@umbraprivacy.com) | | |
 | A4 | Demo location outside Phoenix's geoblock (US, CA, UK) | | |
 | A5 | Read Phoenix's ToS and builder terms ourselves: is a pooled PDA trader account allowed, and what applies to CPI access | | |
+| A6 | Range API key with the Risk API scope (app.range.org/keys, access by request): the app refuses every wallet without screening, so C4 waits on it | | |
 
 ## Later: Helius Privacy Rings for the v2 encrypted ledger
 
