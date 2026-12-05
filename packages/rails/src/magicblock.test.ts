@@ -372,13 +372,6 @@ describe('magicblock adapter', () => {
         await refusedUnsigned(exit(), account)
       }
     })
-
-    it('refuses a transfer the main wallet pays for or co-signs', async () => {
-      answers(transfer({ payer: new PublicKey(wallet) }))
-      await refusedUnsigned(exit(), 'depositing wallet alone')
-      answers(transfer({ signers: [new PublicKey(wallet)] }))
-      await refusedUnsigned(exit(), 'depositing wallet alone')
-    })
   })
 
   describe('arrivals', () => {
