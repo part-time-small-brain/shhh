@@ -1,6 +1,6 @@
 import { POOL_PROGRAM, USDC_MINT } from '@nameless/sdk'
 import { type Address, address, type createSolanaRpc, type Signature } from '@solana/kit'
-import { short, usd } from './format.ts'
+import { short, sol, usd } from './format.ts'
 
 const PRIVACY_CASH = address('9fhQBbumKEFuXtMBDw8AaQyAjCorLGJQiS3skWZdQyQD')
 const CAP = 300
@@ -16,14 +16,15 @@ export type SeenTx = {
   usdc: bigint
   lamports: bigint
   paidOut: { to: Address; usdc: bigint } | undefined
+  failed: boolean
 }
 
 export type History = { txs: SeenTx[]; complete: boolean; unreadable: number }
 
-const sol = (lamports: bigint) => `${Number(lamports) / 1e9} SOL`
 const size = (value: bigint) => (value < 0n ? -value : value)
 
 export function summarize(tx: SeenTx): string {
+  if (tx.failed) return 'Failed transaction: only its fee was paid'
   const moved = tx.usdc !== 0n ? usd(size(tx.usdc)) : tx.lamports !== 0n ? sol(size(tx.lamports)) : undefined
   const out = tx.usdc !== 0n ? tx.usdc < 0n : tx.lamports < 0n
   if (tx.programs.includes(PRIVACY_CASH)) {
@@ -53,8 +54,8 @@ export function walletSince(account: History): number | undefined {
 }
 
 function railHop(from: History, to: History): boolean {
-  const deposits = from.txs.filter((tx) => tx.programs.includes(PRIVACY_CASH) && (tx.usdc < 0n || (tx.usdc === 0n && tx.lamports < 0n)))
-  const receipts = to.txs.filter((tx) => tx.programs.includes(PRIVACY_CASH) && (tx.usdc > 0n || tx.lamports > 0n))
+  const deposits = from.txs.filter((tx) => !tx.failed && tx.programs.includes(PRIVACY_CASH) && (tx.usdc < 0n || (tx.usdc === 0n && tx.lamports < 0n)))
+  const receipts = to.txs.filter((tx) => !tx.failed && tx.programs.includes(PRIVACY_CASH) && (tx.usdc > 0n || tx.lamports > 0n))
   return deposits.some((deposit) => receipts.some((receipt) => receipt.at! >= deposit.at! && receipt.at! - deposit.at! < HOUR))
 }
 
@@ -85,11 +86,11 @@ export function verdict(wallet: History, account: History, shared: readonly stri
 
 type Rpc = ReturnType<typeof createSolanaRpc>
 
-const fetchTx = (rpc: Rpc, signature: Signature) => rpc.getTransaction(signature, { encoding: 'json', maxSupportedTransactionVersion: 1 }).send()
+const fetchTx = (rpc: Rpc, signature: Signature) => rpc.getTransaction(signature, { encoding: 'json', maxSupportedTransactionVersion: 1, commitment: 'confirmed' }).send()
 type Loaded = NonNullable<Awaited<ReturnType<typeof fetchTx>>>
 
 export async function history(rpc: Rpc, owner: Address, since?: number): Promise<History> {
-  const listed = await rpc.getSignaturesForAddress(owner, { limit: CAP + 1 }).send()
+  const listed = await rpc.getSignaturesForAddress(owner, { limit: CAP + 1, commitment: 'confirmed' }).send()
   const checked = listed.slice(0, CAP)
   const reachesSince = since !== undefined && checked.some((entry) => entry.blockTime !== null && Number(entry.blockTime) * 1000 < since)
   const txs: SeenTx[] = []
@@ -130,5 +131,6 @@ function read(signature: string, owner: Address, tx: Loaded): SeenTx {
     usdc: usdc(meta.postTokenBalances, owner) - usdc(meta.preTokenBalances, owner),
     lamports: at < 0 ? 0n : BigInt(meta.postBalances[at]!) - BigInt(meta.preBalances[at]!),
     paidOut,
+    failed: meta.err !== null,
   }
 }

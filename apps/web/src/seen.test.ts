@@ -18,6 +18,7 @@ type Fake = {
   lamports?: [number, number]
   missing?: boolean
   throws?: boolean
+  failed?: boolean
   tablesWithoutAddresses?: boolean
   at?: number
 }
@@ -50,7 +51,7 @@ function rpcWith(owner: Address, txs: Fake[], fetched: string[] = []) {
             instructions: [{ programIdIndex: [...tx.keys, ...(tx.loaded ?? [])].indexOf(tx.program) }],
           },
         },
-        meta: { loadedAddresses: tx.tablesWithoutAddresses ? undefined : { writable: tx.loaded ?? [], readonly: [] }, preTokenBalances: balances(0), postTokenBalances: balances(1), preBalances: pre, postBalances: post },
+        meta: { err: tx.failed ? { InstructionError: [0, { Custom: 1 }] } : null, loadedAddresses: tx.tablesWithoutAddresses ? undefined : { writable: tx.loaded ?? [], readonly: [] }, preTokenBalances: balances(0), postTokenBalances: balances(1), preBalances: pre, postBalances: post },
       })
     },
   } as never
@@ -138,6 +139,23 @@ describe('what the chain sees', () => {
     expect(verdict(undated, clean, [])).toMatchObject({ level: 'yellow', text: expect.stringContaining('no time') })
   })
 
+  it.each([
+    [1_000, true, 'green'],
+    [1_001, false, 'yellow'],
+  ])('calls a capped wallet history complete only when it reaches back past the start (oldest checked at %i)', async (oldest, complete, level) => {
+    const txs = Array.from({ length: 301 }, (_, i): Fake => ({ keys: [MAIN, POOL_PROGRAM], program: POOL_PROGRAM, at: i === 299 ? oldest : 5_000 - i }))
+    const wallet = await history(rpcWith(MAIN, txs), MAIN, 1_000_500)
+    expect(wallet.complete).toBe(complete)
+    expect(verdict(wallet, clean, []).level).toBe(level)
+  })
+
+  it('says a failed transaction only paid its fee and keeps it out of the timing check', async () => {
+    const wallet = await history(rpcWith(MAIN, [{ keys: [MAIN, PRIVACY_CASH], program: PRIVACY_CASH, lamports: [40_000_000, 39_995_000], at: 1_000, failed: true }]), MAIN)
+    const account = await history(rpcWith(ALIAS, [{ keys: [RELAYER, ALIAS, PRIVACY_CASH], program: PRIVACY_CASH, lamports: [0, 10_000_000], at: 1_060 }]), ALIAS)
+    expect(summarize(wallet.txs[0]!)).toBe('Failed transaction: only its fee was paid')
+    expect(verdict(wallet, account, []).level).toBe('green')
+  })
+
   it('never shows green when a transaction could not be read', async () => {
     const account = await history(rpcWith(ALIAS, [{ keys: [ALIAS], program: POOL_PROGRAM, missing: true }]), ALIAS)
     expect(account.unreadable).toBe(1)
@@ -170,6 +188,6 @@ describe('what the chain sees', () => {
     ['a pool withdrawal', { programs: [POOL_PROGRAM], usdc: 380_000_000n }, 'Withdrew $380.00 from the nameless pool'],
     ['a trade', { programs: [POOL_PROGRAM] }, 'Traded or updated its nameless pool account'],
   ])('describes %s in the direction the chain shows', (_, fields, line) => {
-    expect(summarize({ signature: 's', at: 0, keys: [], owners: [], programs: [], usdc: 0n, lamports: 0n, paidOut: undefined, ...fields })).toBe(line)
+    expect(summarize({ signature: 's', at: 0, keys: [], owners: [], programs: [], usdc: 0n, lamports: 0n, paidOut: undefined, failed: false, ...fields })).toBe(line)
   })
 })
