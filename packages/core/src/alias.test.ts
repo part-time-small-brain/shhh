@@ -147,15 +147,16 @@ describe('alias as a rail owner', () => {
     const registration = (account: string) => text(`CLOAK_VIEWING_KEY_REGISTER\n${account}\n${NONCE}\n${HEX}`)
     const request = (endpoint = '/transact', program = CLOAK) => text(`CLOAK_RELAY_REQUEST_AUTH_V1\n${endpoint}\n${program}\n${NONCE}\n1796450000\n${HEX}`)
 
-    it('signs the viewing-key challenge for its own address and a relay request, verifiably', async () => {
+    it('signs the viewing-key challenge for its own address, also with an uppercase nonce as the SDK accepts, and a relay request, verifiably', async () => {
       const alias = await deriveAlias(walletOf(main), ORIGIN, 0)
-      for (const message of [registration(alias.address), request()]) {
+      const upperNonce = text(`CLOAK_VIEWING_KEY_REGISTER\n${alias.address}\n${NONCE.toUpperCase()}\n${HEX}`)
+      for (const message of [registration(alias.address), upperNonce, request()]) {
         const signature = await alias.signMessage(message)
         expect(await verifySignature(await getPublicKeyFromAddress(alias.address), signature as never, message)).toBe(true)
       }
     })
 
-    it('refuses a challenge for another account, another endpoint or program, extra lines, a BOM, or uppercase hex', async () => {
+    it('refuses a challenge for another account, another endpoint or program, extra lines, a BOM, uppercase key hex, or a nonce that is not a v4 UUID', async () => {
       const alias = await deriveAlias(walletOf(main), ORIGIN, 0)
       for (const message of [
         registration(main.address),
@@ -165,6 +166,7 @@ describe('alias as a rail owner', () => {
         new Uint8Array([0xef, 0xbb, 0xbf, ...request()]),
         text(`CLOAK_VIEWING_KEY_REGISTER\n${alias.address}\n${NONCE}\n${HEX.toUpperCase()}`),
         text(`CLOAK_VIEWING_KEY_REGISTER\n${alias.address}\n${NONCE}\n${HEX}\n`),
+        text(`CLOAK_VIEWING_KEY_REGISTER\n${alias.address}\n${NONCE.replace('-4', '-1')}\n${HEX}`),
       ]) {
         await expect(alias.signMessage(message)).rejects.toThrow('only signs the note-key message')
       }

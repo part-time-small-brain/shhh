@@ -17,7 +17,7 @@ export interface WalletMessageSigner {
 export type AliasSigner = TransactionPartialSigner & WalletMessageSigner
 
 const CLOAK_PROGRAM = 'zh1eLd6rSphLejbFfJEneUwzHRfMKxgzrgkfwA6qRkW'
-const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}'
+const UUID = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}'
 
 function aliasMessage(origin: string, wallet: Address, index: number): Uint8Array {
   const url = URL.parse(origin)
