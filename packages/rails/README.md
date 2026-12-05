@@ -20,6 +20,4 @@ What each side sees:
 
 The plan id is not derivable: persist it durably (the journal's deposit op) before the deposit and keep it until its rail balance is 0. Losing it strands that plan's funds. Plan notes don't show on privacycash.org, which only knows the generic sign-in key.
 
-Not yet: the exit path (alias deposits back). The SDK makes the depositor pay its own fee and requires 0.002 SOL on it, so it can't run with Kora as fee payer (C8).
-
 Browser builds need `Buffer`, `process` and Node `crypto` shims: the SDK reads `process.env` at import and encrypts notes with Node `crypto`.
