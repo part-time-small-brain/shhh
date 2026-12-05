@@ -6,15 +6,16 @@ import { Connection, PublicKey } from '@solana/web3.js'
 import { useEffect, useState } from 'react'
 import { sendSponsored, sponsorSigner } from './chain.ts'
 import { ALIAS_RPC_URL, NIMBUS_GATEWAY_TOKEN, OWNER_RPC_URL } from './config.ts'
-import { errorText, parseAmount, usd } from './format.ts'
+import { errorText } from './format.ts'
 import { PlanList } from './PlanList.tsx'
-import { PlanPreview, planLevel } from './PlanPreview.tsx'
+import { PlanForm } from './PlanForm.tsx'
+import { planLevel } from './PlanPreview.tsx'
 import { FUND_LEVELS, fundingRefusal, offeredRails, usdcAccountSetup } from './plans.ts'
-import { FUND_CHECKLISTS, FUND_COPY, FUND_NOTES, LEVELS, spacing } from './railCopy.ts'
+import { FUND_CHECKLISTS, FUND_COPY, FUND_NOTES } from './railCopy.ts'
 import { RailPicker } from './RailPicker.tsx'
 import { mainRailOwner } from './railOwners.ts'
-import { openRail, RAILS } from './rails.ts'
-import { planChunks, usePlans } from './usePlans.ts'
+import { openRail } from './rails.ts'
+import { usePlans } from './usePlans.ts'
 import type { MainWallet } from './wallet.ts'
 
 const owner = new Connection(OWNER_RPC_URL, 'confirmed')
@@ -54,9 +55,7 @@ export function Fund({ main, aliasSigner }: { main: MainWallet; aliasSigner: Ali
     to: alias,
     open: (plan, planRail) => openSession(main, alias, plan, planRail),
   })
-  const { draft, busy, ready, idle, status } = funding
-  const deposit = parseAmount(amount, 6)
-  const levels = LEVELS.filter((option) => FUND_LEVELS[rail].includes(option.level))
+  const { draft, busy, idle, status } = funding
 
   useEffect(() => {
     let live = true
@@ -121,49 +120,16 @@ export function Fund({ main, aliasSigner }: { main: MainWallet; aliasSigner: Ali
           )}
           {setupError && <p className="error">{setupError}</p>}
           <h3>Amount and privacy level</h3>
-          <div className="field">
-            <input
-              placeholder="USDC to deposit"
-              value={amount}
-              disabled={busy}
-              onChange={(event) => {
-                setAmount(event.target.value)
-                funding.clearDraft()
-              }}
-            />
-            <div className="row">
-              {levels.map((option) => (
-                <button
-                  key={option.level}
-                  className={option.level === privacyLevel ? 'selected' : ''}
-                  disabled={busy}
-                  onClick={() => {
-                    setLevel(option.level)
-                    funding.clearDraft()
-                  }}
-                >
-                  {option.label}
-                </button>
-              ))}
-            </div>
-          </div>
-          <p className="hint">{spacing(rail, privacyLevel)}</p>
-          {!draft && (
-            <button
-              disabled={busy || !ready || !deposit}
-              onClick={() => funding.preview(rail, deposit!, (terms) => planChunks(rail, deposit!, privacyLevel, terms))}
-            >
-              Preview fees and timing
-            </button>
-          )}
-          {draft && (
-            <>
-              <PlanPreview plan={draft} checklist={FUND_CHECKLISTS[draft.rail]} />
-              <button disabled={busy || !ready} onClick={() => funding.start(draft)}>
-                Deposit {usd(draft.deposit)} into {RAILS[draft.rail].name} and start
-              </button>
-            </>
-          )}
+          <PlanForm
+            flow={funding}
+            rail={rail}
+            levels={FUND_LEVELS[rail]}
+            amount={amount}
+            onAmount={setAmount}
+            level={privacyLevel}
+            onLevel={setLevel}
+            checklists={FUND_CHECKLISTS}
+          />
         </>
       )}
       {status && <p className="status">{status}</p>}

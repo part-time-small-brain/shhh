@@ -1,5 +1,5 @@
-import { type Chunk, chunkBits, type Deposit, grossFor, planFunding, planSweep, type PrivacyLevel, type RailTerms } from '@nameless/core'
-import { type Journal, type Op, planMagicBlock, type RailId, type RailSession, type RailToken } from '@nameless/rails'
+import { type Chunk, chunkBits, type Deposit, grossFor, planSweep, type RailTerms } from '@nameless/core'
+import type { Journal, Op, RailId, RailSession, RailToken } from '@nameless/rails'
 import { ata, USDC_MINT } from '@nameless/sdk'
 import type { Address } from '@solana/kit'
 import { type Connection, PublicKey } from '@solana/web3.js'
@@ -10,10 +10,6 @@ import { errorText, sol, usd } from './format.ts'
 import { byPlan, depositShortfall, expectedLeft, foldedInto, nextStep, ownerHash, railOf, recordedRail } from './plans.ts'
 import { RAILS } from './rails.ts'
 import { runWithdrawals } from './withdrawals.ts'
-
-export function planChunks(rail: RailId, deposit: bigint, level: PrivacyLevel, terms: RailTerms): Chunk[] {
-  return rail === 'magicblock' ? planMagicBlock(deposit, level) : planFunding(deposit, level, terms)
-}
 
 export type Plan = { id: string; rail: RailId; deposit: bigint; chunks: Chunk[]; terms: RailTerms; bits?: number[] | undefined }
 

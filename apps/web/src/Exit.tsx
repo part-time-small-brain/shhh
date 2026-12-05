@@ -6,16 +6,17 @@ import { Connection, PublicKey } from '@solana/web3.js'
 import { useEffect, useState } from 'react'
 import { assertFreshExit } from './chain.ts'
 import { ALIAS_RPC_URL, EXIT_RPC_URL, NIMBUS_GATEWAY_TOKEN, OWNER_RPC_URL, sameProvider } from './config.ts'
-import { errorText, parseAmount, sol, usd } from './format.ts'
+import { errorText, sol, usd } from './format.ts'
 import { GAS, gasChunks, gasDeposit } from './gas.ts'
 import { PlanList } from './PlanList.tsx'
-import { PlanPreview, planLevel } from './PlanPreview.tsx'
+import { PlanForm } from './PlanForm.tsx'
+import { planLevel } from './PlanPreview.tsx'
 import { answerWithin, type Checked, checkedFor, exitNeedsGas, offeredRails, refreshEvery, relayerCreatesAccount } from './plans.ts'
-import { EXIT_CHECKLISTS, exitNote, LEVELS, spacing } from './railCopy.ts'
+import { EXIT_CHECKLISTS, exitNote } from './railCopy.ts'
 import { RailPicker } from './RailPicker.tsx'
 import { aliasRailOwner, mainRailOwner } from './railOwners.ts'
 import { openRail, RAILS } from './rails.ts'
-import { planChunks, usePlans, walletBalances } from './usePlans.ts'
+import { usePlans, walletBalances } from './usePlans.ts'
 import type { MainWallet } from './wallet.ts'
 
 const EXIT_RPC_WAIT_MS = 10_000
@@ -104,7 +105,6 @@ function ExitFlow({ main, funder, alias, exitRpc }: Props & { exitRpc: Connectio
     exitNeedsGas(balances.lamports, rails) &&
     exit.plans.every((plan) => plan.next.kind === 'finished' || plan.next.kind === 'deposit')
   const needsGas = gasShort([rail, ...exit.plans.filter((plan) => plan.next.kind === 'deposit').map((plan) => plan.rail)])
-  const deposit = parseAmount(amount, 6)
   const busy = gas.busy || exit.busy
 
   return (
@@ -257,51 +257,18 @@ function ExitFlow({ main, funder, alias, exitRpc }: Props & { exitRpc: Connectio
           )}
           <PlanList flow={exit} from="your private account" to="the fresh wallet" keyOwner="your private account" needs={checkedWallet ? undefined : NEEDS_DESTINATION} />
           {!needsGas && exit.idle && (
-            <>
-              <div className="field">
-                <input
-                  placeholder="USDC to deposit"
-                  value={amount}
-                  disabled={busy}
-                  onChange={(event) => {
-                    setAmount(event.target.value)
-                    exit.clearDraft()
-                  }}
-                />
-                <div className="row">
-                  {LEVELS.map((option) => (
-                    <button
-                      key={option.level}
-                      className={option.level === level ? 'selected' : ''}
-                      disabled={busy}
-                      onClick={() => {
-                        setLevel(option.level)
-                        exit.clearDraft()
-                      }}
-                    >
-                      {option.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <p className="hint">{spacing(rail, level)}</p>
-              {!exit.draft && (
-                <button
-                  disabled={busy || !exit.ready || !checkedWallet || !deposit || !balances || deposit > balances.usdc}
-                  onClick={() => exit.preview(rail, deposit!, (terms) => planChunks(rail, deposit!, level, terms))}
-                >
-                  Preview fees and timing
-                </button>
-              )}
-              {exit.draft && (
-                <>
-                  <PlanPreview plan={exit.draft} checklist={EXIT_CHECKLISTS[exit.draft.rail]} />
-                  <button disabled={busy || !exit.ready || !checkedWallet} onClick={() => exit.start(exit.draft!)}>
-                    Deposit {usd(exit.draft.deposit)} from your private account into {RAILS[exit.draft.rail].name} and start
-                  </button>
-                </>
-              )}
-            </>
+            <PlanForm
+              flow={exit}
+              rail={rail}
+              amount={amount}
+              onAmount={setAmount}
+              level={level}
+              onLevel={setLevel}
+              checklists={EXIT_CHECKLISTS}
+              from="your private account"
+              canPreview={(deposit) => Boolean(checkedWallet && balances && deposit <= balances.usdc)}
+              canStart={Boolean(checkedWallet)}
+            />
           )}
         </>
       )}
