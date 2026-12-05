@@ -22,18 +22,20 @@ export function PlanList({
     const name = rail ? RAILS[rail].name : 'the rail'
     const paysOutItself = rail === 'magicblock'
     return (
-      <div key={id}>
-        <table>
-          <tbody>
-            {ops.map((op) => (
-              <tr key={op.id}>
-                <td>{op.action.kind === 'deposit' ? `Deposit from ${from}` : `To ${to}`}</td>
-                <td>{format(op.action.amount)}</td>
-                <td>{op.state}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+      <div key={id} className="plan">
+        <div className="table-scroll">
+          <table>
+            <tbody>
+              {ops.map((op) => (
+                <tr key={op.id}>
+                  <td>{op.action.kind === 'deposit' ? `Deposit from ${from}` : `To ${to}`}</td>
+                  <td>{format(op.action.amount)}</td>
+                  <td className="end">{op.state}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
         {paysOutItself ? (
           <p className="status">
             {name} plan <code>{id}</code>: {name} pays out by itself, this browser only checks that it arrived.
@@ -51,7 +53,7 @@ export function PlanList({
               Deposit again
             </button>
             {next.discardable && (
-              <button disabled={busy} onClick={() => flow.discard(ops)}>
+              <button className="secondary" disabled={busy} onClick={() => flow.discard(ops)}>
                 Discard plan
               </button>
             )}

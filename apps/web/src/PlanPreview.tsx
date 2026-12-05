@@ -3,47 +3,77 @@ import { usd } from './format.ts'
 import { RAILS } from './rails.ts'
 import type { Plan } from './usePlans.ts'
 
+const ALWAYS_SHOWN = /not from|both sides|Amounts are public|pays/
+
+export const planLevel = (plan: Plan) => level(Math.min(...(plan.bits ?? [0])))
+
 export function PlanPreview({ plan, checklist }: { plan: Plan; checklist: string[] }) {
   const gross = (amount: bigint) => grossFor(amount, plan.terms.fee)
   const weakest = Math.min(...(plan.bits ?? [0]))
   const name = RAILS[plan.rail].name
+  const shown = checklist.filter((item) => ALWAYS_SHOWN.test(item))
+  const folded = checklist.filter((item) => !ALWAYS_SHOWN.test(item))
   return (
-    <>
-      <table>
-        <thead>
-          <tr>
-            <th>Arrives</th>
-            <th>Amount</th>
-            <th>Rail fee</th>
-            <th>Blends in with</th>
-          </tr>
-        </thead>
-        <tbody>
-          {plan.chunks.map((chunk, i) => (
-            <tr key={i}>
-              <td>after {Math.round(chunk.atMs / 60_000)} min</td>
-              <td>{usd(chunk.amount)}</td>
-              <td>{usd(gross(chunk.amount) - chunk.amount)}</td>
-              <td className={level(plan.bits?.[i] ?? 0)}>~{Math.round(2 ** (plan.bits?.[i] ?? 0))} deposits</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      <p>
-        Arrives: {usd(plan.chunks.reduce((sum, chunk) => sum + chunk.amount, 0n))}. Rail fees:{' '}
-        {usd(plan.chunks.reduce((sum, chunk) => sum + gross(chunk.amount) - chunk.amount, 0n))}. Left in {name} under this
-        plan: {usd(plan.deposit - plan.chunks.reduce((sum, chunk) => sum + gross(chunk.amount), 0n))}. Same token in and
-        out, and amounts plus timing can still narrow who you are in a small crowd.
-      </p>
-      <p className={level(weakest)}>
-        Privacy score: {level(weakest)}, your weakest withdrawal blends in with about {Math.round(2 ** weakest)} comparable{' '}
-        {name} USDC deposits from the last 7 days, after penalties for short waits and using the same token in and out.
-      </p>
-      <ul className="checklist">
-        {checklist.map((item) => (
+    <div className="preview">
+      <div className={`score ${level(weakest)}`}>
+        <span className={`badge ${level(weakest)}`}>{level(weakest)}</span>
+        <p>
+          Privacy score: {level(weakest)}, your weakest withdrawal blends in with about {Math.round(2 ** weakest)} comparable{' '}
+          {name} USDC deposits from the last 7 days, after penalties for short waits and using the same token in and out.
+        </p>
+      </div>
+      <ul className="checklist shown">
+        {shown.map((item) => (
           <li key={item}>{item}</li>
         ))}
       </ul>
-    </>
+      <div className="table-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>Arrives</th>
+              <th>Amount</th>
+              <th>Rail fee</th>
+              <th>Blends in with</th>
+            </tr>
+          </thead>
+          <tbody>
+            {plan.chunks.map((chunk, i) => (
+              <tr key={i}>
+                <td>after {Math.round(chunk.atMs / 60_000)} min</td>
+                <td>{usd(chunk.amount)}</td>
+                <td>{usd(gross(chunk.amount) - chunk.amount)}</td>
+                <td className={level(plan.bits?.[i] ?? 0)}>~{Math.round(2 ** (plan.bits?.[i] ?? 0))} deposits</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <dl className="stats">
+        <div>
+          <dt>Arrives</dt>
+          <dd>{usd(plan.chunks.reduce((sum, chunk) => sum + chunk.amount, 0n))}</dd>
+        </div>
+        <div>
+          <dt>Rail fees</dt>
+          <dd>{usd(plan.chunks.reduce((sum, chunk) => sum + gross(chunk.amount) - chunk.amount, 0n))}</dd>
+        </div>
+        <div>
+          <dt>Left in {name} under this plan</dt>
+          <dd>{usd(plan.deposit - plan.chunks.reduce((sum, chunk) => sum + gross(chunk.amount), 0n))}</dd>
+        </div>
+      </dl>
+      <p>Same token in and out, and amounts plus timing can still narrow who you are in a small crowd.</p>
+      {folded.length > 0 && (
+        <details>
+          <summary>Operator checklist: {folded.length} more</summary>
+          <ul className="checklist">
+            {folded.map((item) => (
+              <li key={item}>{item}</li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </div>
   )
 }
