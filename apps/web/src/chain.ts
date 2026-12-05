@@ -30,6 +30,7 @@ import {
 } from '@solana/kit'
 import { ALIAS_RPC_URL, SERVER_URL } from './config.ts'
 import type { Funder } from './owner.ts'
+import { answerWithin } from './plans.ts'
 import type { MainWallet } from './wallet.ts'
 
 export const aliasRpc = createSolanaRpc(ALIAS_RPC_URL)
@@ -40,6 +41,7 @@ const RAIL_LOOKUP_TABLES = [
   'DJMC2S5QoQU7aXMYpFcAtTbw1i2aCKjAdhAhzJdm9b7A',
 ].map(address)
 const CONFIRM_POLL_MS = 1_000
+const SERVER_WAIT_MS = 10_000
 
 const bytes = (data: readonly [string, string]) => Uint8Array.from(atob(data[0]), (char) => char.charCodeAt(0))
 export const tokenAmount = (data: Uint8Array) => new DataView(data.buffer, data.byteOffset).getBigUint64(64, true)
@@ -174,7 +176,11 @@ function sponsor(): Promise<Address> {
 }
 
 async function sponsorIfRunning(): Promise<Address[]> {
-  const body = await fetch(`${SERVER_URL}/sponsor`).then((response) => json<{ feePayer?: string | null; error?: string }>(response))
+  const body = await answerWithin(
+    fetch(`${SERVER_URL}/sponsor`).then((response) => json<{ feePayer?: string | null; error?: string }>(response)),
+    SERVER_WAIT_MS,
+    'our server',
+  )
   if (body.feePayer === null) return []
   if (!body.feePayer) throw new Error(body.error ?? 'sponsor unavailable')
   return [address(body.feePayer)]
