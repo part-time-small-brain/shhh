@@ -28,6 +28,7 @@ const LOOKUP_TABLES = ['329p1x7iBASenvrerfEcBML4irzJph7dCbCR6yRemAxz', 'DJMC2S5Q
 const MIN_WITHDRAWAL = 1_000_000n
 const INDEXING_MS = 60_000
 const POLL_MS = 10_000
+const NOTHING_SUBMITTED = 'NOTHING WAS SUBMITTED and no funds moved'
 
 type Latest = { blockhash: string; lastValidBlockHeight: bigint }
 
@@ -179,9 +180,18 @@ export const cloak: RailAdapter = {
           }
           let tx: string
           try {
-            tx = (await partialWithdraw(inputs, to, gross, { ...keys, connection: recipientRpc, signMessage, walletPublicKey: owner.address, expectedMint: USDC })).signature
+            tx = (
+              await partialWithdraw(inputs, to, gross, {
+                ...keys,
+                connection: recipientRpc,
+                signMessage,
+                walletPublicKey: owner.address,
+                expectedMint: USDC,
+                maxRootRetries: 1,
+              })
+            ).signature
           } catch (error) {
-            throw outcome(error, requested)
+            throw outcome(error, requested && !messageOf(error).includes(NOTHING_SUBMITTED))
           }
           await indexed(total(utxos) - gross, tx)
           return tx
@@ -191,8 +201,10 @@ export const cloak: RailAdapter = {
   },
 }
 
+const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
+
 function outcome(error: unknown, signed: boolean, tx?: string): RailError {
-  const message = error instanceof Error ? error.message : String(error)
+  const message = messageOf(error)
   if (error instanceof SettlementVerificationError) {
     return new RailError(error.outcome === 'failed' ? 'failed' : 'unknown', message, error.signature ?? tx)
   }

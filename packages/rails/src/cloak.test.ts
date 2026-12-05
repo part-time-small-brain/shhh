@@ -205,21 +205,21 @@ describe('cloak adapter', () => {
     for (const level of ['fast', 'balanced', 'max'] as const) {
       for (const { amount } of planFunding(10_000n * USDC, level, await session.terms())) {
         await expect(session.withdrawTo(aliasAddress, amount)).resolves.toBe('sig')
+        const [, to, gross, opts] = sdk.partialWithdraw.mock.calls.at(-1)!
+        expect(gross - cloakFee(gross)).toBe(amount)
+        expect(to).toBe(aliasAddress)
+        expect(opts.connection.endpoint).toBe(recipientRpc.rpcEndpoint)
+        expect(opts.walletPublicKey).toBe(mainKey.address)
+        expect(opts.expectedMint).toBe(USDC_MINT)
+        expect(opts).not.toHaveProperty('affiliateCode')
       }
     }
-    for (const [, to, gross, opts] of sdk.partialWithdraw.mock.calls) {
-      expect(to).toBe(aliasAddress)
-      expect(gross - cloakFee(gross)).toBeGreaterThan(0n)
-      expect(opts.connection.endpoint).toBe(recipientRpc.rpcEndpoint)
-      expect(opts.walletPublicKey).toBe(mainKey.address)
-      expect(opts.expectedMint).toBe(USDC_MINT)
-      expect(opts).not.toHaveProperty('affiliateCode')
-    }
-    const [chunk] = planFunding(1_000n * USDC, 'fast', await session.terms())
-    await session.withdrawTo(aliasAddress, chunk!.amount)
-    const gross = sdk.partialWithdraw.mock.calls.at(-1)![2]
-    expect(gross - cloakFee(gross)).toBe(chunk!.amount)
     expect(relayRequests()).toHaveLength(sdk.partialWithdraw.mock.calls.length)
+  })
+
+  it('lets the SDK re-prove a withdrawal on a stale root once at most, so the owner is not prompted again and again', async () => {
+    await (await open()).withdrawTo(aliasAddress, 10n * USDC)
+    expect(sdk.partialWithdraw.mock.calls[0]![3].maxRootRetries).toBe(1)
   })
 
   it('grosses up with the fee read at send time, not the one planned with', async () => {
@@ -292,6 +292,7 @@ describe('cloak adapter', () => {
 
     it.each([
       ['a relay error', new Error('Relay returned 500'), 'unknown', undefined],
+      ['an approval too slow for the relay', new Error('The wallet approval took 290 seconds. NOTHING WAS SUBMITTED and no funds moved. Start the same operation again.'), 'failed', undefined],
       ['a tx that failed on chain', new sdk.SettlementVerificationError('failed', 'failed', 'failed-sig'), 'failed', 'failed-sig'],
       ['a tx that landed without an answer', new sdk.SettlementVerificationError('landed', 'landed', 'landed-sig'), 'unknown', 'landed-sig'],
       ['a tx not landed yet', new sdk.SettlementVerificationError('not landed', 'not-landed', 'late-sig'), 'unknown', 'late-sig'],
