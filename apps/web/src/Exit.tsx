@@ -19,7 +19,7 @@ const CHECKLIST = [
   'Proof made in this browser: yes',
   "Exit withdrawals use a third RPC host, apart from your wallet's and private account's: yes",
   'The Privacy Cash relayer sees your IP and both sides: use a VPN',
-  "Our screening server saw your wallet and our sponsor your private account; we run both and keep no logs",
+  "Our screening server saw your wallet and our sponsor your private account; we run both, keep no logs, and a proxy in front of both could see both",
 ]
 
 const owner = new Connection(OWNER_RPC_URL, 'confirmed')
