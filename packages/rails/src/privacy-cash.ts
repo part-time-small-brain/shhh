@@ -1,8 +1,9 @@
 import { WasmFactory } from '@lightprotocol/hasher.rs'
-import { assertUnlinked, grossFor, noteKeyMessage, signDeterministic, walletLinks } from '@nameless/core'
-import { type Address, getBase58Decoder, type Transaction } from '@solana/kit'
+import { grossFor, noteKeyMessage, signDeterministic, walletLinks } from '@nameless/core'
+import { getBase58Decoder } from '@solana/kit'
 import { type BlockhashWithExpiryBlockHeight, type Connection, PublicKey, type VersionedTransaction } from '@solana/web3.js'
 import { deposit, depositSPL, EncryptionService, getConfig, getUtxos, getUtxosSPL, setLogger, withdraw, withdrawSPL } from 'privacycash/utils'
+import { beforeSending, signGuarded } from './guarded.ts'
 import { type RailAdapter, RailError, type RailToken } from './rail.ts'
 
 const USDC = new PublicKey('EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v')
@@ -52,6 +53,7 @@ const TOKENS: Record<
 
 export const privacyCash: RailAdapter = {
   id: 'privacy-cash',
+  name: 'Privacy Cash',
   hides: { link: true, amount: false },
 
   async open(owner, { connections, keyBasePath, keepOut, origin, plan, token }) {
@@ -128,10 +130,7 @@ export const privacyCash: RailAdapter = {
         const transactionSigner = async (transaction: VersionedTransaction) => {
           if (!latest || transaction.message.recentBlockhash !== latest.blockhash) throw new RailError('failed', 'the deposit uses a blockhash the adapter did not fetch')
           const { lastValidBlockHeight } = latest
-          const checked = transaction.message.serialize()
-          await beforeSending(async () => assertUnlinked(wire(checked), linked, await lookupTables(connections.owner, transaction)))
-          const signed = await owner.signTransaction(transaction)
-          if (!sameBytes(signed.message.serialize(), checked)) throw new RailError('failed', 'the wallet changed the deposit while signing')
+          const signed = await signGuarded(owner, transaction, { connection: connections.owner, linked, tables: [RAIL_LOOKUP_TABLE] })
           await beforeSending(() => onSigned({ signature: getBase58Decoder().decode(signed.signatures[0]!), lastValidBlockHeight }))
           return signed
         }
@@ -202,14 +201,6 @@ async function capped<T>(call: () => Promise<T>): Promise<T> {
   throw new RailError('failed', `the recipient RPC did not answer: ${last instanceof Error ? last.message : String(last)}`)
 }
 
-async function beforeSending<T>(call: () => Promise<T>): Promise<T> {
-  try {
-    return await call()
-  } catch (error) {
-    throw error instanceof RailError ? error : new RailError('failed', error instanceof Error ? error.message : String(error))
-  }
-}
-
 async function rail<T>(call: () => Promise<T>, refusal: RailError['outcome']): Promise<T> {
   try {
     return await call()
@@ -233,27 +224,6 @@ function units(amount: bigint): number {
 
 function total(amounts: bigint[]): bigint {
   return amounts.reduce((sum, a) => sum + a, 0n)
-}
-
-function wire(messageBytes: Uint8Array): Transaction {
-  return { messageBytes, signatures: {} } as unknown as Transaction
-}
-
-function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
-  return a.length === b.length && a.every((byte, i) => byte === b[i])
-}
-
-async function lookupTables(connection: Connection, transaction: VersionedTransaction) {
-  const entries = await Promise.all(
-    transaction.message.addressTableLookups.map(async ({ accountKey }) => {
-      const table = accountKey.toBase58()
-      if (table !== RAIL_LOOKUP_TABLE) throw new RailError('failed', `the deposit loads lookup table ${table}, not the rail's`)
-      const { value } = await connection.getAddressLookupTable(accountKey)
-      if (!value) throw new RailError('failed', `lookup table ${table} not found`)
-      return [table, value.state.addresses.map((a) => a.toBase58())]
-    }),
-  )
-  return Object.fromEntries(entries) as Record<Address, Address[]>
 }
 
 function memoryStorage(beforeWrite: () => void): Storage {

@@ -1,0 +1,473 @@
+import { noteKeyMessage, planFunding, walletLinks } from '@nameless/core'
+import { type Address, createKeyPairSignerFromPrivateKeyBytes, getBase58Decoder, type KeyPairSigner, signBytes } from '@solana/kit'
+import {
+  AddressLookupTableAccount,
+  type Connection,
+  Keypair,
+  PublicKey,
+  SystemProgram,
+  TransactionInstruction,
+  TransactionMessage,
+  VersionedTransaction,
+} from '@solana/web3.js'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { cloak } from './cloak.ts'
+import { RailError, type RailOwner, type Signed } from './rail.ts'
+
+type Rpc = { endpoint: string; getLatestBlockhash: () => { send: () => Promise<{ value: { blockhash: string; lastValidBlockHeight: bigint } }> } }
+type Signer = { address: string; signTransactions: (txs: { messageBytes: Uint8Array; signatures: object }[]) => Promise<Record<string, Uint8Array>[]> }
+
+const sdk = vi.hoisted(() => {
+  class SettlementVerificationError extends Error {
+    constructor(
+      message: string,
+      readonly outcome: string,
+      readonly signature: string | null,
+    ) {
+      super(message)
+    }
+  }
+  class UtxoAlreadySpentError extends Error {}
+  class RiskQuoteRefusedError extends Error {
+    constructor(readonly retryable: boolean) {
+      super('blocked_address')
+    }
+  }
+  return {
+    SettlementVerificationError,
+    UtxoAlreadySpentError,
+    RiskQuoteRefusedError,
+    fixedFee: 450_000n,
+    notes: [] as bigint[],
+    pending: 0,
+    seeds: [] as Uint8Array[],
+    registered: [] as { relay: string; owner: string; nk: Uint8Array }[],
+    scans: [] as string[],
+    relayed: [] as bigint[],
+    transact: vi.fn(),
+    partialWithdraw: vi.fn(),
+  }
+})
+
+vi.mock('@cloak.dev/sdk', () => ({
+  CLOAK_PRODUCTION_RELAY_URL: 'https://api.cloak.ag',
+  CLOAK_PROGRAM_ID: 'zh1eLd6rSphLejbFfJEneUwzHRfMKxgzrgkfwA6qRkW',
+  SettlementVerificationError: sdk.SettlementVerificationError,
+  UtxoAlreadySpentError: sdk.UtxoAlreadySpentError,
+  riskQuoteRefusalOf: (error: unknown) => (error instanceof sdk.RiskQuoteRefusedError ? error : undefined),
+  createCloakRpc: (endpoint: string) => ({
+    endpoint,
+    getLatestBlockhash: () => ({ send: async () => ({ value: { blockhash: BLOCKHASH.blockhash, lastValidBlockHeight: BigInt(BLOCKHASH.lastValidBlockHeight) } }) }),
+  }),
+  deriveSpendKey: (seed: Uint8Array) => {
+    sdk.seeds.push(seed)
+    return { sk_spend: seed }
+  },
+  deriveUtxoKeypairFromSpendKey: async (sk: Uint8Array) => ({ privateKey: BigInt(`0x${Buffer.from(sk).toString('hex')}`), publicKey: 1n }),
+  getNkFromUtxoPrivateKey: (privateKey: bigint) => Buffer.from(privateKey.toString(16).padStart(64, '0'), 'hex'),
+  registerViewingKey: async (relay: string, owner: string, nk: Uint8Array, signMessage: (m: Uint8Array) => Promise<Uint8Array>) => {
+    await signMessage(new TextEncoder().encode(`CLOAK_VIEWING_KEY_REGISTER\n${owner}`))
+    sdk.registered.push({ relay, owner, nk })
+  },
+  readPoolFeeConfig: async () => ({ fixedFee: sdk.fixedFee, variableNumerator: 3n, variableDenominator: 1000n }),
+  recoverNotesFromIndex: async ({ connection }: { connection: Rpc }) => {
+    sdk.scans.push(connection.endpoint)
+    return { notes: sdk.notes.map((amount) => ({ utxo: { amount, mintAddress: USDC_MINT } })), pending: sdk.pending }
+  },
+  createRecoverableDepositUtxo: async ({ amount }: { amount: bigint }) => ({ utxo: { amount }, noteSalt: 7n }),
+  transact: sdk.transact,
+  partialWithdraw: sdk.partialWithdraw,
+}))
+
+const USDC_MINT = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v'
+const CLOAK_PROGRAM = new PublicKey('zh1eLd6rSphLejbFfJEneUwzHRfMKxgzrgkfwA6qRkW')
+const CLOAK_TABLE = new PublicKey('329p1x7iBASenvrerfEcBML4irzJph7dCbCR6yRemAxz')
+const SUPPLEMENTAL_TABLE = new PublicKey('DJMC2S5QoQU7aXMYpFcAtTbw1i2aCKjAdhAhzJdm9b7A')
+const USDC = 1_000_000n
+const ORIGIN = 'https://nameless.trade'
+const key = () => Keypair.generate().publicKey
+const BLOCKHASH = { blockhash: key().toBase58(), lastValidBlockHeight: 1_234 }
+const SIGNATURE = new Uint8Array(64).fill(9)
+const cloakFee = (gross: bigint) => sdk.fixedFee + (gross * 3n) / 1000n
+
+describe('cloak adapter', () => {
+  let mainKey: KeyPairSigner
+  let main: PublicKey
+  const alias = key()
+  const aliasAddress = alias.toBase58() as Address
+  let signed: VersionedTransaction[]
+  let messages: Uint8Array[]
+  let tables: Record<string, PublicKey[]>
+  let noted: Signed[]
+  const onSigned = async (s: Signed) => void noted.push(s)
+  const owner: RailOwner = {
+    get address() {
+      return mainKey.address
+    },
+    signMessage: async (message) => {
+      messages.push(message)
+      return signBytes(mainKey.keyPair.privateKey, message)
+    },
+    signTransaction: async (tx) => {
+      signed.push(tx)
+      tx.signatures[0] = SIGNATURE
+      return tx
+    },
+  }
+  const ownerRpc = {
+    rpcEndpoint: 'https://owner.example',
+    getAddressLookupTable: async (k: PublicKey) => {
+      const addresses = tables[k.toBase58()]
+      return { value: addresses ? new AddressLookupTableAccount({ key: k, state: lookupState(addresses) }) : null }
+    },
+  }
+  const recipientRpc = { rpcEndpoint: 'https://recipient.example' }
+  const options = (overrides = {}) => ({
+    connections: { owner: ownerRpc as unknown as Connection, recipient: recipientRpc as unknown as Connection },
+    keyBasePath: '',
+    keepOut: [aliasAddress],
+    origin: ORIGIN,
+    plan: 'p1',
+    token: 'USDC' as const,
+    ...overrides,
+  })
+  const open = (plan = 'p1') => cloak.open(owner, options({ plan }))
+  const relayRequests = () => messages.filter((m) => new TextDecoder().decode(m).startsWith('CLOAK_RELAY_REQUEST_AUTH_V1'))
+
+  beforeAll(async () => {
+    mainKey = await createKeyPairSignerFromPrivateKeyBytes(new Uint8Array(32).fill(3))
+    main = new PublicKey(mainKey.address)
+  })
+
+  beforeEach(() => {
+    signed = []
+    messages = []
+    tables = { [CLOAK_TABLE.toBase58()]: [key(), key()], [SUPPLEMENTAL_TABLE.toBase58()]: [key(), key()] }
+    noted = []
+    sdk.fixedFee = 450_000n
+    sdk.notes = [1_000_000n * USDC]
+    sdk.pending = 0
+    sdk.seeds = []
+    sdk.registered = []
+    sdk.scans = []
+    sdk.relayed = []
+    sdk.transact.mockReset()
+    sdk.partialWithdraw.mockReset()
+    sdk.partialWithdraw.mockImplementation(async (inputs: { amount: bigint }[], _to: string, gross: bigint, opts: { signMessage: (m: Uint8Array) => Promise<Uint8Array> }) => {
+      await opts.signMessage(new TextEncoder().encode('CLOAK_RELAY_REQUEST_AUTH_V1\n/transact'))
+      sdk.relayed.push(gross)
+      const spent = inputs.reduce((sum, note) => sum + note.amount, 0n)
+      sdk.notes = [...sdk.notes.filter((note) => !inputs.some((input) => input.amount === note)), spent - gross].filter((note) => note > 0n)
+      return { signature: 'sig' }
+    })
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.restoreAllMocks()
+  })
+
+  it('keys each plan from a verified signature over a message bound to our origin, the owner and the plan, and registers that key for the owner', async () => {
+    await open('plan-a')
+    await open('plan-b')
+    const texts = messages.map((m) => new TextDecoder().decode(m))
+    expect(texts[0]).toBe(new TextDecoder().decode(noteKeyMessage(ORIGIN, mainKey.address, 'plan-a')))
+    expect(texts.filter((t) => t.includes('plan plan-b'))).toHaveLength(2)
+    const digest = async (m: Uint8Array) => new Uint8Array(await crypto.subtle.digest('SHA-256', new Uint8Array(await signBytes(mainKey.keyPair.privateKey, m))))
+    expect(sdk.seeds).toEqual([await digest(noteKeyMessage(ORIGIN, mainKey.address, 'plan-a')), await digest(noteKeyMessage(ORIGIN, mainKey.address, 'plan-b'))])
+    expect(sdk.registered.map(({ relay, owner: who }) => [relay, who])).toEqual([
+      ['https://api.cloak.ag', mainKey.address],
+      ['https://api.cloak.ag', mainKey.address],
+    ])
+    expect(Buffer.from(sdk.registered[0]!.nk).equals(Buffer.from(sdk.registered[1]!.nk))).toBe(false)
+  })
+
+  it.each([
+    ['one RPC provider for both sides', { connections: { owner: ownerRpc, recipient: { rpcEndpoint: `${ownerRpc.rpcEndpoint}/?api-key=other` } } }],
+    ['nothing to keep out', { keepOut: [] }],
+    ['a SOL plan', { token: 'SOL' }],
+    ['a plan id that injects a line', { plan: 'p1\nURI: https://evil.example' }],
+  ])('refuses %s before asking the owner to sign or telling Cloak anything', async (_, overrides) => {
+    await expect(cloak.open(owner, options(overrides) as Parameters<typeof cloak.open>[1])).rejects.toThrow()
+    expect(messages).toHaveLength(0)
+    expect(sdk.registered).toHaveLength(0)
+  })
+
+  it('refuses a wallet that signs non-deterministically before deriving a key', async () => {
+    let calls = 0
+    const flaky = { ...owner, address: mainKey.address, signMessage: async (m: Uint8Array) => (calls++ ? new Uint8Array(64).fill(1) : signBytes(mainKey.keyPair.privateKey, m)) }
+    await expect(cloak.open(flaky, options())).rejects.toThrow('non-deterministically')
+    expect(sdk.seeds).toHaveLength(0)
+  })
+
+  it('lands every planned chunk exactly under the pool fee math, over the recipient RPC, signed by the owner, with no affiliate code', async () => {
+    const session = await open()
+    for (const level of ['fast', 'balanced', 'max'] as const) {
+      for (const { amount } of planFunding(10_000n * USDC, level, await session.terms())) {
+        await expect(session.withdrawTo(aliasAddress, amount)).resolves.toBe('sig')
+        const [, to, gross, opts] = sdk.partialWithdraw.mock.calls.at(-1)!
+        expect(gross - cloakFee(gross)).toBe(amount)
+        expect(to).toBe(aliasAddress)
+        expect(opts.connection.endpoint).toBe(recipientRpc.rpcEndpoint)
+        expect(opts.walletPublicKey).toBe(mainKey.address)
+        expect(opts.expectedMint).toBe(USDC_MINT)
+        expect(opts).not.toHaveProperty('affiliateCode')
+      }
+    }
+    expect(relayRequests()).toHaveLength(sdk.partialWithdraw.mock.calls.length)
+  })
+
+  it('lets the SDK re-prove a withdrawal on a stale root once at most, so the owner is not prompted again and again', async () => {
+    await (await open()).withdrawTo(aliasAddress, 10n * USDC)
+    expect(sdk.partialWithdraw.mock.calls[0]![3].maxRootRetries).toBe(1)
+  })
+
+  it('grosses up with the fee read at send time, not the one planned with', async () => {
+    sdk.fixedFee = 400_000n
+    const session = await open()
+    const chunks = planFunding(1_000n * USDC, 'balanced', await session.terms())
+    sdk.fixedFee = 470_000n
+    for (const { amount } of chunks) await session.withdrawTo(aliasAddress, amount)
+    expect(sdk.relayed.map((gross) => gross - cloakFee(gross))).toEqual(chunks.map((c) => c.amount))
+  })
+
+  it('refuses to withdraw to the depositing wallet or its USDC account', async () => {
+    const session = await open()
+    for (const to of await walletLinks(mainKey.address)) {
+      await expect(session.withdrawTo(to, 2n * USDC)).rejects.toMatchObject({ outcome: 'failed' })
+    }
+    expect(sdk.partialWithdraw).not.toHaveBeenCalled()
+  })
+
+  it('refuses when the two largest notes fall short, so the SDK never merges notes behind extra relay requests', async () => {
+    sdk.notes = [40n * USDC, 41n * USDC, 42n * USDC]
+    const session = await open()
+    expect(await session.balance()).toBe(123n * USDC)
+    await expect(session.withdrawTo(aliasAddress, 99n * USDC)).rejects.toMatchObject({ outcome: 'failed' })
+    expect(sdk.partialWithdraw).not.toHaveBeenCalled()
+    await session.withdrawTo(aliasAddress, 50n * USDC)
+    expect(sdk.partialWithdraw.mock.calls[0]![0].map((note: { amount: bigint }) => note.amount)).toEqual([42n * USDC, 41n * USDC])
+  })
+
+  it('reads notes and fees on the recipient RPC only', async () => {
+    const session = await open()
+    await session.balance()
+    await session.terms()
+    await session.withdrawTo(aliasAddress, 10n * USDC)
+    expect(new Set(sdk.scans)).toEqual(new Set([recipientRpc.rpcEndpoint]))
+  })
+
+  it('waits for the index to show the withdrawal before returning, else reports it unknown with its tx', async () => {
+    const session = await open()
+    const index = sdk.notes
+    sdk.partialWithdraw.mockImplementationOnce(async (_inputs, _to, _gross, opts) => {
+      await opts.signMessage(new Uint8Array([1]))
+      return { signature: 'slow-sig' }
+    })
+    vi.useFakeTimers()
+    const result = session.withdrawTo(aliasAddress, 10n * USDC).catch((e) => e)
+    for (let poll = 0; poll < 10; poll++) await vi.advanceTimersByTimeAsync(10_000)
+    expect(await result).toMatchObject({ outcome: 'unknown', tx: 'slow-sig' })
+    expect(sdk.notes).toBe(index)
+  })
+
+  describe('withdrawal outcomes', () => {
+    const fails = (error: unknown, signFirst: boolean) =>
+      sdk.partialWithdraw.mockImplementationOnce(async (_inputs, _to, _gross, opts) => {
+        if (signFirst) await opts.signMessage(new Uint8Array([1]))
+        throw error
+      })
+
+    it.each([
+      ['a final screening refusal', new sdk.RiskQuoteRefusedError(false), 'refused'],
+      ['a screening outage', new sdk.RiskQuoteRefusedError(true), 'failed'],
+      ['an RPC error', new Error('fetch failed'), 'failed'],
+      ['an already spent note', new sdk.UtxoAlreadySpentError('spent'), 'unknown'],
+    ])('maps %s before the owner signed the relay request', async (_, error, outcome) => {
+      fails(error, false)
+      const thrown = await (await open()).withdrawTo(aliasAddress, 10n * USDC).catch((e) => e)
+      expect(thrown).toBeInstanceOf(RailError)
+      expect(thrown.outcome).toBe(outcome)
+    })
+
+    it.each([
+      ['a relay error', new Error('Relay returned 500'), 'unknown', undefined],
+      ['an approval too slow for the relay', new Error('The wallet approval took 290 seconds. NOTHING WAS SUBMITTED and no funds moved. Start the same operation again.'), 'failed', undefined],
+      ['a tx that failed on chain', new sdk.SettlementVerificationError('failed', 'failed', 'failed-sig'), 'failed', 'failed-sig'],
+      ['a tx that landed without an answer', new sdk.SettlementVerificationError('landed', 'landed', 'landed-sig'), 'unknown', 'landed-sig'],
+      ['a tx not landed yet', new sdk.SettlementVerificationError('not landed', 'not-landed', 'late-sig'), 'unknown', 'late-sig'],
+      ['an unresolved outcome', new sdk.SettlementVerificationError('?', 'unknown', null), 'unknown', undefined],
+    ])('maps %s after the owner signed the relay request', async (_, error, outcome, tx) => {
+      fails(error, true)
+      const thrown = await (await open()).withdrawTo(aliasAddress, 10n * USDC).catch((e) => e)
+      expect(thrown).toMatchObject({ outcome, tx })
+    })
+  })
+
+  it('runs one note scan or withdrawal at a time per session', async () => {
+    let inFlight = 0
+    let most = 0
+    sdk.partialWithdraw.mockImplementation(async (_inputs, _to, gross, opts) => {
+      most = Math.max(most, ++inFlight)
+      await opts.signMessage(new Uint8Array([1]))
+      await new Promise((resolve) => setTimeout(resolve, 5))
+      sdk.notes = [sdk.notes[0]! - gross]
+      inFlight--
+      return { signature: 'sig' }
+    })
+    const session = await open()
+    await Promise.all([session.withdrawTo(aliasAddress, 10n * USDC), session.withdrawTo(aliasAddress, 20n * USDC), session.balance()])
+    expect(most).toBe(1)
+  })
+
+  describe('deposit', () => {
+    const depositTx = (loaded: PublicKey, table = CLOAK_TABLE, blockhash = BLOCKHASH.blockhash, program = CLOAK_PROGRAM) => {
+      const instruction = new TransactionInstruction({
+        programId: program,
+        keys: [
+          { pubkey: main, isSigner: true, isWritable: true },
+          { pubkey: loaded, isSigner: false, isWritable: true },
+        ],
+      })
+      const message = new TransactionMessage({ payerKey: main, recentBlockhash: blockhash, instructions: [instruction] })
+      return new VersionedTransaction(message.compileToV0Message([new AddressLookupTableAccount({ key: table, state: lookupState([key(), loaded]) })]))
+    }
+    const sdkDeposits = (build: (blockhash: string) => VersionedTransaction, times = 1) =>
+      sdk.transact.mockImplementationOnce(async (params, opts: { connection: Rpc; signer: Signer }) => {
+        const { value } = await opts.connection.getLatestBlockhash().send()
+        let signature = ''
+        for (let i = 0; i < times; i++) {
+          const tx = build(value.blockhash)
+          const [signatures] = await opts.signer.signTransactions([{ messageBytes: tx.message.serialize(), signatures: {} }])
+          signature = getBase58Decoder().decode(signatures![opts.signer.address]!)
+          sdk.relayed.push(params.externalAmount)
+        }
+        return { signature }
+      })
+    const railAccount = (table = CLOAK_TABLE) => {
+      const account = key()
+      tables[table.toBase58()] = [key(), account]
+      return account
+    }
+    const refusedUnsigned = async (deposit: Promise<string>, message: string) => {
+      await expect(deposit).rejects.toMatchObject({ outcome: 'failed', message: expect.stringContaining(message) })
+      expect(signed).toHaveLength(0)
+      expect(noted).toEqual([])
+      expect(sdk.relayed).toEqual([])
+    }
+
+    beforeEach(() => {
+      sdk.notes = []
+    })
+
+    it('signs a fresh-plan deposit over the owner RPC and records its signature and expiry before it is sent', async () => {
+      const account = railAccount()
+      sdkDeposits((blockhash) => depositTx(account, CLOAK_TABLE, blockhash))
+      const session = await open()
+      const order: string[] = []
+      const recorded = async (s: Signed) => void order.push(`noted ${s.signature} ${s.lastValidBlockHeight} after ${sdk.relayed.length} sent`)
+      expect(await session.deposit(10n * USDC, recorded)).toBe(getBase58Decoder().decode(SIGNATURE))
+      expect(order).toEqual([`noted ${getBase58Decoder().decode(SIGNATURE)} ${BLOCKHASH.lastValidBlockHeight} after 0 sent`])
+      const [params, opts] = sdk.transact.mock.calls[0]!
+      expect(params).toMatchObject({ inputUtxos: [], externalAmount: 10n * USDC, depositor: mainKey.address })
+      expect(opts.connection.endpoint).toBe(ownerRpc.rpcEndpoint)
+      expect(opts).toMatchObject({ relaySupplementalAlt: true, maxRootRetries: 0, chainNoteSalt: 7n, enforceViewingKeyRegistration: false })
+      expect(opts).not.toHaveProperty('affiliateCode')
+      expect(sdk.scans).toEqual([ownerRpc.rpcEndpoint])
+    })
+
+    it('accepts a deposit loading through the relay supplemental table', async () => {
+      const account = railAccount(SUPPLEMENTAL_TABLE)
+      sdkDeposits((blockhash) => depositTx(account, SUPPLEMENTAL_TABLE, blockhash))
+      await expect((await open()).deposit(10n * USDC, onSigned)).resolves.toBeTruthy()
+    })
+
+    it('does not send a deposit whose signature could not be recorded', async () => {
+      sdkDeposits((blockhash) => depositTx(railAccount(), CLOAK_TABLE, blockhash))
+      const failing = async () => {
+        throw new Error('QuotaExceededError')
+      }
+      await expect((await open()).deposit(10n * USDC, failing)).rejects.toMatchObject({ outcome: 'failed', message: 'QuotaExceededError' })
+      expect(sdk.relayed).toEqual([])
+    })
+
+    it('refuses before the owner signs when the plan key already has notes, even ones the index cannot verify yet', async () => {
+      sdk.pending = 1
+      sdkDeposits((blockhash) => depositTx(railAccount(), CLOAK_TABLE, blockhash))
+      await refusedUnsigned((await open()).deposit(10n * USDC, onSigned), 'already has rail notes')
+      expect(sdk.transact).not.toHaveBeenCalled()
+    })
+
+    it('never lets the owner sign a deposit that loads the alias through a Cloak lookup table', async () => {
+      tables[CLOAK_TABLE.toBase58()] = [key(), alias]
+      sdkDeposits((blockhash) => depositTx(alias, CLOAK_TABLE, blockhash))
+      await refusedUnsigned((await open()).deposit(10n * USDC, onSigned), alias.toBase58())
+    })
+
+    it("refuses a deposit that loads the alias's USDC account when only the alias address was kept out", async () => {
+      const [, aliasUsdc] = await walletLinks(aliasAddress)
+      const loaded = new PublicKey(aliasUsdc!)
+      tables[SUPPLEMENTAL_TABLE.toBase58()] = [key(), loaded]
+      sdkDeposits((blockhash) => depositTx(loaded, SUPPLEMENTAL_TABLE, blockhash))
+      await refusedUnsigned((await open()).deposit(10n * USDC, onSigned), aliasUsdc!)
+    })
+
+    it("refuses a lookup table other than Cloak's, and one that cannot be fetched", async () => {
+      const other = key()
+      tables[other.toBase58()] = [key(), key()]
+      sdkDeposits((blockhash) => depositTx(tables[other.toBase58()]![1]!, other, blockhash))
+      await refusedUnsigned((await open()).deposit(10n * USDC, onSigned), other.toBase58())
+      delete tables[CLOAK_TABLE.toBase58()]
+      sdkDeposits((blockhash) => depositTx(key(), CLOAK_TABLE, blockhash))
+      await refusedUnsigned((await open()).deposit(10n * USDC, onSigned), 'not found')
+    })
+
+    it('refuses a deposit built on a blockhash the adapter did not fetch, so its expiry is known', async () => {
+      sdkDeposits(() => depositTx(railAccount(), CLOAK_TABLE, key().toBase58()))
+      await refusedUnsigned((await open()).deposit(10n * USDC, onSigned), 'blockhash')
+    })
+
+    it('refuses to sign anything but the Cloak deposit, such as a throwaway lookup table', async () => {
+      sdkDeposits((blockhash) => depositTx(railAccount(), CLOAK_TABLE, blockhash, SystemProgram.programId))
+      await refusedUnsigned((await open()).deposit(10n * USDC, onSigned), 'Cloak deposit')
+    })
+
+    it('refuses to send a deposit the wallet changed while signing', async () => {
+      sdkDeposits((blockhash) => depositTx(railAccount(), CLOAK_TABLE, blockhash))
+      vi.spyOn(owner, 'signTransaction').mockImplementationOnce(async (tx) => {
+        tx.message.compiledInstructions.push({ programIdIndex: 0, accountKeyIndexes: [], data: new Uint8Array([1]) })
+        return tx
+      })
+      await expect((await open()).deposit(10n * USDC, onSigned)).rejects.toMatchObject({ outcome: 'failed', message: expect.stringContaining('changed') })
+      expect(noted).toEqual([])
+      expect(sdk.relayed).toEqual([])
+    })
+
+    it('signs at most once per deposit and reports a retry as unknown with the first signed tx', async () => {
+      sdkDeposits((blockhash) => depositTx(railAccount(), CLOAK_TABLE, blockhash), 2)
+      await expect((await open()).deposit(10n * USDC, onSigned)).rejects.toMatchObject({ outcome: 'unknown', tx: getBase58Decoder().decode(SIGNATURE) })
+      expect(signed).toHaveLength(1)
+      expect(sdk.relayed).toHaveLength(1)
+    })
+
+    it('treats any failure after the owner signed as unknown, with the signed tx', async () => {
+      sdk.transact.mockImplementationOnce(async (_params, opts: { connection: Rpc; signer: Signer }) => {
+        const { value } = await opts.connection.getLatestBlockhash().send()
+        const tx = depositTx(railAccount(), CLOAK_TABLE, value.blockhash)
+        await opts.signer.signTransactions([{ messageBytes: tx.message.serialize(), signatures: {} }])
+        throw new Error('confirmation timed out')
+      })
+      await expect((await open()).deposit(10n * USDC, onSigned)).rejects.toMatchObject({ outcome: 'unknown', tx: getBase58Decoder().decode(SIGNATURE) })
+    })
+
+    it('maps a screening refusal of the deposit quote, before anything is signed, to refused', async () => {
+      sdk.transact.mockRejectedValueOnce(new sdk.RiskQuoteRefusedError(false))
+      await expect((await open()).deposit(10n * USDC, onSigned)).rejects.toMatchObject({ outcome: 'refused' })
+      expect(signed).toHaveLength(0)
+    })
+  })
+})
+
+function lookupState(addresses: PublicKey[]) {
+  return { deactivationSlot: BigInt('18446744073709551615'), lastExtendedSlot: 0, lastExtendedSlotStartIndex: 0, addresses }
+}

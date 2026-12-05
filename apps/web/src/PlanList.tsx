@@ -1,3 +1,4 @@
+import { RAILS } from './rails.ts'
 import type { usePlans } from './usePlans.ts'
 
 export function PlanList({
@@ -16,8 +17,9 @@ export function PlanList({
   sweep?: boolean
 }) {
   const { busy, format } = flow
-  return flow.plans.map(({ id, ops, next }) => {
+  return flow.plans.map(({ id, ops, rail, next }) => {
     const depositOp = ops.find((op) => op.action.kind === 'deposit')
+    const name = rail ? RAILS[rail].name : 'the rail'
     return (
       <div key={id}>
         <table>
@@ -32,7 +34,7 @@ export function PlanList({
           </tbody>
         </table>
         <p className="status">
-          Plan <code>{id}</code>: back this up. This browser keeps the plan id and the key to its funds in Privacy Cash
+          {name} plan <code>{id}</code>: back this up. This browser keeps the plan id and the key to its funds in {name}{' '}
           comes from {keyOwner}'s signature over it; both are needed.
         </p>
         {needs && next.kind !== 'settle' && <p>{needs}</p>}
@@ -62,9 +64,9 @@ export function PlanList({
           <>
             <p className={next.refused.length > 0 ? 'warn' : ''}>
               {next.refused.length > 0
-                ? `Privacy Cash refused ${next.refused.map((op) => format(op.action.amount)).join(', ')}: that money is still in Privacy Cash under this plan.`
+                ? `${name} refused ${next.refused.map((op) => format(op.action.amount)).join(', ')}: that money is still in ${name} under this plan.`
                 : 'Plan finished.'}{' '}
-              What's left stays in Privacy Cash under this plan.
+              What's left stays in {name} under this plan.
             </p>
             {sweep && flow.idle && (
               <button disabled={busy || needs !== undefined} onClick={() => flow.sweep(id, ops)}>

@@ -75,7 +75,7 @@ export function App() {
       {attested && !main && (
         <section>
           <h2>Connect your wallet</h2>
-          <p>First, this browser checks your wallet, every account it shares and the wallet that funded it (as far back as its last 1,000 transactions) against the few Solana addresses OFAC lists (exact match, no exposure analysis). None of our servers sees your wallet. Privacy Cash's relayer screens deposits on its side. Your wallet only signs the message that creates your private account, the key message of each privacy rail plan, and its own deposits into the rail (funding, and SOL for an exit). It never appears in a trade.</p>
+          <p>First, this browser checks your wallet, every account it shares and the wallet that funded it (as far back as its last 1,000 transactions) against the few Solana addresses OFAC lists (exact match, no exposure analysis). None of our servers sees your wallet. Privacy Cash's relayer screens deposits on its side, Cloak's relay each withdrawal. Your wallet only signs the message that creates your private account, the key message of each privacy rail plan, and its own deposits into the rail (funding, and SOL for an exit), and with Cloak the plan's key registration and each withdrawal request. It never appears in a trade.</p>
           {wallets.length === 0 && <p>No Solana wallet found in this browser.</p>}
           {wallets.map((wallet) => (
             <button
@@ -112,7 +112,7 @@ export function App() {
       {main && funder && alias && (
         <>
           <Suspense fallback={<section>Loading the privacy rail…</section>}>
-            <Fund main={main} alias={alias.address} />
+            <Fund main={main} aliasSigner={alias} />
           </Suspense>
           <Trade main={main} funder={funder} alias={alias} />
           <Suspense fallback={<section>Loading the privacy rail…</section>}>

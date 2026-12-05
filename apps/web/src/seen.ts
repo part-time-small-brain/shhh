@@ -1,8 +1,11 @@
-import { discriminator, POOL_PROGRAM, USDC_MINT } from '@nameless/sdk'
+import { ata, discriminator, POOL_PROGRAM, USDC_MINT } from '@nameless/sdk'
 import { type Address, address, type createSolanaRpc, getBase58Encoder, type Signature } from '@solana/kit'
 import { short, sol, usd } from './format.ts'
 
-const PRIVACY_CASH = address('9fhQBbumKEFuXtMBDw8AaQyAjCorLGJQiS3skWZdQyQD')
+const RAIL_PROGRAMS = new Map<Address, string>([
+  [address('9fhQBbumKEFuXtMBDw8AaQyAjCorLGJQiS3skWZdQyQD'), 'Privacy Cash'],
+  [address('zh1eLd6rSphLejbFfJEneUwzHRfMKxgzrgkfwA6qRkW'), 'Cloak'],
+])
 const CAP = 300
 const BATCH = 10
 const HOUR = 3_600_000
@@ -35,9 +38,10 @@ export function summarize(tx: SeenTx): string {
   if (tx.touchesPoolAccount) return 'Other transaction touching its nameless pool account'
   const moved = tx.usdc !== 0n ? usd(size(tx.usdc)) : tx.lamports !== 0n ? sol(size(tx.lamports)) : undefined
   const out = tx.usdc !== 0n ? tx.usdc < 0n : tx.lamports < 0n
-  if (tx.programs.includes(PRIVACY_CASH)) {
-    if (!moved) return 'Used Privacy Cash'
-    return out ? `Deposited ${moved} into Privacy Cash` : `Received ${moved} from Privacy Cash`
+  const rail = tx.programs.map((program) => RAIL_PROGRAMS.get(program)).find(Boolean)
+  if (rail) {
+    if (!moved) return `Used ${rail}`
+    return out ? `Deposited ${moved} into ${rail}` : `Received ${moved} from ${rail}`
   }
   if (tx.programs.includes(POOL_PROGRAM)) {
     if (tx.usdc < 0n) return `Deposited ${usd(-tx.usdc)} into the nameless pool`
@@ -73,10 +77,12 @@ export function walletSince(account: History): number | undefined {
   return Math.min(Date.now(), ...account.txs.map((tx) => tx.at!)) - HOUR
 }
 
-function railHop(from: History, to: History): boolean {
-  const deposits = from.txs.filter((tx) => !tx.failed && tx.programs.includes(PRIVACY_CASH) && (tx.usdc < 0n || (tx.usdc === 0n && tx.lamports < 0n)))
-  const receipts = to.txs.filter((tx) => !tx.failed && tx.programs.includes(PRIVACY_CASH) && (tx.usdc > 0n || tx.lamports > 0n))
-  return deposits.some((deposit) => receipts.some((receipt) => receipt.at! >= deposit.at! && receipt.at! - deposit.at! < HOUR))
+function railHop(from: History, to: History): string | undefined {
+  return [...RAIL_PROGRAMS].find(([program]) => {
+    const deposits = from.txs.filter((tx) => !tx.failed && tx.programs.includes(program) && (tx.usdc < 0n || (tx.usdc === 0n && tx.lamports < 0n)))
+    const receipts = to.txs.filter((tx) => !tx.failed && tx.programs.includes(program) && (tx.usdc > 0n || tx.lamports > 0n))
+    return deposits.some((deposit) => receipts.some((receipt) => receipt.at! >= deposit.at! && receipt.at! - deposit.at! < HOUR))
+  })?.[1]
 }
 
 export function verdict(wallet: History, account: History, shared: readonly string[]): { level: 'green' | 'yellow' | 'red'; text: string } {
@@ -94,9 +100,8 @@ export function verdict(wallet: History, account: History, shared: readonly stri
     unreadable > 0 && `${unreadable} transaction${unreadable === 1 ? '' : 's'} could not be read`,
     undated > 0 && `${undated} transaction${undated === 1 ? ' has' : 's have'} no time, so timing could not be checked`,
   ].filter(Boolean)
-  if (undated === 0 && (railHop(wallet, account) || railHop(account, wallet))) {
-    gaps.push('a Privacy Cash deposit on one side and a Privacy Cash receipt on the other are less than an hour apart, so timing can link them')
-  }
+  const hop = undated === 0 ? (railHop(wallet, account) ?? railHop(account, wallet)) : undefined
+  if (hop) gaps.push(`a ${hop} deposit on one side and a ${hop} receipt on the other are less than an hour apart, so timing can link them`)
   if (gaps.length) return { level: 'yellow', text: `No link in what we read, but ${gaps.join(', ')}: this is not a clean result.` }
   return {
     level: 'green',
@@ -109,10 +114,17 @@ type Rpc = ReturnType<typeof createSolanaRpc>
 const fetchTx = (rpc: Rpc, signature: Signature) => rpc.getTransaction(signature, { encoding: 'json', maxSupportedTransactionVersion: 1, commitment: 'confirmed' }).send()
 type Loaded = NonNullable<Awaited<ReturnType<typeof fetchTx>>>
 
-export async function history(rpc: Rpc, owner: Address, since?: number): Promise<History> {
-  const listed = await rpc.getSignaturesForAddress(owner, { limit: CAP + 1, commitment: 'confirmed' }).send()
+async function signatures(rpc: Rpc, account: Address, since: number | undefined) {
+  const listed = await rpc.getSignaturesForAddress(account, { limit: CAP + 1, commitment: 'confirmed' }).send()
   const checked = listed.slice(0, CAP)
   const reachesSince = since !== undefined && checked.some((entry) => entry.blockTime !== null && Number(entry.blockTime) * 1000 < since)
+  return { checked, complete: listed.length <= CAP || reachesSince }
+}
+
+export async function history(rpc: Rpc, owner: Address, since?: number): Promise<History> {
+  const lists = await Promise.all([owner, await ata(owner, USDC_MINT)].map((account) => signatures(rpc, account, since)))
+  const merged = new Map(lists.flatMap((list) => list.checked).map((entry) => [entry.signature, entry]))
+  const checked = [...merged.values()].sort((a, b) => Number(b.blockTime ?? 0n) - Number(a.blockTime ?? 0n))
   const txs: SeenTx[] = []
   let unreadable = 0
   for (let at = 0; at < checked.length; at += BATCH) {
@@ -125,7 +137,7 @@ export async function history(rpc: Rpc, owner: Address, since?: number): Promise
       else txs.push(read(batch[i]!.signature, owner, tx))
     })
   }
-  return { txs, complete: listed.length <= CAP || reachesSince, unreadable }
+  return { txs, complete: lists.every((list) => list.complete), unreadable }
 }
 
 function read(signature: string, owner: Address, tx: Loaded): SeenTx {

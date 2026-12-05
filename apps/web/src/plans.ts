@@ -1,4 +1,4 @@
-import type { Op, RailToken } from '@nameless/rails'
+import type { Op, RailId, RailToken } from '@nameless/rails'
 import { getBase16Decoder } from '@solana/kit'
 import { sol, usd } from './format.ts'
 
@@ -8,7 +8,8 @@ export type Step =
   | { kind: 'withdraw'; op: Op; waitMs: number }
   | { kind: 'finished'; refused: Op[] }
 
-const LAMPORTS_FOR_DEPOSIT = 2_000_000n
+const LAMPORTS_FOR_DEPOSIT: Record<RailId, bigint> = { 'privacy-cash': 2_000_000n, cloak: 4_000_000n }
+const CREATES_USDC_ACCOUNT: Record<RailId, boolean> = { 'privacy-cash': true, cloak: false }
 
 export function byPlan(ops: readonly Op[]): Map<string, Op[]> {
   const plans = new Map<string, Op[]>()
@@ -35,6 +36,40 @@ export function nextStep(plan: readonly Op[], now: number): Step {
   return { kind: 'finished', refused: withdrawals.filter((op) => op.state === 'refused') }
 }
 
+function depositOf(plan: readonly Op[]) {
+  const action = plan.find((op) => op.action.kind === 'deposit')?.action
+  return action?.kind === 'deposit' ? action : undefined
+}
+
+export function railOf(plan: readonly Op[]): RailId | undefined {
+  const deposit = depositOf(plan)
+  return deposit && (deposit.rail ?? 'privacy-cash')
+}
+
+export function recordedRail(plan: readonly Op[], ownerHash: string): RailId {
+  const deposit = depositOf(plan)
+  if (deposit?.ownerHash !== ownerHash) throw new Error('this plan was started from a different wallet: connect that wallet to continue it')
+  return deposit.rail ?? 'privacy-cash'
+}
+
+export function fundingRefusal(rail: RailId, aliasHasUsdcAccount: boolean): string | undefined {
+  if (CREATES_USDC_ACCOUNT[rail] || aliasHasUsdcAccount) return undefined
+  return "Cloak does not create your private account's USDC account and your wallet must not: set it up below first"
+}
+
+export function usdcAccountSetup(
+  rail: RailId,
+  aliasHasUsdcAccount: boolean,
+  aliasHasPoolAccount: boolean,
+): 'ready' | 'sponsor' | 'fund-through-privacy-cash' {
+  if (CREATES_USDC_ACCOUNT[rail] || aliasHasUsdcAccount) return 'ready'
+  return aliasHasPoolAccount ? 'fund-through-privacy-cash' : 'sponsor'
+}
+
+export function relayerCreatesAccount(picked: RailId, openPlans: readonly (RailId | undefined)[]): boolean {
+  return [picked, ...openPlans].every((rail) => rail === undefined || CREATES_USDC_ACCOUNT[rail])
+}
+
 export function expectedLeft(plan: readonly Op[]): bigint {
   return plan.reduce((left, op) => (op.state === 'done' && op.claim ? left + op.claim.delta : left), 0n)
 }
@@ -44,9 +79,9 @@ export async function ownerHash(plan: string, owner: string): Promise<string> {
   return getBase16Decoder().decode(new Uint8Array(digest))
 }
 
-export function depositShortfall(deposit: bigint, token: RailToken, wallet: { lamports: bigint; usdc: bigint }): string | undefined {
+export function depositShortfall(deposit: bigint, token: RailToken, rail: RailId, wallet: { lamports: bigint; usdc: bigint }): string | undefined {
   if (token === 'USDC' && wallet.usdc < deposit) return `the depositing wallet holds ${usd(wallet.usdc)} USDC, less than the ${usd(deposit)} deposit`
-  const lamports = LAMPORTS_FOR_DEPOSIT + (token === 'SOL' ? deposit : 0n)
+  const lamports = LAMPORTS_FOR_DEPOSIT[rail] + (token === 'SOL' ? deposit : 0n)
   if (wallet.lamports < lamports) return `the depositing wallet needs at least ${sol(lamports)} for the deposit`
   return undefined
 }

@@ -7,7 +7,7 @@ import { RailError } from './rail.ts'
 let dbCount = 0
 const freshName = () => `journal-${dbCount++}`
 const planned = (id: string, amount = 400_000_000n): Op => ({ id, atMs: 0, action: { kind: 'withdraw', amount }, state: 'planned' })
-const deposit = (id: string): Op => ({ id, atMs: 0, action: { kind: 'deposit', amount: 500_000_000n, plan: 'plan-1', ownerHash: 'f00d' }, state: 'planned' })
+const deposit = (id: string): Op => ({ id, atMs: 0, action: { kind: 'deposit', amount: 500_000_000n, plan: 'plan-1', rail: 'privacy-cash', ownerHash: 'f00d' }, state: 'planned' })
 const GROSS = 401_809_149n
 const claim = { railBalance: 1_000_000_000n, delta: -GROSS }
 const SIGNED = { signature: '5'.repeat(88), lastValidBlockHeight: 1_000 }

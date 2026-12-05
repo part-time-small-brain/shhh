@@ -1,9 +1,10 @@
-import { discriminator, POOL_PROGRAM, USDC_MINT } from '@nameless/sdk'
+import { ata, discriminator, POOL_PROGRAM, USDC_MINT } from '@nameless/sdk'
 import { type Address, address, getBase58Decoder } from '@solana/kit'
 import { describe, expect, it } from 'vitest'
 import { type History, history, linkedSignatures, type SeenTx, summarize, touching, verdict, walletSince, withLiquidations } from './seen.ts'
 
 const PRIVACY_CASH = address('9fhQBbumKEFuXtMBDw8AaQyAjCorLGJQiS3skWZdQyQD')
+const CLOAK = address('zh1eLd6rSphLejbFfJEneUwzHRfMKxgzrgkfwA6qRkW')
 const WSOL = address('So11111111111111111111111111111111111111112')
 const MAIN = address('97rSMQUukMDjA7PYErccyx7ZxbHvSDaeXp2ig5BwSrTf')
 const ALIAS = address('9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM')
@@ -25,13 +26,13 @@ type Fake = {
   at?: number
 }
 
-function rpcWith(owner: Address, txs: Fake[], fetched: string[] = []) {
+function rpcWith(owner: Address, txs: Fake[], fetched: string[] = [], listed: Address[] = []) {
   const send = <T>(value: T) => ({ send: async () => value })
   const entries = txs.map((tx, i) => ({ signature: tx.sig ?? `sig${i}`, blockTime: BigInt(tx.at ?? 1_700_000_000 - i) }))
   return {
     getSignaturesForAddress: (asked: Address, { limit }: { limit: number }) => {
-      expect(asked).toBe(owner)
-      return send(entries.slice(0, limit))
+      listed.push(asked)
+      return send(entries.filter((_, i) => [...txs[i]!.keys, ...(txs[i]!.loaded ?? [])].includes(asked)).slice(0, limit))
     },
     getTransaction: (signature: string) => {
       fetched.push(signature)
@@ -127,6 +128,32 @@ describe('what the chain sees', () => {
     const later = await history(rpcWith(ALIAS, [{ keys: [RELAYER, ALIAS, PRIVACY_CASH], program: PRIVACY_CASH, lamports: [0, 10_000_000], at: 1_000 + 7_200 }]), ALIAS)
     expect(verdict(wallet, soon, [])).toMatchObject({ level: 'yellow', text: expect.stringContaining('less than an hour apart') })
     expect(verdict(wallet, later, []).level).toBe('green')
+  })
+
+  it("finds a Cloak receipt that names only the private account's USDC account, turns yellow on the hop, and lists a tx naming both accounts once", async () => {
+    const VAULT_AUTHORITY = address('Vote111111111111111111111111111111111111111')
+    const mainUsdc = await ata(MAIN, USDC_MINT)
+    const aliasUsdc = await ata(ALIAS, USDC_MINT)
+    const deposit: Fake = { keys: [MAIN, mainUsdc, CLOAK], program: CLOAK, balances: [[MAIN, USDC_MINT, '10000000', '0'], [VAULT_AUTHORITY, USDC_MINT, '0', '10000000']], at: 1_000 }
+    const receipt: Fake = { keys: [RELAYER, aliasUsdc, CLOAK], program: CLOAK, balances: [[VAULT_AUTHORITY, USDC_MINT, '10000000', '4550000'], [ALIAS, USDC_MINT, '0', '5000000']], at: 1_060 }
+    const naming: Fake = { keys: [RELAYER, ALIAS, aliasUsdc, POOL_PROGRAM], program: POOL_PROGRAM, at: 1_200 }
+    const listed: Address[] = []
+    const wallet = await history(rpcWith(MAIN, [deposit]), MAIN)
+    const account = await history(rpcWith(ALIAS, [naming, receipt], [], listed), ALIAS)
+    expect(listed).toEqual([ALIAS, aliasUsdc])
+    expect(account.txs.map((tx) => tx.signature)).toEqual(['sig0', 'sig1'])
+    expect(summarize(account.txs[1]!)).toBe('Received $5.00 from Cloak')
+    expect(verdict(wallet, account, [])).toMatchObject({ level: 'yellow', text: expect.stringContaining('a Cloak deposit on one side') })
+    const viaPrivacyCash = await history(rpcWith(ALIAS, [{ ...receipt, keys: [RELAYER, aliasUsdc, PRIVACY_CASH], program: PRIVACY_CASH }]), ALIAS)
+    expect(verdict(wallet, viaPrivacyCash, []).level).toBe('green')
+  })
+
+  it("calls the history incomplete when the private account's USDC account has more transactions than the cap", async () => {
+    const aliasUsdc = await ata(ALIAS, USDC_MINT)
+    const many = Array.from({ length: 301 }, (): Fake => ({ keys: [RELAYER, aliasUsdc, CLOAK], program: CLOAK }))
+    const account = await history(rpcWith(ALIAS, many), ALIAS)
+    expect(account.txs).toHaveLength(300)
+    expect(account.complete).toBe(false)
   })
 
   it("reads the wallet back to an hour before the private account began, so a funding deposit just past the cap is not missed", async () => {
@@ -227,6 +254,8 @@ describe('what the chain sees', () => {
     ['SOL gas arriving', { programs: [PRIVACY_CASH], lamports: 10_000_000n }, 'Received 0.01 SOL from Privacy Cash'],
     ['the wallet SOL deposit', { programs: [PRIVACY_CASH], lamports: -30_005_000n }, 'Deposited 0.030005 SOL into Privacy Cash'],
     ['a rail call that moved nothing for this side', { programs: [PRIVACY_CASH] }, 'Used Privacy Cash'],
+    ['a Cloak deposit', { programs: [CLOAK], usdc: -10_000_000n }, 'Deposited $10.00 into Cloak'],
+    ['a Cloak withdrawal arriving', { programs: [CLOAK], usdc: 9_500_000n }, 'Received $9.50 from Cloak'],
     ['a pool deposit', { programs: [POOL_PROGRAM], usdc: -400_000_000n }, 'Deposited $400.00 into the nameless pool'],
     ['a pool withdrawal', { programs: [POOL_PROGRAM], usdc: 380_000_000n }, 'Withdrew $380.00 from the nameless pool'],
     ['a trade', { programs: [POOL_PROGRAM] }, 'Traded or updated its nameless pool account'],

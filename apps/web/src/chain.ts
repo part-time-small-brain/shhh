@@ -34,7 +34,11 @@ import type { MainWallet } from './wallet.ts'
 
 export const aliasRpc = createSolanaRpc(ALIAS_RPC_URL)
 const LOOKUP_TABLE_PROGRAM = address('AddressLookupTab1e1111111111111111111111111')
-const RAIL_LOOKUP_TABLE = address('HEN49U2ySJ85Vc78qprSW9y6mFDhs1NczRxyppNHjofe')
+const RAIL_LOOKUP_TABLES = [
+  'HEN49U2ySJ85Vc78qprSW9y6mFDhs1NczRxyppNHjofe',
+  '329p1x7iBASenvrerfEcBML4irzJph7dCbCR6yRemAxz',
+  'DJMC2S5QoQU7aXMYpFcAtTbw1i2aCKjAdhAhzJdm9b7A',
+].map(address)
 const CONFIRM_POLL_MS = 1_000
 
 const bytes = (data: readonly [string, string]) => Uint8Array.from(atob(data[0]), (char) => char.charCodeAt(0))
@@ -121,12 +125,16 @@ export function snapshotReader(alias: Address, phoenix: PhoenixAccounts) {
 }
 
 export async function lookupTables(tables: Address[]): Promise<Record<Address, Address[]>> {
-  if (tables.some((table) => table !== RAIL_LOOKUP_TABLE)) throw new Error("the private account only loads accounts through the rail's lookup table")
+  if (tables.some((table) => !RAIL_LOOKUP_TABLES.includes(table))) throw new Error("the private account only loads accounts through the rails' lookup tables")
   const { AddressLookupTableAccount } = await import('@solana/web3.js')
-  const { value } = await aliasRpc.getAccountInfo(RAIL_LOOKUP_TABLE, { encoding: 'base64' }).send()
-  if (value?.owner !== LOOKUP_TABLE_PROGRAM) throw new Error(`lookup table ${RAIL_LOOKUP_TABLE} not found`)
-  const { addresses } = AddressLookupTableAccount.deserialize(bytes(value.data))
-  return { [RAIL_LOOKUP_TABLE]: addresses.map((key) => address(key.toBase58())) }
+  const { value } = await aliasRpc.getMultipleAccounts(tables, { encoding: 'base64' }).send()
+  return Object.fromEntries(
+    tables.map((table, i) => {
+      const account = value[i]
+      if (account?.owner !== LOOKUP_TABLE_PROGRAM) throw new Error(`lookup table ${table} not found`)
+      return [table, AddressLookupTableAccount.deserialize(bytes(account.data)).addresses.map((key) => address(key.toBase58()))]
+    }),
+  )
 }
 
 export async function assertFreshExit(wallet: Address, main: MainWallet, funder: Funder, alias: Address): Promise<void> {

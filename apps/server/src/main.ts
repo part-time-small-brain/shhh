@@ -2,7 +2,7 @@ import { createServer } from 'node:http'
 import { loadPhoenixAccounts, type PhoenixAccounts, poolKeys, type UserAccount, userAccount } from '@nameless/sdk'
 import { type Address, address, createKeyPairSignerFromBytes, createSolanaRpc, createSolanaRpcSubscriptions } from '@solana/kit'
 import { type Clients, rpcChain, watchUsers } from './chain.ts'
-import { crowdTracker } from './crowd.ts'
+import { CLOAK_USDC_VAULT, crowdTracker, PRIVACY_CASH_USDC_VAULT } from './crowd.ts'
 import { handler, sponsoring } from './http.ts'
 import { tick } from './liquidator.ts'
 import { koraClient, sponsorService } from './sponsor.ts'
@@ -63,15 +63,17 @@ const clients = rpcUrl
       rpcSubscriptions: createSolanaRpcSubscriptions(process.env.WS_URL ?? rpcUrl.replace(/^http/, 'ws')),
     }
   : undefined
-const crowd = clients && process.env.WEB_ORIGIN ? crowdTracker(clients) : undefined
+const crowds = clients && process.env.WEB_ORIGIN
+  ? { 'privacy-cash': crowdTracker(clients, PRIVACY_CASH_USDC_VAULT), cloak: crowdTracker(clients, CLOAK_USDC_VAULT) }
+  : undefined
 
-async function followCrowd() {
+async function followCrowd(rail: string, crowd: ReturnType<typeof crowdTracker>) {
   for (;;) {
     try {
-      await crowd!.refresh()
-      log('crowd-refreshed', { deposits: crowd!.deposits().length })
+      await crowd.refresh()
+      log('crowd-refreshed', { rail, deposits: crowd.deposits().length })
     } catch (error) {
-      log('crowd-failed', { error: error instanceof Error ? error.message : String(error) })
+      log('crowd-failed', { rail, error: error instanceof Error ? error.message : String(error) })
     }
     await new Promise((resolve) => setTimeout(resolve, CROWD_REFRESH_MS))
   }
@@ -80,7 +82,7 @@ async function followCrowd() {
 function startServer() {
   let sponsor: Awaited<ReturnType<typeof connectSponsor>> | undefined
   const env = process.env
-  createServer(handler(env, { sponsor: () => sponsor, crowd, phoenix })).listen(port)
+  createServer(handler(env, { sponsor: () => sponsor, crowds, phoenix })).listen(port)
   if (sponsoring(env)) void connectSponsor().then((ready) => (sponsor = ready))
   log('server-started', { port, sponsor: sponsoring(env), geofence: env.COUNTRY_HEADER ?? 'off' })
 }
@@ -108,7 +110,7 @@ async function startLiquidator(clients: Clients, secret: string) {
 
 startServer()
 
-if (crowd) void followCrowd()
+for (const [rail, crowd] of Object.entries(crowds ?? {})) void followCrowd(rail, crowd)
 const secret = process.env.LIQUIDATOR_KEYPAIR
 if (clients && secret) {
   startLiquidator(clients, secret).catch((error: unknown) => {

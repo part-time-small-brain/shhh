@@ -103,6 +103,13 @@ Sources for each row are in the per-rail sections below.
 * **Audits:** "built from independently audited code plus subsequent fixes" (auditor not named in the fetched page) [U].
 * **Anonymity set:** last 1,000 txs spanned 829 h, so **~29 tx/day** [V: my RPC sample]. Small. Not on DefiLlama.
 * **Gotchas:** mainnet only; small anonymity set; first proof downloads the circuit bundle from GCS; on first use a wallet must sign twice (determinism check).
+* **Integration notes (2026-12-05, `@cloak.dev/sdk` 0.2.23, `packages/rails/src/cloak.ts`)** [V: SDK source, mainnet reads]:
+  * USDC pool `CtnHAR6…`, vault `9rgTvN6BYFcaYLKYA2XqKuTiKQ24wgenLg6HWdF4kuA1` (owner = vault authority PDA `HS4QMJB…`), held 1,411 USDC. Fee from `PoolConfig`: 0.45 USDC + 0.3%. Relay `/health` lists ALT `329p1x7…` and supplemental ALT `DJMC2S5…` (the relay extends it with each SPL depositor's ATA and nullifier PDAs).
+  * Relay origin, RPC (no localhost) and circuit host (`storage.googleapis.com/cloak-circuits/circuits/0.2.0`, digests pinned) are fixed in the build; a browser can't serve the circuits from our origin.
+  * Withdrawals and sends carry a relay request signed by the wallet (`CLOAK_RELAY_REQUEST_AUTH_V1\n/transact\n<program>\n<uuid>\n<unix s>\n<sha256 hex>`, valid 300 s); viewing-key registration signs `CLOAK_VIEWING_KEY_REGISTER\n<wallet>\n<uuid>\n<nk hex>`. The withdrawal risk quote asks the relay with `wallet` and `recipient`, so Cloak (and its screening provider) sees both.
+  * Deposits: the wallet signs and sends itself; the SDK re-signs on blockhash expiry or transport errors and falls back to a depositor-signed throwaway ALT if the relay's fails. The depositor pays rent for the risk-nonce PDA (890,880 lamports) and two nullifier PDAs (897,840 each).
+  * 11 of 11 sampled USDC withdrawals paid recipients whose token account already existed and none included the ATA program: the relay most likely doesn't create the recipient's USDC account.
+  * Every withdrawal tx has an Ed25519 instruction verifying a relay quote (42-byte message: tag 1, u64 slot, 32 bytes, 1 byte). The 32 bytes are not any account of the tx, nor raw/SHA-256/BLAKE3 of the depositor or recipient in one sample: unexplained, checked again in R5.
 
 ### 2.3 Umbra → "Nimbus" V2 ⭐ (strongest in-pool privacy, most friction)
 

@@ -1,9 +1,9 @@
 import type { Connection, SignatureStatus } from '@solana/web3.js'
-import { RailError, type Signed } from './rail.ts'
+import { RailError, type RailId, type Signed } from './rail.ts'
 
 type OpState = 'planned' | 'submitting' | 'done' | 'refused' | 'failed' | 'unknown'
 
-type OpAction = { kind: 'deposit'; amount: bigint; plan: string; ownerHash: string } | { kind: 'withdraw'; amount: bigint }
+type OpAction = { kind: 'deposit'; amount: bigint; plan: string; rail?: RailId; ownerHash: string } | { kind: 'withdraw'; amount: bigint }
 
 interface Claim {
   railBalance: bigint

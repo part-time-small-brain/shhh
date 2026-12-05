@@ -43,8 +43,8 @@ export function Seen({ main, alias, ownerRpc }: { main: Address; alias: Address;
       <p>
         Your wallet's history is read on your wallet's RPC and your private account's on its own, so no provider gets both
         addresses from this panel. The check covers your private account's whole history and your wallet's back to an hour
-        before it, up to 300 transactions each. Both RPCs must keep full history: one that drops old transactions makes this
-        check look more complete than it is.
+        before it, up to 300 transactions each for the address and for its USDC account. Both RPCs must keep full history:
+        one that drops old transactions makes this check look more complete than it is.
       </p>
       <button disabled={busy} onClick={() => void look()}>
         Look
@@ -57,8 +57,8 @@ export function Seen({ main, alias, ownerRpc }: { main: Address; alias: Address;
           <h3>Anyone looking at your private account sees</h3>
           <Lines txs={view.account.txs} />
           <p>
-            Your private account's collateral and positions are public in the pool program. Privacy Cash deposits are
-            labelled by analytics firms, and amounts plus timing can still narrow who you are in a small crowd.
+            Your private account's collateral and positions are public in the pool program. Privacy Cash and Cloak
+            deposits are labelled by analytics firms, and amounts plus timing can still narrow who you are in a small crowd.
           </p>
         </>
       )}

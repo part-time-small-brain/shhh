@@ -1,6 +1,6 @@
 import type { Op } from '@nameless/rails'
 import { describe, expect, it } from 'vitest'
-import { byPlan, depositShortfall, expectedLeft, nextStep, ownerHash } from './plans.ts'
+import { byPlan, depositShortfall, expectedLeft, fundingRefusal, nextStep, ownerHash, railOf, recordedRail, relayerCreatesAccount, usdcAccountSetup } from './plans.ts'
 
 const MINUTE = 60_000
 const T = 1_765_000_000_000
@@ -8,7 +8,7 @@ const USDC = 1_000_000n
 const deposit = (state: Op['state'], extra: Partial<Op> = {}): Op => ({
   id: 'p:deposit',
   atMs: 0,
-  action: { kind: 'deposit', amount: 100n * USDC, plan: 'p', ownerHash: 'h' },
+  action: { kind: 'deposit', amount: 100n * USDC, plan: 'p', rail: 'privacy-cash', ownerHash: 'h' },
   state,
   ...extra,
 })
@@ -79,6 +79,60 @@ describe('byPlan', () => {
   })
 })
 
+describe('railOf', () => {
+  it("reads a plan's rail from its deposit op, whatever rail is picked now, so a reload resumes on the right one", () => {
+    const cloakDeposit = deposit('done', { action: { kind: 'deposit', amount: 100n * USDC, plan: 'p', rail: 'cloak', ownerHash: 'h' } })
+    expect(railOf([chunk(0, 5, 'planned'), cloakDeposit])).toBe('cloak')
+    expect(railOf([deposit('planned'), chunk(0, 5, 'planned')])).toBe('privacy-cash')
+    expect(railOf([chunk(0, 5, 'planned')])).toBeUndefined()
+  })
+
+  it('reads a deposit op saved before rails were recorded as Privacy Cash, the only rail then', () => {
+    expect(railOf([deposit('done', { action: { kind: 'deposit', amount: 100n * USDC, plan: 'p', ownerHash: 'h' } })])).toBe('privacy-cash')
+  })
+})
+
+describe('recordedRail', () => {
+  const cloakDeposit = deposit('done', { action: { kind: 'deposit', amount: 100n * USDC, plan: 'p', rail: 'cloak', ownerHash: 'h' } })
+  const unrecorded = deposit('done', { action: { kind: 'deposit', amount: 100n * USDC, plan: 'p', ownerHash: 'h' } })
+
+  it('reopens the rail the deposit recorded, and Privacy Cash for a plan saved before rails were recorded', () => {
+    expect(recordedRail([chunk(0, 5, 'planned'), cloakDeposit], 'h')).toBe('cloak')
+    expect(recordedRail([unrecorded, chunk(0, 5, 'planned')], 'h')).toBe('privacy-cash')
+  })
+
+  it('refuses a plan started from another wallet, or one with no deposit op', () => {
+    expect(() => recordedRail([cloakDeposit], 'other')).toThrow('different wallet')
+    expect(() => recordedRail([chunk(0, 5, 'planned')], 'h')).toThrow('different wallet')
+  })
+})
+
+describe('usdcAccountSetup', () => {
+  it('lets the sponsor create the account only for a fresh private account on a rail whose relayer does not', () => {
+    expect(usdcAccountSetup('cloak', false, false)).toBe('sponsor')
+    expect(usdcAccountSetup('cloak', false, true)).toBe('fund-through-privacy-cash')
+    expect(usdcAccountSetup('cloak', true, true)).toBe('ready')
+    expect(usdcAccountSetup('privacy-cash', false, false)).toBe('ready')
+  })
+})
+
+describe('fundingRefusal', () => {
+  it('refuses Cloak funding until the private account has a USDC account, never Privacy Cash, whose relayer creates it', () => {
+    expect(fundingRefusal('cloak', false)).toContain('set it up below first')
+    expect(fundingRefusal('cloak', true)).toBeUndefined()
+    expect(fundingRefusal('privacy-cash', false)).toBeUndefined()
+  })
+})
+
+describe('relayerCreatesAccount', () => {
+  it('lets the relayer create the destination account only for Privacy Cash, and not while any Cloak exit plan is open', () => {
+    expect(relayerCreatesAccount('privacy-cash', [])).toBe(true)
+    expect(relayerCreatesAccount('privacy-cash', ['privacy-cash', undefined])).toBe(true)
+    expect(relayerCreatesAccount('cloak', [])).toBe(false)
+    expect(relayerCreatesAccount('privacy-cash', ['privacy-cash', 'cloak'])).toBe(false)
+  })
+})
+
 describe('expectedLeft', () => {
   it('counts only what moved, so an empty rail read cannot pass for a drained plan', () => {
     const moved = (delta: bigint) => ({ claim: { railBalance: 0n, delta, at: T } })
@@ -109,17 +163,22 @@ describe('depositShortfall', () => {
   const enough = { lamports: 2_000_000n, usdc: 100n * USDC }
 
   it('allows a wallet holding exactly the deposit and 0.002 SOL', () => {
-    expect(depositShortfall(100n * USDC, 'USDC', enough)).toBeUndefined()
+    expect(depositShortfall(100n * USDC, 'USDC', 'privacy-cash', enough)).toBeUndefined()
   })
 
   it('refuses one unit of USDC or one lamport short', () => {
-    expect(depositShortfall(100n * USDC + 1n, 'USDC', enough)).toContain('less than')
-    expect(depositShortfall(100n * USDC, 'USDC', { ...enough, lamports: 1_999_999n })).toContain('0.002 SOL')
+    expect(depositShortfall(100n * USDC + 1n, 'USDC', 'privacy-cash', enough)).toContain('less than')
+    expect(depositShortfall(100n * USDC, 'USDC', 'privacy-cash', { ...enough, lamports: 1_999_999n })).toContain('0.002 SOL')
   })
 
   it('needs a SOL deposit on top of the 0.002 SOL, and no USDC', () => {
     const sol = 30_000_000n
-    expect(depositShortfall(sol, 'SOL', { lamports: 32_000_000n, usdc: 0n })).toBeUndefined()
-    expect(depositShortfall(sol, 'SOL', { lamports: 31_999_999n, usdc: 100n * USDC })).toContain('0.032 SOL')
+    expect(depositShortfall(sol, 'SOL', 'privacy-cash', { lamports: 32_000_000n, usdc: 0n })).toBeUndefined()
+    expect(depositShortfall(sol, 'SOL', 'privacy-cash', { lamports: 31_999_999n, usdc: 100n * USDC })).toContain('0.032 SOL')
+  })
+
+  it("keeps 0.004 SOL for a Cloak deposit, which pays rent for the rail's own accounts", () => {
+    expect(depositShortfall(100n * USDC, 'USDC', 'cloak', enough)).toContain('0.004 SOL')
+    expect(depositShortfall(100n * USDC, 'USDC', 'cloak', { ...enough, lamports: 4_000_000n })).toBeUndefined()
   })
 })

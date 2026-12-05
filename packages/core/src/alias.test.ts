@@ -139,6 +139,40 @@ describe('alias as a rail owner', () => {
     }
   })
 
+  describe("Cloak's requests", () => {
+    const NONCE = '3f2c8a4e-9b1d-4c7e-8a2f-6d5e4c3b2a19'
+    const HEX = 'ab'.repeat(32)
+    const CLOAK = 'zh1eLd6rSphLejbFfJEneUwzHRfMKxgzrgkfwA6qRkW'
+    const text = (value: string) => new TextEncoder().encode(value)
+    const registration = (account: string) => text(`CLOAK_VIEWING_KEY_REGISTER\n${account}\n${NONCE}\n${HEX}`)
+    const request = (endpoint = '/transact', program = CLOAK) => text(`CLOAK_RELAY_REQUEST_AUTH_V1\n${endpoint}\n${program}\n${NONCE}\n1796450000\n${HEX}`)
+
+    it('signs the viewing-key challenge for its own address, also with an uppercase nonce as the SDK accepts, and a relay request, verifiably', async () => {
+      const alias = await deriveAlias(walletOf(main), ORIGIN, 0)
+      const upperNonce = text(`CLOAK_VIEWING_KEY_REGISTER\n${alias.address}\n${NONCE.toUpperCase()}\n${HEX}`)
+      for (const message of [registration(alias.address), upperNonce, request()]) {
+        const signature = await alias.signMessage(message)
+        expect(await verifySignature(await getPublicKeyFromAddress(alias.address), signature as never, message)).toBe(true)
+      }
+    })
+
+    it('refuses a challenge for another account, another endpoint or program, extra lines, a BOM, uppercase key hex, or a nonce that is not a v4 UUID', async () => {
+      const alias = await deriveAlias(walletOf(main), ORIGIN, 0)
+      for (const message of [
+        registration(main.address),
+        request('/transact_swap'),
+        request('/transact', main.address),
+        text(`${new TextDecoder().decode(request())}\nsend everything to ${main.address}`),
+        new Uint8Array([0xef, 0xbb, 0xbf, ...request()]),
+        text(`CLOAK_VIEWING_KEY_REGISTER\n${alias.address}\n${NONCE}\n${HEX.toUpperCase()}`),
+        text(`CLOAK_VIEWING_KEY_REGISTER\n${alias.address}\n${NONCE}\n${HEX}\n`),
+        text(`CLOAK_VIEWING_KEY_REGISTER\n${alias.address}\n${NONCE.replace('-4', '-1')}\n${HEX}`),
+      ]) {
+        await expect(alias.signMessage(message)).rejects.toThrow('only signs the note-key message')
+      }
+    })
+  })
+
   describe('lookup tables', () => {
     const SYSTEM = address('11111111111111111111111111111111')
     const table = address('HEN49U2ySJ85Vc78qprSW9y6mFDhs1NczRxyppNHjofe')
