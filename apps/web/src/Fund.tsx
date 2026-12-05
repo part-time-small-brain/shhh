@@ -1,5 +1,5 @@
 import { type AliasSigner, planFunding, type PrivacyLevel } from '@nameless/core'
-import { openJournal, type RailId } from '@nameless/rails'
+import { MAGICBLOCK_LEVELS, openJournal, planMagicBlock, type RailId } from '@nameless/rails'
 import { ata, createAta, lockCloseAuthority, openUser, poolKeys, USDC_MINT } from '@nameless/sdk'
 import type { Address } from '@solana/kit'
 import { Connection, PublicKey } from '@solana/web3.js'
@@ -41,6 +41,15 @@ const CHECKLISTS: Record<RailId, string[]> = {
     "Nimbus's crowd is small (about $150k to $230k in the pool and some 76 transactions a day in early December 2026): timing and amounts narrow you down more than on Privacy Cash",
     ...SPONSOR,
   ],
+  magicblock: [
+    "No proof: MagicBlock's API encrypts where the money goes, so this app can't check it, and its enclave (an Intel TDX TEE) decrypts it and schedules the payouts: you trust MagicBlock's API, hardware and operator",
+    'Wallet and private account use different RPC hosts: yes',
+    "Private from the public, not from MagicBlock: this browser asks MagicBlock's API (payments.magicblock.app) to build the transfer, naming your wallet, your private account and the amount, from your IP. MagicBlock says it screens with Range (an analytics firm) and blocks regions by IP",
+    'Amounts are public: the parts that reach your private account add up to exactly your deposit minus 0.1%, so anyone can match the two by amount. That is why every MagicBlock plan scores red, whatever the level',
+    "MagicBlock's crowd is tiny (about $2,750 in its USDC vault and some 20 deposits a day in early December 2026)",
+    "Your wallet pays MagicBlock's setup charge of 0.00453928 SOL per transfer (its API reports 0.00203928)",
+    ...SPONSOR,
+  ],
 }
 const COPY: Record<RailId, string> = {
   'privacy-cash':
@@ -49,8 +58,15 @@ const COPY: Record<RailId, string> = {
     "Your wallet deposits USDC into Cloak. Cloak's relay then pays round amounts that differ from your deposit to your private account: no direct on-chain link; amounts and timing can still narrow it, and Cloak itself learns the link. Your wallet signs each withdrawal request, so keep the tab open and approve each one when it comes. Fast and Balanced only.",
   nimbus:
     "Your wallet registers with Nimbus once, a public transaction tying it to a Nimbus platform wallet, then deposits USDC. Nimbus's relayer then pays round amounts that differ from your deposit to your private account: no direct on-chain link; amounts and timing can still narrow it, and Nimbus itself learns the link. Needs a wallet that signs version 1 transactions. Funding only: exits don't offer Nimbus.",
+  magicblock:
+    "Your wallet sends USDC through MagicBlock's private payments: MagicBlock's enclave pays your private account in equal round parts at random times from its shared vault. No transaction names both, but amounts are public, the parts add up to your deposit minus 0.1% and the crowd is tiny, so this hides the link from a casual look only. MagicBlock itself learns the link. Funding only: exits don't offer MagicBlock.",
 }
 const CLOAK_LEVELS: PrivacyLevel[] = ['fast', 'balanced']
+const span = (ms: number) => (ms < 7_200_000 ? `${ms / 60_000} minutes` : `${ms / 3_600_000} hours`)
+const magicBlockSpacing = (level: PrivacyLevel) => {
+  const { split, minDelayMs, maxDelayMs } = MAGICBLOCK_LEVELS[level]
+  return `${split} equal parts at random times ${span(minDelayMs)} to ${span(maxDelayMs)} after the deposit lands, paid by MagicBlock whether this tab is open or not`
+}
 
 const owner = new Connection(OWNER_RPC_URL, 'confirmed')
 const recipient = new Connection(ALIAS_RPC_URL, 'confirmed')
@@ -186,11 +202,11 @@ export function Fund({ main, aliasSigner }: { main: MainWallet; aliasSigner: Ali
               </button>
             ))}
           </div>
-          <p>{LEVELS.find((option) => option.level === privacyLevel)?.spacing}</p>
+          <p>{rail === 'magicblock' ? magicBlockSpacing(privacyLevel) : LEVELS.find((option) => option.level === privacyLevel)?.spacing}</p>
           {!draft && (
             <button
               disabled={busy || !ready || !deposit}
-              onClick={() => funding.preview(rail, deposit!, (terms) => planFunding(deposit!, privacyLevel, terms))}
+              onClick={() => funding.preview(rail, deposit!, (terms) => (rail === 'magicblock' ? planMagicBlock(deposit!, privacyLevel) : planFunding(deposit!, privacyLevel, terms)))}
             >
               Preview fees and timing
             </button>

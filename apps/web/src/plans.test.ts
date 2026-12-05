@@ -1,7 +1,7 @@
-import type { Op, RailId } from '@nameless/rails'
+import { MAGICBLOCK_LEVELS, type Op, planMagicBlock, type RailId } from '@nameless/rails'
 import { address } from '@solana/kit'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { answerWithin, byPlan, type Checked, checkedFor, depositShortfall, EXIT_RAILS, expectedLeft, foldedInto, fundingRails, fundingRefusal, nextStep, ownerHash, railOf, recordedRail, refreshEvery, relayerCreatesAccount, usdcAccountSetup } from './plans.ts'
+import { answerWithin, arrivalCheck, byPlan, type Checked, checkedFor, depositShortfall, EXIT_RAILS, expectedLeft, foldedInto, fundingRails, fundingRefusal, nextStep, ownerHash, railOf, recordedRail, refreshEvery, relayerCreatesAccount, usdcAccountSetup } from './plans.ts'
 
 const MINUTE = 60_000
 const T = 1_765_000_000_000
@@ -102,6 +102,34 @@ describe('recordedRail', () => {
   })
 })
 
+describe('a MagicBlock plan', () => {
+  it('reopens as MagicBlock, checks for its one arrival only once the slowest part is due, and clears once it arrived in full', () => {
+    const [arrival] = planMagicBlock(100n * USDC, 'balanced')
+    const sent = arrival!.amount + arrival!.amount / 1_000n
+    const moved = (delta: bigint) => ({ claim: { railBalance: 0n, delta, at: T } })
+    const placed = deposit('done', { doneAt: T, action: { kind: 'deposit', amount: sent, plan: 'p', rail: 'magicblock', ownerHash: 'h' }, ...moved(sent) })
+    const due: Op = { id: 'p:withdraw-0', atMs: arrival!.atMs, action: { kind: 'withdraw', amount: arrival!.amount }, state: 'planned' }
+    expect(recordedRail([due, placed], 'h')).toBe('magicblock')
+    expect(nextStep([placed, due], T)).toMatchObject({ kind: 'withdraw', waitMs: MAGICBLOCK_LEVELS.balanced.maxDelayMs })
+    const arrived = [placed, { ...due, state: 'done' as const, doneAt: T + 1, ...moved(-sent) }]
+    expect(nextStep(arrived, T + 1)).toEqual({ kind: 'finished', refused: [] })
+    expect(expectedLeft(arrived)).toBe(0n)
+  })
+
+  it('keeps checking a short arrival until a day after the window ends, then lets the plan finish as refused instead of blocking new plans', () => {
+    const [arrival] = planMagicBlock(100n * USDC, 'max')
+    const placed = deposit('done', { doneAt: T, action: { kind: 'deposit', amount: 0n, plan: 'p', rail: 'magicblock', ownerHash: 'h' } })
+    const due: Op = { id: 'p:withdraw-0', atMs: arrival!.atMs, action: { kind: 'withdraw', amount: arrival!.amount }, state: 'planned' }
+    const waitAt = (now: number) => (nextStep([placed, due], now) as { waitMs: number }).waitMs
+    const windowEnd = T + MAGICBLOCK_LEVELS.max.maxDelayMs
+    const day = 24 * 3_600_000
+    expect(arrivalCheck(arrival!.amount, arrival!.amount - 1n, waitAt(windowEnd + day - 1))).toBe('waiting')
+    expect(arrivalCheck(arrival!.amount, arrival!.amount - 1n, waitAt(windowEnd + day))).toBe('overdue')
+    expect(arrivalCheck(arrival!.amount, arrival!.amount, waitAt(windowEnd + day))).toBe('arrived')
+    expect(nextStep([placed, { ...due, state: 'refused' }], windowEnd + day)).toEqual({ kind: 'finished', refused: [{ ...due, state: 'refused' }] })
+  })
+})
+
 describe('usdcAccountSetup and fundingRefusal', () => {
   const unasked = () => Promise.reject(new Error('looked up the alias'))
 
@@ -110,6 +138,7 @@ describe('usdcAccountSetup and fundingRefusal', () => {
     expect(await usdcAccountSetup('cloak', async () => true)).toBe('ready')
     expect(await usdcAccountSetup('privacy-cash', unasked)).toBe('ready')
     expect(await usdcAccountSetup('nimbus', unasked)).toBe('ready')
+    expect(await usdcAccountSetup('magicblock', unasked)).toBe('ready')
   })
 
   it('refuses Cloak funding until the private account has a USDC account, pointing at the set-up, never Privacy Cash', async () => {
@@ -281,12 +310,17 @@ describe('depositShortfall', () => {
     expect(depositShortfall(100n * USDC, 'USDC', 'nimbus', enough)).toContain('0.003 SOL')
     expect(depositShortfall(100n * USDC, 'USDC', 'nimbus', { ...enough, lamports: 3_000_000n })).toBeUndefined()
   })
+
+  it("keeps 0.0055 SOL for a MagicBlock deposit: its 0.00453928 SOL setup charge, the fee, and the wallet's own rent-exempt minimum", () => {
+    expect(depositShortfall(100n * USDC, 'USDC', 'magicblock', { ...enough, lamports: 5_499_999n })).toContain('0.0055 SOL')
+    expect(depositShortfall(100n * USDC, 'USDC', 'magicblock', { ...enough, lamports: 5_500_000n })).toBeUndefined()
+  })
 })
 
 describe('rail pickers', () => {
-  it('leaves Nimbus out of funding unless the build has a gateway token, and out of every exit', () => {
-    expect(fundingRails(undefined)).toEqual(['privacy-cash', 'cloak'])
-    expect(fundingRails('token')).toEqual(['privacy-cash', 'cloak', 'nimbus'])
+  it('leaves Nimbus out of funding unless the build has a gateway token, and Nimbus and MagicBlock out of every exit', () => {
+    expect(fundingRails(undefined)).toEqual(['privacy-cash', 'cloak', 'magicblock'])
+    expect(fundingRails('token')).toEqual(['privacy-cash', 'cloak', 'nimbus', 'magicblock'])
     expect(EXIT_RAILS).toEqual(['privacy-cash', 'cloak'])
   })
 })

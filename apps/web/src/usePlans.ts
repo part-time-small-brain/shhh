@@ -1,5 +1,5 @@
 import { type Chunk, chunkBits, type Deposit, grossFor, planSweep, type PrivacyLevel, type RailTerms } from '@nameless/core'
-import type { Journal, Op, RailId, RailSession, RailToken } from '@nameless/rails'
+import { type Journal, type Op, RailError, type RailId, type RailSession, type RailToken } from '@nameless/rails'
 import { ata, USDC_MINT } from '@nameless/sdk'
 import type { Address } from '@solana/kit'
 import { type Connection, PublicKey } from '@solana/web3.js'
@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from 'react'
 import { tokenAmount } from './chain.ts'
 import { SERVER_URL } from './config.ts'
 import { sol, usd } from './format.ts'
-import { byPlan, depositShortfall, expectedLeft, foldedInto, nextStep, ownerHash, railOf, recordedRail } from './plans.ts'
+import { arrivalCheck, byPlan, depositShortfall, expectedLeft, foldedInto, nextStep, ownerHash, railOf, recordedRail } from './plans.ts'
 import { RAILS } from './rails.ts'
 
 const RETRY_MS = 30_000
@@ -121,7 +121,8 @@ export function usePlans(journalReady: Promise<Journal>, rail: PlanRail) {
     sessions.current.set(id, session)
     const terms = await session.terms()
     const chunks = chunksFor(terms)
-    setDraft({ id, rail: railId, deposit, chunks, terms, bits: scored ? await score(railId, deposit, chunks, terms) : undefined })
+    const sent = session.arrived ? chunks.reduce((sum, chunk) => sum + grossFor(chunk.amount, terms.fee), 0n) : deposit
+    setDraft({ id, rail: railId, deposit: sent, chunks, terms, bits: scored ? await score(railId, sent, chunks, terms) : undefined })
   }
 
   async function start(plan: Plan) {
@@ -144,19 +145,21 @@ export function usePlans(journalReady: Promise<Journal>, rail: PlanRail) {
       })),
     ])
     setDraft(undefined)
-    await depositAndRun(plan.id, plan.deposit)
+    await depositAndRun(plan.id, plan.deposit, plan.chunks)
   }
 
   async function depositAgain(plan: string, amount: bigint) {
     const { rail: railId } = await sessionFor(plan)
     destination()
     await assertFunded(amount, railId)
-    await depositAndRun(plan, amount)
+    const chunks = (byPlan(ops).get(plan) ?? []).flatMap((op) => (op.action.kind === 'withdraw' ? [{ amount: op.action.amount, atMs: op.atMs }] : []))
+    await depositAndRun(plan, amount, chunks)
   }
 
-  async function depositAndRun(plan: string, amount: bigint) {
+  async function depositAndRun(plan: string, amount: bigint, chunks: readonly Chunk[]) {
     const session = await sessionFor(plan)
-    await (await journalReady).run(`${plan}:deposit`, { railBalance: 0n, delta: amount }, (onSigned) => session.deposit(amount, onSigned))
+    const route = { to: destination(), chunks }
+    await (await journalReady).run(`${plan}:deposit`, { railBalance: 0n, delta: amount }, (onSigned) => session.deposit(amount, onSigned, route))
     await withdrawals(plan)
   }
 
@@ -165,17 +168,41 @@ export function usePlans(journalReady: Promise<Journal>, rail: PlanRail) {
     const journal = await journalReady
     const session = await sessionFor(plan)
     const { fee } = await session.terms()
+    const name = RAILS[session.rail].name
     while (mounted.current) {
       const current = await journal.resume()
       setOps(current)
-      const next = nextStep(byPlan(current).get(plan) ?? [], Date.now())
+      const planOps = byPlan(current).get(plan) ?? []
+      const next = nextStep(planOps, Date.now())
       if (next.kind !== 'withdraw') return
       if (next.waitMs > 0) {
-        setStatus(`Next withdrawal in ${Math.ceil(next.waitMs / 60_000)} min. Keep this tab open.`)
+        const minutes = Math.ceil(next.waitMs / 60_000)
+        setStatus(
+          session.arrived
+            ? `${name} pays out by itself within ${minutes} min; this tab only checks that it arrived. You can close it and come back.`
+            : `Next withdrawal in ${minutes} min. Keep this tab open.`,
+        )
         await sleep(Math.min(next.waitMs, RETRY_MS))
         continue
       }
       const gross = grossFor(next.op.action.amount, fee)
+      if (session.arrived) {
+        const deposit = planOps.find((op) => op.action.kind === 'deposit')?.claim?.signed?.signature
+        if (!deposit) throw new Error('the deposit has no recorded signature to check arrivals against')
+        const expected = next.op.action.amount
+        const arrived = await session.arrived(to, deposit)
+        const check = arrivalCheck(expected, arrived.amount, next.waitMs)
+        if (check === 'waiting') {
+          setStatus(`${name} has paid ${format(arrived.amount)} of ${format(expected)} so far. Checking again shortly.`)
+          await sleep(RETRY_MS)
+          continue
+        }
+        await journal.run(next.op.id, { railBalance: 0n, delta: -gross }, async () => {
+          if (check === 'overdue') throw new RailError('refused', `${name} paid ${format(arrived.amount)} of ${format(expected)} by a day after its window ended`)
+          return arrived.tx
+        })
+        continue
+      }
       const balance = await session.balance()
       if (balance < gross) {
         setStatus(`Waiting for ${RAILS[session.rail].name} to show the funds for the next withdrawal. Keep this tab open.`)
@@ -198,7 +225,7 @@ export function usePlans(journalReady: Promise<Journal>, rail: PlanRail) {
     const session = await sessionFor(plan)
     const balance = await session.balance()
     const journal = await journalReady
-    if (balance === 0n && expectedLeft(planOps) <= 0n) return journal.remove(planOps.map((op) => op.id))
+    if (balance === 0n && (session.arrived || expectedLeft(planOps) <= 0n)) return journal.remove(planOps.map((op) => op.id))
     if (balance === 0n) throw new Error(`${RAILS[session.rail].name} shows nothing under this plan but it should hold ${format(expectedLeft(planOps))}: keeping the plan, try again later`)
     destination()
     const chunk = planSweep(balance, await session.terms(), Math.max(...planOps.map((op) => op.atMs)))

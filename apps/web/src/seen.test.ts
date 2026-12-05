@@ -6,6 +6,8 @@ import { type History, history, linkedSignatures, poolAccountHistory, type SeenT
 const PRIVACY_CASH = address('9fhQBbumKEFuXtMBDw8AaQyAjCorLGJQiS3skWZdQyQD')
 const CLOAK = address('zh1eLd6rSphLejbFfJEneUwzHRfMKxgzrgkfwA6qRkW')
 const NIMBUS = address('nimBUs55CbjkNfy8UvK48DqFTY7L2mdkmZMQC9mk6LK')
+const MAGICBLOCK_TOKEN = address('SPLxh1LVZzEkX99H6rqYizhytLWPZVV296zyYDPagv2')
+const MAGICBLOCK_DELEGATION = address('DELeGGvXpWV2fqJUhqcF5ZSYMS4JTLjteaAMARRSaeSh')
 const WSOL = address('So11111111111111111111111111111111111111112')
 const MAIN = address('97rSMQUukMDjA7PYErccyx7ZxbHvSDaeXp2ig5BwSrTf')
 const ALIAS = address('9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM')
@@ -159,6 +161,21 @@ describe('what the chain sees', () => {
     expect(verdict(wallet, account, [])).toMatchObject({ level: 'yellow', text: expect.stringContaining('a Nimbus deposit on one side') })
     const viaCloak = await history(rpcWith(ALIAS, [{ ...receipt, keys: [RELAYER, aliasUsdc, CLOAK], program: CLOAK }]), ALIAS)
     expect(verdict(wallet, viaCloak, []).level).toBe('green')
+  })
+
+  it("names MagicBlock's deposit (its token program) and its payout (sent through its delegation program) as one rail, and turns yellow on the hop", async () => {
+    const VAULT = address('EgUQeWLDL8QyduApWvAPZcEitcNKQKdnNuvLm16Db8Dy')
+    const VALIDATOR = address('MTEWGuqxUpYZGFJQcp8tLN7x5v9BSeoFHYWQQ3n3xzo')
+    const aliasUsdc = await ata(ALIAS, USDC_MINT)
+    const deposit: Fake = { keys: [MAIN, await ata(MAIN, USDC_MINT), VAULT, MAGICBLOCK_TOKEN], program: MAGICBLOCK_TOKEN, balances: [[MAIN, USDC_MINT, '100100000', '0']], at: 1_000 }
+    const payout: Fake = { keys: [VALIDATOR, aliasUsdc, VAULT, MAGICBLOCK_DELEGATION], program: MAGICBLOCK_DELEGATION, balances: [[ALIAS, USDC_MINT, '0', '50000000']], at: 1_900 }
+    const wallet = await history(rpcWith(MAIN, [deposit]), MAIN)
+    const account = await history(rpcWith(ALIAS, [payout]), ALIAS)
+    expect(summarize(wallet.txs[0]!)).toBe('Deposited $100.10 into MagicBlock')
+    expect(summarize(account.txs[0]!)).toBe('Received $50.00 from MagicBlock')
+    expect(verdict(wallet, account, [])).toMatchObject({ level: 'yellow', text: expect.stringContaining('a MagicBlock deposit on one side') })
+    const later = await history(rpcWith(ALIAS, [{ ...payout, at: 1_000 + 3_600 }]), ALIAS)
+    expect(verdict(wallet, later, []).level).toBe('green')
   })
 
   it("calls the history incomplete when the private account's USDC account has more transactions than the cap", async () => {
