@@ -107,6 +107,14 @@ export async function createAta(payer: TransactionSigner, owner: Address, mint: 
   }
 }
 
+export function lockCloseAuthority(owner: TransactionSigner, account: Address, authority: Address): Instruction {
+  return {
+    programAddress: TOKEN_PROGRAM,
+    accounts: [writable(account), signer(owner, AccountRole.READONLY_SIGNER)],
+    data: new Uint8Array([6, 3, 1, ...key.encode(authority)]),
+  }
+}
+
 export function initPool(admin: TransactionSigner, keys: PoolKeys, userCap: bigint, poolCap: bigint): Instruction {
   return ix(
     'init_pool',
