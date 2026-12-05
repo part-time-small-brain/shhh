@@ -45,8 +45,9 @@ export function planStatus(ops: readonly Op[]) {
   const deposit = ops.find((op) => op.id === DEPOSIT_OP)
   const stalled = deposit?.state === 'failed' || deposit?.state === 'refused'
   const unknown = ops.some((op) => op.state === 'unknown')
+  const refused = ops.some((op) => op.action.kind === 'withdraw' && op.state === 'refused')
   const pending = !stalled && ops.some((op) => op.action.kind === 'withdraw' && (op.state === 'planned' || op.state === 'failed'))
-  return { stalled, unknown, pending, finished: ops.length > 0 && !stalled && !pending && !unknown }
+  return { stalled, unknown, refused, pending, finished: ops.length > 0 && !stalled && !pending && !unknown && !refused }
 }
 
 export function usePlan(journalName: string, rail: PlanRail) {

@@ -26,7 +26,7 @@ Main wallet W ──▶ Privacy Cash ──relayed, unlinked──▶ alias A (b
                                all collateral lives here (USDC via Ember)
 
 Exit: A withdraws from the pool (Phoenix → Ember → A) ──▶ A deposits into Privacy Cash ──▶ any fresh address
-      A pays that deposit's fee itself (Privacy Cash requires it): W deposits 0.03 SOL into Privacy Cash, 0.01 SOL arrives at A (decided 2026-12-05)
+      A pays that deposit's fee itself (Privacy Cash requires it): W deposits 0.03-0.05 SOL into Privacy Cash, 0.01 SOL arrives at A, right away or 30-90 min later (decided 2026-12-05; the relayer sees both W and A in this step)
 ```
 
 - Non-custodial: all collateral sits on the pool's Phoenix account, controlled only by the program. Only the alias that owns a UserAccount can withdraw its free collateral. Admin and keeper actions cannot move user funds. Withdrawals cannot be paused; one fails only if the user lacks free collateral, the mark is stale while they hold a position, or Phoenix queues it.
