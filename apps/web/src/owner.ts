@@ -8,7 +8,7 @@ export async function earliestFunder(main: Address): Promise<Address | undefined
   const oldest = signatures.at(-1)
   if (!oldest) return undefined
   const transaction = await ownerRpc
-    .getTransaction(oldest.signature, { encoding: 'json', maxSupportedTransactionVersion: 0 })
+    .getTransaction(oldest.signature, { encoding: 'json', maxSupportedTransactionVersion: 1 })
     .send()
   const payer = transaction?.transaction.message.accountKeys[0]
   return payer && payer !== main ? payer : undefined

@@ -17,6 +17,7 @@ type Fake = {
   balances?: [Address, Address, string, string][]
   lamports?: [number, number]
   missing?: boolean
+  throws?: boolean
   tablesWithoutAddresses?: boolean
   at?: number
 }
@@ -32,6 +33,7 @@ function rpcWith(owner: Address, txs: Fake[], fetched: string[] = []) {
     getTransaction: (signature: string) => {
       fetched.push(signature)
       const tx = txs[Number(signature.slice(3))]!
+      if (tx.throws) return { send: async () => Promise.reject(new Error('unsupported transaction version')) }
       if (tx.missing) return send(null)
       const balances = (pick: 0 | 1) =>
         (tx.balances ?? []).map(([balanceOwner, mint, ...amounts]) => ({ owner: balanceOwner, mint, uiTokenAmount: { amount: amounts[pick] } }))
@@ -102,6 +104,20 @@ describe('what the chain sees', () => {
     const wallet = await history(rpcWith(MAIN, [both]), MAIN)
     const account = await history(rpcWith(ALIAS, [both]), ALIAS)
     expect(linkedSignatures(wallet, account, [MAIN], [ALIAS])).toEqual(['sig0'])
+  })
+
+  it('keeps reading when the RPC rejects one transaction, and counts it as unreadable', async () => {
+    const account = await history(rpcWith(ALIAS, [{ keys: [ALIAS, POOL_PROGRAM], program: POOL_PROGRAM, throws: true }, { keys: [ALIAS, POOL_PROGRAM], program: POOL_PROGRAM }]), ALIAS)
+    expect(account).toMatchObject({ unreadable: 1 })
+    expect(account.txs).toHaveLength(1)
+  })
+
+  it("turns yellow when the wallet's Privacy Cash deposit and the private account's receipt are under an hour apart", async () => {
+    const wallet = await history(rpcWith(MAIN, [{ keys: [MAIN, PRIVACY_CASH], program: PRIVACY_CASH, lamports: [40_000_000, 0], at: 1_000 }]), MAIN)
+    const soon = await history(rpcWith(ALIAS, [{ keys: [RELAYER, ALIAS, PRIVACY_CASH], program: PRIVACY_CASH, lamports: [0, 10_000_000], at: 1_060 }]), ALIAS)
+    const later = await history(rpcWith(ALIAS, [{ keys: [RELAYER, ALIAS, PRIVACY_CASH], program: PRIVACY_CASH, lamports: [0, 10_000_000], at: 1_000 + 7_200 }]), ALIAS)
+    expect(verdict(wallet, soon, [])).toMatchObject({ level: 'yellow', text: expect.stringContaining('less than an hour apart') })
+    expect(verdict(wallet, later, []).level).toBe('green')
   })
 
   it('never shows green when a transaction could not be read', async () => {

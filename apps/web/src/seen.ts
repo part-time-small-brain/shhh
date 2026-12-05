@@ -5,6 +5,7 @@ import { short, usd } from './format.ts'
 const PRIVACY_CASH = address('9fhQBbumKEFuXtMBDw8AaQyAjCorLGJQiS3skWZdQyQD')
 const CAP = 300
 const BATCH = 10
+const HOUR = 3_600_000
 
 export type SeenTx = {
   signature: string
@@ -46,6 +47,12 @@ export function linkedSignatures(wallet: History, account: History, mainLinks: r
   return [...new Set([...touching(wallet.txs, aliasLinks), ...touching(account.txs, mainLinks)].map((tx) => tx.signature))]
 }
 
+function soonAfter(wallet: History, account: History): boolean {
+  const deposits = wallet.txs.filter((tx) => tx.programs.includes(PRIVACY_CASH) && (tx.usdc < 0n || (tx.usdc === 0n && tx.lamports < 0n)))
+  const receipts = account.txs.filter((tx) => tx.programs.includes(PRIVACY_CASH) && (tx.usdc > 0n || tx.lamports > 0n))
+  return deposits.some((deposit) => receipts.some((receipt) => deposit.at !== undefined && receipt.at !== undefined && receipt.at >= deposit.at && receipt.at - deposit.at < HOUR))
+}
+
 export function verdict(wallet: History, account: History, shared: readonly string[]): { level: 'green' | 'yellow' | 'red'; text: string } {
   if (shared.length > 0) {
     return {
@@ -59,6 +66,7 @@ export function verdict(wallet: History, account: History, shared: readonly stri
     !account.complete && 'older private account transactions were not checked',
     unreadable > 0 && `${unreadable} transaction${unreadable === 1 ? '' : 's'} could not be read`,
   ].filter(Boolean)
+  if (soonAfter(wallet, account)) gaps.push("your wallet's Privacy Cash deposit and your private account's Privacy Cash receipt are less than an hour apart, so timing can link them")
   if (gaps.length) return { level: 'yellow', text: `No link in what we read, but ${gaps.join(', ')}: this is not a clean result.` }
   return {
     level: 'green',
@@ -68,7 +76,7 @@ export function verdict(wallet: History, account: History, shared: readonly stri
 
 type Rpc = ReturnType<typeof createSolanaRpc>
 
-const fetchTx = (rpc: Rpc, signature: Signature) => rpc.getTransaction(signature, { encoding: 'json', maxSupportedTransactionVersion: 0 }).send()
+const fetchTx = (rpc: Rpc, signature: Signature) => rpc.getTransaction(signature, { encoding: 'json', maxSupportedTransactionVersion: 1 }).send()
 type Loaded = NonNullable<Awaited<ReturnType<typeof fetchTx>>>
 
 export async function history(rpc: Rpc, owner: Address, since?: number): Promise<History> {
@@ -79,7 +87,7 @@ export async function history(rpc: Rpc, owner: Address, since?: number): Promise
   let unreadable = 0
   for (let at = 0; at < checked.length; at += BATCH) {
     const batch = checked.slice(at, at + BATCH)
-    const loaded = await Promise.all(batch.map(({ signature }) => fetchTx(rpc, signature)))
+    const loaded = await Promise.all(batch.map(({ signature }) => fetchTx(rpc, signature).catch(() => null)))
     loaded.forEach((tx, i) => {
       const message = tx?.transaction.message
       const tablesUnresolved = message !== undefined && 'addressTableLookups' in message && Boolean(message.addressTableLookups?.length) && !tx?.meta?.loadedAddresses
