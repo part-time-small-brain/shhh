@@ -8,8 +8,15 @@ export type Step =
   | { kind: 'withdraw'; op: Op; waitMs: number }
   | { kind: 'finished'; refused: Op[] }
 
-const LAMPORTS_FOR_DEPOSIT: Record<RailId, bigint> = { 'privacy-cash': 2_000_000n, cloak: 4_000_000n }
-const CREATES_USDC_ACCOUNT: Record<RailId, boolean> = { 'privacy-cash': true, cloak: false }
+const LAMPORTS_FOR_DEPOSIT: Record<RailId, bigint> = { 'privacy-cash': 2_000_000n, cloak: 4_000_000n, nimbus: 3_000_000n }
+const CREATES_USDC_ACCOUNT: Record<RailId, boolean> = { 'privacy-cash': true, cloak: false, nimbus: true }
+const ONE_BALANCE_PER_WALLET: Record<RailId, boolean> = { 'privacy-cash': false, cloak: false, nimbus: true }
+export const EXIT_RAILS = ['privacy-cash', 'cloak'] as const
+export type ExitRail = (typeof EXIT_RAILS)[number]
+
+export function fundingRails(nimbusGatewayToken: string | undefined): RailId[] {
+  return nimbusGatewayToken ? [...EXIT_RAILS, 'nimbus'] : [...EXIT_RAILS]
+}
 
 export function byPlan(ops: readonly Op[]): Map<string, Op[]> {
   const plans = new Map<string, Op[]>()
@@ -68,6 +75,17 @@ export function checkedFor(checked: Checked | undefined, rail: RailId): Address 
 
 export function relayerCreatesAccount(picked: RailId, openPlans: readonly (RailId | undefined)[]): boolean {
   return [picked, ...openPlans].every((rail) => rail === undefined || CREATES_USDC_ACCOUNT[rail])
+}
+
+export async function foldedInto(rail: RailId, ops: readonly Op[], owner: string): Promise<Op[]> {
+  if (!ONE_BALANCE_PER_WALLET[rail]) return []
+  const folded: Op[] = []
+  for (const [plan, planOps] of byPlan(ops)) {
+    const deposit = depositOf(planOps)
+    const finished = nextStep(planOps, Date.now()).kind === 'finished'
+    if (finished && deposit?.rail === rail && deposit.ownerHash === (await ownerHash(plan, owner))) folded.push(...planOps)
+  }
+  return folded
 }
 
 export function expectedLeft(plan: readonly Op[]): bigint {

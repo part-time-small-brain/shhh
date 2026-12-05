@@ -5,6 +5,7 @@ import { type History, history, linkedSignatures, poolAccountHistory, type SeenT
 
 const PRIVACY_CASH = address('9fhQBbumKEFuXtMBDw8AaQyAjCorLGJQiS3skWZdQyQD')
 const CLOAK = address('zh1eLd6rSphLejbFfJEneUwzHRfMKxgzrgkfwA6qRkW')
+const NIMBUS = address('nimBUs55CbjkNfy8UvK48DqFTY7L2mdkmZMQC9mk6LK')
 const WSOL = address('So11111111111111111111111111111111111111112')
 const MAIN = address('97rSMQUukMDjA7PYErccyx7ZxbHvSDaeXp2ig5BwSrTf')
 const ALIAS = address('9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM')
@@ -148,6 +149,18 @@ describe('what the chain sees', () => {
     expect(verdict(wallet, viaPrivacyCash, []).level).toBe('green')
   })
 
+  it('turns yellow when a Nimbus deposit and a Nimbus receipt are under an hour apart, and only for the same rail', async () => {
+    const VAULT = address('E3jzAVzHRSPPxRSbA3ckaiawY7vQA86MS6CoF7zSHaUQ')
+    const aliasUsdc = await ata(ALIAS, USDC_MINT)
+    const deposit: Fake = { keys: [MAIN, await ata(MAIN, USDC_MINT), NIMBUS], program: NIMBUS, balances: [[MAIN, USDC_MINT, '370500000', '0']], at: 1_000 }
+    const receipt: Fake = { keys: [RELAYER, aliasUsdc, VAULT, NIMBUS], program: NIMBUS, balances: [[ALIAS, USDC_MINT, '0', '120000000']], at: 1_600 }
+    const wallet = await history(rpcWith(MAIN, [deposit]), MAIN)
+    const account = await history(rpcWith(ALIAS, [receipt]), ALIAS)
+    expect(verdict(wallet, account, [])).toMatchObject({ level: 'yellow', text: expect.stringContaining('a Nimbus deposit on one side') })
+    const viaCloak = await history(rpcWith(ALIAS, [{ ...receipt, keys: [RELAYER, aliasUsdc, CLOAK], program: CLOAK }]), ALIAS)
+    expect(verdict(wallet, viaCloak, []).level).toBe('green')
+  })
+
   it("calls the history incomplete when the private account's USDC account has more transactions than the cap", async () => {
     const aliasUsdc = await ata(ALIAS, USDC_MINT)
     const many = Array.from({ length: 301 }, (): Fake => ({ keys: [RELAYER, aliasUsdc, CLOAK], program: CLOAK }))
@@ -263,6 +276,9 @@ describe('what the chain sees', () => {
     ['a rail call that moved nothing for this side', { programs: [PRIVACY_CASH] }, 'Used Privacy Cash'],
     ['a Cloak deposit', { programs: [CLOAK], usdc: -10_000_000n }, 'Deposited $10.00 into Cloak'],
     ['a Cloak withdrawal arriving', { programs: [CLOAK], usdc: 9_500_000n }, 'Received $9.50 from Cloak'],
+    ['a Nimbus deposit', { programs: [NIMBUS], usdc: -370_500_000n }, 'Deposited $370.50 into Nimbus'],
+    ['a Nimbus withdrawal arriving', { programs: [NIMBUS], usdc: 120_000_000n }, 'Received $120.00 from Nimbus'],
+    ['a Nimbus registration', { programs: [NIMBUS] }, 'Used Nimbus'],
     ['a pool deposit', { programs: [POOL_PROGRAM], usdc: -400_000_000n }, 'Deposited $400.00 into the nameless pool'],
     ['a pool withdrawal', { programs: [POOL_PROGRAM], usdc: 380_000_000n }, 'Withdrew $380.00 from the nameless pool'],
     ['a trade', { programs: [POOL_PROGRAM] }, 'Traded or updated its nameless pool account'],

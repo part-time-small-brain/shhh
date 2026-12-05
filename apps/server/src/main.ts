@@ -2,7 +2,7 @@ import { createServer } from 'node:http'
 import { loadPhoenixAccounts, type PhoenixAccounts, poolKeys, type UserAccount, userAccount } from '@nameless/sdk'
 import { type Address, address, createKeyPairSignerFromBytes, createSolanaRpc, createSolanaRpcSubscriptions } from '@solana/kit'
 import { type Clients, rpcChain, watchUsers } from './chain.ts'
-import { CLOAK_USDC_VAULT, crowdTracker, PRIVACY_CASH_USDC_VAULT } from './crowd.ts'
+import { CLOAK_USDC_VAULT, crowdTracker, NIMBUS_USDC_VAULT, PRIVACY_CASH_USDC_VAULT } from './crowd.ts'
 import { handler, sponsoring } from './http.ts'
 import { tick } from './liquidator.ts'
 import { koraClient, sponsorService } from './sponsor.ts'
@@ -64,7 +64,11 @@ const clients = rpcUrl
     }
   : undefined
 const crowds = clients && process.env.WEB_ORIGIN
-  ? { 'privacy-cash': crowdTracker(clients, PRIVACY_CASH_USDC_VAULT), cloak: crowdTracker(clients, CLOAK_USDC_VAULT) }
+  ? {
+      'privacy-cash': crowdTracker(clients, PRIVACY_CASH_USDC_VAULT),
+      cloak: crowdTracker(clients, CLOAK_USDC_VAULT),
+      nimbus: crowdTracker(clients, NIMBUS_USDC_VAULT),
+    }
   : undefined
 
 async function followCrowd(rail: string, crowd: ReturnType<typeof crowdTracker>) {

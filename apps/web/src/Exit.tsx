@@ -1,5 +1,5 @@
 import { type AliasSigner, grossFor, planFunding, type PrivacyLevel, usdcAccountRefusal } from '@nameless/core'
-import { openJournal, privacyCash, type RailId } from '@nameless/rails'
+import { openJournal, privacyCash } from '@nameless/rails'
 import { ata, USDC_MINT } from '@nameless/sdk'
 import { address, isAddress } from '@solana/kit'
 import { Connection, PublicKey } from '@solana/web3.js'
@@ -11,7 +11,7 @@ import { GAS, gasChunks, gasDeposit } from './gas.ts'
 import type { Funder } from './owner.ts'
 import { PlanList } from './PlanList.tsx'
 import { PlanPreview } from './PlanPreview.tsx'
-import { type Checked, checkedFor, relayerCreatesAccount } from './plans.ts'
+import { type Checked, checkedFor, EXIT_RAILS, type ExitRail, relayerCreatesAccount } from './plans.ts'
 import { aliasRailOwner, mainRailOwner } from './railOwners.ts'
 import { RAILS } from './rails.ts'
 import { LEVELS, message, usePlans, walletBalances } from './usePlans.ts'
@@ -21,7 +21,7 @@ const GAS_NEEDED = 5_000_000n
 const SPONSOR = [
   'Our sponsor sees your private account and your IP, never your wallet, and logs neither (IPs held in memory for rate limits only)',
 ]
-const CHECKLISTS: Record<RailId, string[]> = {
+const CHECKLISTS: Record<ExitRail, string[]> = {
   'privacy-cash': [
     'Proof made in this browser: yes',
     "Exit withdrawals use a third RPC host, apart from your wallet's and private account's: yes",
@@ -70,7 +70,7 @@ function ExitFlow({ main, funder, alias, exitRpc }: Props & { exitRpc: Connectio
   const [refusal, setRefusal] = useState<string>()
   const [amount, setAmount] = useState('')
   const [level, setLevel] = useState<PrivacyLevel>('balanced')
-  const [rail, setRail] = useState<RailId>('privacy-cash')
+  const [rail, setRail] = useState<ExitRail>('privacy-cash')
   const [gasLater, setGasLater] = useState(true)
   const checkedWallet = checkedFor(checked, rail)
 
@@ -227,7 +227,7 @@ function ExitFlow({ main, funder, alias, exitRpc }: Props & { exitRpc: Connectio
           )}
           {exit.idle && (
             <div className="row">
-              {(Object.keys(RAILS) as RailId[]).map((id) => (
+              {EXIT_RAILS.map((id) => (
                 <button
                   key={id}
                   className={id === rail ? 'selected' : ''}
@@ -303,7 +303,7 @@ function ExitFlow({ main, funder, alias, exitRpc }: Props & { exitRpc: Connectio
               )}
               {exit.draft && (
                 <>
-                  <PlanPreview plan={exit.draft} checklist={CHECKLISTS[exit.draft.rail]} />
+                  <PlanPreview plan={exit.draft} checklist={CHECKLISTS[exit.draft.rail as ExitRail]} />
                   <button disabled={busy || !exit.ready || !checkedWallet} onClick={() => exit.start(exit.draft!)}>
                     Deposit {usd(exit.draft.deposit)} from your private account into {RAILS[exit.draft.rail].name} and start
                   </button>

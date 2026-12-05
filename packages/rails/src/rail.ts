@@ -6,11 +6,12 @@ export interface RailOwner {
   address: Address
   signMessage(message: Uint8Array): Promise<Uint8Array>
   signTransaction(transaction: VersionedTransaction): Promise<VersionedTransaction>
+  signWireTransaction?(transaction: Uint8Array): Promise<Uint8Array>
 }
 
 export type RailToken = 'USDC' | 'SOL'
 
-export type RailId = 'privacy-cash' | 'cloak'
+export type RailId = 'privacy-cash' | 'cloak' | 'nimbus'
 
 interface RailOptions {
   connections: { owner: Connection; recipient: Connection }

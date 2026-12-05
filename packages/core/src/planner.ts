@@ -26,7 +26,7 @@ export function planFunding(deposit: bigint, level: PrivacyLevel, rail: RailTerm
   const n = BigInt(count)
   const budget = deposit - rail.fee(deposit) - (n - 1n) * (rail.fee(0n) + 1n)
   const smallestChunk = roundDown((budget * FUNDED_SHARE_BPS[0]) / BPS / (2n * n - 1n))
-  if (smallestChunk < rail.minWithdrawal) throw new Error(`deposit too small for ${level}`)
+  if (smallestChunk < smallestWithdrawal(rail)) throw new Error(`deposit too small for ${level}`)
 
   const target = (budget * between(FUNDED_SHARE_BPS, random)) / BPS
   const weights = Array.from({ length: count }, () => between([BPS, 2n * BPS], random))
@@ -41,7 +41,7 @@ export function planFunding(deposit: bigint, level: PrivacyLevel, rail: RailTerm
 
 export function planSweep(balance: bigint, rail: RailTerms, afterMs: number, random = secureRandom): Chunk | undefined {
   const amount = roundDown(balance - rail.fee(balance))
-  if (amount < rail.minWithdrawal) return undefined
+  if (amount < smallestWithdrawal(rail)) return undefined
   return { amount, atMs: afterMs + delay(SWEEP_DELAY_MS, random) }
 }
 
@@ -52,6 +52,10 @@ export function grossFor(amount: bigint, fee: RailTerms['fee']): bigint {
     gross = amount + fee(gross)
   }
   throw new Error(`rail fee does not settle for ${amount}`)
+}
+
+function smallestWithdrawal(rail: RailTerms): bigint {
+  return rail.minWithdrawal > 1n ? rail.minWithdrawal : 1n
 }
 
 function roundDown(amount: bigint): bigint {

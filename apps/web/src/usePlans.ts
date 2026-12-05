@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from 'react'
 import { tokenAmount } from './chain.ts'
 import { SERVER_URL } from './config.ts'
 import { sol, usd } from './format.ts'
-import { byPlan, depositShortfall, expectedLeft, nextStep, ownerHash, railOf, recordedRail } from './plans.ts'
+import { byPlan, depositShortfall, expectedLeft, foldedInto, nextStep, ownerHash, railOf, recordedRail } from './plans.ts'
 import { RAILS } from './rails.ts'
 
 const RETRY_MS = 30_000
@@ -127,7 +127,9 @@ export function usePlans(journalReady: Promise<Journal>, rail: PlanRail) {
   async function start(plan: Plan) {
     destination()
     await assertFunded(plan.deposit, plan.rail)
-    await (await journalReady).add([
+    const journal = await journalReady
+    await journal.remove((await foldedInto(plan.rail, await journal.resume(), rail.owner.address)).map((op) => op.id))
+    await journal.add([
       {
         id: `${plan.id}:deposit`,
         atMs: 0,

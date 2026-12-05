@@ -121,6 +121,12 @@ importers:
       '@solana/web3.js':
         specifier: 1.98.4
         version: 1.98.4(bufferutil@4.2.0)(typescript@7.0.2)
+      '@umbra-privacy/nimbus-solana-web':
+        specifier: 0.6.0
+        version: 0.6.0(bufferutil@4.2.0)(fastestsmallesttextencoderdecoder@1.0.22)(snarkjs@0.7.6)(typescript@7.0.2)
+      '@umbra-privacy/secret':
+        specifier: 0.1.1
+        version: 0.1.1
       privacycash:
         specifier: 1.3.3
         version: 1.3.3(bufferutil@4.2.0)(fastestsmallesttextencoderdecoder@1.0.22)(typescript@7.0.2)
@@ -482,12 +488,24 @@ packages:
   '@lightprotocol/hasher.rs@0.2.1':
     resolution: {integrity: sha512-uslXM+t8kIOeQKccS8eJIPhVglnaIrz06AUVYJjeR9RHM/26KFEKK431a5mBxvaAwVhRLM0s9ZFN+C9wKgNAjA==}
 
+  '@noble/ciphers@2.2.0':
+    resolution: {integrity: sha512-Z6pjIZ/8IJcCGzb2S/0Px5J81yij85xASuk1teLNeg75bfT07MV3a/O2Mtn1I2se43k3lkVEcFaR10N4cgQcZA==}
+    engines: {node: '>= 20.19.0'}
+
   '@noble/curves@1.2.0':
     resolution: {integrity: sha512-oYclrNgRaM9SsBUBVbb8M6DTV7ZHRTKugureoYEncY5c65HOmRzvSiTE3y5CYaPYJA/GVkrhXEoF0M3Ya9PMnw==}
 
   '@noble/curves@1.9.7':
     resolution: {integrity: sha512-gbKGcRUYIjA3/zCCNaWDciTMFI0dCkvou3TL8Zmy5Nc7sJ47a0jtOeZoTaMxkuqRo9cRhjOdZJXegxYE5FN/xw==}
     engines: {node: ^14.21.3 || >=16}
+
+  '@noble/curves@2.2.0':
+    resolution: {integrity: sha512-T/BoHgFXirb0ENSPBquzX0rcjXeM6Lo892a2jlYJkqk83LqZx0l1Of7DzlKJ6jkpvMrkHSnAcgb5JegL8SeIkQ==}
+    engines: {node: '>= 20.19.0'}
+
+  '@noble/curves@2.4.0':
+    resolution: {integrity: sha512-P4/62zrgfH33CneE3Dn4WhJVA22YUU0eR51wKIan4NVRvwsA0YnPTwWGpNbpuacSujmSFLvyzpyuR30+fbq2Ew==}
+    engines: {node: '>= 20.19.0'}
 
   '@noble/hashes@1.3.2':
     resolution: {integrity: sha512-MVC8EAQp7MvEcm30KWENFjgR+Mkmf+D189XJTkFIlwohU5hcBbn1ZkKq7KVTi2Hme3PMGF390DaL52beVrIihQ==}
@@ -496,6 +514,18 @@ packages:
   '@noble/hashes@1.8.0':
     resolution: {integrity: sha512-jCs9ldd7NwzpgXDIf6P3+NrHh9/sD6CQdxHyjQI+h/6rDNo88ypBxxz45UDuZHz9r3tNz7N/VInSVoVdtXEI4A==}
     engines: {node: ^14.21.3 || >=16}
+
+  '@noble/hashes@2.2.0':
+    resolution: {integrity: sha512-IYqDGiTXab6FniAgnSdZwgWbomxpy9FtYvLKs7wCUs2a8RkITG+DFGO1DM9cr+E3/RgADRpFjrKVaJ1z6sjtEg==}
+    engines: {node: '>= 20.19.0'}
+
+  '@noble/hashes@2.4.0':
+    resolution: {integrity: sha512-X5XaVWZIBCT7HHZGm5I7ZQXDwLG+bGXuSrMQAW+7Zvl87h1kmc1ZB1VSRJcpUfoUrGQp4Fkoxm5kZ+Ms+aW+eA==}
+    engines: {node: '>= 20.19.0'}
+
+  '@noble/post-quantum@0.6.1':
+    resolution: {integrity: sha512-+pormrDZwjRw05U8ADK4JpHejo87+gBd+muRBB/ozztH5yhDLMDF4jHQWN3NQQAsu1zBNPWTG0ZwVI0CR29H0A==}
+    engines: {node: '>= 20.19.0'}
 
   '@oxc-project/types@0.160.0':
     resolution: {integrity: sha512-gw4k9syEmnckbOgw2A2FU1TBDdX9hfwV9jEn/uio65pguPzwWiXQS3OIJDMEhv9m06tj9XiEe6RoD0YA+LgreA==}
@@ -638,6 +668,11 @@ packages:
     peerDependencies:
       '@solana/kit': ^8.0.0
 
+  '@solana-program/compute-budget@0.19.0':
+    resolution: {integrity: sha512-YV5T0MnTM//avw46UBvWswZw3KZx+HgqohPZkH/OonEHRX4+MSO9wV/8XePEDDyu/geHtdmdEXY/HlgRGJKa8A==}
+    peerDependencies:
+      '@solana/kit': ^8.3.0
+
   '@solana-program/memo@0.13.1':
     resolution: {integrity: sha512-c0J4nNSTbGjRlVfn81mavBQvBy22Gad6cKSJw+x2pqBtNiBLL60W+wWuxhHfQeb+v1nETvtupgIrDrrWrlqXcw==}
     peerDependencies:
@@ -648,10 +683,20 @@ packages:
     peerDependencies:
       '@solana/kit': ^8.0.0
 
+  '@solana-program/system@0.15.0':
+    resolution: {integrity: sha512-xE08wZCyNRhOaO/XNRd9A3kSLfUrTe/BnmAHhql8uqc2eriNy2ZmnvaGRrs0m+kOSihvUbANzHljmJsTzGL5kg==}
+    peerDependencies:
+      '@solana/kit': ^8.3.0
+
   '@solana-program/token@0.16.1':
     resolution: {integrity: sha512-X9dsvbh+VDq4SuCfvxn95P1DCvtBYHJOBiVmgBJMfW8l/lp8uSwEhy9IurpcdltnGi5kNIkCm4sk4YOXKAMiCw==}
     peerDependencies:
       '@solana/kit': ^8.0.0
+
+  '@solana-program/token@0.17.0':
+    resolution: {integrity: sha512-l7EhF3lCWXXdOllGI8qnbF4Pj7pCT/5zJTW2lPsNUQfa7G28pnFhSssHW2GCW7dzGttSHgPdJYdQRB5rvQoN9Q==}
+    peerDependencies:
+      '@solana/kit': ^8.3.0
 
   '@solana/accounts@8.3.0':
     resolution: {integrity: sha512-HNVCs4yyE5kTRHVD3ApuKuByuO85GHE6Ns7I/yMB9vXhFgZjGzFhOGi/YCjlWpIk3RqTyX7wGniHyEb49R3ELQ==}
@@ -1699,6 +1744,114 @@ packages:
     engines: {node: '>=16.20.0'}
     cpu: [x64]
     os: [win32]
+
+  '@umbra-privacy/circuit-artifacts@0.1.1':
+    resolution: {integrity: sha512-wpoBH9WmnaYCAXDN5ybg8moae72KvLMHHyYVAc7QpkvnaX9mv/Dzol1ysU+JGCMQQYk2V4i5RYZKxPKZm3HWkA==}
+
+  '@umbra-privacy/coordinator-client-core@0.1.1':
+    resolution: {integrity: sha512-bI98G3kILgsRKz7QDAT2J9pTB6GfsACYwrV0RcikRM8GkpSKXBoJhi+8Y/Aksj5rkNtzHLmCd7bSAuvXvrn0Bg==}
+
+  '@umbra-privacy/crypto-suite@0.1.1':
+    resolution: {integrity: sha512-QMLoMt10sNITxZS//NN6IhxRgr20+dm7Qf4GLcpQ6sFDUFSHMkhKuO3uXwj2bH28DeKwbS2X7tUAaZgXg5emew==}
+
+  '@umbra-privacy/data-endorser-client@0.1.1':
+    resolution: {integrity: sha512-NyY6SO3g8V7Bps+fbywo5mLmt8nNo7dNyR6KOUEYATQrfk40QU1SlPcJey7mzuQB3zhs1MEXw1IQ3uHHPEfipw==}
+
+  '@umbra-privacy/fee-enclave-client@0.1.1':
+    resolution: {integrity: sha512-mdoIdIVAQ+v6X+JhiNTGs/WTmLc00kWulXVEsF15o2Ebz+EBvjCAHON6GGDNzhe7+tHODNZNsLmv2wZDoneGfw==}
+
+  '@umbra-privacy/guardian-client@0.2.0':
+    resolution: {integrity: sha512-8Cnd2u7jmuDY6Qxwg8Ubblf+X1qdy4el5adwIi+y8Ups08NcB4XPWxaUc62zJZ/C9daRWJ3fHTC/KX67XTNMHw==}
+
+  '@umbra-privacy/key-words@0.1.1':
+    resolution: {integrity: sha512-kj6IOsLsHOwDsOPvPSRFEMmExx5OnMeCxRHVTSS5qUuASoVmCW9Xs+I3dej0LpzT4Ffs4BYMZ4+Ru9N2Fzph/Q==}
+
+  '@umbra-privacy/nimbus-hash@0.1.1':
+    resolution: {integrity: sha512-aBQiR0rMtRPTQiFXfJuce63NTAdStWv/w+HpEqFJLKEA85ii6/YNGf2iPU8KCpedjvPKq5keWCsKCzNFp3UH1g==}
+
+  '@umbra-privacy/nimbus-identity@0.1.1':
+    resolution: {integrity: sha512-xPh1H6zrqha8E8yl4lAbxaW69gQpqABGLLB7WzHzMzg2aHEFLuCgDGsfRPQKPfIY2KXXWeLD6VjC7xRE09koeA==}
+
+  '@umbra-privacy/nimbus-instructions-solana@0.1.1':
+    resolution: {integrity: sha512-+gnkpQn6WNRJj99vpR6E40H/zocKb084XsmBWQmVTldYIJmjewQ7YXeP7NDq+xU2BIbLov7o2UJvc5NrFRa9oA==}
+
+  '@umbra-privacy/nimbus-merkle@0.1.1':
+    resolution: {integrity: sha512-bzu6iUIb/Lq1tSptaLcGf0dXF6iO+X33Jldbx3kjXnb6j4FIy81+KC5m7Po/cu6J4Uv6SeNx/gdaDlNOMyo0Yw==}
+
+  '@umbra-privacy/nimbus-note@0.1.1':
+    resolution: {integrity: sha512-zqGKGqffyQV0hAeJI7JQKpNTdsbiUCYdfGmbL5oKq8YCmJmYJ4a+KOS5R65dqPu5svZE6rA1oxm6aNHZKNRtag==}
+
+  '@umbra-privacy/nimbus-primitives-wasm@0.1.1':
+    resolution: {integrity: sha512-xTs5U6zMEoqRWFul5LGwIiDefVRHNr2+kywF8lGB2FV06pUL5MST4EFyyyOJ6cbEhiTZtIrXIXL6KRXEPM8gHg==}
+
+  '@umbra-privacy/nimbus-primitives@0.1.1':
+    resolution: {integrity: sha512-U1g+8M6fnySyu8zXXkiqBP0KFQRC7KVPqOdhDezlI64xoqgYT+TQO5qF9pJHnq6AglH39ApCezo5yCv9sR3yFw==}
+
+  '@umbra-privacy/nimbus-solana-web@0.6.0':
+    resolution: {integrity: sha512-C/H+UG7j0m9XCpYw13TXySFAr+JramtZ/4sUWvGX+5ZFzzLDHvH4vJ3HpDB8kd5oE1lFPBOK2+bQ58R9WPPy8Q==}
+    hasBin: true
+
+  '@umbra-privacy/nimbus-solana@0.5.0':
+    resolution: {integrity: sha512-w00yZIfYjeLzuao2QKa2UeTmbgFfAZ9hPQJ8AKY0xRnXpr2pkn7yW23qG2fOyFWswt0pHl182funyo+Id8rDPA==}
+
+  '@umbra-privacy/nimbus-statement@0.1.1':
+    resolution: {integrity: sha512-bUsHvk/wmsmPLWiyqSgncdlJ1NklvlDWQXgRK/Equ9iOl+KGxeIRkOmfdP1Rx865XSxASa1Y9p3ycn+/8PkCnQ==}
+
+  '@umbra-privacy/nimbus-storage-solana@0.2.0':
+    resolution: {integrity: sha512-Pt+fCldR3gmnBbiPXmMVWHV33MqA0GqdDPS1vN7gci/5ORqNMdYpSNs1P8FsZiYN+e0j8OtEnH56eRSvE8iI/w==}
+
+  '@umbra-privacy/nimbus-transaction@0.1.1':
+    resolution: {integrity: sha512-P3AqKyDK1e5pOoDiZBbu3JZbNsbKMxTJqQPrGgALNhufPVxtCQt5/6U6BmkH4svNzjjZwJykUUoeRVP2xZX1gQ==}
+
+  '@umbra-privacy/note-store@0.1.3':
+    resolution: {integrity: sha512-Ce2Lx6SnbtCaQrAJoRCpzhDf/jP55n7d3LUny8tS/l09v8gFriQ31BZqzp5AUIcKFW2mVFjdX5jGp1HdKROEjg==}
+
+  '@umbra-privacy/note-sync@0.1.3':
+    resolution: {integrity: sha512-8K/Lf99NMh1cLDLc7sPzUvjmp0XY2zmOEmW5tJXgu8/lKr6GBPay4k3y9HqKQwcmvlnJJcoKTM2JJyAziiDiXA==}
+
+  '@umbra-privacy/numeric-types@0.1.1':
+    resolution: {integrity: sha512-hWm3CfuunmhRxB2Dj6ZDkD3NfEHfeYfz6SGJOGtxdEPAehWHlNNqhqFN6WnyJayCNsf07b20Ku0Tb3lPFjeEng==}
+
+  '@umbra-privacy/platform-keypair-solana@0.1.1':
+    resolution: {integrity: sha512-M9kBz7iszwKgrfs9DrYmm8oLEkq4PnYKSo+yGDtURsrSc3DycPcDHpCCcoGETg8dYBUSx9MqQrDqyt1W4T7KpA==}
+
+  '@umbra-privacy/prover-enclave-client@0.1.0':
+    resolution: {integrity: sha512-JoFUbHdCK6LGcRRJugGOv9P95wsDRROdTyRiy7OSohFWFdT+XIvhUQoSCUPCd1aTBL9ioftHiToXrbBeaKqj6Q==}
+
+  '@umbra-privacy/prover@0.2.0':
+    resolution: {integrity: sha512-X/5QFVLx+zeiYlEm+NDOukDTlJw6RxVHjVjBAL66iIxHGUzjdiTBVmjOK9tUuNCEe3rcw8JnvVGTkj+HavFyNw==}
+    peerDependencies:
+      snarkjs: ^0.7.6
+    peerDependenciesMeta:
+      snarkjs:
+        optional: true
+
+  '@umbra-privacy/quick-mlkem768@0.1.1':
+    resolution: {integrity: sha512-1O7jAnYGQxQAF8vp3TJ//xkELc3wuSF7lhYfn1zvMg3G4d6MhUcIMxyUvtGzi96CQ/7/FWvuTC97y0RvfVXmrg==}
+
+  '@umbra-privacy/screener-client@0.1.1':
+    resolution: {integrity: sha512-Y+XfIwvhox0zXAaPaB13Se3cBJzEnc5qFnw0lfGzmXbiZFlwmjs5+3W6Ou8Y6sPhdWJiNVeeVKHsN2CoBaMJ0w==}
+
+  '@umbra-privacy/secret@0.1.1':
+    resolution: {integrity: sha512-qWSmASxzpSKHr6NPRS6hLxcQlZy88Vi054tQfl7e3o6Q3QFMlAklf7+FsIXbxVVf+b7tS9L1sklfLs6BUBM6Mw==}
+
+  '@umbra-privacy/service-client-core@0.1.1':
+    resolution: {integrity: sha512-AEHi/1xjGDRYxYeIth7r6HAxhhFj2Uecmj0i7Qd790DlWVTxUjXDJvDPmxpamrG8dR1LhU63/ytC/GvB/do5qQ==}
+
+  '@umbra-privacy/solana-context-client@0.2.0':
+    resolution: {integrity: sha512-pK4gbHvz9m9xOwdYcIlibFb9iY+5689ofiXImkxa+XVGrqbT1QasIj8CncoD/D6UqZbpCbqPwEUTL7Isgmtkdg==}
+
+  '@umbra-privacy/solana-coordinator-client@0.1.1':
+    resolution: {integrity: sha512-O35fSWeNhFnQhc6rRKmaOJC7jKewT51mfv7/VwPSXCT0hMJR27Y0E2aLaSy69mjBiDAqPUXyhJxS2zSUstFFnw==}
+
+  '@umbra-privacy/solana-indexer-client@0.1.2':
+    resolution: {integrity: sha512-Xolx7ee/wyY8tuL5L678aQEJMFdlX1u0I98wQ3+jjMTET8X2MpqwuT6Kf5SDuvI/e3FPny5vZ+s2dziLmYllnA==}
+
+  '@umbra-privacy/solana-relayer-client@0.4.0':
+    resolution: {integrity: sha512-4+rar4Gy/2jZAQUBkjUUUDVQ5mGHBb9hMC56AJazrkQWs/55i+UQFtviAutGNrADWniHgylww/Mn2Lhqio3ioQ==}
+
+  '@umbra-privacy/store-web@0.1.1':
+    resolution: {integrity: sha512-+9b8eHzxgDdEPiO9s7DKzXZqCYg0Gch3erp7c6A0+XSH7FYSLVeUQtQgwA3vxcPXyHeu/4wEpIDqH4dDcVnTMg==}
 
   '@vitejs/plugin-react@6.3.1':
     resolution: {integrity: sha512-kYc/mQZ8hnpFXNJXdrbm6kUbLya+V+Q5o3V2j06tR+4lVSyY9Pgx0eBw+eYTVseNUiMY2hr/3PM/EHVOYNKuHw==}
@@ -3352,6 +3505,8 @@ snapshots:
 
   '@lightprotocol/hasher.rs@0.2.1': {}
 
+  '@noble/ciphers@2.2.0': {}
+
   '@noble/curves@1.2.0':
     dependencies:
       '@noble/hashes': 1.3.2
@@ -3360,9 +3515,27 @@ snapshots:
     dependencies:
       '@noble/hashes': 1.8.0
 
+  '@noble/curves@2.2.0':
+    dependencies:
+      '@noble/hashes': 2.2.0
+
+  '@noble/curves@2.4.0':
+    dependencies:
+      '@noble/hashes': 2.4.0
+
   '@noble/hashes@1.3.2': {}
 
   '@noble/hashes@1.8.0': {}
+
+  '@noble/hashes@2.2.0': {}
+
+  '@noble/hashes@2.4.0': {}
+
+  '@noble/post-quantum@0.6.1':
+    dependencies:
+      '@noble/ciphers': 2.2.0
+      '@noble/curves': 2.2.0
+      '@noble/hashes': 2.2.0
 
   '@oxc-project/types@0.160.0': {}
 
@@ -3445,6 +3618,10 @@ snapshots:
     dependencies:
       '@solana/kit': 8.3.0(bufferutil@4.2.0)(fastestsmallesttextencoderdecoder@1.0.22)(typescript@7.0.2)
 
+  '@solana-program/compute-budget@0.19.0(@solana/kit@8.6.0(bufferutil@4.2.0)(fastestsmallesttextencoderdecoder@1.0.22)(typescript@7.0.2)(utf-8-validate@6.1.0))':
+    dependencies:
+      '@solana/kit': 8.6.0(bufferutil@4.2.0)(fastestsmallesttextencoderdecoder@1.0.22)(typescript@7.0.2)(utf-8-validate@6.1.0)
+
   '@solana-program/memo@0.13.1(@solana/kit@8.3.0(bufferutil@4.2.0)(fastestsmallesttextencoderdecoder@1.0.22)(typescript@7.0.2))':
     dependencies:
       '@solana/kit': 8.3.0(bufferutil@4.2.0)(fastestsmallesttextencoderdecoder@1.0.22)(typescript@7.0.2)
@@ -3453,10 +3630,19 @@ snapshots:
     dependencies:
       '@solana/kit': 8.3.0(bufferutil@4.2.0)(fastestsmallesttextencoderdecoder@1.0.22)(typescript@7.0.2)
 
+  '@solana-program/system@0.15.0(@solana/kit@8.6.0(bufferutil@4.2.0)(fastestsmallesttextencoderdecoder@1.0.22)(typescript@7.0.2)(utf-8-validate@6.1.0))':
+    dependencies:
+      '@solana/kit': 8.6.0(bufferutil@4.2.0)(fastestsmallesttextencoderdecoder@1.0.22)(typescript@7.0.2)(utf-8-validate@6.1.0)
+
   '@solana-program/token@0.16.1(@solana/kit@8.3.0(bufferutil@4.2.0)(fastestsmallesttextencoderdecoder@1.0.22)(typescript@7.0.2))':
     dependencies:
       '@solana-program/system': 0.14.1(@solana/kit@8.3.0(bufferutil@4.2.0)(fastestsmallesttextencoderdecoder@1.0.22)(typescript@7.0.2))
       '@solana/kit': 8.3.0(bufferutil@4.2.0)(fastestsmallesttextencoderdecoder@1.0.22)(typescript@7.0.2)
+
+  '@solana-program/token@0.17.0(@solana/kit@8.6.0(bufferutil@4.2.0)(fastestsmallesttextencoderdecoder@1.0.22)(typescript@7.0.2)(utf-8-validate@6.1.0))':
+    dependencies:
+      '@solana-program/system': 0.15.0(@solana/kit@8.6.0(bufferutil@4.2.0)(fastestsmallesttextencoderdecoder@1.0.22)(typescript@7.0.2)(utf-8-validate@6.1.0))
+      '@solana/kit': 8.6.0(bufferutil@4.2.0)(fastestsmallesttextencoderdecoder@1.0.22)(typescript@7.0.2)(utf-8-validate@6.1.0)
 
   '@solana/accounts@8.3.0(fastestsmallesttextencoderdecoder@1.0.22)(typescript@7.0.2)':
     dependencies:
@@ -4712,6 +4898,225 @@ snapshots:
 
   '@typescript/typescript-win32-x64@7.0.2':
     optional: true
+
+  '@umbra-privacy/circuit-artifacts@0.1.1':
+    dependencies:
+      '@umbra-privacy/store-web': 0.1.1
+
+  '@umbra-privacy/coordinator-client-core@0.1.1':
+    dependencies:
+      '@umbra-privacy/service-client-core': 0.1.1
+
+  '@umbra-privacy/crypto-suite@0.1.1':
+    dependencies:
+      '@noble/curves': 2.4.0
+      '@noble/hashes': 2.4.0
+      '@noble/post-quantum': 0.6.1
+      '@umbra-privacy/quick-mlkem768': 0.1.1
+
+  '@umbra-privacy/data-endorser-client@0.1.1':
+    dependencies:
+      '@umbra-privacy/service-client-core': 0.1.1
+
+  '@umbra-privacy/fee-enclave-client@0.1.1':
+    dependencies:
+      '@umbra-privacy/nimbus-primitives': 0.1.1
+      '@umbra-privacy/service-client-core': 0.1.1
+
+  '@umbra-privacy/guardian-client@0.2.0':
+    dependencies:
+      '@umbra-privacy/nimbus-primitives': 0.1.1
+      '@umbra-privacy/service-client-core': 0.1.1
+
+  '@umbra-privacy/key-words@0.1.1':
+    dependencies:
+      '@umbra-privacy/nimbus-primitives': 0.1.1
+
+  '@umbra-privacy/nimbus-hash@0.1.1':
+    dependencies:
+      '@umbra-privacy/nimbus-primitives': 0.1.1
+      '@umbra-privacy/secret': 0.1.1
+
+  '@umbra-privacy/nimbus-identity@0.1.1':
+    dependencies:
+      '@umbra-privacy/key-words': 0.1.1
+      '@umbra-privacy/nimbus-hash': 0.1.1
+      '@umbra-privacy/nimbus-primitives': 0.1.1
+      '@umbra-privacy/secret': 0.1.1
+
+  '@umbra-privacy/nimbus-instructions-solana@0.1.1':
+    dependencies:
+      '@umbra-privacy/nimbus-hash': 0.1.1
+      '@umbra-privacy/nimbus-primitives': 0.1.1
+
+  '@umbra-privacy/nimbus-merkle@0.1.1':
+    dependencies:
+      '@umbra-privacy/nimbus-hash': 0.1.1
+      '@umbra-privacy/nimbus-primitives': 0.1.1
+
+  '@umbra-privacy/nimbus-note@0.1.1':
+    dependencies:
+      '@umbra-privacy/nimbus-hash': 0.1.1
+      '@umbra-privacy/nimbus-primitives': 0.1.1
+      '@umbra-privacy/secret': 0.1.1
+
+  '@umbra-privacy/nimbus-primitives-wasm@0.1.1':
+    dependencies:
+      '@umbra-privacy/nimbus-primitives': 0.1.1
+
+  '@umbra-privacy/nimbus-primitives@0.1.1': {}
+
+  '@umbra-privacy/nimbus-solana-web@0.6.0(bufferutil@4.2.0)(fastestsmallesttextencoderdecoder@1.0.22)(snarkjs@0.7.6)(typescript@7.0.2)':
+    dependencies:
+      '@solana-program/compute-budget': 0.19.0(@solana/kit@8.6.0(bufferutil@4.2.0)(fastestsmallesttextencoderdecoder@1.0.22)(typescript@7.0.2)(utf-8-validate@6.1.0))
+      '@solana-program/system': 0.15.0(@solana/kit@8.6.0(bufferutil@4.2.0)(fastestsmallesttextencoderdecoder@1.0.22)(typescript@7.0.2)(utf-8-validate@6.1.0))
+      '@solana-program/token': 0.17.0(@solana/kit@8.6.0(bufferutil@4.2.0)(fastestsmallesttextencoderdecoder@1.0.22)(typescript@7.0.2)(utf-8-validate@6.1.0))
+      '@solana/kit': 8.6.0(bufferutil@4.2.0)(fastestsmallesttextencoderdecoder@1.0.22)(typescript@7.0.2)(utf-8-validate@6.1.0)
+      '@solana/rpc-spec-types': 8.6.0(typescript@7.0.2)
+      '@solana/wallet-standard-features': 1.5.0
+      '@umbra-privacy/circuit-artifacts': 0.1.1
+      '@umbra-privacy/data-endorser-client': 0.1.1
+      '@umbra-privacy/fee-enclave-client': 0.1.1
+      '@umbra-privacy/guardian-client': 0.2.0
+      '@umbra-privacy/nimbus-instructions-solana': 0.1.1
+      '@umbra-privacy/nimbus-note': 0.1.1
+      '@umbra-privacy/nimbus-primitives': 0.1.1
+      '@umbra-privacy/nimbus-primitives-wasm': 0.1.1
+      '@umbra-privacy/nimbus-solana': 0.5.0
+      '@umbra-privacy/nimbus-statement': 0.1.1
+      '@umbra-privacy/nimbus-storage-solana': 0.2.0
+      '@umbra-privacy/note-sync': 0.1.3
+      '@umbra-privacy/numeric-types': 0.1.1
+      '@umbra-privacy/prover': 0.2.0(snarkjs@0.7.6)
+      '@umbra-privacy/prover-enclave-client': 0.1.0
+      '@umbra-privacy/screener-client': 0.1.1
+      '@umbra-privacy/secret': 0.1.1
+      '@umbra-privacy/service-client-core': 0.1.1
+      '@umbra-privacy/solana-context-client': 0.2.0(bufferutil@4.2.0)(fastestsmallesttextencoderdecoder@1.0.22)(typescript@7.0.2)
+      '@umbra-privacy/solana-coordinator-client': 0.1.1
+      '@umbra-privacy/solana-indexer-client': 0.1.2
+      '@umbra-privacy/solana-relayer-client': 0.4.0(bufferutil@4.2.0)(fastestsmallesttextencoderdecoder@1.0.22)(typescript@7.0.2)
+      '@umbra-privacy/store-web': 0.1.1
+      '@wallet-standard/app': 1.1.1
+      '@wallet-standard/base': 1.1.1
+      '@wallet-standard/features': 1.1.1
+    transitivePeerDependencies:
+      - bufferutil
+      - fastestsmallesttextencoderdecoder
+      - snarkjs
+      - typescript
+      - utf-8-validate
+
+  '@umbra-privacy/nimbus-solana@0.5.0':
+    dependencies:
+      '@umbra-privacy/nimbus-hash': 0.1.1
+      '@umbra-privacy/nimbus-identity': 0.1.1
+      '@umbra-privacy/nimbus-instructions-solana': 0.1.1
+      '@umbra-privacy/nimbus-merkle': 0.1.1
+      '@umbra-privacy/nimbus-note': 0.1.1
+      '@umbra-privacy/nimbus-primitives': 0.1.1
+      '@umbra-privacy/nimbus-statement': 0.1.1
+      '@umbra-privacy/nimbus-storage-solana': 0.2.0
+      '@umbra-privacy/nimbus-transaction': 0.1.1
+      '@umbra-privacy/platform-keypair-solana': 0.1.1
+      '@umbra-privacy/secret': 0.1.1
+
+  '@umbra-privacy/nimbus-statement@0.1.1':
+    dependencies:
+      '@umbra-privacy/nimbus-hash': 0.1.1
+      '@umbra-privacy/nimbus-identity': 0.1.1
+      '@umbra-privacy/nimbus-instructions-solana': 0.1.1
+      '@umbra-privacy/nimbus-merkle': 0.1.1
+      '@umbra-privacy/nimbus-note': 0.1.1
+      '@umbra-privacy/nimbus-primitives': 0.1.1
+      '@umbra-privacy/nimbus-transaction': 0.1.1
+
+  '@umbra-privacy/nimbus-storage-solana@0.2.0':
+    dependencies:
+      '@umbra-privacy/nimbus-hash': 0.1.1
+      '@umbra-privacy/nimbus-merkle': 0.1.1
+      '@umbra-privacy/nimbus-note': 0.1.1
+      '@umbra-privacy/nimbus-primitives': 0.1.1
+      '@umbra-privacy/nimbus-transaction': 0.1.1
+
+  '@umbra-privacy/nimbus-transaction@0.1.1':
+    dependencies:
+      '@umbra-privacy/nimbus-hash': 0.1.1
+      '@umbra-privacy/nimbus-note': 0.1.1
+      '@umbra-privacy/nimbus-primitives': 0.1.1
+      '@umbra-privacy/secret': 0.1.1
+
+  '@umbra-privacy/note-store@0.1.3':
+    dependencies:
+      '@umbra-privacy/nimbus-primitives': 0.1.1
+      '@umbra-privacy/nimbus-storage-solana': 0.2.0
+      '@umbra-privacy/secret': 0.1.1
+
+  '@umbra-privacy/note-sync@0.1.3':
+    dependencies:
+      '@umbra-privacy/note-store': 0.1.3
+      '@umbra-privacy/numeric-types': 0.1.1
+      '@umbra-privacy/service-client-core': 0.1.1
+
+  '@umbra-privacy/numeric-types@0.1.1': {}
+
+  '@umbra-privacy/platform-keypair-solana@0.1.1':
+    dependencies:
+      '@umbra-privacy/nimbus-primitives': 0.1.1
+      '@umbra-privacy/secret': 0.1.1
+
+  '@umbra-privacy/prover-enclave-client@0.1.0':
+    dependencies:
+      '@umbra-privacy/nimbus-primitives': 0.1.1
+      '@umbra-privacy/service-client-core': 0.1.1
+
+  '@umbra-privacy/prover@0.2.0(snarkjs@0.7.6)':
+    optionalDependencies:
+      snarkjs: 0.7.6
+
+  '@umbra-privacy/quick-mlkem768@0.1.1': {}
+
+  '@umbra-privacy/screener-client@0.1.1':
+    dependencies:
+      '@umbra-privacy/service-client-core': 0.1.1
+
+  '@umbra-privacy/secret@0.1.1': {}
+
+  '@umbra-privacy/service-client-core@0.1.1':
+    dependencies:
+      '@umbra-privacy/crypto-suite': 0.1.1
+
+  '@umbra-privacy/solana-context-client@0.2.0(bufferutil@4.2.0)(fastestsmallesttextencoderdecoder@1.0.22)(typescript@7.0.2)':
+    dependencies:
+      '@solana/kit': 8.6.0(bufferutil@4.2.0)(fastestsmallesttextencoderdecoder@1.0.22)(typescript@7.0.2)(utf-8-validate@6.1.0)
+      '@umbra-privacy/numeric-types': 0.1.1
+      '@umbra-privacy/service-client-core': 0.1.1
+    transitivePeerDependencies:
+      - bufferutil
+      - fastestsmallesttextencoderdecoder
+      - typescript
+      - utf-8-validate
+
+  '@umbra-privacy/solana-coordinator-client@0.1.1':
+    dependencies:
+      '@umbra-privacy/coordinator-client-core': 0.1.1
+      '@umbra-privacy/service-client-core': 0.1.1
+
+  '@umbra-privacy/solana-indexer-client@0.1.2':
+    dependencies:
+      '@umbra-privacy/nimbus-storage-solana': 0.2.0
+
+  '@umbra-privacy/solana-relayer-client@0.4.0(bufferutil@4.2.0)(fastestsmallesttextencoderdecoder@1.0.22)(typescript@7.0.2)':
+    dependencies:
+      '@solana/kit': 8.6.0(bufferutil@4.2.0)(fastestsmallesttextencoderdecoder@1.0.22)(typescript@7.0.2)(utf-8-validate@6.1.0)
+      '@umbra-privacy/service-client-core': 0.1.1
+    transitivePeerDependencies:
+      - bufferutil
+      - fastestsmallesttextencoderdecoder
+      - typescript
+      - utf-8-validate
+
+  '@umbra-privacy/store-web@0.1.1': {}
 
   '@vitejs/plugin-react@6.3.1(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(tsx@4.23.15))':
     dependencies:

@@ -11,6 +11,7 @@ export function mainRailOwner(main: MainWallet): RailOwner {
     async signTransaction(transaction) {
       return VersionedTransaction.deserialize(await main.signTransaction(transaction.serialize()))
     },
+    ...(main.signsV1Transactions && { signWireTransaction: main.signTransaction }),
   }
 }
 

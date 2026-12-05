@@ -130,6 +130,12 @@ Sources for each row are in the per-rail sections below.
 * **Audits:** internal AI audits, Lean proofs, Kani; **external audits by Accretion and zkSecurity "this week"** (page dated 2026-10-26). There is no published external report yet [V: [audits](https://docs.nimbusprivacy.xyz/security/audits)].
 * **Anonymity set:** DefiLlama V2 $149k (106k USDC, 378 SOL); Umbra stats V2 $232k (2026-12-03); ~76 tx/day [V: DefiLlama, stats site, my RPC sample]. The docs warn "the forester … is built but not deployed" [V: what-is-nimbus].
 * **CPI:** not offered. Program-owned notes exist; Nimbus's relayer refuses them [V: relayers page].
+* **Checked 2026-12-05 against `@umbra-privacy/nimbus-solana-web` 0.6.0 (adapter `packages/rails/src/nimbus.ts`)** [V: package source, mainnet reads]:
+  * Cross-origin isolation is needed only for the default `threading: 'shared-memory'`; `threading: 'workers'` proves on shard workers on any page (loaded, pinned and started both worker scripts in Chrome with `crossOriginIsolated === false`).
+  * The user registry binds a wallet to one platform wallet (PDA seeded by the owner only; a second identity fails `binding-mismatched`), so per-plan accounts are impossible. A custom `SignatureSecretStore` replaces the fixed "Umbra Privacy: Signature v0" unlock message, at the cost of not being the Umbra app's account.
+  * Default v1 deposits are one atomic transaction (funding + deposit, fee payer the wallet); v0 splits into a funding transfer to the platform wallet and a platform-signed deposit. Mainnet pool transactions are v1.
+  * Fee policy `4JXa6as…` (85 bytes): deposit 0, transfer 5, withdraw 10, pass-through 10 bps, deposit and transfer self-exempt. Pool USDC account `E3jzAVz…` (owner PDA `2sjnjAB…`) held 96,122 USDC.
+  * Each withdrawal's spend-context request to `context.api-v2.umbraprivacy.com` carries the sender's identity commitment and the payout token account: Nimbus can link depositor and recipient.
 
 ### 2.4 Helius Solana Privacy Rings: resolving the contradiction
 

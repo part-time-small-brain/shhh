@@ -5,11 +5,11 @@ import type { Address } from '@solana/kit'
 import { Connection, PublicKey } from '@solana/web3.js'
 import { useEffect, useState } from 'react'
 import { sendSponsored, sponsorSigner } from './chain.ts'
-import { ALIAS_RPC_URL, KEY_BASE_PATH, ORIGIN, OWNER_RPC_URL } from './config.ts'
+import { ALIAS_RPC_URL, KEY_BASE_PATH, NIMBUS_GATEWAY_TOKEN, ORIGIN, OWNER_RPC_URL } from './config.ts'
 import { parseAmount, usd } from './format.ts'
 import { PlanList } from './PlanList.tsx'
 import { PlanPreview } from './PlanPreview.tsx'
-import { fundingRefusal, usdcAccountSetup } from './plans.ts'
+import { fundingRails, fundingRefusal, usdcAccountSetup } from './plans.ts'
 import { mainRailOwner } from './railOwners.ts'
 import { RAILS } from './rails.ts'
 import { LEVELS, message, usePlans } from './usePlans.ts'
@@ -33,12 +33,22 @@ const CHECKLISTS: Record<RailId, string[]> = {
     "Each withdrawal asks Cloak for a screening quote naming your wallet and your private account, so Cloak's screening provider (likely Range, an analytics firm) gets both. The quote goes on-chain with a field we couldn't decode: whether it reveals your wallet is unchecked until our first mainnet run",
     ...SPONSOR,
   ],
+  nimbus: [
+    "Proof made in this browser: yes, with Nimbus's prover served from this site and its proving keys from assets.api-v2.umbraprivacy.com, all checked against hashes pinned in the Nimbus SDK; Umbra's asset host sees your IP when they load",
+    'Wallet and private account use different RPC hosts: yes',
+    "Private from the public, not from Nimbus: each withdrawal asks Nimbus's context service for its proof data naming your Nimbus account and your private account's USDC account, so Nimbus can link your wallet to it. Its three guardian nodes each get a share of every transaction's viewing key, and its screener (CipherOwl and OFAC) checks your wallet and your private account. Its services see your IP",
+    "Registering publicly ties your wallet to its Nimbus platform wallet, once per wallet. Every Nimbus plan from this wallet shares one Nimbus balance: what one plan leaves behind, a later plan can spend",
+    "Nimbus's crowd is small (about $150k to $230k in the pool and some 76 transactions a day in early December 2026): timing and amounts narrow you down more than on Privacy Cash",
+    ...SPONSOR,
+  ],
 }
 const COPY: Record<RailId, string> = {
   'privacy-cash':
     'Your wallet deposits USDC into Privacy Cash. Privacy Cash then pays round amounts that differ from your deposit to your private account: no direct on-chain link; amounts and timing can still narrow it, especially with Fast.',
   cloak:
     "Your wallet deposits USDC into Cloak. Cloak's relay then pays round amounts that differ from your deposit to your private account: no direct on-chain link; amounts and timing can still narrow it, and Cloak itself learns the link. Your wallet signs each withdrawal request, so keep the tab open and approve each one when it comes. Fast and Balanced only.",
+  nimbus:
+    "Your wallet registers with Nimbus once, a public transaction tying it to a Nimbus platform wallet, then deposits USDC. Nimbus's relayer then pays round amounts that differ from your deposit to your private account: no direct on-chain link; amounts and timing can still narrow it, and Nimbus itself learns the link. Needs a wallet that signs version 1 transactions. Funding only: exits don't offer Nimbus.",
 }
 const CLOAK_LEVELS: PrivacyLevel[] = ['fast', 'balanced']
 
@@ -122,7 +132,7 @@ export function Fund({ main, aliasSigner }: { main: MainWallet; aliasSigner: Ali
       {idle && (
         <>
           <div className="row">
-            {(Object.keys(RAILS) as RailId[]).map((id) => (
+            {fundingRails(NIMBUS_GATEWAY_TOKEN).map((id) => (
               <button
                 key={id}
                 className={id === rail ? 'selected' : ''}

@@ -5,6 +5,7 @@ import { short, sol, usd } from './format.ts'
 const RAIL_PROGRAMS = new Map<Address, string>([
   [address('9fhQBbumKEFuXtMBDw8AaQyAjCorLGJQiS3skWZdQyQD'), 'Privacy Cash'],
   [address('zh1eLd6rSphLejbFfJEneUwzHRfMKxgzrgkfwA6qRkW'), 'Cloak'],
+  [address('nimBUs55CbjkNfy8UvK48DqFTY7L2mdkmZMQC9mk6LK'), 'Nimbus'],
 ])
 const CAP = 300
 const BATCH = 10

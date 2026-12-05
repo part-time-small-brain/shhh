@@ -7,6 +7,7 @@ const PRIVACY_CASH: RailTerms = {
   minWithdrawal: 2n * USDC,
   fee: (gross) => BigInt(Math.floor(Number(gross) * 0.0035 + 1e6 * 0.4091491035163644)),
 }
+const NO_MINIMUM: RailTerms = { minWithdrawal: 0n, fee: (gross) => gross - (gross * 10_000n) / 10_010n }
 const LEVELS: PrivacyLevel[] = ['fast', 'balanced', 'max']
 const DEPOSITS = [10n * USDC, 47_123_456n, 100n * USDC, 1_234_560_000n, 10_000n * USDC, 250_000n * USDC]
 
@@ -83,6 +84,10 @@ describe('planFunding', () => {
     }
   })
 
+  it('never plans a zero chunk on a rail with no withdrawal minimum', () => {
+    expect(() => planFunding(1n, 'fast', NO_MINIMUM)).toThrow('too small for fast')
+  })
+
   it('spaces every chunk within its window, the first and the only fast one included', () => {
     const minute = 60_000
     for (const random of randoms) {
@@ -124,6 +129,11 @@ describe('planSweep', () => {
       expect(planSweep(balance, PRIVACY_CASH, 0)).toBeUndefined()
     }
     expect(planSweep(grossFor(PRIVACY_CASH.minWithdrawal, PRIVACY_CASH.fee), PRIVACY_CASH, 0)?.amount).toBe(PRIVACY_CASH.minWithdrawal)
+  })
+
+  it('leaves a leftover the fee eats whole on a rail with no withdrawal minimum, instead of a zero withdrawal', () => {
+    expect(planSweep(1n, NO_MINIMUM, 0)).toBeUndefined()
+    expect(planSweep(2n, NO_MINIMUM, 0)?.amount).toBe(1n)
   })
 
   it('waits 10 to 60 minutes after the last withdrawal', () => {
