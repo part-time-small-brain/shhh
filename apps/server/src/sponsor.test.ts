@@ -126,22 +126,35 @@ describe("the private account's USDC account", () => {
     expect((await tight.send(wire(await setup()), '1.1.1.1')).status).toBe(503)
   })
 
-  it('is refused for anyone else, any other mint, unlocked, locked to someone who could close it, without open_user, twice, plain, or under Token-2022', async () => {
+  it('is refused for any other program, payer, owner, mint, account, order, data, lock authority or count, and without open_user or the lock', async () => {
     const [open, create, lock] = await setup()
+    const TOKEN_2022 = address('TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb')
     const plain = { ...create!, data: new Uint8Array([0]) }
     const token2022 = {
       ...create!,
-      accounts: create!.accounts!.map((meta, i) => (i === 5 ? { ...meta, address: address('TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb') } : meta)),
+      accounts: create!.accounts!.map((meta, i) => (i === 5 ? { ...meta, address: TOKEN_2022 } : meta)),
     }
     const reordered = { ...create!, accounts: [...create!.accounts!].reverse() }
+    const swapped = (ix: Instruction, slot: number) => ({
+      ...ix,
+      accounts: ix.accounts!.map((meta, i) => (i === slot ? { address: other.address, role: AccountRole.WRITABLE } : meta)),
+    })
     const cases: [string, string][] = [
       ['other owner', wire(await setup(other.address))],
       ['other mint', wire(await setup(alias.address, address('So11111111111111111111111111111111111111112')))],
       ['unlocked', wire([open!, create!])],
       ['locked to the alias', wire(await setup(alias.address, USDC, alias.address))],
       ['lock without create', wire([open!, lock!])],
+      ['locks another account', wire([open!, create!, lockCloseAuthority(alias, await ata(other.address, USDC), (await poolKeys()).pool)])],
       ['without open_user', wire([await aliasDeposit(), create!, lock!])],
       ['twice', wire([open!, create!, lock!, create!])],
+      ['locked twice', wire([open!, create!, lock!, lock!])],
+      ['alias pays the create', wire([open!, await createAta(alias, alias.address, USDC), lock!])],
+      ['create under another program', wire([open!, { ...create!, programAddress: address('MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr') }, lock!])],
+      ['lock under Token-2022', wire([open!, create!, { ...lock!, programAddress: TOKEN_2022 }])],
+      ['reordered lock', wire([open!, create!, { ...lock!, accounts: [...lock!.accounts!].reverse() }])],
+      ...create!.accounts!.map((_, slot): [string, string] => [`create account ${slot} swapped`, wire([open!, swapped(create!, slot), lock!])]),
+      ...lock!.accounts!.map((_, slot): [string, string] => [`lock account ${slot} swapped`, wire([open!, create!, swapped(lock!, slot)])]),
       ['plain create', wire([open!, plain, lock!])],
       ['token-2022', wire([open!, token2022, lock!])],
       ['reordered accounts', wire([open!, reordered, lock!])],

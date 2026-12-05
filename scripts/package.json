@@ -6,7 +6,7 @@
   "scripts": {
     "admin": "tsx src/admin.ts",
     "user": "tsx src/user.ts",
-    "test": "vitest run --passWithNoTests",
+    "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

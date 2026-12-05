@@ -16,6 +16,8 @@ import {
 import vectors from '../../../testdata/vectors.json' with { type: 'json' }
 
 export const POOL_PROGRAM = address(vectors.programId)
+export const POOL_SEED = 'pool'
+export const USER_SEED = 'user'
 export const PHOENIX_PROGRAM = address('EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih')
 export const PHOENIX_GLOBAL_CONFIG = address('2zskx2iyCvb6Stg7RBZkt1f6MrF4dpYtMG3yMvKwqtUZ')
 export const USDC_MINT = address('EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v')
@@ -69,7 +71,7 @@ export async function ata(owner: Address, mint: Address): Promise<Address> {
 }
 
 export async function userAccount(alias: Address): Promise<Address> {
-  const [found] = await getProgramDerivedAddress({ programAddress: POOL_PROGRAM, seeds: ['user', key.encode(alias)] })
+  const [found] = await getProgramDerivedAddress({ programAddress: POOL_PROGRAM, seeds: [USER_SEED, key.encode(alias)] })
   return found
 }
 
@@ -79,7 +81,7 @@ export async function splineCollection(orderbook: Address): Promise<Address> {
 }
 
 export async function poolKeys(): Promise<PoolKeys> {
-  const [pool] = await getProgramDerivedAddress({ programAddress: POOL_PROGRAM, seeds: ['pool'] })
+  const [pool] = await getProgramDerivedAddress({ programAddress: POOL_PROGRAM, seeds: [POOL_SEED] })
   const [trader] = await getProgramDerivedAddress({
     programAddress: PHOENIX_PROGRAM,
     seeds: ['trader', key.encode(pool), new Uint8Array([0, 0])],
@@ -353,15 +355,4 @@ export async function closeInsurancePosition(
 
 export function reconcile(keys: PoolKeys): Instruction {
   return ix('reconcile', [], [writable(keys.pool), readonly(keys.trader)])
-}
-
-export function bps(text: string): number {
-  if (!/^\d{1,5}$/.test(text)) throw new Error(`bad bps: ${text}`)
-  return Number(text)
-}
-
-export function usdcAtoms(text: string): bigint {
-  const match = /^(\d+)(?:\.(\d{1,6}))?$/.exec(text)
-  if (!match?.[1]) throw new Error(`bad USDC amount: ${text}`)
-  return BigInt(match[1]) * 1_000_000n + BigInt((match[2] ?? '').padEnd(6, '0'))
 }

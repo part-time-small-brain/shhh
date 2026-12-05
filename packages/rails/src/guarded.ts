@@ -1,7 +1,45 @@
-import { assertUnlinked } from '@nameless/core'
+import { assertUnlinked, grossFor, type RailTerms, sameBytes, sameProvider, walletLinks } from '@nameless/core'
 import type { Address, Transaction } from '@solana/kit'
 import type { Connection, VersionedTransaction } from '@solana/web3.js'
-import { RailError, type RailOwner } from './rail.ts'
+import { RailError, type RailOptions, type RailOwner } from './rail.ts'
+
+const INDEXING_MS = 60_000
+
+export async function openChecks(owner: Address, { connections, keepOut }: RailOptions) {
+  if (sameProvider(connections.owner.rpcEndpoint, connections.recipient.rpcEndpoint)) {
+    throw new Error('the owner and recipient must use different RPC providers')
+  }
+  if (!keepOut.length) throw new Error('keepOut is empty: name the accounts the deposit must not touch')
+  return { ownerLinks: await walletLinks(owner), linked: (await Promise.all(keepOut.map(walletLinks))).flat() }
+}
+
+export function refuseOwner(to: Address, ownerLinks: readonly Address[]) {
+  if (ownerLinks.includes(to)) throw new RailError('failed', 'refusing to send rail funds back to the wallet that deposited them')
+}
+
+export async function grossTo(to: Address, amount: bigint, ownerLinks: readonly Address[], terms: () => Promise<RailTerms>) {
+  refuseOwner(to, ownerLinks)
+  const { fee } = await terms()
+  return beforeSending(async () => grossFor(amount, fee))
+}
+
+export function serializer() {
+  let queue: Promise<unknown> = Promise.resolve()
+  return <T>(call: () => Promise<T>): Promise<T> => {
+    const next = queue.then(call, call)
+    queue = next.catch(() => {})
+    return next
+  }
+}
+
+export async function untilBalance(read: () => Promise<bigint>, expected: bigint, tx: string, pollMs: number) {
+  const until = Date.now() + INDEXING_MS
+  while (Date.now() < until) {
+    if ((await read().catch(() => undefined)) === expected) return
+    await new Promise((resolve) => setTimeout(resolve, pollMs))
+  }
+  throw new RailError('unknown', `the rail has not indexed ${tx} yet`, tx)
+}
 
 export async function signGuarded(
   owner: RailOwner,
@@ -19,16 +57,14 @@ export async function beforeSending<T>(call: () => Promise<T>): Promise<T> {
   try {
     return await call()
   } catch (error) {
-    throw error instanceof RailError ? error : new RailError('failed', error instanceof Error ? error.message : String(error))
+    throw error instanceof RailError ? error : new RailError('failed', messageOf(error))
   }
 }
 
+export const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
+
 function wire(messageBytes: Uint8Array): Transaction {
   return { messageBytes, signatures: {} } as unknown as Transaction
-}
-
-export function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
-  return a.length === b.length && a.every((byte, i) => byte === b[i])
 }
 
 async function lookupTables(connection: Connection, transaction: VersionedTransaction, allowed: readonly string[]) {
