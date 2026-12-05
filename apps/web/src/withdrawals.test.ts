@@ -1,0 +1,51 @@
+import type { Journal, Op, RailSession } from '@nameless/rails'
+import { address } from '@solana/kit'
+import { describe, expect, it } from 'vitest'
+import { runWithdrawals } from './withdrawals.ts'
+
+const USDC = 1_000_000n
+const TO = address('4Nd1mBQtrMJVYVfKf2PJy9NZUZdTAsp7D4xWLs4gDB4T')
+
+function memoryJournal(ops: Op[]): Journal {
+  return {
+    resume: async () => ops,
+    async run(id, expected, send) {
+      const op = ops.find((candidate) => candidate.id === id)!
+      op.claim = { ...expected, at: Date.now() }
+      await send(async () => {})
+      op.state = 'done'
+      op.doneAt = Date.now()
+    },
+  } as Journal
+}
+
+describe('runWithdrawals', () => {
+  it('records each chunk at the fee the rail charges when it is sent, so a fee change mid-plan still settles by balance after a reload', async () => {
+    const ops: Op[] = [
+      { id: 'p:deposit', atMs: 0, action: { kind: 'deposit', amount: 100n * USDC, plan: 'p', rail: 'cloak', ownerHash: 'h' }, state: 'done', doneAt: 0 },
+      { id: 'p:withdraw-0', atMs: 0, action: { kind: 'withdraw', amount: 40n * USDC }, state: 'planned' },
+      { id: 'p:withdraw-1', atMs: 0, action: { kind: 'withdraw', amount: 40n * USDC }, state: 'planned' },
+    ]
+    let railBalance = 100n * USDC
+    let flatFee = USDC
+    const balances: bigint[] = []
+    const session: RailSession = {
+      async terms() {
+        const charged = flatFee
+        return { minWithdrawal: 0n, fee: () => charged }
+      },
+      balance: async () => railBalance,
+      deposit: async () => '',
+      async withdrawTo(_, amount) {
+        railBalance -= amount + flatFee
+        balances.push(railBalance)
+        flatFee = 3n * USDC
+        return 'tx'
+      },
+    }
+    await runWithdrawals('p', { journal: memoryJournal(ops), session, name: 'Cloak', to: TO, format: String, live: () => true, show: () => {}, showOps: () => {} })
+    const settled = ops.slice(1).map((op) => op.claim!.railBalance + op.claim!.delta)
+    expect(settled).toEqual(balances)
+    expect(balances).toEqual([59n * USDC, 16n * USDC])
+  })
+})
