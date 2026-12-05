@@ -17,6 +17,7 @@ export type SeenTx = {
   lamports: bigint
   paidOut: { to: Address; usdc: bigint } | undefined
   failed: boolean
+  liquidation: boolean
 }
 
 export type History = { txs: SeenTx[]; complete: boolean; unreadable: number }
@@ -25,6 +26,7 @@ const size = (value: bigint) => (value < 0n ? -value : value)
 
 export function summarize(tx: SeenTx): string {
   if (tx.failed) return 'Failed transaction: only its fee was paid'
+  if (tx.liquidation) return 'Liquidated: another account closed its nameless pool position'
   const moved = tx.usdc !== 0n ? usd(size(tx.usdc)) : tx.lamports !== 0n ? sol(size(tx.lamports)) : undefined
   const out = tx.usdc !== 0n ? tx.usdc < 0n : tx.lamports < 0n
   if (tx.programs.includes(PRIVACY_CASH)) {
@@ -42,6 +44,17 @@ export function summarize(tx: SeenTx): string {
 
 export function touching(txs: readonly SeenTx[], others: readonly Address[]): SeenTx[] {
   return txs.filter((tx) => [...tx.keys, ...tx.owners].some((key) => others.includes(key)))
+}
+
+// the pool's only instruction that takes another user's account without that user signing is liquidate
+export function withLiquidations(own: History, poolAccount: History, alias: Address): History {
+  const seen = new Set(own.txs.map((tx) => tx.signature))
+  const liquidations = poolAccount.txs.filter((tx) => !seen.has(tx.signature) && !tx.keys.includes(alias)).map((tx) => ({ ...tx, liquidation: true }))
+  return {
+    txs: [...own.txs, ...liquidations].sort((a, b) => (b.at ?? 0) - (a.at ?? 0)),
+    complete: own.complete && poolAccount.complete,
+    unreadable: own.unreadable + poolAccount.unreadable,
+  }
 }
 
 export function linkedSignatures(wallet: History, account: History, mainLinks: readonly Address[], aliasLinks: readonly Address[]): string[] {
@@ -132,5 +145,6 @@ function read(signature: string, owner: Address, tx: Loaded): SeenTx {
     lamports: at < 0 ? 0n : BigInt(meta.postBalances[at]!) - BigInt(meta.preBalances[at]!),
     paidOut,
     failed: meta.err !== null,
+    liquidation: false,
   }
 }

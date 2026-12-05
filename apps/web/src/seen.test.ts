@@ -1,7 +1,7 @@
 import { POOL_PROGRAM, USDC_MINT } from '@nameless/sdk'
 import { type Address, address } from '@solana/kit'
 import { describe, expect, it } from 'vitest'
-import { type History, history, linkedSignatures, type SeenTx, summarize, touching, verdict, walletSince } from './seen.ts'
+import { type History, history, linkedSignatures, type SeenTx, summarize, touching, verdict, walletSince, withLiquidations } from './seen.ts'
 
 const PRIVACY_CASH = address('9fhQBbumKEFuXtMBDw8AaQyAjCorLGJQiS3skWZdQyQD')
 const WSOL = address('So11111111111111111111111111111111111111112')
@@ -17,6 +17,7 @@ type Fake = {
   balances?: [Address, Address, string, string][]
   lamports?: [number, number]
   missing?: boolean
+  sig?: string
   throws?: boolean
   failed?: boolean
   tablesWithoutAddresses?: boolean
@@ -25,7 +26,7 @@ type Fake = {
 
 function rpcWith(owner: Address, txs: Fake[], fetched: string[] = []) {
   const send = <T>(value: T) => ({ send: async () => value })
-  const entries = txs.map((tx, i) => ({ signature: `sig${i}`, blockTime: BigInt(tx.at ?? 1_700_000_000 - i) }))
+  const entries = txs.map((tx, i) => ({ signature: tx.sig ?? `sig${i}`, blockTime: BigInt(tx.at ?? 1_700_000_000 - i) }))
   return {
     getSignaturesForAddress: (asked: Address, { limit }: { limit: number }) => {
       expect(asked).toBe(owner)
@@ -33,7 +34,7 @@ function rpcWith(owner: Address, txs: Fake[], fetched: string[] = []) {
     },
     getTransaction: (signature: string) => {
       fetched.push(signature)
-      const tx = txs[Number(signature.slice(3))]!
+      const tx = txs[entries.findIndex((entry) => entry.signature === signature)]!
       if (tx.throws) return { send: async () => Promise.reject(new Error('unsupported transaction version')) }
       if (tx.missing) return send(null)
       const balances = (pick: 0 | 1) =>
@@ -156,6 +157,24 @@ describe('what the chain sees', () => {
     expect(verdict(wallet, account, []).level).toBe('green')
   })
 
+  it("adds liquidations from the pool account's history, still checks them for links, and counts each once", async () => {
+    const POOL_ACCOUNT = address('7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU')
+    const LIQUIDATOR = address('Vote111111111111111111111111111111111111111')
+    const deposit: Fake = { sig: 'deposit', keys: [RELAYER, ALIAS, POOL_ACCOUNT, POOL_PROGRAM], program: POOL_PROGRAM, at: 2_000 }
+    const liquidated: Fake = { sig: 'liquidated', keys: [LIQUIDATOR, POOL_ACCOUNT, POOL_PROGRAM], program: POOL_PROGRAM, at: 3_000 }
+    const byMain: Fake = { sig: 'byMain', keys: [MAIN, POOL_ACCOUNT, POOL_PROGRAM], program: POOL_PROGRAM, at: 4_000 }
+    const own = await history(rpcWith(ALIAS, [deposit]), ALIAS)
+    const poolAccount = await history(rpcWith(POOL_ACCOUNT, [byMain, liquidated, deposit]), POOL_ACCOUNT)
+    const account = withLiquidations(own, poolAccount, ALIAS)
+    expect(account.txs.map((tx) => summarize(tx))).toEqual([
+      'Liquidated: another account closed its nameless pool position',
+      'Liquidated: another account closed its nameless pool position',
+      'Traded or updated its nameless pool account',
+    ])
+    expect(touching(account.txs, [MAIN])).toHaveLength(1)
+    expect(withLiquidations(own, { ...poolAccount, complete: false }, ALIAS).complete).toBe(false)
+  })
+
   it('never shows green when a transaction could not be read', async () => {
     const account = await history(rpcWith(ALIAS, [{ keys: [ALIAS], program: POOL_PROGRAM, missing: true }]), ALIAS)
     expect(account.unreadable).toBe(1)
@@ -188,6 +207,6 @@ describe('what the chain sees', () => {
     ['a pool withdrawal', { programs: [POOL_PROGRAM], usdc: 380_000_000n }, 'Withdrew $380.00 from the nameless pool'],
     ['a trade', { programs: [POOL_PROGRAM] }, 'Traded or updated its nameless pool account'],
   ])('describes %s in the direction the chain shows', (_, fields, line) => {
-    expect(summarize({ signature: 's', at: 0, keys: [], owners: [], programs: [], usdc: 0n, lamports: 0n, paidOut: undefined, failed: false, ...fields })).toBe(line)
+    expect(summarize({ signature: 's', at: 0, keys: [], owners: [], programs: [], usdc: 0n, lamports: 0n, paidOut: undefined, failed: false, liquidation: false, ...fields })).toBe(line)
   })
 })
