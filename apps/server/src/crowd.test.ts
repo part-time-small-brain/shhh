@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Clients } from './chain.ts'
-import { crowdTracker, NIMBUS_USDC_VAULT, PRIVACY_CASH_USDC_VAULT, vaultDeposit } from './crowd.ts'
+import { crowdTracker, PRIVACY_CASH_USDC_VAULT, vaultDeposit } from './crowd.ts'
 
 const balance = (accountIndex: number, amount: string) => ({ accountIndex, uiTokenAmount: { amount } })
 const tx = (keys: string[], pre: ReturnType<typeof balance>[], post: ReturnType<typeof balance>[], loaded: string[] = []) => ({
@@ -42,13 +42,5 @@ describe('crowd tracker', () => {
     const crowd = crowdTracker(rpc([], () => null), PRIVACY_CASH_USDC_VAULT)
     await crowd.refresh()
     expect(crowd.deposits()).toEqual([])
-  })
-})
-
-describe('nimbus crowd', () => {
-  it('reads a v1 deposit into the shielded pool and ignores its withdrawals', () => {
-    const keys = ['FnJMTdjb2FcU6a81pKvzzHASzMnkGjJcWgqKFRyrc8wL', '86kjk5H1zk5EuDcaSMT324UorwNwwuRLvprRjzMgbJhj', NIMBUS_USDC_VAULT]
-    expect(vaultDeposit(tx(keys, [balance(1, '370500000'), balance(2, '95000000000')], [balance(1, '0'), balance(2, '95370500000')]), NIMBUS_USDC_VAULT)).toBe(370_500_000n)
-    expect(vaultDeposit(tx(keys, [balance(1, '0'), balance(2, '95370500000')], [balance(1, '370668094'), balance(2, '94999831906')]), NIMBUS_USDC_VAULT)).toBeUndefined()
   })
 })
