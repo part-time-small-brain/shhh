@@ -9,7 +9,7 @@ const WALLET = '97rSMQUukMDjA7PYErccyx7ZxbHvSDaeXp2ig5BwSrTf'
 const FEE_PAYER = address('CFupopDymBDnia6zh8vRxY6oKJp8WPaKahv4ooFebyEw')
 const GEOFENCED = { COUNTRY_HEADER: 'CF-IPCountry', TRUST_PROXY: '1', WEB_ORIGIN: 'https://app.example' }
 const SPONSOR = { ...GEOFENCED, KORA_URL: 'http://kora', KORA_API_KEY: 'key' }
-const SCREENING = { ...GEOFENCED, RANGE_API_KEY: 'range' }
+const SCREENING = { ...GEOFENCED, RANGE_API_KEY: 'range', WEB_ORIGIN: 'https://app.example' }
 
 const servers: Server[] = []
 afterEach(() => servers.splice(0).forEach((server) => server.close()))
@@ -100,6 +100,7 @@ describe('handler', () => {
     [{ COUNTRY_HEADER: 'CF-IPCountry' }, 'TRUST_PROXY=1'],
     [{ ...SPONSOR, TRUST_PROXY: undefined }, 'TRUST_PROXY=1'],
     [{ ...SPONSOR, RANGE_API_KEY: 'range' }, 'separate deployments'],
+    [{ ...SCREENING, WEB_ORIGIN: undefined }, 'set WEB_ORIGIN'],
   ])('refuses to start with %j', (env, reason) => {
     expect(() => handler(env, deps())).toThrow(reason)
   })

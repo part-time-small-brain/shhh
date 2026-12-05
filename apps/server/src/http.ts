@@ -32,6 +32,7 @@ export function handler(env: Env, deps: Deps) {
   const countryHeader = env.COUNTRY_HEADER?.toLowerCase()
   const rangeKey = env.RANGE_API_KEY
   if (rangeKey && !countryHeader) throw new Error('screening without a geofence would clear every region: set COUNTRY_HEADER')
+  if (rangeKey && !env.WEB_ORIGIN) throw new Error('the app screens from the browser, which needs CORS: set WEB_ORIGIN')
   if ((env.KORA_URL || env.KORA_API_KEY) && !countryHeader && env.GEOFENCE !== 'off') {
     throw new Error('sponsoring without a geofence: set COUNTRY_HEADER, or GEOFENCE=off in development')
   }
