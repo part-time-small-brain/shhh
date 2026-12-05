@@ -5,20 +5,23 @@ import type { Plan } from './usePlans.ts'
 
 const PASSED_CHECK = /: yes$/
 
-export const planLevel = (plan: Plan) => level(Math.min(...(plan.bits ?? [0])))
+const weakestBits = (plan: Plan) => Math.min(...(plan.bits ?? [0]))
+
+export const planLevel = (plan: Plan) => level(weakestBits(plan))
 
 export function PlanPreview({ plan, checklist }: { plan: Plan; checklist: string[] }) {
   const gross = (amount: bigint) => grossFor(amount, plan.terms.fee)
-  const weakest = Math.min(...(plan.bits ?? [0]))
+  const weakest = weakestBits(plan)
+  const tone = level(weakest)
   const name = RAILS[plan.rail].name
   const shown = checklist.filter((item) => !PASSED_CHECK.test(item))
   const folded = checklist.filter((item) => PASSED_CHECK.test(item))
   return (
     <div className="preview">
-      <div className={`score ${level(weakest)}`}>
-        <span className={`badge ${level(weakest)}`}>{level(weakest)}</span>
+      <div className={`score ${tone}`}>
+        <span className={`badge ${tone}`}>{tone}</span>
         <p>
-          Privacy score: {level(weakest)}, your weakest withdrawal blends in with about {Math.round(2 ** weakest)} comparable{' '}
+          Privacy score: {tone}, your weakest withdrawal blends in with about {Math.round(2 ** weakest)} comparable{' '}
           {name} USDC deposits from the last 7 days, after penalties for short waits and using the same token in and out.
         </p>
       </div>
