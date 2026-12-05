@@ -23,6 +23,17 @@ export function env(name: string, usage: string): string {
   return value
 }
 
+export function bps(text: string): number {
+  if (!/^\d{1,5}$/.test(text)) throw new Error(`bad bps: ${text}`)
+  return Number(text)
+}
+
+export function usdcAtoms(text: string): bigint {
+  const match = /^(\d+)(?:\.(\d{1,6}))?$/.exec(text)
+  if (!match?.[1]) throw new Error(`bad USDC amount: ${text}`)
+  return BigInt(match[1]) * 1_000_000n + BigInt((match[2] ?? '').padEnd(6, '0'))
+}
+
 export async function loadSigner(usage: string): Promise<KeyPairSigner> {
   const keypair = new Uint8Array(JSON.parse(readFileSync(env('KEYPAIR', usage), 'utf8')) as number[])
   return createKeyPairSignerFromBytes(keypair)

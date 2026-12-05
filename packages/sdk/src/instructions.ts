@@ -356,14 +356,3 @@ export async function closeInsurancePosition(
 export function reconcile(keys: PoolKeys): Instruction {
   return ix('reconcile', [], [writable(keys.pool), readonly(keys.trader)])
 }
-
-export function bps(text: string): number {
-  if (!/^\d{1,5}$/.test(text)) throw new Error(`bad bps: ${text}`)
-  return Number(text)
-}
-
-export function usdcAtoms(text: string): bigint {
-  const match = /^(\d+)(?:\.(\d{1,6}))?$/.exec(text)
-  if (!match?.[1]) throw new Error(`bad USDC amount: ${text}`)
-  return BigInt(match[1]) * 1_000_000n + BigInt((match[2] ?? '').padEnd(6, '0'))
-}

@@ -1,6 +1,5 @@
 import {
   addMarket,
-  bps,
   CANONICAL_MINT,
   claimFees,
   closeInsurancePosition,
@@ -15,10 +14,9 @@ import {
   setPaused,
   setProtocolFee,
   USDC_MINT,
-  usdcAtoms,
 } from '@nameless/sdk'
 import { address, type Instruction } from '@solana/kit'
-import { fetchDecoded, loadSigner, main, print, submit } from './send.ts'
+import { bps, fetchDecoded, loadSigner, main, print, submit, usdcAtoms } from './send.ts'
 
 const USER_CAP = 50_000_000n
 const POOL_CAP = 500_000_000n
