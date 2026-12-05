@@ -259,6 +259,7 @@ function ExitFlow({ main, funder, alias, exitRpc }: Props & { exitRpc: Connectio
           {!needsGas && exit.idle && (
             <PlanForm
               flow={exit}
+              busy={busy}
               rail={rail}
               amount={amount}
               onAmount={setAmount}

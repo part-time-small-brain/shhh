@@ -122,6 +122,7 @@ export function Fund({ main, aliasSigner }: { main: MainWallet; aliasSigner: Ali
           <h3>Amount and privacy level</h3>
           <PlanForm
             flow={funding}
+            busy={busy}
             rail={rail}
             levels={FUND_LEVELS[rail]}
             amount={amount}

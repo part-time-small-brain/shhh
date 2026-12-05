@@ -11,6 +11,7 @@ const planChunks = (rail: RailId, deposit: bigint, level: PrivacyLevel, terms: R
 
 type Props = {
   flow: ReturnType<typeof usePlans>
+  busy: boolean
   rail: RailId
   levels?: readonly PrivacyLevel[]
   amount: string
@@ -23,8 +24,8 @@ type Props = {
   canStart?: boolean
 }
 
-export function PlanForm({ flow, rail, levels, amount, onAmount, level, onLevel, checklists, from, canPreview = () => true, canStart = true }: Props) {
-  const { busy, ready, draft } = flow
+export function PlanForm({ flow, busy, rail, levels, amount, onAmount, level, onLevel, checklists, from, canPreview = () => true, canStart = true }: Props) {
+  const { ready, draft } = flow
   const deposit = parseAmount(amount, 6)
   return (
     <>
