@@ -11,17 +11,26 @@ ENTRYPOINT ["secrets-env"]
 CMD ["sh", "-c", "test -n \"$KORA_API_KEY\" || { echo KORA_API_KEY is empty >&2; exit 1; }; exec kora --config /etc/kora/kora.toml rpc start --signers-config /etc/kora/signers.toml --port 8080"]
 
 FROM node:24.15.0-slim AS deps
-RUN npm install -g pnpm@12.23.0
+RUN corepack enable
 WORKDIR /app
-COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+RUN pnpm fetch
+COPY tsconfig.base.json ./
 COPY testdata testdata
 COPY packages packages
 COPY apps apps
 COPY scripts scripts
-RUN pnpm install --frozen-lockfile
+RUN pnpm install --prefer-offline --frozen-lockfile
 
-FROM deps AS app
+FROM deps AS server
+RUN pnpm --filter @nameless/server deploy --prod --prefer-offline /out
+RUN cp -r testdata /out/node_modules/.pnpm/@nameless+sdk@*/node_modules/
+
+FROM node:24.15.0-slim AS app
 COPY deploy/secrets-env.sh /usr/local/bin/secrets-env
+COPY tsconfig.base.json /app/
+COPY testdata /app/testdata
+COPY --from=server /out /app/apps/server
 WORKDIR /app/apps/server
 USER node
 ENTRYPOINT ["secrets-env"]
