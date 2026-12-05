@@ -1,4 +1,4 @@
-import type { RailTerms } from '@nameless/core'
+import type { Chunk, RailTerms } from '@nameless/core'
 import type { Address } from '@solana/kit'
 import type { Connection, VersionedTransaction } from '@solana/web3.js'
 
@@ -11,7 +11,7 @@ export interface RailOwner {
 
 export type RailToken = 'USDC' | 'SOL'
 
-export type RailId = 'privacy-cash' | 'cloak' | 'nimbus'
+export type RailId = 'privacy-cash' | 'cloak' | 'nimbus' | 'magicblock'
 
 interface RailOptions {
   connections: { owner: Connection; recipient: Connection }
@@ -27,11 +27,17 @@ export interface Signed {
   lastValidBlockHeight: number
 }
 
+export interface Route {
+  to: Address
+  chunks: readonly Chunk[]
+}
+
 export interface RailSession {
   terms(): Promise<RailTerms>
   balance(): Promise<bigint>
-  deposit(amount: bigint, onSigned: (signed: Signed) => Promise<void>): Promise<string>
+  deposit(amount: bigint, onSigned: (signed: Signed) => Promise<void>, route?: Route): Promise<string>
   withdrawTo(to: Address, amount: bigint): Promise<string>
+  arrived?(to: Address, deposit: string): Promise<{ amount: bigint; tx: string | undefined }>
 }
 
 export interface RailAdapter {
