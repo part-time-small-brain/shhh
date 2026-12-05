@@ -47,10 +47,15 @@ export function linkedSignatures(wallet: History, account: History, mainLinks: r
   return [...new Set([...touching(wallet.txs, aliasLinks), ...touching(account.txs, mainLinks)].map((tx) => tx.signature))]
 }
 
-function soonAfter(wallet: History, account: History): boolean {
-  const deposits = wallet.txs.filter((tx) => tx.programs.includes(PRIVACY_CASH) && (tx.usdc < 0n || (tx.usdc === 0n && tx.lamports < 0n)))
-  const receipts = account.txs.filter((tx) => tx.programs.includes(PRIVACY_CASH) && (tx.usdc > 0n || tx.lamports > 0n))
-  return deposits.some((deposit) => receipts.some((receipt) => deposit.at !== undefined && receipt.at !== undefined && receipt.at >= deposit.at && receipt.at - deposit.at < HOUR))
+export function walletSince(account: History): number | undefined {
+  if (!account.complete || account.txs.some((tx) => tx.at === undefined)) return undefined
+  return Math.min(Date.now(), ...account.txs.map((tx) => tx.at!)) - HOUR
+}
+
+function railHop(from: History, to: History): boolean {
+  const deposits = from.txs.filter((tx) => tx.programs.includes(PRIVACY_CASH) && (tx.usdc < 0n || (tx.usdc === 0n && tx.lamports < 0n)))
+  const receipts = to.txs.filter((tx) => tx.programs.includes(PRIVACY_CASH) && (tx.usdc > 0n || tx.lamports > 0n))
+  return deposits.some((deposit) => receipts.some((receipt) => receipt.at! >= deposit.at! && receipt.at! - deposit.at! < HOUR))
 }
 
 export function verdict(wallet: History, account: History, shared: readonly string[]): { level: 'green' | 'yellow' | 'red'; text: string } {
@@ -61,12 +66,16 @@ export function verdict(wallet: History, account: History, shared: readonly stri
     }
   }
   const unreadable = wallet.unreadable + account.unreadable
+  const undated = [...wallet.txs, ...account.txs].filter((tx) => tx.at === undefined).length
   const gaps = [
     !wallet.complete && 'older wallet transactions were not checked',
     !account.complete && 'older private account transactions were not checked',
     unreadable > 0 && `${unreadable} transaction${unreadable === 1 ? '' : 's'} could not be read`,
+    undated > 0 && `${undated} transaction${undated === 1 ? ' has' : 's have'} no time, so timing could not be checked`,
   ].filter(Boolean)
-  if (soonAfter(wallet, account)) gaps.push("your wallet's Privacy Cash deposit and your private account's Privacy Cash receipt are less than an hour apart, so timing can link them")
+  if (undated === 0 && (railHop(wallet, account) || railHop(account, wallet))) {
+    gaps.push('a Privacy Cash deposit on one side and a Privacy Cash receipt on the other are less than an hour apart, so timing can link them')
+  }
   if (gaps.length) return { level: 'yellow', text: `No link in what we read, but ${gaps.join(', ')}: this is not a clean result.` }
   return {
     level: 'green',

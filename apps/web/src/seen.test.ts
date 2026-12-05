@@ -1,7 +1,7 @@
 import { POOL_PROGRAM, USDC_MINT } from '@nameless/sdk'
 import { type Address, address } from '@solana/kit'
 import { describe, expect, it } from 'vitest'
-import { type History, history, linkedSignatures, type SeenTx, summarize, touching, verdict } from './seen.ts'
+import { type History, history, linkedSignatures, type SeenTx, summarize, touching, verdict, walletSince } from './seen.ts'
 
 const PRIVACY_CASH = address('9fhQBbumKEFuXtMBDw8AaQyAjCorLGJQiS3skWZdQyQD')
 const WSOL = address('So11111111111111111111111111111111111111112')
@@ -118,6 +118,24 @@ describe('what the chain sees', () => {
     const later = await history(rpcWith(ALIAS, [{ keys: [RELAYER, ALIAS, PRIVACY_CASH], program: PRIVACY_CASH, lamports: [0, 10_000_000], at: 1_000 + 7_200 }]), ALIAS)
     expect(verdict(wallet, soon, [])).toMatchObject({ level: 'yellow', text: expect.stringContaining('less than an hour apart') })
     expect(verdict(wallet, later, []).level).toBe('green')
+  })
+
+  it("reads the wallet back to an hour before the private account began, so a funding deposit just past the cap is not missed", async () => {
+    const receipt: Fake = { keys: [RELAYER, ALIAS, PRIVACY_CASH], program: PRIVACY_CASH, lamports: [0, 10_000_000], at: 100_000 + 1_800 }
+    const account = await history(rpcWith(ALIAS, [receipt]), ALIAS)
+    const recent = Array.from({ length: 300 }, (_, i): Fake => ({ keys: [MAIN, POOL_PROGRAM], program: POOL_PROGRAM, at: 100_000 + 600 + 300 - i }))
+    const deposit: Fake = { keys: [MAIN, PRIVACY_CASH], program: PRIVACY_CASH, lamports: [40_000_000, 0], at: 100_000 }
+    const wallet = await history(rpcWith(MAIN, [...recent, deposit]), MAIN, walletSince(account))
+    expect(wallet.complete).toBe(false)
+    expect(verdict(wallet, account, []).level).toBe('yellow')
+  })
+
+  it('flags the timing hop in either direction, and treats a missing time as a gap', async () => {
+    const account = await history(rpcWith(ALIAS, [{ keys: [ALIAS, PRIVACY_CASH], program: PRIVACY_CASH, lamports: [40_000_000, 0], at: 1_000 }]), ALIAS)
+    const wallet = await history(rpcWith(MAIN, [{ keys: [RELAYER, MAIN, PRIVACY_CASH], program: PRIVACY_CASH, lamports: [0, 10_000_000], at: 1_100 }]), MAIN)
+    expect(verdict(wallet, account, []).text).toContain('less than an hour apart')
+    const undated: History = { txs: [{ ...wallet.txs[0]!, at: undefined }], complete: true, unreadable: 0 }
+    expect(verdict(undated, clean, [])).toMatchObject({ level: 'yellow', text: expect.stringContaining('no time') })
   })
 
   it('never shows green when a transaction could not be read', async () => {
