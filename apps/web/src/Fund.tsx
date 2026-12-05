@@ -39,7 +39,7 @@ const CHECKLISTS: Record<RailId, string[]> = {
     'Wallet and private account use different RPC hosts: yes',
     "Private from the public, not from Nimbus: each withdrawal asks Nimbus's context service for its proof data naming your Nimbus account and your private account's USDC account, so Nimbus can link your wallet to it. Its three guardian nodes each get a share of every transaction's viewing key, and its screener (CipherOwl and OFAC) checks your wallet and your private account. Its services see your IP",
     "Registering publicly ties your wallet to its Nimbus platform wallet, once per wallet. Every Nimbus plan from this wallet shares one Nimbus balance: what one plan leaves behind, a later plan can spend",
-    "Nimbus's crowd is small (about $150k to $230k in the pool and some 76 transactions a day in early December 2026): timing and amounts narrow you down more than on Privacy Cash",
+    "Nimbus's crowd is small (about 96,000 USDC in its pool on 2026-12-05): timing and amounts narrow you down more than on Privacy Cash",
     ...SPONSOR,
   ],
   magicblock: [

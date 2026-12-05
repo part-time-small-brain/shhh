@@ -43,7 +43,7 @@ const CHECKLISTS: Record<RailId, string[]> = {
     "Registering is public: your private account's first Nimbus exit registers it with Nimbus, which marks it on-chain as a Nimbus user and ties it to its Nimbus platform wallet for good. One Nimbus account per private account: every Nimbus exit plan shares its balance",
     "Private from the public, not from Nimbus: its context service gets your private account's Nimbus identity and, with each withdrawal, the fresh wallet's USDC account and amount; its three guardian nodes each get a share of every transaction's viewing key; its screener (CipherOwl and OFAC) checks your private account and the fresh wallet; its relayer sees every withdrawal. So Nimbus knows private account → fresh wallet, and its services see your IP",
     "Your private account pays its own Nimbus fees and must hold about 0.003 SOL for its first exit (registration, deposit, rent for its platform wallet's USDC account, and a minimum the Nimbus SDK keeps back). That SOL comes from your wallet through Privacy Cash in the SOL step, which can itself link the two",
-    "Nimbus's crowd is small (about $150k to $230k in the pool and some 76 transactions a day in early December 2026): timing and amounts narrow you down more than on Privacy Cash",
+    "Nimbus's crowd is small (about 96,000 USDC in its pool on 2026-12-05): timing and amounts narrow you down more than on Privacy Cash",
     ...SPONSOR,
   ],
   magicblock: [
