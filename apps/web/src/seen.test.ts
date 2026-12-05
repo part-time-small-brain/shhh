@@ -1,7 +1,7 @@
 import { ata, discriminator, POOL_PROGRAM, USDC_MINT } from '@nameless/sdk'
 import { type Address, address, getBase58Decoder } from '@solana/kit'
 import { describe, expect, it } from 'vitest'
-import { type History, history, linkedSignatures, type SeenTx, summarize, touching, verdict, walletSince, withLiquidations } from './seen.ts'
+import { type History, history, linkedSignatures, poolAccountHistory, type SeenTx, summarize, touching, verdict, walletSince, withLiquidations } from './seen.ts'
 
 const PRIVACY_CASH = address('9fhQBbumKEFuXtMBDw8AaQyAjCorLGJQiS3skWZdQyQD')
 const CLOAK = address('zh1eLd6rSphLejbFfJEneUwzHRfMKxgzrgkfwA6qRkW')
@@ -198,7 +198,7 @@ describe('what the chain sees', () => {
     const liquidated: Fake = { sig: 'liquidated', keys: [LIQUIDATOR, POOL_ACCOUNT, POOL_PROGRAM], program: POOL_PROGRAM, at: 3_000, instruction: { tag: 'liquidate', liquidated: POOL_ACCOUNT } }
     const byMain: Fake = { sig: 'byMain', keys: [MAIN, POOL_ACCOUNT, POOL_PROGRAM], program: POOL_PROGRAM, at: 4_000, instruction: { tag: 'liquidate', liquidated: POOL_ACCOUNT } }
     const own = await history(rpcWith(ALIAS, [deposit]), ALIAS)
-    const poolAccount = await history(rpcWith(POOL_ACCOUNT, [byMain, liquidated, deposit]), POOL_ACCOUNT)
+    const poolAccount = await poolAccountHistory(rpcWith(POOL_ACCOUNT, [byMain, liquidated, deposit]), POOL_ACCOUNT)
     const account = withLiquidations(own, poolAccount, POOL_ACCOUNT)
     expect(account.txs.map((tx) => summarize(tx))).toEqual([
       'Liquidated: another account reduced or closed its nameless pool position',
@@ -209,6 +209,13 @@ describe('what the chain sees', () => {
     expect(withLiquidations(own, { ...poolAccount, complete: false }, POOL_ACCOUNT).complete).toBe(false)
   })
 
+  it("asks the RPC for the pool account's own history only, never for a USDC account it doesn't have", async () => {
+    const POOL_ACCOUNT = address('7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU')
+    const asked: Address[] = []
+    await poolAccountHistory(rpcWith(POOL_ACCOUNT, [{ keys: [RELAYER, POOL_ACCOUNT, POOL_PROGRAM], program: POOL_PROGRAM }], [], asked), POOL_ACCOUNT)
+    expect(asked).toEqual([POOL_ACCOUNT])
+  })
+
   it('never calls dust, a failed transaction or another pool instruction plus a transfer a liquidation', async () => {
     const POOL_ACCOUNT = address('7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU')
     const SYSTEM = address('11111111111111111111111111111111')
@@ -217,7 +224,7 @@ describe('what the chain sees', () => {
     const spoof: Fake = { sig: 'spoof', keys: [RELAYER, POOL_ACCOUNT, POOL_PROGRAM], program: POOL_PROGRAM, at: 1_000, instruction: { tag: 'reconcile' } }
     const OTHER_ACCOUNT = address('SysvarRent111111111111111111111111111111111')
     const someoneElse: Fake = { sig: 'someoneElse', keys: [RELAYER, POOL_ACCOUNT, OTHER_ACCOUNT, POOL_PROGRAM], program: POOL_PROGRAM, at: 500, instruction: { tag: 'liquidate', liquidated: OTHER_ACCOUNT } }
-    const account = withLiquidations(clean, await history(rpcWith(POOL_ACCOUNT, [dust, failed, spoof, someoneElse]), POOL_ACCOUNT), POOL_ACCOUNT)
+    const account = withLiquidations(clean, await poolAccountHistory(rpcWith(POOL_ACCOUNT, [dust, failed, spoof, someoneElse]), POOL_ACCOUNT), POOL_ACCOUNT)
     expect(account.txs.map((tx) => summarize(tx))).toEqual([
       'Other transaction touching its nameless pool account',
       'Failed transaction touching its nameless pool account',
