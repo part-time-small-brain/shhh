@@ -17,7 +17,7 @@ import {
   type Utxo,
   UtxoAlreadySpentError,
 } from '@cloak.dev/sdk'
-import { grossFor, noteKeyMessage, signDeterministic, walletLinks } from '@nameless/core'
+import { grossFor, noteKeyMessage, sameProvider, signDeterministic, walletLinks } from '@nameless/core'
 import { address, getBase58Decoder, type SignatureDictionary, type TransactionPartialSigner } from '@solana/kit'
 import { VersionedMessage, VersionedTransaction } from '@solana/web3.js'
 import { beforeSending, signGuarded } from './guarded.ts'
@@ -39,7 +39,7 @@ export const cloak: RailAdapter = {
 
   async open(owner, { connections, keepOut, origin, plan, token }) {
     if (token !== 'USDC') throw new Error('Cloak plans move USDC only')
-    if (new URL(connections.owner.rpcEndpoint).host === new URL(connections.recipient.rpcEndpoint).host) {
+    if (sameProvider(connections.owner.rpcEndpoint, connections.recipient.rpcEndpoint)) {
       throw new Error('the owner and recipient must use different RPC providers')
     }
     if (!keepOut.length) throw new Error('keepOut is empty: name the accounts the deposit must not touch')

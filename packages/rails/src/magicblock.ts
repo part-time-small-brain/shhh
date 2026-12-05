@@ -1,4 +1,4 @@
-import { type Chunk, grossFor, type PrivacyLevel, walletLinks } from '@nameless/core'
+import { type Chunk, grossFor, type PrivacyLevel, sameProvider, walletLinks } from '@nameless/core'
 import { type Address, address, createSolanaRpc, getBase58Decoder, getBase64Encoder, type Signature } from '@solana/kit'
 import { VersionedTransaction } from '@solana/web3.js'
 import { beforeSending, signGuarded } from './guarded.ts'
@@ -39,7 +39,7 @@ export const magicBlock: RailAdapter = {
 
   async open(owner, { connections, keepOut, token }) {
     if (token !== 'USDC') throw new Error('MagicBlock plans move USDC only')
-    if (new URL(connections.owner.rpcEndpoint).host === new URL(connections.recipient.rpcEndpoint).host) {
+    if (sameProvider(connections.owner.rpcEndpoint, connections.recipient.rpcEndpoint)) {
       throw new Error('the owner and recipient must use different RPC providers')
     }
     if (!keepOut.length) throw new Error('keepOut is empty: name the accounts the deposit must not touch')

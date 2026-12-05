@@ -277,19 +277,16 @@ describe('nimbus adapter', () => {
   })
 
   it.each([
-    ['a build without a gateway token', nimbus({ gatewayToken: undefined, assetsBaseUrl: '/nimbus/' }), {}, false],
-    ['one RPC provider for both sides', adapter, { connections: { owner: ownerRpc, recipient: rpc(`${ownerRpc.rpcEndpoint}?api-key=other`) } }, false],
-    ['nothing to keep out', adapter, { keepOut: [] }, false],
-    ['a SOL plan', adapter, { token: 'SOL' }, false],
-    ['a wallet that cannot sign version 1 transactions', adapter, {}, true],
-  ])('refuses %s before asking the owner to sign anything', async (_, rail, overrides, v0Only) => {
-    await expect(rail.open(v0Only ? v0Wallet() : owner, options(overrides) as Parameters<typeof adapter.open>[1])).rejects.toThrow()
+    ['a build without a gateway token', nimbus({ gatewayToken: undefined, assetsBaseUrl: '/nimbus/' }), {}, false, 'built without'],
+    ['one RPC provider for both sides', adapter, { connections: { owner: ownerRpc, recipient: rpc(`${ownerRpc.rpcEndpoint}?api-key=other`) } }, false, 'different RPC providers'],
+    ['two hosts of one RPC provider', adapter, { connections: { owner: ownerRpc, recipient: rpc('https://staked.owner.example/') } }, false, 'different RPC providers'],
+    ['nothing to keep out', adapter, { keepOut: [] }, false, 'keepOut is empty'],
+    ['a SOL plan', adapter, { token: 'SOL' }, false, 'USDC only'],
+    ['a wallet that cannot sign version 1 transactions', adapter, {}, true, "can't sign the version 1"],
+  ])('refuses %s before asking the owner to sign anything', async (_, rail, overrides, v0Only, error) => {
+    await expect(rail.open(v0Only ? v0Wallet() : owner, options(overrides) as Parameters<typeof adapter.open>[1])).rejects.toThrow(error)
     expect(messages).toHaveLength(0)
     expect(sdk.sessions).toHaveLength(0)
-  })
-
-  it("names the wallet's missing version 1 support", async () => {
-    await expect(adapter.open(v0Wallet(), options())).rejects.toThrow("can't sign the version 1")
   })
 
   describe('deposit', () => {

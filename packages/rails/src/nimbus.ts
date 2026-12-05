@@ -1,4 +1,4 @@
-import { assertUnlinked, grossFor, noteKeyMessage, signDeterministic, walletLinks } from '@nameless/core'
+import { assertUnlinked, grossFor, noteKeyMessage, sameProvider, signDeterministic, walletLinks } from '@nameless/core'
 import {
   type Address,
   address,
@@ -71,7 +71,7 @@ export function nimbus({ gatewayToken, assetsBaseUrl }: { gatewayToken: string |
     async open(owner, { connections, keepOut, origin, token }) {
       if (!gatewayToken) throw new Error('Nimbus is off in this build: it was built without VITE_NIMBUS_GATEWAY_TOKEN')
       if (token !== 'USDC') throw new Error('Nimbus plans move USDC only')
-      if (new URL(connections.owner.rpcEndpoint).host === new URL(connections.recipient.rpcEndpoint).host) {
+      if (sameProvider(connections.owner.rpcEndpoint, connections.recipient.rpcEndpoint)) {
         throw new Error('the owner and recipient must use different RPC providers')
       }
       if (!keepOut.length) throw new Error('keepOut is empty: name the accounts the deposit must not touch')

@@ -1,5 +1,5 @@
 import { WasmFactory } from '@lightprotocol/hasher.rs'
-import { grossFor, noteKeyMessage, signDeterministic, walletLinks } from '@nameless/core'
+import { grossFor, noteKeyMessage, sameProvider, signDeterministic, walletLinks } from '@nameless/core'
 import { getBase58Decoder } from '@solana/kit'
 import { type BlockhashWithExpiryBlockHeight, type Connection, PublicKey, type VersionedTransaction } from '@solana/web3.js'
 import { deposit, depositSPL, EncryptionService, getConfig, getUtxos, getUtxosSPL, setLogger, withdraw, withdrawSPL } from 'privacycash/utils'
@@ -58,7 +58,7 @@ export const privacyCash: RailAdapter = {
 
   async open(owner, { connections, keyBasePath, keepOut, origin, plan, token }) {
     const asset = TOKENS[token]
-    if (new URL(connections.owner.rpcEndpoint).host === new URL(connections.recipient.rpcEndpoint).host) {
+    if (sameProvider(connections.owner.rpcEndpoint, connections.recipient.rpcEndpoint)) {
       throw new Error('the owner and recipient must use different RPC providers')
     }
     if (!keepOut.length) throw new Error('keepOut is empty: name the accounts the deposit must not touch')
