@@ -14,7 +14,7 @@ const JOURNAL = 'nameless-funding'
 const CHECKLIST = [
   'Proof made in this browser: yes',
   'Wallet and private account use different RPC hosts: yes',
-  'The Privacy Cash relayer sees your IP and both sides: use a VPN in a country where nameless is available, never to get around the region block',
+  'The Privacy Cash relayer sees your IP and both sides: a VPN hides your IP from it, but our region rule applies to where you are, not where a VPN exits',
   'Range, which runs our sanctions check, knows your wallet uses nameless: against Range your crowd is nameless users, not every Privacy Cash depositor',
   "Our screening server saw your wallet and our sponsor sees your private account's trades, each with your IP. They are separate servers that keep no logs, but we run both and a proxy in front of both could see both: you trust us not to join them",
 ]
