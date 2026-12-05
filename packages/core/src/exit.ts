@@ -1,7 +1,8 @@
-import type { Address } from '@solana/kit'
-import { walletLinks } from './guard.ts'
+import { type Address, getAddressEncoder, isOffCurveAddress } from '@solana/kit'
+import { TOKEN_PROGRAM, USDC_MINT, walletLinks } from './guard.ts'
 
 export type ExitLinks = { main: Address; alias: Address; mainFunder?: Address | undefined; seen: readonly Address[] }
+type AccountBytes = { owner: Address; data: Uint8Array }
 
 export async function exitRefusal(destination: Address, links: ExitLinks): Promise<string | undefined> {
   const reach = async (owner: Address | undefined): Promise<Address[]> => (owner ? walletLinks(owner) : [])
@@ -10,4 +11,26 @@ export async function exitRefusal(destination: Address, links: ExitLinks): Promi
   if ((await reach(links.alias)).includes(destination)) return 'that is your private account'
   for (const seen of links.seen) if ((await reach(seen)).includes(destination)) return 'that address was used in this session'
   return undefined
+}
+
+export function usdcAccountRefusal(
+  wallet: Address,
+  accounts: { wallet: AccountBytes | null; usdc: AccountBytes | null },
+  relayerCreates = false,
+): string | undefined {
+  if (accounts.wallet?.owner === TOKEN_PROGRAM) return 'that is a token account: paste the wallet address, not its USDC account'
+  if (isOffCurveAddress(wallet)) return 'that address is a program account, not a wallet: USDC sent there cannot be recovered'
+  const usdc = accounts.usdc
+  if (!usdc && relayerCreates) return undefined
+  if (usdc?.owner !== TOKEN_PROGRAM) {
+    return 'that wallet has no USDC account yet: create one from that wallet first (any wallet app does it on receive)'
+  }
+  const { encode } = getAddressEncoder()
+  const usable =
+    usdc.data[108] === 1 && sameBytes(usdc.data.subarray(0, 32), encode(USDC_MINT)) && sameBytes(usdc.data.subarray(32, 64), encode(wallet))
+  return usable ? undefined : "that wallet's USDC account is frozen or not its own: exit to another wallet"
+}
+
+function sameBytes(a: ArrayLike<number>, b: ArrayLike<number>): boolean {
+  return a.length === b.length && Array.from(a).every((byte, i) => byte === b[i])
 }

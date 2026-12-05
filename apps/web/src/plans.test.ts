@@ -1,0 +1,125 @@
+import type { Op } from '@nameless/rails'
+import { describe, expect, it } from 'vitest'
+import { byPlan, depositShortfall, expectedLeft, nextStep, ownerHash } from './plans.ts'
+
+const MINUTE = 60_000
+const T = 1_765_000_000_000
+const USDC = 1_000_000n
+const deposit = (state: Op['state'], extra: Partial<Op> = {}): Op => ({
+  id: 'p:deposit',
+  atMs: 0,
+  action: { kind: 'deposit', amount: 100n * USDC, plan: 'p', ownerHash: 'h' },
+  state,
+  ...extra,
+})
+const chunk = (i: number, atMinutes: number, state: Op['state'], extra: Partial<Op> = {}): Op => ({
+  id: `p:withdraw-${i}`,
+  atMs: atMinutes * MINUTE,
+  action: { kind: 'withdraw', amount: 20n * USDC },
+  state,
+  ...extra,
+})
+const claimed = (at: number) => ({ claim: { railBalance: 0n, delta: 0n, at } })
+
+describe('nextStep', () => {
+  it('offers the deposit again for a planned or failed deposit, and discarding only while no withdrawal was ever claimed', () => {
+    expect(nextStep([deposit('planned'), chunk(0, 5, 'planned')], T)).toEqual({ kind: 'deposit', discardable: true })
+    expect(nextStep([deposit('failed', claimed(T)), chunk(0, 5, 'planned')], T)).toEqual({ kind: 'deposit', discardable: true })
+    expect(nextStep([deposit('failed'), chunk(0, 5, 'failed', claimed(T))], T)).toEqual({ kind: 'deposit', discardable: false })
+  })
+
+  it('settles before anything else when a reload left an op unknown or one is still submitting', () => {
+    const due = chunk(1, 10, 'planned')
+    expect(nextStep([deposit('done', { doneAt: T }), chunk(0, 5, 'unknown'), due], T + 60 * MINUTE)).toEqual({ kind: 'settle' })
+    expect(nextStep([deposit('unknown'), chunk(0, 5, 'planned')], T)).toEqual({ kind: 'settle' })
+    expect(nextStep([deposit('done', { doneAt: T }), chunk(0, 5, 'submitting')], T)).toEqual({ kind: 'settle' })
+  })
+
+  it('waits each chunk its own gap after the previous one landed, so overdue chunks never go back to back', () => {
+    const plan = [deposit('done', { doneAt: T }), chunk(0, 5, 'planned'), chunk(1, 12, 'planned')]
+    expect(nextStep(plan, T + MINUTE)).toMatchObject({ op: { id: 'p:withdraw-0' }, waitMs: 4 * MINUTE })
+    const afterSleep = T + 600 * MINUTE
+    expect(nextStep(plan, afterSleep)).toMatchObject({ op: { id: 'p:withdraw-0' }, waitMs: -595 * MINUTE })
+    plan[1] = chunk(0, 5, 'done', { doneAt: afterSleep })
+    expect(nextStep(plan, afterSleep + 1)).toMatchObject({ op: { id: 'p:withdraw-1' }, waitMs: 7 * MINUTE - 1 })
+  })
+
+  it('reads the order from the schedule, not the journal key order', () => {
+    const plan = [deposit('done', { doneAt: T }), chunk(10, 50, 'planned'), chunk(2, 20, 'planned')]
+    expect(nextStep(plan, T)).toMatchObject({ op: { id: 'p:withdraw-2' } })
+  })
+
+  it('retries a failed chunk before any later one', () => {
+    const plan = [deposit('done', { doneAt: T }), chunk(0, 5, 'failed', claimed(T + 5 * MINUTE)), chunk(1, 6, 'planned')]
+    expect(nextStep(plan, T + 6 * MINUTE)).toMatchObject({ op: { id: 'p:withdraw-0' }, waitMs: -MINUTE })
+  })
+
+  it('times the chunk after a refused one from the refusal and reports refused chunks when the plan ends', () => {
+    const refused = chunk(0, 5, 'refused', claimed(T + 30 * MINUTE))
+    const plan = [deposit('done', { doneAt: T }), refused, chunk(1, 12, 'planned')]
+    expect(nextStep(plan, T + 30 * MINUTE)).toMatchObject({ op: { id: 'p:withdraw-1' }, waitMs: 7 * MINUTE })
+    plan[2] = chunk(1, 12, 'done', { doneAt: T + 40 * MINUTE })
+    expect(nextStep(plan, T + 40 * MINUTE)).toEqual({ kind: 'finished', refused: [refused] })
+  })
+
+  it('schedules a leftover sweep from the last withdrawal, however long ago it landed', () => {
+    const plan = [deposit('done', { doneAt: T }), chunk(0, 5, 'done', { doneAt: T + 5 * MINUTE }), chunk(1, 25, 'planned')]
+    expect(nextStep(plan, T + 6 * MINUTE)).toMatchObject({ op: { id: 'p:withdraw-1' }, waitMs: 19 * MINUTE })
+    expect(nextStep(plan, T + 3 * 24 * 60 * MINUTE)).toMatchObject({ op: { id: 'p:withdraw-1' }, waitMs: (25 - 3 * 24 * 60) * MINUTE })
+  })
+})
+
+describe('byPlan', () => {
+  it('keeps two plans apart so a finished one never blocks or feeds the next', () => {
+    const other = (op: Op): Op => ({ ...op, id: op.id.replace('p:', 'q:') })
+    const plans = byPlan([deposit('done', { doneAt: T }), chunk(0, 5, 'done', { doneAt: T }), other(deposit('planned')), other(chunk(0, 5, 'planned'))])
+    expect([...plans.keys()]).toEqual(['p', 'q'])
+    expect(nextStep(plans.get('p')!, T)).toEqual({ kind: 'finished', refused: [] })
+    expect(nextStep(plans.get('q')!, T)).toEqual({ kind: 'deposit', discardable: true })
+  })
+})
+
+describe('expectedLeft', () => {
+  it('counts only what moved, so an empty rail read cannot pass for a drained plan', () => {
+    const moved = (delta: bigint) => ({ claim: { railBalance: 0n, delta, at: T } })
+    const plan = [
+      deposit('done', moved(100n * USDC)),
+      chunk(0, 5, 'done', moved(-60n * USDC)),
+      chunk(1, 10, 'refused', moved(-30n * USDC)),
+      chunk(2, 15, 'failed', moved(-30n * USDC)),
+      chunk(3, 20, 'done', moved(-39n * USDC)),
+    ]
+    expect(expectedLeft(plan)).toBe(USDC)
+    expect(expectedLeft([...plan, chunk(4, 30, 'done', moved(-USDC))])).toBe(0n)
+  })
+})
+
+describe('ownerHash', () => {
+  it('never stores the address and differs per plan', async () => {
+    const owner = '97rSMQUukMDjA7PYErccyx7ZxbHvSDaeXp2ig5BwSrTf'
+    const hash = await ownerHash('plan-a', owner)
+    expect(hash).toMatch(/^[0-9a-f]{64}$/)
+    expect(hash).toBe(await ownerHash('plan-a', owner))
+    expect(hash).not.toBe(await ownerHash('plan-b', owner))
+    expect(hash).not.toBe(await ownerHash('plan-a', '9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM'))
+  })
+})
+
+describe('depositShortfall', () => {
+  const enough = { lamports: 2_000_000n, usdc: 100n * USDC }
+
+  it('allows a wallet holding exactly the deposit and 0.002 SOL', () => {
+    expect(depositShortfall(100n * USDC, 'USDC', enough)).toBeUndefined()
+  })
+
+  it('refuses one unit of USDC or one lamport short', () => {
+    expect(depositShortfall(100n * USDC + 1n, 'USDC', enough)).toContain('less than')
+    expect(depositShortfall(100n * USDC, 'USDC', { ...enough, lamports: 1_999_999n })).toContain('0.002 SOL')
+  })
+
+  it('needs a SOL deposit on top of the 0.002 SOL, and no USDC', () => {
+    const sol = 30_000_000n
+    expect(depositShortfall(sol, 'SOL', { lamports: 32_000_000n, usdc: 0n })).toBeUndefined()
+    expect(depositShortfall(sol, 'SOL', { lamports: 31_999_999n, usdc: 100n * USDC })).toContain('0.032 SOL')
+  })
+})

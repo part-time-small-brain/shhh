@@ -13,6 +13,8 @@ export const price = (quoteLotsPerBaseLot: bigint, baseLotDecimals: number) =>
 export const size = (baseLots: bigint, baseLotDecimals: number, symbol: string) =>
   `${(Number(baseLots) / 10 ** baseLotDecimals).toString()} ${symbol}`
 
+export const sol = (lamports: bigint) => `${Number(lamports) / 1e9} SOL`
+
 export const short = (value: string) => `${value.slice(0, 4)}…${value.slice(-4)}`
 
 export function parseAmount(text: string, decimals: number): bigint | undefined {

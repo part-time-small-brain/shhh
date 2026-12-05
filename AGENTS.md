@@ -4,7 +4,7 @@ Rules for every human and AI agent working in this repo. Short on purpose. Read 
 
 ## What this is
 
-Private perps on Solana. The user keeps their own wallet, funds a browser-derived alias through a privacy rail (Privacy Cash first) so nothing on-chain links the two, deposits into our pool program, and trades Phoenix perps through the pool's single Phoenix account. The program holds the funds; no admin or keeper action can move them. The upgrade authority could, and the app says so.
+Private perps on Solana. The user keeps their own wallet, funds a browser-derived alias through a privacy rail (Privacy Cash first) so no direct on-chain link ties the two (amounts and timing can still narrow it), deposits into our pool program, and trades Phoenix perps through the pool's single Phoenix account. The program holds the funds; no admin or keeper action can move them. The upgrade authority could, and the app says so.
 
 Design, build plan, research and open checks live in `.research/` (start with `BRIEF.md`, then `design.md`, then `plan.md`). It is tracked while the repo is private. Before the repo goes public, remove it from history (`git filter-repo --path .research --invert-paths`) or republish with fresh history; `git rm` alone leaves it in old commits.
 

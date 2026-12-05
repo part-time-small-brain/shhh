@@ -17,28 +17,28 @@ import {
   type UserAccount,
   userAccount,
 } from '@nameless/sdk'
+import { exitRefusal, usdcAccountRefusal } from '@nameless/core'
 import {
   type Address,
   address,
   createNoopSigner,
   createSolanaRpc,
-  getAddressEncoder,
   getBase64EncodedWireTransaction,
   type Instruction,
   partiallySignTransactionMessageWithSigners,
   type Signature,
 } from '@solana/kit'
 import { ALIAS_RPC_URL, SERVER_URL } from './config.ts'
+import type { Funder } from './owner.ts'
+import type { MainWallet } from './wallet.ts'
 
 const rpc = createSolanaRpc(ALIAS_RPC_URL)
-const TOKEN_PROGRAM = address('TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA')
 const LOOKUP_TABLE_PROGRAM = address('AddressLookupTab1e1111111111111111111111111')
 const RAIL_LOOKUP_TABLE = address('HEN49U2ySJ85Vc78qprSW9y6mFDhs1NczRxyppNHjofe')
-const USDC_BYTES = getAddressEncoder().encode(USDC_MINT)
 const CONFIRM_POLL_MS = 1_000
 
 const bytes = (data: readonly [string, string]) => Uint8Array.from(atob(data[0]), (char) => char.charCodeAt(0))
-const tokenAmount = (data: Uint8Array) => new DataView(data.buffer, data.byteOffset).getBigUint64(64, true)
+export const tokenAmount = (data: Uint8Array) => new DataView(data.buffer, data.byteOffset).getBigUint64(64, true)
 
 export type Snapshot = {
   pool: Pool
@@ -129,17 +129,24 @@ export async function lookupTables(tables: Address[]): Promise<Record<Address, A
   return { [RAIL_LOOKUP_TABLE]: addresses.map((key) => address(key.toBase58())) }
 }
 
-export async function aliasBalances(alias: Address): Promise<{ lamports: bigint; usdc: bigint }> {
-  const [lamports, usdc] = await Promise.all([
-    rpc.getBalance(alias).send(),
-    ata(alias, USDC_MINT).then((account) => rpc.getAccountInfo(account, { encoding: 'base64' }).send()),
-  ])
-  return { lamports: lamports.value, usdc: usdc.value ? tokenAmount(bytes(usdc.value.data)) : 0n }
+export async function assertFreshExit(wallet: Address, main: MainWallet, funder: Funder, alias: Address): Promise<void> {
+  if ('error' in funder) throw new Error(funder.error)
+  const refusal = await exitRefusal(wallet, {
+    main: main.address,
+    alias,
+    mainFunder: funder.found,
+    seen: [...main.accounts, (await sponsorSigner()).address],
+  })
+  if (refusal) throw new Error(`refused: ${refusal}. Exit to a fresh wallet that never touched your main wallet.`)
 }
 
-export async function isUsdcAccount(account: Address): Promise<boolean> {
-  const { value } = await rpc.getAccountInfo(account, { encoding: 'base64' }).send()
-  return value?.owner === TOKEN_PROGRAM && bytes(value.data).subarray(0, 32).every((byte, i) => byte === USDC_BYTES[i])
+export async function exitUsdcAccount(wallet: Address): Promise<Address> {
+  const account = await ata(wallet, USDC_MINT)
+  const { value } = await rpc.getMultipleAccounts([wallet, account], { encoding: 'base64', commitment: 'confirmed' }).send()
+  const [walletInfo, usdcInfo] = value.map((info) => info && { owner: info.owner, data: bytes(info.data) })
+  const refusal = usdcAccountRefusal(wallet, { wallet: walletInfo ?? null, usdc: usdcInfo ?? null })
+  if (refusal) throw new Error(refusal)
+  return account
 }
 
 let feePayer: Promise<Address> | undefined

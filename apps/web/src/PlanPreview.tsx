@@ -1,6 +1,6 @@
 import { grossFor, level } from '@nameless/core'
 import { usd } from './format.ts'
-import type { Plan } from './plan.ts'
+import type { Plan } from './usePlans.ts'
 
 export function PlanPreview({ plan, checklist }: { plan: Plan; checklist: string[] }) {
   const gross = (amount: bigint) => grossFor(amount, plan.terms.fee)
@@ -19,7 +19,7 @@ export function PlanPreview({ plan, checklist }: { plan: Plan; checklist: string
         <tbody>
           {plan.chunks.map((chunk, i) => (
             <tr key={i}>
-              <td>{chunk.atMs === 0 ? 'right away' : `after ${Math.round(chunk.atMs / 60_000)} min`}</td>
+              <td>after {Math.round(chunk.atMs / 60_000)} min</td>
               <td>{usd(chunk.amount)}</td>
               <td>{usd(gross(chunk.amount) - chunk.amount)}</td>
               <td className={level(plan.bits?.[i] ?? 0)}>~{Math.round(2 ** (plan.bits?.[i] ?? 0))} deposits</td>

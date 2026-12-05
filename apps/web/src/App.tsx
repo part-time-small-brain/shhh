@@ -1,18 +1,23 @@
 import { type AliasSigner, deriveAlias } from '@nameless/core'
+import { createSolanaRpc } from '@solana/kit'
 import type { Wallet } from '@wallet-standard/base'
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { lookupTables } from './chain.ts'
-import { ORIGIN } from './config.ts'
+import { ORIGIN, OWNER_RPC_URL } from './config.ts'
 import { short } from './format.ts'
+import { earliestFunder, type Funder } from './owner.ts'
 import { Trade } from './Trade.tsx'
 import { connect, type MainWallet, watchWallets } from './wallet.ts'
 
 const Fund = lazy(() => import('./Fund.tsx').then((module) => ({ default: module.Fund })))
 const Exit = lazy(() => import('./Exit.tsx').then((module) => ({ default: module.Exit })))
+const ownerRpc = createSolanaRpc(OWNER_RPC_URL)
+const message = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
 export function App() {
   const [wallets, setWallets] = useState<Wallet[]>([])
   const [main, setMain] = useState<MainWallet>()
+  const [funder, setFunder] = useState<Funder>()
   const [alias, setAlias] = useState<AliasSigner>()
   const [error, setError] = useState<string>()
   const [busy, setBusy] = useState(false)
@@ -25,7 +30,7 @@ export function App() {
     try {
       await step()
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : String(failure))
+      setError(message(failure))
     } finally {
       setBusy(false)
     }
@@ -55,7 +60,17 @@ export function App() {
           <p>Your wallet only signs the message that creates your private account and its own deposits into the privacy rail (funding, and SOL for an exit). It never appears in a trade.</p>
           {wallets.length === 0 && <p>No Solana wallet found in this browser.</p>}
           {wallets.map((wallet) => (
-            <button key={wallet.name} disabled={busy} onClick={() => run(async () => setMain(await connect(wallet)))}>
+            <button
+              key={wallet.name}
+              disabled={busy}
+              onClick={() =>
+                run(async () => {
+                  const connected = await connect(wallet)
+                  setFunder(await earliestFunder(ownerRpc, connected.address).then((found) => ({ found }), (error: unknown) => ({ error: message(error) })))
+                  setMain(connected)
+                })
+              }
+            >
               {wallet.name}
             </button>
           ))}
@@ -76,14 +91,14 @@ export function App() {
         </section>
       )}
 
-      {main && alias && (
+      {main && funder && alias && (
         <>
           <Suspense fallback={<section>Loading the privacy rail…</section>}>
             <Fund main={main} alias={alias.address} />
           </Suspense>
-          <Trade main={main.address} alias={alias} />
+          <Trade main={main} funder={funder} alias={alias} />
           <Suspense fallback={<section>Loading the privacy rail…</section>}>
-            <Exit main={main} alias={alias} />
+            <Exit main={main} funder={funder} alias={alias} />
           </Suspense>
         </>
       )}
