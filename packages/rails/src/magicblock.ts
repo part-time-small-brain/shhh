@@ -7,6 +7,7 @@ import { type RailAdapter, RailError, type Route } from './rail.ts'
 const API = 'https://payments.magicblock.app/v1/spl/transfer'
 const USDC = address('EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v')
 const PROGRAM = 'SPLxh1LVZzEkX99H6rqYizhytLWPZVV296zyYDPagv2'
+const VAULT = 'EgUQeWLDL8QyduApWvAPZcEitcNKQKdnNuvLm16Db8Dy'
 const LOOKUP_TABLE = '54M1BrqVSg1UGTmhH44gQPsPVyuMpmcVBkaY2wYNSVZB'
 const PRIVATE_TRANSFER = 25
 const AMOUNT_OFFSET = 5
@@ -87,13 +88,14 @@ export const magicBlock: RailAdapter = {
       if (!tx?.meta) throw new Error(`could not read ${signature} on the recipient RPC`)
       const { meta } = tx
       const keys = [...tx.transaction.message.accountKeys, ...(meta.loadedAddresses?.writable ?? []), ...(meta.loadedAddresses?.readonly ?? [])]
-      const instructions = [...tx.transaction.message.instructions, ...(meta.innerInstructions ?? []).flatMap((inner) => inner.instructions)]
-      if (!instructions.some((instruction) => keys[instruction.programIdIndex] === PROGRAM)) return 0n
-      const at = keys.indexOf(usdc)
-      const amount = (balances: typeof meta.preTokenBalances) =>
-        BigInt(balances?.find((balance) => balance.accountIndex === at && balance.mint === USDC)?.uiTokenAmount.amount ?? '0')
-      const paid = amount(meta.postTokenBalances) - amount(meta.preTokenBalances)
-      return paid > 0n ? paid : 0n
+      const change = (account: string) => {
+        const at = keys.indexOf(account as Address)
+        const amount = (balances: typeof meta.preTokenBalances) =>
+          BigInt(balances?.find((balance) => balance.accountIndex === at && balance.mint === USDC)?.uiTokenAmount.amount ?? '0')
+        return amount(meta.postTokenBalances) - amount(meta.preTokenBalances)
+      }
+      const paid = change(usdc)
+      return paid > 0n && -change(VAULT) >= paid ? paid : 0n
     }
 
     return {

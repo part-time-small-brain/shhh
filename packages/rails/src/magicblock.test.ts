@@ -33,7 +33,7 @@ const BUILT_BY_MAGICBLOCK_FOR_10_USDC_IN_2_PARTS =
   'AQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAAQABDV6XC//HXJV1vZr9S0bFBgEBuzmoovkHaRRgCZE8XJ1N+0vs21STZxGbmLB7RRngrA05CvR/4DAoUurOK0L7ZYIa0HF96B0GAo3g4GnIsSAywUY5SbHWSxySwb60kuuJGI7DOHTi/wptWEPvPLIqMV7AStmWtC95BL1Np1djnoXpb2OZoyq/2qwDiiStsC7/m6H4IouIMPQZDNWQfKxdjR5nvr5TNjseb6F5YiZuSkVbEUQBuNWNsPm8sIl95WB4hmVxgK3VsquwdPDbu5TB/x+yHV8zqSMOKHfQliFFBYeRT+TvoODC5mQo8Y+OtBzjX4pH6XSbMXszvSj/jX1Vo7+toNbOlI37p4Iz4BW7wIDbxuknxrzYBPwOjRtzeY4reQ6uCgAjMD1rhAxcaKH15zh4BIrcFaRxiolaBk9EI3mOdBoOrnr6KMy+7u79pGy9RvZ2egWqRRzp0HM27hb7SFf42Tpb9gUzLvabKVqGmvSWp99JMC4A8IOhFU6fII08gAaAyOpzyqzhHfDBuMDlL60R6ixsAMKAfeDvBuWHx19HkhUesgEY0QipFDMr/bIcUrpXzRyveQV0OnzLl6QNPqsDDAUBAAAQEQEADAgAAQwCAwQSESEEBT1HGoWecy5oC8lY+EEHK48/vBlzm+aXxMaBEm+MH3QMEwANBQYHAAwICQoSExEQFBULDg/EARkY8XYogJaYAAAAAAABSzF+/M+GtvEAQof8xHpc42e1a/Xo8M+rUdtlGV7cVxsGKABA2dSjQxiSCyK0mEuJrSKENunJ1CfE9BQB5y+3AhybLG7gU+RV8cfz/IGByt4BBT1HGoWecy5oC8lY+EEHK48/vBlzm+aXxMaBEm+MH3REdtLrnbWbbp1764WZ4NzsFY9CfWUya/VJU6g1XpjQ1G0XBqZ0BTEwIvQiTyb8x2N4LLRCZGCY73B0VVQbB1Vf+Wv/HzYBPEobnF4DlPrillkBJes+dejUGsur4dCFm+95nPU6xtIDACVqBiMGAgQFJA=='
 
 type Rpc = { method: string; params: unknown[] }
-type Payout = { signature: string; slot: number; to: string; amount: bigint; via?: PublicKey; inner?: boolean; err?: boolean }
+type Payout = { signature: string; slot: number; to: string; amount: bigint; source?: string; vaultOut?: bigint; err?: boolean }
 
 describe('magicblock adapter', () => {
   let main: Address
@@ -169,10 +169,9 @@ describe('magicblock adapter', () => {
     if (method === 'getTransaction') {
       const payout = payouts.find(({ signature }) => signature === params[0])!
       const toUsdc = (await walletLinks(payout.to as Address))[1]!
-      const via = payout.via ?? DELEGATION
-      const keys = [key().toBase58(), toUsdc, VAULT, via.toBase58(), PROGRAM.toBase58()]
+      const keys = [key().toBase58(), toUsdc, payout.source ?? VAULT, DELEGATION.toBase58(), PROGRAM.toBase58()]
       const balance = (accountIndex: number, owner: string, amount: bigint) => ({ accountIndex, mint: USDC_MINT, owner, uiTokenAmount: { amount: amount.toString(), decimals: 6, uiAmount: null, uiAmountString: '' } })
-      const called = { programIdIndex: payout.inner === false ? 3 : 4, accounts: [1, 2], data: '' }
+      const called = { programIdIndex: 4, accounts: [1, 2], data: '' }
       return {
         slot: payout.slot,
         blockTime: null,
@@ -183,9 +182,9 @@ describe('magicblock adapter', () => {
           fee: 5000,
           preBalances: [0, 0, 0, 0, 0],
           postBalances: [0, 0, 0, 0, 0],
-          innerInstructions: payout.inner === false ? [] : [{ index: 0, instructions: [called] }],
-          preTokenBalances: [balance(1, payout.to, 0n), balance(2, 'vault', 1_000n * USDC)],
-          postTokenBalances: [balance(1, payout.to, payout.amount), balance(2, 'vault', 1_000n * USDC - payout.amount)],
+          innerInstructions: [{ index: 0, instructions: [called] }],
+          preTokenBalances: [balance(1, payout.to, 0n), balance(2, 'source', 1_000n * USDC)],
+          postTokenBalances: [balance(1, payout.to, payout.amount), balance(2, 'source', 1_000n * USDC - (payout.vaultOut ?? payout.amount))],
           loadedAddresses: { writable: [], readonly: [] },
           logMessages: [],
         },
@@ -340,26 +339,29 @@ describe('magicblock adapter', () => {
   })
 
   describe('arrivals', () => {
-    it('adds up MagicBlock payouts to the destination after the deposit, newest tx first, over the recipient RPC only', async () => {
+    it('adds up payouts out of MagicBlock vault to the destination after the deposit, newest tx first, over the recipient RPC only', async () => {
       payouts = [
         { signature: 'before-deposit', slot: 100, to: alias, amount: 7n * USDC },
         { signature: 'first', slot: 120, to: alias, amount: 5n * USDC },
         { signature: 'failed', slot: 125, to: alias, amount: 5n * USDC, err: true },
-        { signature: 'not-magicblock', slot: 126, to: alias, amount: 3n * USDC, via: SystemProgram.programId, inner: false },
         { signature: 'second', slot: 130, to: alias, amount: 5n * USDC },
         { signature: 'someone-else', slot: 131, to: key().toBase58(), amount: 5n * USDC },
       ]
       expect(await (await open()).arrived!(alias, SIGNED)).toEqual({ amount: 10n * USDC, tx: 'second' })
-      expect(reads.filter(({ method }) => method === 'getTransaction').map(({ params }) => params[0])).toEqual(['second', 'not-magicblock', 'first'])
+      expect(reads.filter(({ method }) => method === 'getTransaction').map(({ params }) => params[0])).toEqual(['second', 'first'])
     })
 
-    it('counts a payout whose top-level instruction is MagicBlock token program itself', async () => {
-      payouts = [{ signature: 'direct', slot: 101, to: alias, amount: 5n * USDC, via: PROGRAM, inner: false }]
-      expect(await (await open()).arrived!(alias, SIGNED)).toEqual({ amount: 5n * USDC, tx: 'direct' })
+    it("never counts USDC that reached the alias from anywhere but MagicBlock's vault, even through MagicBlock's program", async () => {
+      payouts = [
+        { signature: 'another-rail', slot: 120, to: alias, amount: 5n * USDC, source: key().toBase58() },
+        { signature: 'vault-paid-less', slot: 121, to: alias, amount: 5n * USDC, vaultOut: 5n * USDC - 1n },
+        { signature: 'vault-paid-in', slot: 122, to: alias, amount: 5n * USDC, vaultOut: -5n * USDC },
+      ]
+      expect(await (await open()).arrived!(alias, SIGNED)).toEqual({ amount: 0n, tx: undefined })
     })
 
     it('pages back through the USDC account history until it reaches the deposit', async () => {
-      payouts = Array.from({ length: 1_001 }, (_, i) => ({ signature: `p${i}`, slot: 200 + i, to: alias, amount: 1n, via: SystemProgram.programId, inner: false }))
+      payouts = Array.from({ length: 1_001 }, (_, i) => ({ signature: `p${i}`, slot: 200 + i, to: alias, amount: 1n, source: key().toBase58() }))
       payouts.push({ signature: 'oldest-payout', slot: 150, to: alias, amount: 5n * USDC })
       expect(await (await open()).arrived!(alias, SIGNED)).toEqual({ amount: 5n * USDC, tx: 'oldest-payout' })
       expect(reads.filter(({ method }) => method === 'getSignaturesForAddress')).toHaveLength(2)
