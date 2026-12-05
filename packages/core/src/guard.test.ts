@@ -18,7 +18,7 @@ import {
   verifySignature,
 } from '@solana/kit'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { assertUnlinked, guardSigner, walletLinks } from './guard.ts'
+import { assertUnlinked, guardSigner, sameProvider, walletLinks } from './guard.ts'
 
 const SYSTEM_PROGRAM = address('11111111111111111111111111111111')
 const LIFETIME = { blockhash: blockhash('11111111111111111111111111111111'), lastValidBlockHeight: 0n }
@@ -159,5 +159,22 @@ describe('tx guard', () => {
     expect(Object.keys(guardSigner(alias, mainLinks)).sort()).toEqual(['address', 'signTransactions'])
     const [signatures] = await guarded.signTransactions([clean])
     expect(signatures?.[alias.address]).toBeDefined()
+  })
+})
+
+describe('sameProvider', () => {
+  it.each([
+    ['https://mainnet.helius-rpc.com/?api-key=a', 'https://staked.helius-rpc.com/?api-key=b'],
+    ['https://owner.example', 'https://owner.example:8443/rpc'],
+    ['https://RPC.Example.com', 'https://rpc.example.com'],
+  ])('treats %s and %s as one provider', (a, b) => {
+    expect(sameProvider(a, b)).toBe(true)
+  })
+
+  it.each([
+    ['https://mainnet.helius-rpc.com', 'https://api.mainnet-beta.solana.com'],
+    ['https://helius.example', 'https://quicknode.example'],
+  ])('tells %s and %s apart', (a, b) => {
+    expect(sameProvider(a, b)).toBe(false)
   })
 })

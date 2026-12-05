@@ -65,6 +65,15 @@ export function guardSigner(
   }
 }
 
+export function sameProvider(a: string, b: string): boolean {
+  const domain = (url: string) => new URL(url).hostname.split('.').slice(-2).join('.')
+  return domain(a) === domain(b)
+}
+
+export function sameBytes(a: ArrayLike<number>, b: ArrayLike<number>): boolean {
+  return a.length === b.length && Array.from(a).every((byte, i) => byte === b[i])
+}
+
 function copyBytes(bytes: TransactionMessageBytes): TransactionMessageBytes {
   return new Uint8Array(bytes) as unknown as TransactionMessageBytes
 }
