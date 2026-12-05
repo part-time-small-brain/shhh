@@ -17,7 +17,7 @@ In:
 - Pool program on mainnet with caps: one UserAccount per alias, deposit and withdraw straight through Ember to the pool's Phoenix account, market orders on SOL and BTC, margin, funding, fees, permissionless liquidation, insurance for bad debt.
 - Privacy Cash rail: fund alias, exit to a fresh address. Privacy levels Fast / Balanced / Max.
 - Web app: connect wallet, derive alias, pick level (crowd sizes shown), fund, trade, see position and liquidation price, withdraw, exit. "What the chain sees" panel.
-- Server: Kora sponsor, liquidation bot, cached crowd sizes, Range screen, geofence. Helius for RPC, LaserStream, Sender, priority fees and webhooks (see `design.md`).
+- Server: Kora sponsor, liquidation bot, cached crowd sizes, geofence. Helius for RPC, LaserStream, Sender, priority fees and webhooks (see `design.md`).
 
 Out (pitch as next steps): World, encrypted ledger, internal netting, limit orders, TP/SL, more rails.
 
@@ -96,7 +96,7 @@ Exit: C1, C2, C3, C5 pass, and C6 passes or its fallback works. Otherwise switch
 | WS1 | `place_market_order` with CPI, fill read-back, fee debit, funding settle; margin math tests that try to break it (rounding, zero size, long→short flip, stale mark, partial fill) |
 | WS1 | Deploy v1 to mainnet (deposit, withdraw, place_market_order; new orders paused until D3) with caps user $50, pool $500; human runs the deploy |
 | WS2 | `packages/rails`: Privacy Cash adapter (`withdrawTo`, `deposit`, quote, status), resume from IndexedDB |
-| WS2 | `apps/server`: Kora (done 2026-12-04: `apps/server/kora/`, allowlist pool, System, Token, Ember, Phoenix; `/sponsor` proxy with per-IP, per-alias and hourly lamport limits; Privacy Cash exit txs not sponsored yet), `/crowd` (done by nero: Privacy Cash USDC vault deposits), Range screen and geofence (done 2026-12-05: `POST /screen`, `COUNTRY_HEADER`) |
+| WS2 | `apps/server`: Kora (done 2026-12-04: `apps/server/kora/`, allowlist pool, System, Token, Ember, Phoenix; `/sponsor` proxy with per-IP, per-alias and hourly lamport limits; Privacy Cash exit txs not sponsored yet), `/crowd` (done by nero: Privacy Cash USDC vault deposits), geofence (done 2026-12-05: `COUNTRY_HEADER`; the Range screen built the same day was replaced by an OFAC address check in the browser, `sanctionsRefusal` in core) |
 | WS2 | `apps/web`: connect, alias, level picker, fund flow against Privacy Cash on mainnet |
 
 Exit: market order round trip in LiteSVM; v1 on mainnet; alias funded from Privacy Cash in the browser.
