@@ -1,7 +1,6 @@
-import { assertUnlinked, grossFor, noteKeyMessage, sameProvider, signDeterministic, walletLinks } from '@nameless/core'
+import { assertUnlinked, noteKeyMessage, sameBytes, signDeterministic, USDC_MINT as USDC, walletLinks } from '@nameless/core'
 import {
   type Address,
-  address,
   decompileTransactionMessage,
   getAddressEncoder,
   getBase58Decoder,
@@ -32,11 +31,10 @@ import {
   type WithdrawalResult,
 } from '@umbra-privacy/nimbus-solana-web'
 import { wrapInSecret } from '@umbra-privacy/secret'
-import { beforeSending, sameBytes } from './guarded.ts'
+import { beforeSending, grossTo, messageOf, openChecks, serializer } from './guarded.ts'
 import { RAIL_META } from './meta.ts'
 import { type RailAdapter, RailError } from './rail.ts'
 
-const USDC = address('EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v')
 const [POOL_PROGRAM] = RAIL_META.nimbus.programs
 const USER_REGISTRY = 'user69YjhU8d8noiQy9H3zsPnSiT38DK8qZfmrWSLjL'
 const TOKEN_PROGRAM = 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA'
@@ -69,19 +67,15 @@ export function nimbus({ gatewayToken, assetsBaseUrl }: { gatewayToken: string |
     name: RAIL_META.nimbus.name,
     hides: { link: true, amount: false },
 
-    async open(owner, { connections, keepOut, origin, token }) {
+    async open(owner, options) {
+      const { connections, origin, token } = options
       if (!gatewayToken) throw new Error('Nimbus is off in this build: it was built without VITE_NIMBUS_GATEWAY_TOKEN')
       if (token !== 'USDC') throw new Error('Nimbus plans move USDC only')
-      if (sameProvider(connections.owner.rpcEndpoint, connections.recipient.rpcEndpoint)) {
-        throw new Error('the owner and recipient must use different RPC providers')
-      }
-      if (!keepOut.length) throw new Error('keepOut is empty: name the accounts the deposit must not touch')
+      const { ownerLinks, linked } = await openChecks(owner.address, options)
       const signWire = owner.signWireTransaction
       if (!signWire) throw new Error("this wallet can't sign the version 1 transactions Nimbus deposits use: pick another rail or wallet")
       const signature = await signDeterministic(owner, noteKeyMessage(origin, owner.address, KEY_PLAN))
       const secret = new Uint8Array(await crypto.subtle.digest('SHA-512', new Uint8Array(signature)))
-      const ownerLinks = await walletLinks(owner.address)
-      const linked = (await Promise.all(keepOut.map(walletLinks))).flat()
       const blockhashes = new Map<string, number>()
       let sign: Sign | undefined
       const wallet = walletSigner(owner.address, async (wire) => {
@@ -103,12 +97,7 @@ export function nimbus({ gatewayToken, assetsBaseUrl }: { gatewayToken: string |
       )
       const platformUsdc = (await walletLinks(ownerSession.platformWallet))[1]!
 
-      let queue: Promise<unknown> = Promise.resolve()
-      function serial<T>(call: () => Promise<T>): Promise<T> {
-        const next = queue.then(call, call)
-        queue = next.catch(() => {})
-        return next
-      }
+      const serial = serializer()
 
       async function signing<T>(handle: Sign, run: () => Promise<T>): Promise<T> {
         let refusal: unknown
@@ -153,7 +142,7 @@ export function nimbus({ gatewayToken, assetsBaseUrl }: { gatewayToken: string |
         })
         const signed = await signWire(wire)
         const decoded = getTransactionDecoder().decode(signed)
-        if (!sameBytes(new Uint8Array(decoded.messageBytes), new Uint8Array(messageBytes))) {
+        if (!sameBytes(decoded.messageBytes, messageBytes)) {
           throw new RailError('failed', 'the wallet changed the transaction while signing')
         }
         const ownerSignature = decoded.signatures[owner.address]
@@ -228,9 +217,7 @@ export function nimbus({ gatewayToken, assetsBaseUrl }: { gatewayToken: string |
         },
 
         async withdrawTo(to, amount) {
-          if (ownerLinks.includes(to)) throw new RailError('failed', 'refusing to send rail funds back to the wallet that deposited them')
-          const { fee } = await terms()
-          const gross = await beforeSending(async () => grossFor(amount, fee))
+          const gross = await grossTo(to, amount, ownerLinks, terms)
           return serial(async () => {
             let stage = 'start'
             let paid: bigint | undefined
@@ -263,7 +250,7 @@ function assertFundsPlatformWallet(instructions: readonly Instruction[], { owner
   const creates = instructions.filter((instruction) => instruction.programAddress === ATA_PROGRAM)
   const transfers = instructions.filter((instruction) => instruction.programAddress === TOKEN_PROGRAM)
   const createsPlatformUsdc = (create: Instruction) =>
-    sameBytes(new Uint8Array(create.data ?? []), new Uint8Array([CREATE_IDEMPOTENT])) &&
+    sameBytes(create.data ?? [], [CREATE_IDEMPOTENT]) &&
     accountsOf(create) === [owner, platformUsdc, platform, USDC, SYSTEM_PROGRAM, TOKEN_PROGRAM].join()
   const fundsPlatformUsdc = ({ data = new Uint8Array(), ...transfer }: Instruction) =>
     data.length === TRANSFER_CHECKED_BYTES &&
@@ -309,8 +296,6 @@ function refusalOf(error: unknown): RailError {
   }
   return new RailError('failed', message)
 }
-
-const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
 function feePolicy(connection: Connection) {
   return beforeSending(async () => {

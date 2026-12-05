@@ -17,16 +17,14 @@ import {
   type Utxo,
   UtxoAlreadySpentError,
 } from '@cloak.dev/sdk'
-import { grossFor, noteKeyMessage, sameProvider, signDeterministic, walletLinks } from '@nameless/core'
-import { address, getBase58Decoder, type SignatureDictionary, type TransactionPartialSigner } from '@solana/kit'
+import { noteKeyMessage, signDeterministic, USDC_MINT as USDC } from '@nameless/core'
+import { getBase58Decoder, type SignatureDictionary, type TransactionPartialSigner } from '@solana/kit'
 import { VersionedMessage, VersionedTransaction } from '@solana/web3.js'
-import { beforeSending, signGuarded } from './guarded.ts'
+import { beforeSending, grossTo, messageOf, openChecks, serializer, signGuarded, untilBalance } from './guarded.ts'
 import { RAIL_META } from './meta.ts'
 import { type RailAdapter, RailError } from './rail.ts'
 
-const USDC = address('EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v')
 const MIN_WITHDRAWAL = 1_000_000n
-const INDEXING_MS = 60_000
 const POLL_MS = 10_000
 const APPROVAL_TOO_SLOW = /^The wallet approval took \d+ seconds, and Cloak requests stay valid for \d+ seconds /
 
@@ -37,19 +35,15 @@ export const cloak: RailAdapter = {
   name: RAIL_META.cloak.name,
   hides: { link: true, amount: false },
 
-  async open(owner, { connections, keepOut, origin, plan, token }) {
+  async open(owner, options) {
+    const { connections, origin, plan, token } = options
     if (token !== 'USDC') throw new Error('Cloak plans move USDC only')
-    if (sameProvider(connections.owner.rpcEndpoint, connections.recipient.rpcEndpoint)) {
-      throw new Error('the owner and recipient must use different RPC providers')
-    }
-    if (!keepOut.length) throw new Error('keepOut is empty: name the accounts the deposit must not touch')
+    const { ownerLinks, linked } = await openChecks(owner.address, options)
     const signature = await signDeterministic(owner, noteKeyMessage(origin, owner.address, plan))
     const seed = new Uint8Array(await crypto.subtle.digest('SHA-256', new Uint8Array(signature)))
     const ownerUtxoKeypair = await deriveUtxoKeypairFromSpendKey(deriveSpendKey(seed).sk_spend)
     const nk = getNkFromUtxoPrivateKey(ownerUtxoKeypair.privateKey)
     await beforeSending(() => registerViewingKey(CLOAK_PRODUCTION_RELAY_URL, owner.address, nk, (message) => owner.signMessage(message)))
-    const ownerLinks = await walletLinks(owner.address)
-    const linked = (await Promise.all(keepOut.map(walletLinks))).flat()
     const recipientRpc = createCloakRpc(connections.recipient.rpcEndpoint)
     const keys = {
       programId: CLOAK_PROGRAM_ID,
@@ -59,12 +53,7 @@ export const cloak: RailAdapter = {
       enforceViewingKeyRegistration: false,
     }
 
-    let queue: Promise<unknown> = Promise.resolve()
-    function serial<T>(call: () => Promise<T>): Promise<T> {
-      const next = queue.then(call, call)
-      queue = next.catch(() => {})
-      return next
-    }
+    const serial = serializer()
 
     function notes(connection: CloakRpc) {
       return beforeSending(async () => {
@@ -83,15 +72,6 @@ export const cloak: RailAdapter = {
 
     async function balance() {
       return total((await serial(() => notes(recipientRpc))).utxos)
-    }
-
-    async function indexed(expected: bigint, tx: string) {
-      const until = Date.now() + INDEXING_MS
-      while (Date.now() < until) {
-        if ((await notes(recipientRpc).then(({ utxos }) => total(utxos), () => undefined)) === expected) return
-        await new Promise((resolve) => setTimeout(resolve, POLL_MS))
-      }
-      throw new RailError('unknown', `the rail has not indexed ${tx} yet`, tx)
     }
 
     function terms() {
@@ -165,9 +145,7 @@ export const cloak: RailAdapter = {
       },
 
       async withdrawTo(to, amount) {
-        if (ownerLinks.includes(to)) throw new RailError('failed', 'refusing to send rail funds back to the wallet that deposited them')
-        const { fee } = await terms()
-        const gross = await beforeSending(async () => grossFor(amount, fee))
+        const gross = await grossTo(to, amount, ownerLinks, terms)
         return serial(async () => {
           const { utxos } = await notes(recipientRpc)
           const inputs = utxos.slice(0, 2)
@@ -194,15 +172,13 @@ export const cloak: RailAdapter = {
             const posted = requests - (APPROVAL_TOO_SLOW.test(messageOf(error)) ? 1 : 0)
             throw outcome(error, posted > 0)
           }
-          await indexed(total(utxos) - gross, tx)
+          await untilBalance(async () => total((await notes(recipientRpc)).utxos), total(utxos) - gross, tx, POLL_MS)
           return tx
         })
       },
     }
   },
 }
-
-const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
 function outcome(error: unknown, signed: boolean, tx?: string): RailError {
   const message = messageOf(error)

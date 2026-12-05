@@ -12,7 +12,7 @@ export interface RailOwner {
 
 export type RailToken = 'USDC' | 'SOL'
 
-interface RailOptions {
+export interface RailOptions {
   connections: { owner: Connection; recipient: Connection }
   keyBasePath: string
   keepOut: readonly Address[]

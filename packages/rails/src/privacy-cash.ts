@@ -1,16 +1,15 @@
 import { WasmFactory } from '@lightprotocol/hasher.rs'
-import { grossFor, noteKeyMessage, sameProvider, signDeterministic, walletLinks } from '@nameless/core'
+import { noteKeyMessage, signDeterministic, USDC_MINT } from '@nameless/core'
 import { getBase58Decoder } from '@solana/kit'
 import { type BlockhashWithExpiryBlockHeight, type Connection, PublicKey, type VersionedTransaction } from '@solana/web3.js'
 import { deposit, depositSPL, EncryptionService, getConfig, getUtxos, getUtxosSPL, setLogger, withdraw, withdrawSPL } from 'privacycash/utils'
-import { beforeSending, signGuarded } from './guarded.ts'
+import { beforeSending, grossTo, messageOf, openChecks, serializer, signGuarded, untilBalance } from './guarded.ts'
 import { RAIL_META } from './meta.ts'
 import { type RailAdapter, RailError, type RailToken } from './rail.ts'
 
-const USDC = new PublicKey('EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v')
+const USDC = new PublicKey(USDC_MINT)
 const RPC_TIMEOUT_MS = 10_000
 const RPC_ATTEMPTS = 3
-const INDEXING_MS = 60_000
 const POLL_MS = 3_000
 
 setLogger(() => {})
@@ -56,16 +55,12 @@ export const privacyCash: RailAdapter = {
   name: RAIL_META['privacy-cash'].name,
   hides: { link: true, amount: false },
 
-  async open(owner, { connections, keyBasePath, keepOut, origin, plan, token }) {
+  async open(owner, options) {
+    const { connections, keyBasePath, origin, plan, token } = options
     const asset = TOKENS[token]
-    if (sameProvider(connections.owner.rpcEndpoint, connections.recipient.rpcEndpoint)) {
-      throw new Error('the owner and recipient must use different RPC providers')
-    }
-    if (!keepOut.length) throw new Error('keepOut is empty: name the accounts the deposit must not touch')
+    const { ownerLinks, linked } = await openChecks(owner.address, options)
     const encryptionService = new EncryptionService()
     encryptionService.deriveEncryptionKeyFromSignature(await signDeterministic(owner, noteKeyMessage(origin, owner.address, plan)))
-    const ownerLinks = await walletLinks(owner.address)
-    const linked = (await Promise.all(keepOut.map(walletLinks))).flat()
     const notes = noteReader(connections.recipient, (nullifiers) => capped(() => connections.recipient.getMultipleAccountsInfo(nullifiers)))
     const sdk = {
       lightWasm: await WasmFactory.getInstance(),
@@ -76,12 +71,7 @@ export const privacyCash: RailAdapter = {
       encryptionService,
     }
 
-    let queue: Promise<unknown> = Promise.resolve()
-    function serial<T>(call: () => Promise<T>): Promise<T> {
-      const next = queue.then(call, call)
-      queue = next.catch(() => {})
-      return next
-    }
+    const serial = serializer()
 
     function utxoAmounts() {
       return beforeSending(async () =>
@@ -91,15 +81,6 @@ export const privacyCash: RailAdapter = {
 
     async function balance() {
       return total(await utxoAmounts())
-    }
-
-    async function indexed(expected: bigint, tx: string) {
-      const until = Date.now() + INDEXING_MS
-      while (Date.now() < until) {
-        if ((await balance().catch(() => undefined)) === expected) return
-        await new Promise((resolve) => setTimeout(resolve, POLL_MS))
-      }
-      throw new RailError('unknown', `the rail has not indexed ${tx} yet`, tx)
     }
 
     function terms() {
@@ -142,9 +123,7 @@ export const privacyCash: RailAdapter = {
       },
 
       async withdrawTo(to, amount) {
-        if (ownerLinks.includes(to)) throw new RailError('failed', 'refusing to send rail funds back to the wallet that deposited them')
-        const { fee } = await terms()
-        const gross = await beforeSending(async () => grossFor(amount, fee))
+        const gross = await grossTo(to, amount, ownerLinks, terms)
         const baseUnits = units(gross)
         const amounts = await utxoAmounts()
         // withdrawSPL spends at most the two largest notes and silently sends less if they fall short
@@ -154,7 +133,7 @@ export const privacyCash: RailAdapter = {
         if (result.isPartial || BigInt(result.received) !== amount) {
           throw new RailError('unknown', `rail sent ${result.received} instead of ${amount} in ${result.tx}`, result.tx)
         }
-        if (result.indexingPending) await indexed(total(amounts) - gross, result.tx)
+        if (result.indexingPending) await untilBalance(balance, total(amounts) - gross, result.tx, POLL_MS)
         return result.tx
       },
     }
@@ -198,7 +177,7 @@ async function capped<T>(call: () => Promise<T>): Promise<T> {
       clearTimeout(timer)
     }
   }
-  throw new RailError('failed', `the recipient RPC did not answer: ${last instanceof Error ? last.message : String(last)}`)
+  throw new RailError('failed', `the recipient RPC did not answer: ${messageOf(last)}`)
 }
 
 async function rail<T>(call: () => Promise<T>, refusal: RailError['outcome']): Promise<T> {
