@@ -14,8 +14,8 @@ const sponsorAnswers = (status: number, body: unknown) => vi.spyOn(globalThis, '
 describe('assertFreshExit', () => {
   afterEach(() => vi.restoreAllMocks())
 
-  it('still refuses the main wallet and allows a fresh one when the server runs no sponsor', async () => {
-    sponsorAnswers(404, { error: 'not found' })
+  it('still refuses the main wallet and allows a fresh one when the server says it runs no sponsor', async () => {
+    sponsorAnswers(200, { feePayer: null })
     await expect(assertFreshExit(MAIN, main, { found: undefined }, ALIAS)).rejects.toThrow('main wallet')
     await expect(assertFreshExit(FRESH, main, { found: undefined }, ALIAS)).resolves.toBeUndefined()
   })
@@ -23,6 +23,9 @@ describe('assertFreshExit', () => {
   it('refuses the sponsor when one runs, and refuses to judge while the sponsor cannot be read', async () => {
     sponsorAnswers(503, { error: 'sponsor starting' })
     await expect(assertFreshExit(FRESH, main, { found: undefined }, ALIAS)).rejects.toThrow('sponsor starting')
+    vi.restoreAllMocks()
+    sponsorAnswers(404, { error: 'not found' })
+    await expect(assertFreshExit(FRESH, main, { found: undefined }, ALIAS)).rejects.toThrow('not found')
     vi.restoreAllMocks()
     sponsorAnswers(200, { feePayer: SPONSOR })
     await expect(assertFreshExit(SPONSOR, main, { found: undefined }, ALIAS)).rejects.toThrow('this session')

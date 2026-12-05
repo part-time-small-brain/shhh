@@ -44,6 +44,13 @@ describe('handler', () => {
     expect((await request('/health', undefined)).status).toBe(200)
   })
 
+  it('tells the app no sponsor runs here with a null fee payer, so a stray 404 can never mean that', async () => {
+    const request = await serve(GEOFENCED)
+    const response = await request('/sponsor', 'DE')
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual({ feePayer: null })
+  })
+
   it.each([
     ['/sponsor', 'GET'],
     ['/phoenix', 'GET'],

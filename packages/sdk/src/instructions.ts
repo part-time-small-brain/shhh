@@ -52,9 +52,12 @@ const writable = (account: Address): AccountMeta => ({ address: account, role: A
 const readonly = (account: Address): AccountMeta => ({ address: account, role: AccountRole.READONLY })
 const signer = (account: TransactionSigner, role: AccountRole) => ({ address: account.address, role, signer: account })
 
+export function discriminator(name: Discriminator): ReadonlyUint8Array {
+  return getBase16Encoder().encode(vectors.discriminators[name])
+}
+
 function ix(name: Discriminator, args: ReadonlyUint8Array[], accounts: AccountMeta[]): Instruction {
-  const discriminator = getBase16Encoder().encode(vectors.discriminators[name])
-  return { programAddress: POOL_PROGRAM, accounts, data: new Uint8Array([discriminator, ...args].flatMap((part) => [...part])) }
+  return { programAddress: POOL_PROGRAM, accounts, data: new Uint8Array([discriminator(name), ...args].flatMap((part) => [...part])) }
 }
 
 export async function ata(owner: Address, mint: Address): Promise<Address> {

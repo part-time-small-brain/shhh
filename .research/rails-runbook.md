@@ -13,7 +13,7 @@ A human runs this on mainnet from the web app. No pool program is needed: C4 fun
 | A host behind a proxy that sets the client's country header and `X-Forwarded-For` (Cloudflare: `CF-IPCountry`), accepting traffic from that proxy only | the screening server refuses to start without the geofence |
 | A location outside the blocked countries and regions | the attestation and the geofence |
 
-Budget: about 2–3.5 USDC and 0.02–0.04 SOL. Each plan pays out 80–95% of what is left after fees, so the 10 USDC funding plan leaves 0.5–1.9 USDC in Privacy Cash, below the 2 USDC withdrawal minimum: treat it as spent. The exit plan does the same with its deposit. Of the 0.03–0.05 SOL gas deposit, 0.01 reaches the private account and the rest stays in Privacy Cash under that plan. Rail fees are about 0.37 USDC per USDC withdrawal; network fees a few thousand lamports.
+Budget: about 2–3.5 USDC and 0.03–0.05 SOL plus network fees. Each plan pays out 80–95% of what is left after fees, so the 10 USDC funding plan leaves 0.5–1.9 USDC in Privacy Cash, below the 2 USDC withdrawal minimum: treat it as spent. The exit plan does the same with its deposit. Of the 0.03–0.05 SOL gas deposit, 0.01 reaches the private account (it pays the private account's deposit fee; what is left of it stays there) and the rest stays in Privacy Cash under that plan. Rail fees are about 0.37 USDC per USDC withdrawal; network fees a few thousand lamports.
 
 ## 1. Servers
 
@@ -48,11 +48,11 @@ Open http://localhost:5173 with the browser's network tab recording (G2, G3). Th
 1. Confirm the location attestation, connect the main wallet. Screening must answer clear.
 2. Sign the private-account message twice. Note its address.
 3. Fund card: type `10`, pick Fast, "Preview fees and timing". The wallet signs the plan's note-key message twice. Check the preview shows one chunk, its rail fee and a score (red is expected for Fast). Note the plan id.
-4. "Deposit $10.00 and start". Start a stopwatch on the click: the proof is built before the wallet asks to sign (R2 proof time = click to wallet prompt). The chunk goes out 1–3 minutes after the deposit lands; keep the tab open.
+4. "Deposit $10.00 and start". Start a stopwatch on the click: the SDK fetches the rail's notes and builds the proof before the wallet asks to sign (R2 "notes plus proof" time = click to wallet prompt). The chunk goes out 1–3 minutes after the deposit lands; keep the tab open.
 5. When the chunk shows `done`, open both transactions on an explorer:
    - Deposit: signed and paid by the main wallet only.
    - Withdrawal: paid by Privacy Cash's relayer; the main wallet appears nowhere (accounts or lookup-table accounts); the private account received exactly the round amount shown; the private account holds 0 SOL.
-6. R2: proof time (click to wallet prompt), signature to deposit landing (explorer time), and deposit landing to withdrawal landing.
+6. R2: notes plus proof (click to wallet prompt); signature to deposit landing (explorer time); deposit landing to withdrawal landing minus the preview's "after N min" wait, noting whether "Waiting for Privacy Cash to show the funds" appeared.
 7. Record C4 (pass/fail, both signatures, amount) and R2.
 
 ## 4. C8: exit through Privacy Cash

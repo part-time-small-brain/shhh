@@ -165,10 +165,11 @@ function sponsor(): Promise<Address> {
   return feePayer
 }
 
-// a server without the sponsor answers 404: then there is no sponsor address to keep out
 async function sponsorIfRunning(): Promise<Address[]> {
-  const response = await fetch(`${SERVER_URL}/sponsor`)
-  return response.status === 404 ? [] : [await sponsor()]
+  const body = await fetch(`${SERVER_URL}/sponsor`).then((response) => json<{ feePayer?: string | null; error?: string }>(response))
+  if (body.feePayer === null) return []
+  if (!body.feePayer) throw new Error(body.error ?? 'sponsor unavailable')
+  return [address(body.feePayer)]
 }
 
 export async function sponsorSigner() {

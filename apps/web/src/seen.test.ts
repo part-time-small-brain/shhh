@@ -1,5 +1,5 @@
-import { POOL_PROGRAM, USDC_MINT } from '@nameless/sdk'
-import { type Address, address } from '@solana/kit'
+import { discriminator, POOL_PROGRAM, USDC_MINT } from '@nameless/sdk'
+import { type Address, address, getBase58Decoder } from '@solana/kit'
 import { describe, expect, it } from 'vitest'
 import { type History, history, linkedSignatures, type SeenTx, summarize, touching, verdict, walletSince, withLiquidations } from './seen.ts'
 
@@ -18,6 +18,7 @@ type Fake = {
   lamports?: [number, number]
   missing?: boolean
   sig?: string
+  instruction?: { tag: string; liquidated?: Address }
   throws?: boolean
   failed?: boolean
   tablesWithoutAddresses?: boolean
@@ -49,7 +50,13 @@ function rpcWith(owner: Address, txs: Fake[], fetched: string[] = []) {
           message: {
             accountKeys: tx.keys,
             addressTableLookups: tx.loaded || tx.tablesWithoutAddresses ? [{ accountKey: RELAYER }] : undefined,
-            instructions: [{ programIdIndex: [...tx.keys, ...(tx.loaded ?? [])].indexOf(tx.program) }],
+            instructions: [
+              {
+                programIdIndex: [...tx.keys, ...(tx.loaded ?? [])].indexOf(tx.program),
+                accounts: tx.instruction?.liquidated ? [0, 0, tx.keys.indexOf(tx.instruction.liquidated)] : [],
+                data: tx.instruction ? getBase58Decoder().decode(new Uint8Array([...discriminator(tx.instruction.tag as 'liquidate'), 0, 0, 0])) : '',
+              },
+            ],
           },
         },
         meta: { err: tx.failed ? { InstructionError: [0, { Custom: 1 }] } : null, loadedAddresses: tx.tablesWithoutAddresses ? undefined : { writable: tx.loaded ?? [], readonly: [] }, preTokenBalances: balances(0), postTokenBalances: balances(1), preBalances: pre, postBalances: post },
@@ -161,29 +168,31 @@ describe('what the chain sees', () => {
     const POOL_ACCOUNT = address('7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU')
     const LIQUIDATOR = address('Vote111111111111111111111111111111111111111')
     const deposit: Fake = { sig: 'deposit', keys: [RELAYER, ALIAS, POOL_ACCOUNT, POOL_PROGRAM], program: POOL_PROGRAM, at: 2_000 }
-    const liquidated: Fake = { sig: 'liquidated', keys: [LIQUIDATOR, POOL_ACCOUNT, POOL_PROGRAM], program: POOL_PROGRAM, at: 3_000 }
-    const byMain: Fake = { sig: 'byMain', keys: [MAIN, POOL_ACCOUNT, POOL_PROGRAM], program: POOL_PROGRAM, at: 4_000 }
+    const liquidated: Fake = { sig: 'liquidated', keys: [LIQUIDATOR, POOL_ACCOUNT, POOL_PROGRAM], program: POOL_PROGRAM, at: 3_000, instruction: { tag: 'liquidate', liquidated: POOL_ACCOUNT } }
+    const byMain: Fake = { sig: 'byMain', keys: [MAIN, POOL_ACCOUNT, POOL_PROGRAM], program: POOL_PROGRAM, at: 4_000, instruction: { tag: 'liquidate', liquidated: POOL_ACCOUNT } }
     const own = await history(rpcWith(ALIAS, [deposit]), ALIAS)
     const poolAccount = await history(rpcWith(POOL_ACCOUNT, [byMain, liquidated, deposit]), POOL_ACCOUNT)
-    const account = withLiquidations(own, poolAccount, ALIAS)
+    const account = withLiquidations(own, poolAccount, POOL_ACCOUNT)
     expect(account.txs.map((tx) => summarize(tx))).toEqual([
       'Liquidated: another account closed its nameless pool position',
       'Liquidated: another account closed its nameless pool position',
       'Traded or updated its nameless pool account',
     ])
     expect(touching(account.txs, [MAIN])).toHaveLength(1)
-    expect(withLiquidations(own, { ...poolAccount, complete: false }, ALIAS).complete).toBe(false)
+    expect(withLiquidations(own, { ...poolAccount, complete: false }, POOL_ACCOUNT).complete).toBe(false)
   })
 
-  it('never calls dust or a failed transaction on the pool account a liquidation', async () => {
+  it('never calls dust, a failed transaction or another pool instruction plus a transfer a liquidation', async () => {
     const POOL_ACCOUNT = address('7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU')
     const SYSTEM = address('11111111111111111111111111111111')
     const dust: Fake = { sig: 'dust', keys: [RELAYER, POOL_ACCOUNT, SYSTEM], program: SYSTEM, at: 3_000 }
-    const failed: Fake = { sig: 'failed', keys: [RELAYER, POOL_ACCOUNT, POOL_PROGRAM], program: POOL_PROGRAM, at: 2_000, failed: true }
-    const account = withLiquidations(clean, await history(rpcWith(POOL_ACCOUNT, [dust, failed]), POOL_ACCOUNT), ALIAS)
+    const failed: Fake = { sig: 'failed', keys: [RELAYER, POOL_ACCOUNT, POOL_PROGRAM], program: POOL_PROGRAM, at: 2_000, failed: true, instruction: { tag: 'liquidate', liquidated: POOL_ACCOUNT } }
+    const spoof: Fake = { sig: 'spoof', keys: [RELAYER, POOL_ACCOUNT, POOL_PROGRAM], program: POOL_PROGRAM, at: 1_000, instruction: { tag: 'reconcile' } }
+    const account = withLiquidations(clean, await history(rpcWith(POOL_ACCOUNT, [dust, failed, spoof]), POOL_ACCOUNT), POOL_ACCOUNT)
     expect(account.txs.map((tx) => summarize(tx))).toEqual([
       'Other transaction touching its nameless pool account',
       'Failed transaction by another account touching its nameless pool account',
+      'Other transaction touching its nameless pool account',
     ])
   })
 
@@ -219,6 +228,6 @@ describe('what the chain sees', () => {
     ['a pool withdrawal', { programs: [POOL_PROGRAM], usdc: 380_000_000n }, 'Withdrew $380.00 from the nameless pool'],
     ['a trade', { programs: [POOL_PROGRAM] }, 'Traded or updated its nameless pool account'],
   ])('describes %s in the direction the chain shows', (_, fields, line) => {
-    expect(summarize({ signature: 's', at: 0, keys: [], owners: [], programs: [], usdc: 0n, lamports: 0n, paidOut: undefined, failed: false, liquidation: false, touchesPoolAccount: false, ...fields })).toBe(line)
+    expect(summarize({ signature: 's', at: 0, keys: [], owners: [], programs: [], usdc: 0n, lamports: 0n, paidOut: undefined, failed: false, liquidates: [], liquidation: false, touchesPoolAccount: false, ...fields })).toBe(line)
   })
 })

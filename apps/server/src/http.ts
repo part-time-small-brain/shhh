@@ -91,6 +91,7 @@ export function handler(env: Env, deps: Deps) {
         return json(502, { error: 'phoenix snapshot unavailable' })
       }
     }
+    if (req.url === '/sponsor' && req.method === 'GET' && !sponsoring(env)) return json(200, { feePayer: null })
     if (req.url !== '/sponsor' || !sponsoring(env)) return json(404, { error: 'not found' })
     const sponsor = deps.sponsor()
     if (!sponsor) return json(503, { error: 'sponsor starting' })

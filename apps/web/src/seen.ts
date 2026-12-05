@@ -1,11 +1,14 @@
-import { POOL_PROGRAM, USDC_MINT } from '@nameless/sdk'
-import { type Address, address, type createSolanaRpc, type Signature } from '@solana/kit'
+import { discriminator, POOL_PROGRAM, USDC_MINT } from '@nameless/sdk'
+import { type Address, address, type createSolanaRpc, getBase58Encoder, type Signature } from '@solana/kit'
 import { short, sol, usd } from './format.ts'
 
 const PRIVACY_CASH = address('9fhQBbumKEFuXtMBDw8AaQyAjCorLGJQiS3skWZdQyQD')
 const CAP = 300
 const BATCH = 10
 const HOUR = 3_600_000
+const LIQUIDATE = discriminator('liquidate')
+// liquidate's accounts: liquidator, liquidator's user account, then the liquidated user account
+const LIQUIDATED_ACCOUNT = 2
 
 export type SeenTx = {
   signature: string
@@ -17,6 +20,7 @@ export type SeenTx = {
   lamports: bigint
   paidOut: { to: Address; usdc: bigint } | undefined
   failed: boolean
+  liquidates: Address[]
   liquidation: boolean
   touchesPoolAccount: boolean
 }
@@ -48,12 +52,11 @@ export function touching(txs: readonly SeenTx[], others: readonly Address[]): Se
   return txs.filter((tx) => [...tx.keys, ...tx.owners].some((key) => others.includes(key)))
 }
 
-// liquidate is the only pool instruction that takes another user's account without that user in the transaction
-export function withLiquidations(own: History, poolAccount: History, alias: Address): History {
+export function withLiquidations(own: History, poolAccount: History, poolAddress: Address): History {
   const seen = new Set(own.txs.map((tx) => tx.signature))
   const liquidations = poolAccount.txs
-    .filter((tx) => !seen.has(tx.signature) && !tx.keys.includes(alias))
-    .map((tx) => (tx.programs.includes(POOL_PROGRAM) && !tx.failed ? { ...tx, liquidation: true } : { ...tx, touchesPoolAccount: true }))
+    .filter((tx) => !seen.has(tx.signature))
+    .map((tx) => (!tx.failed && tx.liquidates.includes(poolAddress) ? { ...tx, liquidation: true } : { ...tx, touchesPoolAccount: true }))
   return {
     txs: [...own.txs, ...liquidations].sort((a, b) => (b.at ?? 0) - (a.at ?? 0)),
     complete: own.complete && poolAccount.complete,
@@ -149,6 +152,12 @@ function read(signature: string, owner: Address, tx: Loaded): SeenTx {
     lamports: at < 0 ? 0n : BigInt(meta.postBalances[at]!) - BigInt(meta.preBalances[at]!),
     paidOut,
     failed: meta.err !== null,
+    liquidates: tx.transaction.message.instructions.flatMap((instruction) => {
+      const data = getBase58Encoder().encode(instruction.data)
+      const isLiquidate = keys[instruction.programIdIndex] === POOL_PROGRAM && LIQUIDATE.every((byte, i) => data[i] === byte)
+      const target = keys[instruction.accounts[LIQUIDATED_ACCOUNT] ?? -1]
+      return isLiquidate && target ? [target] : []
+    }),
     liquidation: false,
     touchesPoolAccount: false,
   }
