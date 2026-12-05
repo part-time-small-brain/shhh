@@ -1,5 +1,5 @@
 import { type Chunk, chunkBits, type Deposit, grossFor, planSweep, type PrivacyLevel, type RailTerms } from '@nameless/core'
-import type { Journal, Op, RailId, RailSession, RailToken } from '@nameless/rails'
+import { type Journal, type Op, RailError, type RailId, type RailSession, type RailToken } from '@nameless/rails'
 import { ata, USDC_MINT } from '@nameless/sdk'
 import type { Address } from '@solana/kit'
 import { type Connection, PublicKey } from '@solana/web3.js'
@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from 'react'
 import { tokenAmount } from './chain.ts'
 import { SERVER_URL } from './config.ts'
 import { sol, usd } from './format.ts'
-import { byPlan, depositShortfall, expectedLeft, foldedInto, nextStep, ownerHash, railOf, recordedRail } from './plans.ts'
+import { arrivalCheck, byPlan, depositShortfall, expectedLeft, foldedInto, nextStep, ownerHash, railOf, recordedRail } from './plans.ts'
 import { RAILS } from './rails.ts'
 
 const RETRY_MS = 30_000
@@ -189,13 +189,18 @@ export function usePlans(journalReady: Promise<Journal>, rail: PlanRail) {
       if (session.arrived) {
         const deposit = planOps.find((op) => op.action.kind === 'deposit')?.claim?.signed?.signature
         if (!deposit) throw new Error('the deposit has no recorded signature to check arrivals against')
+        const expected = next.op.action.amount
         const arrived = await session.arrived(to, deposit)
-        if (arrived.amount < next.op.action.amount) {
-          setStatus(`${name} has paid ${format(arrived.amount)} of ${format(next.op.action.amount)} so far. Checking again shortly.`)
+        const check = arrivalCheck(expected, arrived.amount, next.waitMs)
+        if (check === 'waiting') {
+          setStatus(`${name} has paid ${format(arrived.amount)} of ${format(expected)} so far. Checking again shortly.`)
           await sleep(RETRY_MS)
           continue
         }
-        await journal.run(next.op.id, { railBalance: 0n, delta: -gross }, async () => arrived.tx)
+        await journal.run(next.op.id, { railBalance: 0n, delta: -gross }, async () => {
+          if (check === 'overdue') throw new RailError('refused', `${name} paid ${format(arrived.amount)} of ${format(expected)} by a day after its window ended`)
+          return arrived.tx
+        })
         continue
       }
       const balance = await session.balance()
@@ -220,7 +225,7 @@ export function usePlans(journalReady: Promise<Journal>, rail: PlanRail) {
     const session = await sessionFor(plan)
     const balance = await session.balance()
     const journal = await journalReady
-    if (balance === 0n && expectedLeft(planOps) <= 0n) return journal.remove(planOps.map((op) => op.id))
+    if (balance === 0n && (session.arrived || expectedLeft(planOps) <= 0n)) return journal.remove(planOps.map((op) => op.id))
     if (balance === 0n) throw new Error(`${RAILS[session.rail].name} shows nothing under this plan but it should hold ${format(expectedLeft(planOps))}: keeping the plan, try again later`)
     destination()
     const chunk = planSweep(balance, await session.terms(), Math.max(...planOps.map((op) => op.atMs)))

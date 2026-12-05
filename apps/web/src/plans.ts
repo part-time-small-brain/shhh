@@ -11,6 +11,7 @@ export type Step =
 const LAMPORTS_FOR_DEPOSIT: Record<RailId, bigint> = { 'privacy-cash': 2_000_000n, cloak: 4_000_000n, nimbus: 3_000_000n, magicblock: 5_500_000n }
 const CREATES_USDC_ACCOUNT: Record<RailId, boolean> = { 'privacy-cash': true, cloak: false, nimbus: true, magicblock: true }
 const ONE_BALANCE_PER_WALLET: Record<RailId, boolean> = { 'privacy-cash': false, cloak: false, nimbus: true, magicblock: false }
+const ARRIVAL_GRACE_MS = 24 * 3_600_000
 export const EXIT_RAILS = ['privacy-cash', 'cloak'] as const
 export type ExitRail = (typeof EXIT_RAILS)[number]
 
@@ -41,6 +42,11 @@ export function nextStep(plan: readonly Op[], now: number): Step {
     previous = op
   }
   return { kind: 'finished', refused: withdrawals.filter((op) => op.state === 'refused') }
+}
+
+export function arrivalCheck(expected: bigint, arrived: bigint, waitMs: number): 'arrived' | 'waiting' | 'overdue' {
+  if (arrived >= expected) return 'arrived'
+  return waitMs > -ARRIVAL_GRACE_MS ? 'waiting' : 'overdue'
 }
 
 function depositOf(plan: readonly Op[]) {

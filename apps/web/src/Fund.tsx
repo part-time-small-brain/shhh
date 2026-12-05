@@ -42,7 +42,7 @@ const CHECKLISTS: Record<RailId, string[]> = {
     ...SPONSOR,
   ],
   magicblock: [
-    "No proof: MagicBlock's enclave (an Intel TDX TEE) decrypts where the money goes and schedules the payouts, so you trust its hardware and operator",
+    "No proof: MagicBlock's API encrypts where the money goes, so this app can't check it, and its enclave (an Intel TDX TEE) decrypts it and schedules the payouts: you trust MagicBlock's API, hardware and operator",
     'Wallet and private account use different RPC hosts: yes',
     "Private from the public, not from MagicBlock: this browser asks MagicBlock's API (payments.magicblock.app) to build the transfer, naming your wallet, your private account and the amount, from your IP. MagicBlock says it screens with Range (an analytics firm) and blocks regions by IP",
     'Amounts are public: the parts that reach your private account add up to exactly your deposit minus 0.1%, so anyone can match the two by amount. That is why every MagicBlock plan scores red, whatever the level',

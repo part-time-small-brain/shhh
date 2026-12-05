@@ -1,7 +1,7 @@
 import { MAGICBLOCK_LEVELS, type Op, planMagicBlock, type RailId } from '@nameless/rails'
 import { address } from '@solana/kit'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { answerWithin, byPlan, type Checked, checkedFor, depositShortfall, EXIT_RAILS, expectedLeft, foldedInto, fundingRails, fundingRefusal, nextStep, ownerHash, railOf, recordedRail, refreshEvery, relayerCreatesAccount, usdcAccountSetup } from './plans.ts'
+import { answerWithin, arrivalCheck, byPlan, type Checked, checkedFor, depositShortfall, EXIT_RAILS, expectedLeft, foldedInto, fundingRails, fundingRefusal, nextStep, ownerHash, railOf, recordedRail, refreshEvery, relayerCreatesAccount, usdcAccountSetup } from './plans.ts'
 
 const MINUTE = 60_000
 const T = 1_765_000_000_000
@@ -114,6 +114,19 @@ describe('a MagicBlock plan', () => {
     const arrived = [placed, { ...due, state: 'done' as const, doneAt: T + 1, ...moved(-sent) }]
     expect(nextStep(arrived, T + 1)).toEqual({ kind: 'finished', refused: [] })
     expect(expectedLeft(arrived)).toBe(0n)
+  })
+
+  it('keeps checking a short arrival until a day after the window ends, then lets the plan finish as refused instead of blocking new plans', () => {
+    const [arrival] = planMagicBlock(100n * USDC, 'max')
+    const placed = deposit('done', { doneAt: T, action: { kind: 'deposit', amount: 0n, plan: 'p', rail: 'magicblock', ownerHash: 'h' } })
+    const due: Op = { id: 'p:withdraw-0', atMs: arrival!.atMs, action: { kind: 'withdraw', amount: arrival!.amount }, state: 'planned' }
+    const waitAt = (now: number) => (nextStep([placed, due], now) as { waitMs: number }).waitMs
+    const windowEnd = T + MAGICBLOCK_LEVELS.max.maxDelayMs
+    const day = 24 * 3_600_000
+    expect(arrivalCheck(arrival!.amount, arrival!.amount - 1n, waitAt(windowEnd + day - 1))).toBe('waiting')
+    expect(arrivalCheck(arrival!.amount, arrival!.amount - 1n, waitAt(windowEnd + day))).toBe('overdue')
+    expect(arrivalCheck(arrival!.amount, arrival!.amount, waitAt(windowEnd + day))).toBe('arrived')
+    expect(nextStep([placed, { ...due, state: 'refused' }], windowEnd + day)).toEqual({ kind: 'finished', refused: [{ ...due, state: 'refused' }] })
   })
 })
 
