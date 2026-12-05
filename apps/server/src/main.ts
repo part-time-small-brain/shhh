@@ -63,7 +63,7 @@ const clients = rpcUrl
       rpcSubscriptions: createSolanaRpcSubscriptions(process.env.WS_URL ?? rpcUrl.replace(/^http/, 'ws')),
     }
   : undefined
-const crowd = clients ? crowdTracker(clients) : undefined
+const crowd = clients && process.env.WEB_ORIGIN ? crowdTracker(clients) : undefined
 
 async function followCrowd() {
   for (;;) {
