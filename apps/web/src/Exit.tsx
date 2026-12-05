@@ -1,11 +1,11 @@
 import { type AliasSigner, grossFor, type PrivacyLevel, usdcAccountRefusal } from '@nameless/core'
-import { openJournal, privacyCash, type RailId } from '@nameless/rails'
+import { openJournal, type RailId } from '@nameless/rails'
 import { ata, USDC_MINT } from '@nameless/sdk'
 import { type Address, address, isAddress } from '@solana/kit'
 import { Connection, PublicKey } from '@solana/web3.js'
 import { useEffect, useState } from 'react'
 import { assertFreshExit } from './chain.ts'
-import { ALIAS_RPC_URL, EXIT_RPC_URL, KEY_BASE_PATH, NIMBUS_GATEWAY_TOKEN, ORIGIN, OWNER_RPC_URL, sameProvider } from './config.ts'
+import { ALIAS_RPC_URL, EXIT_RPC_URL, NIMBUS_GATEWAY_TOKEN, OWNER_RPC_URL, sameProvider } from './config.ts'
 import { errorText, parseAmount, sol, usd } from './format.ts'
 import { GAS, gasChunks, gasDeposit } from './gas.ts'
 import { PlanList } from './PlanList.tsx'
@@ -13,7 +13,7 @@ import { PlanPreview, planLevel } from './PlanPreview.tsx'
 import { answerWithin, type Checked, checkedFor, exitNeedsGas, offeredRails, refreshEvery, relayerCreatesAccount } from './plans.ts'
 import { RailPicker } from './RailPicker.tsx'
 import { aliasRailOwner, mainRailOwner } from './railOwners.ts'
-import { RAILS } from './rails.ts'
+import { openRail, RAILS } from './rails.ts'
 import { LEVELS, planChunks, spacing, usePlans, walletBalances } from './usePlans.ts'
 import type { MainWallet } from './wallet.ts'
 
@@ -105,14 +105,7 @@ function ExitFlow({ main, funder, alias, exitRpc }: Props & { exitRpc: Connectio
     recipient: aliasRpc,
     to: alias.address,
     open: (plan) =>
-      privacyCash.open(mainRailOwner(main), {
-        connections: { owner, recipient: aliasRpc },
-        keyBasePath: KEY_BASE_PATH,
-        keepOut: [alias.address],
-        origin: ORIGIN,
-        plan,
-        token: 'SOL',
-      }),
+      openRail('privacy-cash', mainRailOwner(main), { connections: { owner, recipient: aliasRpc }, keepOut: [alias.address], plan, token: 'SOL' }),
   })
   const exit = usePlans(exitJournal, {
     token: 'USDC',
@@ -120,14 +113,7 @@ function ExitFlow({ main, funder, alias, exitRpc }: Props & { exitRpc: Connectio
     recipient: exitRpc,
     to: checkedWallet,
     open: (plan, planRail) =>
-      RAILS[planRail].open(aliasRailOwner(alias), {
-        connections: { owner: aliasRpc, recipient: exitRpc },
-        keyBasePath: KEY_BASE_PATH,
-        keepOut: [main.address],
-        origin: ORIGIN,
-        plan,
-        token: 'USDC',
-      }),
+      openRail(planRail, aliasRailOwner(alias), { connections: { owner: aliasRpc, recipient: exitRpc }, keepOut: [main.address], plan, token: 'USDC' }),
   })
 
   useEffect(() => refreshEvery(() => walletBalances(aliasRpc, alias.address), BALANCE_REFRESH_MS, setBalances), [alias.address, gas.busy, exit.busy])

@@ -5,14 +5,14 @@ import type { Address } from '@solana/kit'
 import { Connection, PublicKey } from '@solana/web3.js'
 import { useEffect, useState } from 'react'
 import { sendSponsored, sponsorSigner } from './chain.ts'
-import { ALIAS_RPC_URL, KEY_BASE_PATH, NIMBUS_GATEWAY_TOKEN, ORIGIN, OWNER_RPC_URL } from './config.ts'
+import { ALIAS_RPC_URL, NIMBUS_GATEWAY_TOKEN, OWNER_RPC_URL } from './config.ts'
 import { errorText, parseAmount, usd } from './format.ts'
 import { PlanList } from './PlanList.tsx'
 import { PlanPreview, planLevel } from './PlanPreview.tsx'
 import { fundingRefusal, offeredRails, usdcAccountSetup } from './plans.ts'
 import { RailPicker } from './RailPicker.tsx'
 import { mainRailOwner } from './railOwners.ts'
-import { RAILS } from './rails.ts'
+import { openRail, RAILS } from './rails.ts'
 import { LEVELS, planChunks, spacing, usePlans } from './usePlans.ts'
 import type { MainWallet } from './wallet.ts'
 
@@ -80,14 +80,7 @@ const hasUsdcAccount = async (alias: Address) => Boolean(await recipient.getAcco
 const openSession = async (main: MainWallet, alias: Address, plan: string, rail: RailId) => {
   const refused = await fundingRefusal(rail, () => hasUsdcAccount(alias))
   if (refused) throw new Error(refused)
-  return RAILS[rail].open(mainRailOwner(main), {
-    connections: { owner, recipient },
-    keyBasePath: KEY_BASE_PATH,
-    keepOut: [alias],
-    origin: ORIGIN,
-    plan,
-    token: 'USDC',
-  })
+  return openRail(rail, mainRailOwner(main), { connections: { owner, recipient }, keepOut: [alias], plan, token: 'USDC' })
 }
 
 async function sponsorUsdcAccount(alias: AliasSigner) {
