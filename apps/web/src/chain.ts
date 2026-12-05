@@ -140,11 +140,12 @@ export async function lookupTables(tables: Address[]): Promise<Record<Address, A
 }
 
 export async function assertFreshExit(wallet: Address, main: MainWallet, funder: Address | undefined, alias: Address): Promise<void> {
+  const sponsor = await sponsorAddress()
   const refusal = await exitRefusal(wallet, {
     main: main.address,
     alias,
     mainFunder: funder,
-    seen: [...main.accounts, ...(await sponsorIfRunning())],
+    seen: sponsor ? [...main.accounts, sponsor] : main.accounts,
   })
   if (refusal) throw new Error(`refused: ${refusal}. Exit to a fresh wallet that never touched your main wallet.`)
 }
@@ -158,35 +159,25 @@ export async function exitUsdcAccount(wallet: Address): Promise<Address> {
   return account
 }
 
-let feePayer: Promise<Address> | undefined
+let knownSponsor: Address | undefined
 
-function sponsor(): Promise<Address> {
-  feePayer ??= fetch(`${SERVER_URL}/sponsor`)
-    .then((response) => json<{ feePayer?: string; error?: string }>(response))
-    .then((body) => {
-      if (!body.feePayer) throw new Error(body.error ?? 'sponsor unavailable')
-      return address(body.feePayer)
-    })
-    .catch((error: unknown) => {
-      feePayer = undefined
-      throw error
-    })
-  return feePayer
-}
-
-async function sponsorIfRunning(): Promise<Address[]> {
+async function sponsorAddress(): Promise<Address | null> {
+  if (knownSponsor) return knownSponsor
   const body = await answerWithin(
     fetch(`${SERVER_URL}/sponsor`).then((response) => json<{ feePayer?: string | null; error?: string }>(response)),
     SERVER_WAIT_MS,
     'our server',
   )
-  if (body.feePayer === null) return []
+  if (body.feePayer === null) return null
   if (!body.feePayer) throw new Error(body.error ?? 'sponsor unavailable')
-  return [address(body.feePayer)]
+  knownSponsor = address(body.feePayer)
+  return knownSponsor
 }
 
 export async function sponsorSigner() {
-  return createNoopSigner(await sponsor())
+  const sponsor = await sponsorAddress()
+  if (!sponsor) throw new Error('sponsor unavailable')
+  return createNoopSigner(sponsor)
 }
 
 async function confirmed(signature: Signature, lastValidBlockHeight: bigint) {
@@ -203,7 +194,7 @@ async function confirmed(signature: Signature, lastValidBlockHeight: bigint) {
 
 export async function sendSponsored(instructions: Instruction[]): Promise<string> {
   const { value: blockhash } = await aliasRpc.getLatestBlockhash({ commitment: 'confirmed' }).send()
-  const message = poolTransaction(createNoopSigner(await sponsor()), blockhash, instructions)
+  const message = poolTransaction(await sponsorSigner(), blockhash, instructions)
   const transaction = await partiallySignTransactionMessageWithSigners(message)
   const response = await fetch(`${SERVER_URL}/sponsor`, {
     method: 'POST',

@@ -1,8 +1,8 @@
 import { address, getAddressEncoder } from '@solana/kit'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('./config.ts', () => ({ ALIAS_RPC_URL: 'https://alias.example', SERVER_URL: 'https://server.example' }))
-const { assertFreshExit, lookupTables } = await import('./chain.ts')
+let { assertFreshExit, lookupTables, sponsorSigner } = await import('./chain.ts')
 
 const MAIN = address('97rSMQUukMDjA7PYErccyx7ZxbHvSDaeXp2ig5BwSrTf')
 const ALIAS = address('9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM')
@@ -11,7 +11,11 @@ const FRESH = address('CFupopDymBDnia6zh8vRxY6oKJp8WPaKahv4ooFebyEw')
 const main = { address: MAIN, accounts: [MAIN] } as never
 const sponsorAnswers = (status: number, body: unknown) => vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } }))
 
-describe('assertFreshExit', () => {
+describe('assertFreshExit and sponsorSigner', () => {
+  beforeEach(async () => {
+    vi.resetModules()
+    ;({ assertFreshExit, sponsorSigner } = await import('./chain.ts'))
+  })
   afterEach(() => vi.restoreAllMocks())
 
   it('still refuses the main wallet and allows a fresh one when the server says it runs no sponsor', async () => {
@@ -29,6 +33,18 @@ describe('assertFreshExit', () => {
     vi.restoreAllMocks()
     sponsorAnswers(200, { feePayer: SPONSOR })
     await expect(assertFreshExit(SPONSOR, main, undefined, ALIAS)).rejects.toThrow('this session')
+  })
+
+  it('keeps the sponsor it read for the session, and never signs for a sponsor the server says is not running', async () => {
+    sponsorAnswers(200, { feePayer: null })
+    await expect(sponsorSigner()).rejects.toThrow('sponsor unavailable')
+    vi.restoreAllMocks()
+    sponsorAnswers(200, { feePayer: SPONSOR })
+    expect((await sponsorSigner()).address).toBe(SPONSOR)
+    vi.restoreAllMocks()
+    const fetch = sponsorAnswers(503, { error: 'sponsor starting' })
+    await expect(assertFreshExit(SPONSOR, main, undefined, ALIAS)).rejects.toThrow('this session')
+    expect(fetch).not.toHaveBeenCalled()
   })
 
   it('gives up on a server that never answers instead of leaving the check hanging', async () => {
