@@ -27,6 +27,8 @@ const sdk = vi.hoisted(() => ({
   loggers: [] as ((level: string, message: string) => void)[],
   depositSPL: vi.fn(),
   withdrawSPL: vi.fn(),
+  deposit: vi.fn(),
+  withdraw: vi.fn(),
   spent: new Set<string>(),
   async unspentNotes({ connection, storage }: NoteQuery) {
     const offset = Number(storage.getItem('offset') ?? 0)
@@ -55,15 +57,19 @@ vi.mock('privacycash/utils', () => ({
   },
   getConfig: async (key: string) => {
     if (sdk.configDown) throw new Error('fetch failed')
-    return { withdraw_fee_rate: sdk.rate, rent_fees: { usdc: sdk.rent }, minimum_withdrawal: { usdc: 2 } }[key]
+    return { withdraw_fee_rate: sdk.rate, rent_fees: { usdc: sdk.rent }, withdraw_rent_fee: 0.006, minimum_withdrawal: { usdc: 2, sol: 0.01 } }[key]
   },
   getUtxosSPL: (query: NoteQuery) => sdk.unspentNotes(query),
+  getUtxos: (query: NoteQuery) => sdk.unspentNotes(query),
   setLogger: (logger: (level: string, message: string) => void) => sdk.loggers.push(logger),
   depositSPL: sdk.depositSPL,
   withdrawSPL: sdk.withdrawSPL,
+  deposit: sdk.deposit,
+  withdraw: sdk.withdraw,
 }))
 
 const sdkFee = (gross: bigint) => BigInt(Math.floor(Number(gross) * sdk.rate + 1e6 * sdk.rent))
+const sdkSolFee = (gross: bigint) => BigInt(Math.floor(Number(gross) * sdk.rate + 1e9 * 0.006))
 const key = () => Keypair.generate().publicKey
 const USDC = 1_000_000n
 const ORIGIN = 'https://nameless.trade'
@@ -115,6 +121,7 @@ describe('privacy cash adapter', () => {
     keepOut: [aliasAddress],
     origin: ORIGIN,
     plan: 'p1',
+    token: 'USDC' as const,
     ...overrides,
   })
   const open = (plan = 'p1') => privacyCash.open(owner, options({ plan }))
@@ -142,6 +149,8 @@ describe('privacy cash adapter', () => {
     recipientRpc.getMultipleAccountsInfo.mockImplementation(unspentUnlessSpent)
     sdk.depositSPL.mockReset()
     sdk.withdrawSPL.mockReset()
+    sdk.deposit.mockReset()
+    sdk.withdraw.mockReset()
     sdk.withdrawSPL.mockImplementation(async (params) => {
       await sdk.unspentNotes(params)
       const gross = BigInt(params.base_units)
@@ -222,6 +231,23 @@ describe('privacy cash adapter', () => {
     for (const { amount } of chunks) await expect(session.withdrawTo(aliasAddress, amount)).resolves.toBe('sig')
     const sent = sdk.withdrawSPL.mock.calls.map(([call]) => BigInt(call.base_units))
     expect(sent.map((gross) => gross - sdkFee(gross))).toEqual(chunks.map((c) => c.amount))
+  })
+
+  it('lands an exact SOL gas withdrawal under the SOL fee schedule, never through the USDC call', async () => {
+    sdk.notes = [30_000_000n]
+    sdk.withdraw.mockImplementation(async (params) => {
+      await sdk.unspentNotes(params)
+      const gross = BigInt(params.amount_in_lamports)
+      return { isPartial: false, tx: 'gas-sig', amount_in_lamports: Number(gross - sdkSolFee(gross)), indexingPending: false }
+    })
+    const session = await privacyCash.open(owner, options({ token: 'SOL' }))
+    const terms = await session.terms()
+    expect(terms.minWithdrawal).toBe(10_000_000n)
+    expect(await session.withdrawTo(aliasAddress, 10_000_000n)).toBe('gas-sig')
+    const call = sdk.withdraw.mock.calls[0]![0]
+    expect(BigInt(call.amount_in_lamports) - sdkSolFee(BigInt(call.amount_in_lamports))).toBe(10_000_000n)
+    expect(call.recipient.toBase58()).toBe(aliasAddress)
+    expect(sdk.withdrawSPL).not.toHaveBeenCalled()
   })
 
   it('refuses to withdraw to the depositing wallet or its USDC account', async () => {
@@ -358,13 +384,14 @@ describe('privacy cash adapter', () => {
       const message = new TransactionMessage({ payerKey: main, recentBlockhash: blockhash, instructions: [instruction] })
       return new VersionedTransaction(message.compileToV0Message([new AddressLookupTableAccount({ key: table, state: lookupState([key(), loaded]) })]))
     }
-    const sdkDeposits = (build: (blockhash: string) => VersionedTransaction) =>
-      sdk.depositSPL.mockImplementationOnce(async (params) => {
+    const sdkDeposits = (build: (blockhash: string) => VersionedTransaction, call = sdk.depositSPL) =>
+      call.mockImplementationOnce(async (params) => {
         await sdk.unspentNotes(params)
         const { blockhash } = await params.connection.getLatestBlockhash()
         await params.transactionSigner(build(blockhash))
-        sdk.relayed.push(params.base_units)
-        sdk.notes.push(BigInt(params.base_units))
+        const units = params.base_units ?? params.amount_in_lamports
+        sdk.relayed.push(units)
+        sdk.notes.push(BigInt(units))
         return { tx: 'deposit-sig', indexingPending: sdk.pending }
       })
     const railAccount = () => {
@@ -467,6 +494,23 @@ describe('privacy cash adapter', () => {
       sdkDeposits((blockhash) => depositTx(railAccount(), RAIL_TABLE, blockhash))
       expect(await (await open()).deposit(10n * USDC, onSigned)).toBe('deposit-sig')
       expect(recipientRpc.getMultipleAccountsInfo).not.toHaveBeenCalled()
+    })
+
+    describe('SOL', () => {
+      const solSession = () => privacyCash.open(owner, options({ token: 'SOL' }))
+
+      it('deposits lamports through the SOL call, never the USDC one', async () => {
+        sdkDeposits((blockhash) => depositTx(railAccount(), RAIL_TABLE, blockhash), sdk.deposit)
+        expect(await (await solSession()).deposit(30_000_000n, onSigned)).toBe('deposit-sig')
+        expect(sdk.deposit.mock.calls[0]![0].amount_in_lamports).toBe(30_000_000)
+        expect(sdk.depositSPL).not.toHaveBeenCalled()
+      })
+
+      it('guards a SOL deposit exactly like a USDC one', async () => {
+        tables[RAIL_TABLE.toBase58()] = [key(), alias]
+        sdkDeposits((blockhash) => depositTx(alias, RAIL_TABLE, blockhash), sdk.deposit)
+        await refusedUnsigned((await solSession()).deposit(30_000_000n, onSigned), alias.toBase58())
+      })
     })
 
     it('refuses an amount the SDK would round as a float', async () => {

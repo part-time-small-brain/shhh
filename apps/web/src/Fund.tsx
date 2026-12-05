@@ -35,6 +35,7 @@ const openSession = (main: MainWallet, alias: Address, plan: string) =>
     keepOut: [alias],
     origin: ORIGIN,
     plan,
+    token: 'USDC',
   })
 
 type Plan = { id: string; deposit: bigint; chunks: Chunk[]; terms: RailTerms }
