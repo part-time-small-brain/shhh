@@ -217,9 +217,13 @@ describe('cloak adapter', () => {
     expect(relayRequests()).toHaveLength(sdk.partialWithdraw.mock.calls.length)
   })
 
-  it('lets the SDK re-prove a withdrawal on a stale root once at most, so the owner is not prompted again and again', async () => {
-    await (await open()).withdrawTo(aliasAddress, 10n * USDC)
-    expect(sdk.partialWithdraw.mock.calls[0]![3].maxRootRetries).toBe(1)
+  it('prompts the owner twice at most on stale roots and reports the final stale-root error as unknown, since the SDK can overwrite an unresolved first request', async () => {
+    sdk.partialWithdraw.mockImplementationOnce(async (_inputs, _to, _gross, opts) => {
+      for (let attempt = 0; attempt <= opts.maxRootRetries; attempt++) await opts.signMessage(new TextEncoder().encode('CLOAK_RELAY_REQUEST_AUTH_V1\n/transact'))
+      throw new Error(`Transaction failed after ${opts.maxRootRetries + 1} retries: Relay error: {"error":"RootNotFound"}`)
+    })
+    expect(await (await open()).withdrawTo(aliasAddress, 10n * USDC).catch((e) => e)).toMatchObject({ outcome: 'unknown' })
+    expect(relayRequests()).toHaveLength(2)
   })
 
   it('grosses up with the fee read at send time, not the one planned with', async () => {
@@ -272,11 +276,13 @@ describe('cloak adapter', () => {
   })
 
   describe('withdrawal outcomes', () => {
-    const fails = (error: unknown, signFirst: boolean) =>
+    const fails = (error: unknown, signs: number) =>
       sdk.partialWithdraw.mockImplementationOnce(async (_inputs, _to, _gross, opts) => {
-        if (signFirst) await opts.signMessage(new Uint8Array([1]))
+        for (let i = 0; i < signs; i++) await opts.signMessage(new Uint8Array([1]))
         throw error
       })
+    const tooSlow =
+      'The wallet approval took 290 seconds, and Cloak requests stay valid for 300 seconds from the moment they are signed (15 of those are held back for the request to reach the network). The timestamp is inside the signature, so it cannot be refreshed without your approval again. NOTHING WAS SUBMITTED and no funds moved. Start the same operation again and approve the prompt when it appears.'
 
     it.each([
       ['a final screening refusal', new sdk.RiskQuoteRefusedError(false), 'refused'],
@@ -284,21 +290,23 @@ describe('cloak adapter', () => {
       ['an RPC error', new Error('fetch failed'), 'failed'],
       ['an already spent note', new sdk.UtxoAlreadySpentError('spent'), 'unknown'],
     ])('maps %s before the owner signed the relay request', async (_, error, outcome) => {
-      fails(error, false)
+      fails(error, 0)
       const thrown = await (await open()).withdrawTo(aliasAddress, 10n * USDC).catch((e) => e)
       expect(thrown).toBeInstanceOf(RailError)
       expect(thrown.outcome).toBe(outcome)
     })
 
     it.each([
-      ['a relay error', new Error('Relay returned 500'), 'unknown', undefined],
-      ['an approval too slow for the relay', new Error('The wallet approval took 290 seconds. NOTHING WAS SUBMITTED and no funds moved. Start the same operation again.'), 'failed', undefined],
-      ['a tx that failed on chain', new sdk.SettlementVerificationError('failed', 'failed', 'failed-sig'), 'failed', 'failed-sig'],
-      ['a tx that landed without an answer', new sdk.SettlementVerificationError('landed', 'landed', 'landed-sig'), 'unknown', 'landed-sig'],
-      ['a tx not landed yet', new sdk.SettlementVerificationError('not landed', 'not-landed', 'late-sig'), 'unknown', 'late-sig'],
-      ['an unresolved outcome', new sdk.SettlementVerificationError('?', 'unknown', null), 'unknown', undefined],
-    ])('maps %s after the owner signed the relay request', async (_, error, outcome, tx) => {
-      fails(error, true)
+      ['a relay error', new Error('Relay returned 500'), 1, 'unknown', undefined],
+      ['an approval too slow for the relay', new Error(tooSlow), 1, 'failed', undefined],
+      ['an approval too slow for the re-proof after a stale-root request', new Error(tooSlow), 2, 'unknown', undefined],
+      ['a relay error quoting the SDK', new Error(`Relay error: {"error":"${tooSlow}"}`), 1, 'unknown', undefined],
+      ['a tx that failed on chain', new sdk.SettlementVerificationError('failed', 'failed', 'failed-sig'), 1, 'failed', 'failed-sig'],
+      ['a tx that landed without an answer', new sdk.SettlementVerificationError('landed', 'landed', 'landed-sig'), 1, 'unknown', 'landed-sig'],
+      ['a tx not landed yet', new sdk.SettlementVerificationError('not landed', 'not-landed', 'late-sig'), 1, 'unknown', 'late-sig'],
+      ['an unresolved outcome', new sdk.SettlementVerificationError('?', 'unknown', null), 1, 'unknown', undefined],
+    ])('maps %s after the owner signed the relay request', async (_, error, signs, outcome, tx) => {
+      fails(error, signs)
       const thrown = await (await open()).withdrawTo(aliasAddress, 10n * USDC).catch((e) => e)
       expect(thrown).toMatchObject({ outcome, tx })
     })
