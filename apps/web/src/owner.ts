@@ -1,5 +1,5 @@
 import type { Address, GetSignaturesForAddressApi, GetTransactionApi, Rpc } from '@solana/kit'
-import { SCREEN_URL, SERVER_URL } from './config.ts'
+import { SCREEN_URL, SERVER_URL, sameProvider } from './config.ts'
 
 export type Funder = { found: Address | undefined } | { error: string }
 
@@ -15,7 +15,7 @@ export async function earliestFunder(rpc: Rpc<GetSignaturesForAddressApi & GetTr
 
 export async function screenWallet(main: Address): Promise<string | undefined> {
   if (!SCREEN_URL) return 'Sanctions screening is not configured (VITE_SCREEN_URL), so nameless will not continue.'
-  if (new URL(SCREEN_URL).host === new URL(SERVER_URL).host) {
+  if (sameProvider(SCREEN_URL, SERVER_URL)) {
     return 'Sanctions screening must run on its own server, apart from the sponsor that sees your private account.'
   }
   const response = await fetch(`${SCREEN_URL}/screen`, {

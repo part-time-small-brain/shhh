@@ -21,6 +21,8 @@ describe('screen', () => {
     ['on a token blacklist', { lists_checked: true, is_sanctioned: false, is_token_blacklisted: true }, 'blocked'],
     ['not checked against every list', { lists_checked: false, is_sanctioned: false }, 'unknown'],
     ['of unknown status', { lists_checked: true, is_sanctioned: null }, 'unknown'],
+    ['with no blacklist answer', { lists_checked: true, is_sanctioned: false }, 'unknown'],
+    ['with a null blacklist answer', { lists_checked: true, is_sanctioned: false, is_token_blacklisted: null }, 'unknown'],
     ['answered with no fields', {}, 'unknown'],
   ])('fails closed for a wallet %s', async (_, body, verdict) => {
     expect(await screen(WALLET, 'key', answering(200, body))).toBe(verdict)
