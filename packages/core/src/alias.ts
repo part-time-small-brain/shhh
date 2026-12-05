@@ -51,21 +51,28 @@ export async function deriveAlias(
   return {
     ...guardSigner(alias, await walletLinks(wallet.address), resolve),
     async signMessage(message) {
-      if (!isSignInFor(alias.address, new URL(origin).host, message)) {
-        throw new Error('the private account only signs our sign-in messages that name it')
+      if (!isNoteKeyMessage(origin, alias.address, message)) {
+        throw new Error('the private account only signs the note-key message of one of its plans')
       }
       return signBytes(alias.keyPair.privateKey, message)
     },
   }
 }
 
-function isSignInFor(account: Address, host: string, message: Uint8Array): boolean {
-  let text: string
-  try {
-    text = new TextDecoder('utf-8', { fatal: true }).decode(message)
-  } catch {
-    return false
-  }
-  const [intro, named] = text.split('\n')
-  return intro === `${host} wants you to sign in with your Solana account:` && named === account
+export function noteKeyMessage(origin: string, owner: Address, plan: string): Uint8Array {
+  const url = URL.parse(origin)
+  if (url?.origin !== origin) throw new Error(`not an origin: ${origin}`)
+  if (!/^[\w-]+$/.test(plan)) throw new Error(`bad plan id: ${plan}`)
+  return new TextEncoder().encode(
+    `${url.host} wants you to sign in with your Solana account:\n${owner}\n\n` +
+      `Unlock the private notes for plan ${plan}. This signature is the key to the funds in that plan: anyone who has it can withdraw them. Only sign on ${url.host}.\n\n` +
+      `URI: ${origin}\nVersion: 1`,
+  )
+}
+
+function isNoteKeyMessage(origin: string, owner: Address, message: Uint8Array): boolean {
+  const plan = /Unlock the private notes for plan ([\w-]+)\./.exec(new TextDecoder().decode(message))?.[1]
+  if (!plan) return false
+  const expected = noteKeyMessage(origin, owner, plan)
+  return expected.length === message.length && expected.every((byte, i) => byte === message[i])
 }

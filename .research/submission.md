@@ -1,0 +1,68 @@
+# Submission draft (Solana Perps and Prediction Markets, closes 2026-12-08 16:00 ET)
+
+Fill the links once mainnet is live. Keep every claim true to what runs on the day; cut a line rather than overstate it.
+
+## Name
+
+nameless
+
+## One line
+
+Trade Phoenix perps without tying the trades to your wallet: fund a browser-only account through Privacy Cash and trade from a shared pool that shows Phoenix one trader.
+
+## Description
+
+Every perp trade on Solana is tied to a wallet, and wallets are easy to follow. Copy traders, MEV bots and anyone with an explorer can see a trader's size, entries and liquidation price, and work back to who they are.
+
+nameless keeps your trades away from your wallet:
+
+- **Your wallet stays out of trading.** It signs one message, twice, and the signature becomes a private account that lives only in your browser tab. Your wallet never signs, pays for or appears in a trade.
+- **Funding goes through Privacy Cash.** Your wallet deposits USDC into Privacy Cash, and Privacy Cash pays round amounts to the private account at the privacy level you pick (Fast, Balanced or Max). Before you confirm, you see every payment, its fee, when it arrives and a privacy score: how many comparable Privacy Cash deposits from the last 7 days each payment blends in with, read live from chain, minus penalties for short waits and for using the same token in and out. A fast plan scores red and we say so.
+- **One pool, one Phoenix trader.** Our pool program holds everyone's collateral in a single Phoenix account. Each private account has its own collateral and positions in the program, with margin, funding, liquidation and insurance computed from Phoenix's on-chain mark. Phoenix's order book sees one trader: the pool.
+- **No SOL on the private account.** A sponsor (self-hosted Kora) pays fees and rent for pool transactions, with an allowlist, per-account and per-IP limits and an hourly budget, so the private account never needs SOL from your wallet.
+- **Exit through Privacy Cash too.** The private account deposits back into Privacy Cash and the rail pays a fresh wallet you name, with checks that block your wallet, its funder and anything used in the session.
+
+Non-custodial: only the private account that owns a position can withdraw it, withdrawals can't be paused, and no admin or keeper action moves user funds. Anyone can liquidate an unhealthy account; we run a bot that does.
+
+## What stays public (said in the app too)
+
+- Your wallet's deposit into Privacy Cash, which analytics firms label.
+- Each private account's collateral and positions in our program. We hide who, not what.
+- The pool's total position on Phoenix.
+- Amounts and timing can still narrow the link between your deposit and your private account; the score shows by how much.
+
+## Why Solana
+
+Phoenix's on-chain order book and mark price let a program margin and liquidate many accounts against one venue account without an off-chain risk engine. Privacy Cash gives a live, relayed privacy pool with a real crowd (356 USDC deposits in the last 7 days when we measured). v1 transactions, sponsored fees and sub-second confirmation make a private account feel like a normal trading app.
+
+## Built during the hackathon (all of it)
+
+- `programs/pool` (Rust, Pinocchio, Phoenix CPI): 11 instructions; cross margin, funding, liquidation, insurance that absorbs anything Phoenix does to the pool account, protocol fee, caps. LiteSVM tests against Phoenix's mainnet programs, including a random-sequence solvency invariant with simulated ADL. Three security reviews.
+- `packages/sdk`: builders for every instruction, decoders, Phoenix mark reading that matches the program byte for byte, margin and liquidation price math.
+- `packages/core`: alias derivation, a guard that refuses any transaction touching the main wallet, the privacy planner and score, exit checks.
+- `packages/rails`: Privacy Cash adapter (USDC and SOL) with per-plan note keys and a resumable journal.
+- `apps/server`: Kora sponsor proxy, liquidation bot, Privacy Cash crowd indexer, geofence and sanctions screening.
+- `apps/web`: the app.
+
+Open source used: Phoenix Rise SDK, Privacy Cash SDK, Kora, @solana/kit.
+
+## Links
+
+- Repo: <public repo URL after the history purge>
+- Live app: <URL>
+- Video: <URL>
+- Program: `82Rp5NUG8AbYtBqEtXX7dGrVSQiwBn8rFSHCD1BoFRu4` on mainnet, caps $50 per account / $500 pool
+
+## Limits
+
+Unaudited, small caps, one disclosed upgrade key (Squads after the hackathon). Not for evading the law: we geofence and screen, and the copy says "privacy from the public".
+
+# Demo video script (about 3 minutes)
+
+1. **The problem, 15 s.** An explorer page of a known trader's perp history next to their wallet. "Every trade you make is tied to this."
+2. **Connect, 15 s.** Connect a wallet, sign the message twice, the private account appears. Point out it lives in the tab and the wallet never trades.
+3. **Fund, 40 s.** Enter an amount, flip Fast / Balanced / Max: the table, fees, timing and score change. Show Fast red and Max yellow, read the honest copy. Confirm Balanced, show the wallet deposit and the first payment landing on the private account.
+4. **Trade, 40 s.** Deposit to the pool (no SOL on the private account, sponsor pays). Long SOL, show the position with entry, mark, PnL and liquidation price. Show Phoenix's order book: the fill is from the pool's single trader.
+5. **What the chain sees, 20 s.** The panel: the wallet's side and the private account's side, read on separate RPCs, and that nothing connects them directly.
+6. **Exit, 30 s.** Close, withdraw, exit through Privacy Cash to a fresh wallet. Try the main wallet first: refused.
+7. **Close, 20 s.** Non-custodial, liquidations by anyone, insurance, what stays public, what's next (encrypted ledger, more rails, more markets).
