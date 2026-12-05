@@ -4,6 +4,7 @@ The trading app: connect wallet, derive the private account (alias), fund it thr
 
 Run: `VITE_ALIAS_RPC_URL=<alias rpc> VITE_OWNER_RPC_URL=<main wallet rpc> VITE_SERVER_URL=<apps/server url> pnpm dev` (or put them in `apps/web/.env.local`). The alias RPC and the owner RPC must be different providers (the rail refuses the same host). Optional `VITE_EXIT_RPC_URL`, a third provider, turns on the exit through Privacy Cash. The server must run the sponsor (`/sponsor`) and serves `/phoenix`; set its `WEB_ORIGIN` to this app's origin.
 
+- On connect the server screens the main wallet (`/screen`); anything but `clear` stops the app before an alias is created, and 451 means the region is blocked.
 - The main wallet only signs the alias message (twice) through Wallet Standard; it never appears in a trade.
 - Every alias transaction is built with the sdk's `poolTransaction`, signed by the alias in the tab and paid by the sponsor.
 - Orders fill at most 1% from the mark shown, possibly partly; the program clamps any limit to 5% of the on-chain mark. Stale marks (older than 150 slots, as the program counts them) are labelled and block orders and withdrawals with open positions.
