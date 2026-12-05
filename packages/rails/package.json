@@ -11,6 +11,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@cloak.dev/sdk": "0.2.23",
     "@lightprotocol/hasher.rs": "0.2.1",
     "@nameless/core": "workspace:*",
     "@solana/kit": "^8.6.0",

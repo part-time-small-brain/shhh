@@ -10,6 +10,8 @@ export interface RailOwner {
 
 export type RailToken = 'USDC' | 'SOL'
 
+export type RailId = 'privacy-cash' | 'cloak'
+
 interface RailOptions {
   connections: { owner: Connection; recipient: Connection }
   keyBasePath: string
@@ -32,7 +34,8 @@ export interface RailSession {
 }
 
 export interface RailAdapter {
-  id: string
+  id: RailId
+  name: string
   hides: { link: boolean; amount: boolean }
   open(owner: RailOwner, options: RailOptions): Promise<RailSession>
 }

@@ -4,6 +4,9 @@ packages:
   - "scripts"
 allowBuilds:
   bigint-buffer: false
+  blake-hash: false
   bufferutil: false
   esbuild: false
   utf-8-validate: false
+minimumReleaseAgeExclude:
+  - "@cloak.dev/sdk@0.2.23"
