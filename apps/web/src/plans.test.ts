@@ -1,7 +1,8 @@
 import { MAGICBLOCK_LEVELS, type Op, planMagicBlock, type RailId } from '@nameless/rails'
 import { address } from '@solana/kit'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { answerWithin, arrivalCheck, byPlan, type Checked, checkedFor, depositShortfall, exitRails, expectedLeft, foldedInto, fundingRails, fundingRefusal, nextStep, ownerHash, railOf, recordedRail, refreshEvery, relayerCreatesAccount, usdcAccountSetup } from './plans.ts'
+import { GAS } from './gas.ts'
+import { answerWithin, arrivalCheck, byPlan, type Checked, checkedFor, depositShortfall, exitNeedsGas, expectedLeft, foldedInto, fundingRefusal, nextStep, offeredRails, ownerHash, railOf, recordedRail, refreshEvery, relayerCreatesAccount, usdcAccountSetup } from './plans.ts'
 
 const MINUTE = 60_000
 const T = 1_765_000_000_000
@@ -150,13 +151,15 @@ describe('usdcAccountSetup and fundingRefusal', () => {
 })
 
 describe('relayerCreatesAccount', () => {
-  it('lets the relayer create the destination account for Privacy Cash and Nimbus, never while any Cloak exit plan is open', () => {
+  it('lets the relayer create the destination account for Privacy Cash, Nimbus and MagicBlock, never while any Cloak exit plan is open', () => {
     expect(relayerCreatesAccount('privacy-cash', [])).toBe(true)
     expect(relayerCreatesAccount('privacy-cash', ['privacy-cash', undefined])).toBe(true)
     expect(relayerCreatesAccount('cloak', [])).toBe(false)
     expect(relayerCreatesAccount('privacy-cash', ['privacy-cash', 'cloak'])).toBe(false)
     expect(relayerCreatesAccount('nimbus', ['privacy-cash'])).toBe(true)
     expect(relayerCreatesAccount('nimbus', ['cloak'])).toBe(false)
+    expect(relayerCreatesAccount('magicblock', ['privacy-cash'])).toBe(true)
+    expect(relayerCreatesAccount('magicblock', ['cloak'])).toBe(false)
   })
 })
 
@@ -320,10 +323,28 @@ describe('depositShortfall', () => {
 })
 
 describe('rail pickers', () => {
-  it('offers Nimbus for funding and exits only with a gateway token, and MagicBlock for funding only', () => {
-    expect(fundingRails(undefined)).toEqual(['privacy-cash', 'cloak', 'magicblock'])
-    expect(fundingRails('token')).toEqual(['privacy-cash', 'cloak', 'nimbus', 'magicblock'])
-    expect(exitRails(undefined)).toEqual(['privacy-cash', 'cloak'])
-    expect(exitRails('token')).toEqual(['privacy-cash', 'cloak', 'nimbus'])
+  it('offers Nimbus only with a gateway token, and MagicBlock always', () => {
+    expect(offeredRails(undefined)).toEqual(['privacy-cash', 'cloak', 'magicblock'])
+    expect(offeredRails('token')).toEqual(['privacy-cash', 'cloak', 'nimbus', 'magicblock'])
+  })
+})
+
+describe('exitNeedsGas', () => {
+  it('asks for the SOL step under 0.005 SOL whatever the rail', () => {
+    expect(exitNeedsGas(4_999_999n, [])).toBe(true)
+    expect(exitNeedsGas(4_999_999n, ['privacy-cash'])).toBe(true)
+    expect(exitNeedsGas(5_000_000n, ['privacy-cash', 'cloak', 'nimbus'])).toBe(false)
+  })
+
+  it('asks for it under 0.0055 SOL when MagicBlock is picked or an open plan still has to deposit through it', () => {
+    expect(exitNeedsGas(5_499_999n, ['magicblock'])).toBe(true)
+    expect(exitNeedsGas(5_499_999n, ['privacy-cash', 'magicblock'])).toBe(true)
+    expect(exitNeedsGas(5_499_999n, ['privacy-cash', undefined])).toBe(false)
+    expect(exitNeedsGas(5_500_000n, ['magicblock'])).toBe(false)
+  })
+
+  it("covers one MagicBlock exit with the SOL step's 0.01 SOL, and asks again after MagicBlock's charge and fee", () => {
+    expect(exitNeedsGas(GAS, ['magicblock'])).toBe(false)
+    expect(exitNeedsGas(GAS - 4_539_280n - 5_000n, ['magicblock'])).toBe(true)
   })
 })

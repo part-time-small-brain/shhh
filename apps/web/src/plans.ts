@@ -12,14 +12,14 @@ const LAMPORTS_FOR_DEPOSIT: Record<RailId, bigint> = { 'privacy-cash': 2_000_000
 const CREATES_USDC_ACCOUNT: Record<RailId, boolean> = { 'privacy-cash': true, cloak: false, nimbus: true, magicblock: true }
 const ONE_BALANCE_PER_WALLET: Record<RailId, boolean> = { 'privacy-cash': false, cloak: false, nimbus: true, magicblock: false }
 const ARRIVAL_GRACE_MS = 24 * 3_600_000
-export type ExitRail = 'privacy-cash' | 'cloak' | 'nimbus'
+const EXIT_GAS_FLOOR = 5_000_000n
 
-export function exitRails(nimbusGatewayToken: string | undefined): ExitRail[] {
-  return nimbusGatewayToken ? ['privacy-cash', 'cloak', 'nimbus'] : ['privacy-cash', 'cloak']
+export function offeredRails(nimbusGatewayToken: string | undefined): RailId[] {
+  return nimbusGatewayToken ? ['privacy-cash', 'cloak', 'nimbus', 'magicblock'] : ['privacy-cash', 'cloak', 'magicblock']
 }
 
-export function fundingRails(nimbusGatewayToken: string | undefined): RailId[] {
-  return [...exitRails(nimbusGatewayToken), 'magicblock']
+export function exitNeedsGas(lamports: bigint, rails: readonly (RailId | undefined)[]): boolean {
+  return lamports < EXIT_GAS_FLOOR || rails.some((rail) => rail !== undefined && lamports < LAMPORTS_FOR_DEPOSIT[rail])
 }
 
 export function byPlan(ops: readonly Op[]): Map<string, Op[]> {

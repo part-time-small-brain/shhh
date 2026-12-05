@@ -50,7 +50,6 @@ export const magicBlock: RailAdapter = {
     async function build(route: Route | undefined, amount: bigint) {
       if (!route) throw new RailError('failed', 'a MagicBlock deposit needs its destination and arrival')
       if (ownerLinks.includes(route.to)) throw new RailError('failed', 'refusing to send rail funds back to the wallet that deposited them')
-      if (!keepOut.includes(route.to)) throw new RailError('failed', 'MagicBlock only pays a destination the deposit keeps out')
       const [arrival, ...more] = route.chunks
       const level = Object.values(MAGICBLOCK_LEVELS).find(({ maxDelayMs }) => maxDelayMs === arrival?.atMs)
       if (!arrival || more.length || !level || arrival.amount % (BigInt(level.split) * PART) !== 0n) {
@@ -80,7 +79,7 @@ export const magicBlock: RailAdapter = {
       const { transactionBase64 } = (await response.json()) as { transactionBase64: string }
       const transaction = VersionedTransaction.deserialize(new Uint8Array(getBase64Encoder().encode(transactionBase64)))
       assertTransfer(transaction, owner.address, arrival.amount)
-      return transaction
+      return { transaction, destination: await walletLinks(route.to) }
     }
 
     async function paidTo(usdc: Address, signature: Signature) {
@@ -107,10 +106,10 @@ export const magicBlock: RailAdapter = {
       },
 
       async deposit(amount, onSigned, route) {
-        const transaction = await beforeSending(() => build(route, amount))
+        const { transaction, destination } = await beforeSending(() => build(route, amount))
         const latest = await beforeSending(() => connections.owner.getLatestBlockhash())
         transaction.message.recentBlockhash = latest.blockhash
-        const signed = await signGuarded(owner, transaction, { connection: connections.owner, linked, tables: [LOOKUP_TABLE] })
+        const signed = await signGuarded(owner, transaction, { connection: connections.owner, linked: [...linked, ...destination], tables: [LOOKUP_TABLE] })
         const signature = getBase58Decoder().decode(signed.signatures[0]!)
         await beforeSending(() => onSigned({ signature, lastValidBlockHeight: latest.lastValidBlockHeight }))
         let failure: unknown

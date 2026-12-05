@@ -287,9 +287,9 @@ describe('magicblock adapter', () => {
       expect(requests).toEqual([])
     })
 
-    it('refuses to send to the depositing wallet, or to a destination the guard does not keep out', async () => {
-      for (const to of [main, key().toBase58() as Address]) {
-        await refusedUnsigned((await open()).deposit(10_010_000n, onSigned, { ...route(), to }), '')
+    it('refuses to send to the depositing wallet or its USDC account', async () => {
+      for (const to of await walletLinks(main)) {
+        await refusedUnsigned((await open()).deposit(10_010_000n, onSigned, { ...route(), to }), 'back to the wallet')
       }
       expect(requests).toEqual([])
     })
@@ -335,6 +335,49 @@ describe('magicblock adapter', () => {
       const failed = await deposit().catch((error: unknown) => error)
       expect(failed).toBeInstanceOf(RailError)
       expect(failed).toMatchObject({ outcome: 'failed', tx: SIGNED })
+    })
+  })
+
+  describe('exit: the private account (the owner here) sends to a fresh wallet, keeping the main wallet out', () => {
+    let wallet: Address
+    let fresh: Address
+    const exit = async () => (await open({ keepOut: [wallet] })).deposit(10_010_000n, onSigned, { ...route(), to: fresh })
+
+    beforeEach(() => {
+      wallet = key().toBase58() as Address
+      fresh = key().toBase58() as Address
+    })
+
+    it('pays a fresh wallet that keepOut does not name, asking MagicBlock for owner → fresh wallet, sent on the owner RPC', async () => {
+      expect(await exit()).toBe(SIGNED)
+      expect(requests).toMatchObject([{ from: main, to: fresh }])
+      expect(signed[0]!.message.recentBlockhash).toBe(OUR_BLOCKHASH.blockhash)
+      expect(sent).toHaveLength(1)
+    })
+
+    it('refuses a transfer naming the fresh wallet or its USDC account, through the lookup table or in plain bytes', async () => {
+      for (const account of await walletLinks(fresh)) {
+        answers(transfer({ loaded: [new PublicKey(account)] }))
+        await refusedUnsigned(exit(), account)
+        answers(transfer({ destination: new PublicKey(account) }))
+        await refusedUnsigned(exit(), account)
+      }
+    })
+
+    it('refuses a transfer naming the main wallet or its USDC account, through the lookup table or in plain bytes', async () => {
+      for (const account of await walletLinks(wallet)) {
+        answers(transfer({ loaded: [new PublicKey(account)] }))
+        await refusedUnsigned(exit(), account)
+        answers(transfer({ destination: new PublicKey(account) }))
+        await refusedUnsigned(exit(), account)
+      }
+    })
+
+    it('refuses a transfer the main wallet pays for or co-signs', async () => {
+      answers(transfer({ payer: new PublicKey(wallet) }))
+      await refusedUnsigned(exit(), 'depositing wallet alone')
+      answers(transfer({ signers: [new PublicKey(wallet)] }))
+      await refusedUnsigned(exit(), 'depositing wallet alone')
     })
   })
 

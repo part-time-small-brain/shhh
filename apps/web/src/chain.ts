@@ -39,6 +39,7 @@ const RAIL_LOOKUP_TABLES = [
   'HEN49U2ySJ85Vc78qprSW9y6mFDhs1NczRxyppNHjofe',
   '329p1x7iBASenvrerfEcBML4irzJph7dCbCR6yRemAxz',
   'DJMC2S5QoQU7aXMYpFcAtTbw1i2aCKjAdhAhzJdm9b7A',
+  '54M1BrqVSg1UGTmhH44gQPsPVyuMpmcVBkaY2wYNSVZB',
 ].map(address)
 const CONFIRM_POLL_MS = 1_000
 const SERVER_WAIT_MS = 10_000

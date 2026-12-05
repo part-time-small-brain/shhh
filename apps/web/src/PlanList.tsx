@@ -70,7 +70,7 @@ export function PlanList({
         {next.kind === 'finished' && (
           <>
             <p className={next.refused.length > 0 ? 'warn' : ''}>
-              {finishedText(name, next.refused.map((op) => format(op.action.amount)).join(', '), paysOutItself)}
+              {finishedText(name, next.refused.map((op) => format(op.action.amount)).join(', '), paysOutItself, from, to)}
             </p>
             {sweep && flow.idle && (
               <button disabled={busy || needs !== undefined} onClick={() => flow.sweep(id, ops)}>
@@ -84,10 +84,10 @@ export function PlanList({
   })
 }
 
-function finishedText(name: string, refused: string, paysOutItself: boolean): string {
+function finishedText(name: string, refused: string, paysOutItself: boolean, from: string, to: string): string {
   if (paysOutItself) {
     if (!refused) return 'Plan finished. Everything arrived.'
-    return `${name} had not paid ${refused} in full a day after its window ended: it may have halted the transfer after screening, or refunded your wallet, so check your wallet. Whatever it pays later still reaches your private account, and a later ${name} plan may count it as its own.`
+    return `${name} had not paid ${refused} in full a day after its window ended: it may have halted the transfer after screening, or refunded ${from}, so check it. Whatever it pays later still reaches ${to}, and a later ${name} plan may count it as its own.`
   }
   return `${refused ? `${name} refused ${refused}: that money is still in ${name} under this plan.` : 'Plan finished.'} What's left stays in ${name} under this plan.`
 }
