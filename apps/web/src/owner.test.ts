@@ -1,9 +1,9 @@
 import { address } from '@solana/kit'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-const config = vi.hoisted(() => ({ OWNER_RPC_URL: 'https://owner.example', SERVER_URL: 'https://server.example', SCREEN_URL: 'https://screen.example' as string | undefined }))
+const config = vi.hoisted(() => ({ SERVER_URL: 'https://server.example', SCREEN_URL: 'https://screen.example' as string | undefined }))
 vi.mock('./config.ts', () => config)
-const { screenWallet } = await import('./owner.ts')
+const { earliestFunder, screenWallet } = await import('./owner.ts')
 
 const MAIN = address('97rSMQUukMDjA7PYErccyx7ZxbHvSDaeXp2ig5BwSrTf')
 const answer = (status: number, body: string) => vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(body, { status }))
@@ -40,5 +40,42 @@ describe('screenWallet', () => {
   ])('refuses on HTTP %i %s', async (status, body, refusal) => {
     answer(status, body)
     expect(await screenWallet(MAIN)).toContain(refusal)
+  })
+})
+
+const funder = address('CFupopDymBDnia6zh8vRxY6oKJp8WPaKahv4ooFebyEw')
+const later = address('9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM')
+
+function fakeRpc(signatures: string[], payers: Record<string, string | null>, failing = false) {
+  const rpc = {
+    getSignaturesForAddress: vi.fn(() => ({
+      send: async () => {
+        if (failing) throw new Error('rate limited')
+        return signatures.map((signature) => ({ signature }))
+      },
+    })),
+    getTransaction: vi.fn((signature: string) => ({
+      send: async () => (payers[signature] === null ? null : { transaction: { message: { accountKeys: [payers[signature]] } } }),
+    })),
+  }
+  return rpc as typeof rpc & Parameters<typeof earliestFunder>[0]
+}
+
+describe('earliestFunder', () => {
+  it('returns the fee payer of the oldest transaction it can see, not the newest', async () => {
+    const rpc = fakeRpc(['newest', 'oldest'], { newest: later, oldest: funder })
+    expect(await earliestFunder(rpc, MAIN)).toBe(funder)
+    expect(rpc.getSignaturesForAddress).toHaveBeenCalledWith(MAIN, { limit: 1000 })
+    expect(rpc.getTransaction).toHaveBeenCalledWith('oldest', { encoding: 'json', maxSupportedTransactionVersion: 0 })
+  })
+
+  it('finds no funder when the wallet paid its own oldest transaction or has no history', async () => {
+    expect(await earliestFunder(fakeRpc(['oldest'], { oldest: MAIN }), MAIN)).toBeUndefined()
+    expect(await earliestFunder(fakeRpc([], {}), MAIN)).toBeUndefined()
+  })
+
+  it('fails instead of guessing when the RPC errors or lost the transaction', async () => {
+    await expect(earliestFunder(fakeRpc(['oldest'], { oldest: funder }, true), MAIN)).rejects.toThrow('rate limited')
+    await expect(earliestFunder(fakeRpc(['oldest'], { oldest: null }), MAIN)).rejects.toThrow('no transaction oldest')
   })
 })

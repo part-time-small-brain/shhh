@@ -1,11 +1,15 @@
-import { copyFile, mkdir } from 'node:fs/promises'
+import { createReadStream } from 'node:fs'
+import { copyFile, mkdir, stat } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 import react from '@vitejs/plugin-react'
 import { defineConfig, type Plugin } from 'vite'
 import { nodePolyfills } from 'vite-plugin-node-polyfills'
 
-const CIRCUIT_FILES = ['transaction2.wasm', 'transaction2.zkey']
+const CIRCUIT_FILES: Record<string, string> = {
+  'transaction2.wasm': 'application/wasm',
+  'transaction2.zkey': 'application/octet-stream',
+}
 
 function privacyCashCircuits(): Plugin {
   const rails = createRequire(join(import.meta.dirname, '../../packages/rails/package.json'))
@@ -13,17 +17,22 @@ function privacyCashCircuits(): Plugin {
   return {
     name: 'privacy-cash-circuits',
     configureServer(server) {
-      server.middlewares.use(async (req, res, next) => {
-        const file = CIRCUIT_FILES.find((name) => req.url === `/circuit2/${name}`)
+      server.middlewares.use((req, res, next) => {
+        const path = req.url?.split('?')[0]
+        const file = Object.keys(CIRCUIT_FILES).find((name) => path === `${server.config.base}circuit2/${name}`)
         if (!file) return next()
-        const { createReadStream } = await import('node:fs')
-        createReadStream(join(circuits, file)).pipe(res)
+        const source = join(circuits, file)
+        stat(source).then(({ size }) => {
+          res.setHeader('Content-Type', CIRCUIT_FILES[file]!)
+          res.setHeader('Content-Length', size)
+          createReadStream(source).on('error', next).pipe(res)
+        }, next)
       })
     },
     async writeBundle({ dir }) {
       if (!dir) return
       await mkdir(join(dir, 'circuit2'), { recursive: true })
-      for (const file of CIRCUIT_FILES) await copyFile(join(circuits, file), join(dir, 'circuit2', file))
+      for (const file of Object.keys(CIRCUIT_FILES)) await copyFile(join(circuits, file), join(dir, 'circuit2', file))
     },
   }
 }

@@ -3,7 +3,7 @@ import { RailError, type Signed } from './rail.ts'
 
 type OpState = 'planned' | 'submitting' | 'done' | 'refused' | 'failed' | 'unknown'
 
-type OpAction = { kind: 'deposit'; amount: bigint; plan: string } | { kind: 'withdraw'; amount: bigint }
+type OpAction = { kind: 'deposit'; amount: bigint; plan: string; ownerHash: string } | { kind: 'withdraw'; amount: bigint }
 
 interface Claim {
   railBalance: bigint
@@ -37,7 +37,7 @@ export interface Journal {
     id: string,
     now: { owner: Statuses & Pick<Connection, 'getBlockHeight'> } | { railBalance: bigint; recipient: Statuses },
   ): Promise<OpState>
-  clear(): Promise<void>
+  remove(ids: readonly string[]): Promise<void>
   close(): Promise<void>
 }
 
@@ -125,9 +125,9 @@ export async function openJournal(name: string): Promise<Journal> {
       return finish(id, now.railBalance === railBalance && Date.now() - at >= SETTLE_AFTER_MS ? 'failed' : 'unknown')
     },
 
-    async clear() {
+    async remove(ids) {
       const ops = store()
-      ops.clear()
+      for (const id of ids) ops.delete(id)
       await committed(ops.transaction)
     },
 
