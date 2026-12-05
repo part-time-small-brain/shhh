@@ -73,6 +73,30 @@ export function checkedFor(checked: Checked | undefined, rail: RailId): Address 
   return checked?.rail === rail ? checked.wallet : undefined
 }
 
+export function answerWithin<T>(lookup: Promise<T>, waitMs: number, who: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`${who} did not answer within ${waitMs / 1000} s, try again`)), waitMs)
+  })
+  return Promise.race([lookup, timeout]).finally(() => clearTimeout(timer))
+}
+
+export function refreshEvery<T>(load: () => Promise<T>, everyMs: number, show: (value: T | undefined) => void): () => void {
+  let live = true
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const run = async () => {
+    const value = await load().catch(() => undefined)
+    if (!live) return
+    show(value)
+    timer = setTimeout(run, everyMs)
+  }
+  void run()
+  return () => {
+    live = false
+    clearTimeout(timer)
+  }
+}
+
 export function relayerCreatesAccount(picked: RailId, openPlans: readonly (RailId | undefined)[]): boolean {
   return [picked, ...openPlans].every((rail) => rail === undefined || CREATES_USDC_ACCOUNT[rail])
 }

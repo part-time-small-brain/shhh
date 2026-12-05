@@ -11,13 +11,15 @@ import { GAS, gasChunks, gasDeposit } from './gas.ts'
 import type { Funder } from './owner.ts'
 import { PlanList } from './PlanList.tsx'
 import { PlanPreview } from './PlanPreview.tsx'
-import { type Checked, checkedFor, EXIT_RAILS, type ExitRail, relayerCreatesAccount } from './plans.ts'
+import { answerWithin, type Checked, checkedFor, EXIT_RAILS, type ExitRail, refreshEvery, relayerCreatesAccount } from './plans.ts'
 import { aliasRailOwner, mainRailOwner } from './railOwners.ts'
 import { RAILS } from './rails.ts'
 import { LEVELS, message, usePlans, walletBalances } from './usePlans.ts'
 import type { MainWallet } from './wallet.ts'
 
 const GAS_NEEDED = 5_000_000n
+const EXIT_RPC_WAIT_MS = 10_000
+const BALANCE_REFRESH_MS = 30_000
 const SPONSOR = [
   'Our sponsor sees your private account and your IP, never your wallet, and logs neither (IPs held in memory for rate limits only)',
 ]
@@ -67,6 +69,7 @@ function ExitFlow({ main, funder, alias, exitRpc }: Props & { exitRpc: Connectio
   const [balances, setBalances] = useState<{ lamports: bigint; usdc: bigint }>()
   const [destination, setDestination] = useState('')
   const [checked, setChecked] = useState<Checked>()
+  const [checking, setChecking] = useState(false)
   const [refusal, setRefusal] = useState<string>()
   const [amount, setAmount] = useState('')
   const [level, setLevel] = useState<PrivacyLevel>('balanced')
@@ -105,16 +108,18 @@ function ExitFlow({ main, funder, alias, exitRpc }: Props & { exitRpc: Connectio
       }),
   })
 
-  useEffect(() => {
-    walletBalances(aliasRpc, alias.address).then(setBalances, () => setBalances(undefined))
-  }, [alias.address, gas.busy, exit.busy])
+  useEffect(() => refreshEvery(() => walletBalances(aliasRpc, alias.address), BALANCE_REFRESH_MS, setBalances), [alias.address, gas.busy, exit.busy])
 
   async function check() {
     setChecked(undefined)
     setRefusal(undefined)
     const wallet = address(destination.trim())
     await assertFreshExit(wallet, main, funder, alias.address)
-    const accounts = await exitRpc.getMultipleAccountsInfo([new PublicKey(wallet), new PublicKey(await ata(wallet, USDC_MINT))])
+    const accounts = await answerWithin(
+      exitRpc.getMultipleAccountsInfo([new PublicKey(wallet), new PublicKey(await ata(wallet, USDC_MINT))]),
+      EXIT_RPC_WAIT_MS,
+      'the exit RPC',
+    )
     const [walletInfo = null, usdcInfo = null] = accounts.map((info) => info && { owner: address(info.owner.toBase58()), data: info.data })
     const relayerCreates = relayerCreatesAccount(rail, exit.plans.map((plan) => plan.rail))
     const refused = usdcAccountRefusal(wallet, { wallet: walletInfo, usdc: usdcInfo }, relayerCreates)
@@ -247,6 +252,7 @@ function ExitFlow({ main, funder, alias, exitRpc }: Props & { exitRpc: Connectio
           <input
             placeholder="fresh wallet address"
             value={destination}
+            disabled={checking}
             onChange={(event) => {
               setDestination(event.target.value)
               setChecked(undefined)
@@ -254,10 +260,15 @@ function ExitFlow({ main, funder, alias, exitRpc }: Props & { exitRpc: Connectio
             }}
           />
           <button
-            disabled={busy || 'error' in funder || !isAddress(destination.trim())}
-            onClick={() => void check().catch((error: unknown) => setRefusal(message(error)))}
+            disabled={busy || checking || 'error' in funder || !isAddress(destination.trim())}
+            onClick={() => {
+              setChecking(true)
+              void check()
+                .catch((error: unknown) => setRefusal(message(error)))
+                .finally(() => setChecking(false))
+            }}
           >
-            Check this wallet
+            {checking ? 'Checking…' : 'Check this wallet'}
           </button>
           {refusal && <p className="error">{refusal}</p>}
           {checkedWallet && (

@@ -1,7 +1,7 @@
 import type { Op, RailId } from '@nameless/rails'
 import { address } from '@solana/kit'
-import { describe, expect, it } from 'vitest'
-import { byPlan, type Checked, checkedFor, depositShortfall, EXIT_RAILS, expectedLeft, foldedInto, fundingRails, fundingRefusal, nextStep, ownerHash, railOf, recordedRail, relayerCreatesAccount, usdcAccountSetup } from './plans.ts'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { answerWithin, byPlan, type Checked, checkedFor, depositShortfall, EXIT_RAILS, expectedLeft, foldedInto, fundingRails, fundingRefusal, nextStep, ownerHash, railOf, recordedRail, refreshEvery, relayerCreatesAccount, usdcAccountSetup } from './plans.ts'
 
 const MINUTE = 60_000
 const T = 1_765_000_000_000
@@ -145,6 +145,66 @@ describe('checkedFor', () => {
     answer()
     expect(checkedFor(await running, rail)).toBeUndefined()
     expect(checkedFor(await running, 'privacy-cash')).toBe(fresh)
+  })
+})
+
+describe('answerWithin', () => {
+  afterEach(() => vi.useRealTimers())
+
+  it('gives up on an exit RPC that never answers, and its late answer never marks the destination checked', async () => {
+    vi.useFakeTimers()
+    const fresh = address('4Nd1mBQtrMJVYVfKf2PJy9NZUZdTAsp7D4xWLs4gDB4T')
+    let checked: Checked | undefined
+    let answer!: (accounts: null[]) => void
+    const lookup = new Promise<null[]>((resolve) => (answer = resolve))
+    const check = answerWithin(lookup, 10_000, 'the exit RPC').then(() => {
+      checked = { wallet: fresh, rail: 'privacy-cash' }
+    })
+    const outcome = check.then(() => 'checked', (error: Error) => error.message)
+    await vi.advanceTimersByTimeAsync(9_999)
+    expect(await Promise.race([outcome, 'waiting'])).toBe('waiting')
+    await vi.advanceTimersByTimeAsync(1)
+    expect(await outcome).toMatch(/^the exit RPC did not answer/)
+    answer([null, null])
+    await vi.runAllTimersAsync()
+    expect(checked).toBeUndefined()
+  })
+
+  it('passes an answer in time through, and a failing lookup keeps its own error', async () => {
+    await expect(answerWithin(Promise.resolve('accounts'), 10_000, 'the exit RPC')).resolves.toBe('accounts')
+    await expect(answerWithin(Promise.reject(new Error('fetch failed')), 10_000, 'the exit RPC')).rejects.toThrow('fetch failed')
+  })
+})
+
+describe('refreshEvery', () => {
+  afterEach(() => vi.useRealTimers())
+
+  it('picks up USDC that arrived another way on the next tick, survives a failed read, and stops when the card unmounts', async () => {
+    vi.useFakeTimers()
+    const answers: (() => Promise<bigint>)[] = [async () => 1n, async () => Promise.reject(new Error('rpc down')), async () => 5n]
+    const load = vi.fn(() => answers.shift()!())
+    const shown: (bigint | undefined)[] = []
+    const stop = refreshEvery(load, 30_000, (value) => shown.push(value))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(shown).toEqual([1n])
+    await vi.advanceTimersByTimeAsync(29_999)
+    expect(load).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(1)
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(shown).toEqual([1n, undefined, 5n])
+    stop()
+    await vi.advanceTimersByTimeAsync(120_000)
+    expect(load).toHaveBeenCalledTimes(3)
+  })
+
+  it('never shows an answer that lands after the card unmounted or a plan changed state', async () => {
+    let answer!: (value: bigint) => void
+    const shown: (bigint | undefined)[] = []
+    const stop = refreshEvery(() => new Promise<bigint>((resolve) => (answer = resolve)), 30_000, (value) => shown.push(value))
+    stop()
+    answer(7n)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(shown).toEqual([])
   })
 })
 

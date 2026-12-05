@@ -30,6 +30,15 @@ describe('assertFreshExit', () => {
     sponsorAnswers(200, { feePayer: SPONSOR })
     await expect(assertFreshExit(SPONSOR, main, { found: undefined }, ALIAS)).rejects.toThrow('this session')
   })
+
+  it('gives up on a server that never answers instead of leaving the check hanging', async () => {
+    vi.useFakeTimers()
+    vi.spyOn(globalThis, 'fetch').mockImplementation(() => new Promise<Response>(() => {}))
+    const outcome = assertFreshExit(FRESH, main, { found: undefined }, ALIAS).then(() => 'fresh', (error: Error) => error.message)
+    await vi.advanceTimersByTimeAsync(10_000)
+    vi.useRealTimers()
+    expect(await outcome).toMatch(/^our server did not answer/)
+  })
 })
 
 describe('lookupTables', () => {
