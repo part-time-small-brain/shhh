@@ -1,5 +1,5 @@
 export { deriveAlias, signDeterministic, type WalletMessageSigner } from './alias.ts'
-export { type ExitLinks, exitRefusal } from './exit.ts'
+export { type ExitLinks, exitRefusal, usdcAccountRefusal } from './exit.ts'
 export { assertUnlinked, guardSigner, walletLinks } from './guard.ts'
 export { type ChunkInput, chunkBits, type Deposit, type Level, level } from './score.ts'
-export { type Chunk, grossFor, planFunding, type PrivacyLevel, type RailTerms } from './planner.ts'
+export { type Chunk, grossFor, planFunding, planSweep, type PrivacyLevel, type RailTerms } from './planner.ts'
