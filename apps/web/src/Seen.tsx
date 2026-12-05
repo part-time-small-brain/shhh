@@ -4,6 +4,7 @@ import type { Address } from '@solana/kit'
 import { useState } from 'react'
 import { aliasRpc } from './chain.ts'
 import { ALIAS_RPC_URL, OWNER_RPC_URL, sameProvider } from './config.ts'
+import { errorText } from './format.ts'
 import { type History, history, linkedSignatures, poolAccountHistory, type SeenTx, summarize, verdict, walletSince, withLiquidations } from './seen.ts'
 
 const SHOWN = 20
@@ -31,7 +32,7 @@ export function Seen({ main, alias, ownerRpc }: { main: Address; alias: Address;
       setView({ wallet, account, result: verdict(wallet, account, shared) })
       setStatus(undefined)
     } catch (error) {
-      setStatus(`Could not read the chain: ${error instanceof Error ? error.message : String(error)}`)
+      setStatus(`Could not read the chain: ${errorText(error)}`)
     } finally {
       setBusy(false)
     }

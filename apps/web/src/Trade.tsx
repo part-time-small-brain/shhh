@@ -21,7 +21,7 @@ import { type Address, address, type Instruction, isAddress, type TransactionPar
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { assertFreshExit, exitUsdcAccount, phoenixAccounts, sendSponsored, type Snapshot, snapshotReader, sponsorSigner } from './chain.ts'
 import { SLIPPAGE_BPS } from './config.ts'
-import { parseAmount, price, size, usd } from './format.ts'
+import { errorText, parseAmount, price, size, usd } from './format.ts'
 import type { MainWallet } from './wallet.ts'
 
 const POLL_MS = 3_000
@@ -81,7 +81,7 @@ export function Trade({ main, funder, alias }: { main: MainWallet; funder: Addre
       setUpdatedAt(Date.now())
       setPollError(undefined)
     } catch (error) {
-      if (ticket === latest.current) setPollError(error instanceof Error ? error.message : String(error))
+      if (ticket === latest.current) setPollError(errorText(error))
     }
   }
 
@@ -121,7 +121,7 @@ export function Trade({ main, funder, alias }: { main: MainWallet; funder: Addre
       const signature = await sendSponsored(await build())
       setStatus(`${label} confirmed: ${signature.slice(0, 16)}…`)
     } catch (error) {
-      setStatus(`${label} failed: ${error instanceof Error ? error.message : String(error)}`)
+      setStatus(`${label} failed: ${errorText(error)}`)
     } finally {
       await refresh()
       setBusy(false)

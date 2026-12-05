@@ -6,7 +6,7 @@ import { type Connection, PublicKey } from '@solana/web3.js'
 import { useEffect, useRef, useState } from 'react'
 import { tokenAmount } from './chain.ts'
 import { SERVER_URL } from './config.ts'
-import { sol, usd } from './format.ts'
+import { errorText, sol, usd } from './format.ts'
 import { byPlan, depositShortfall, expectedLeft, foldedInto, nextStep, ownerHash, railOf, recordedRail } from './plans.ts'
 import { RAILS } from './rails.ts'
 import { runWithdrawals } from './withdrawals.ts'
@@ -38,8 +38,6 @@ type PlanRail = {
   to: Address | undefined
   open(plan: string, rail: RailId): Promise<RailSession>
 }
-
-export const message = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
 async function crowd(rail: RailId): Promise<{ windowMs: number; deposits: Deposit[] }> {
   const response = await fetch(`${SERVER_URL}/crowd?rail=${rail}`)
@@ -82,7 +80,7 @@ export function usePlans(journalReady: Promise<Journal>, rail: PlanRail) {
         setOps(await journal.resume())
         setReady(true)
       },
-      (error: unknown) => setStatus(`This is off in this tab (${message(error)}). Close the other tab and reload.`),
+      (error: unknown) => setStatus(`This is off in this tab (${errorText(error)}). Close the other tab and reload.`),
     )
     return () => {
       mounted.current = false
@@ -99,7 +97,7 @@ export function usePlans(journalReady: Promise<Journal>, rail: PlanRail) {
       await work()
       setStatus(undefined)
     } catch (error) {
-      setStatus(`${label} stopped: ${message(error)}`)
+      setStatus(`${label} stopped: ${errorText(error)}`)
     } finally {
       setOps(await (await journalReady).resume())
       setBusy(false)

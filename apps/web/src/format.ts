@@ -15,6 +15,8 @@ export const size = (baseLots: bigint, baseLotDecimals: number, symbol: string) 
 
 export const sol = (lamports: bigint) => `${Number(lamports) / 1e9} SOL`
 
+export const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error))
+
 export const short = (value: string) => `${value.slice(0, 4)}…${value.slice(-4)}`
 
 export function parseAmount(text: string, decimals: number): bigint | undefined {

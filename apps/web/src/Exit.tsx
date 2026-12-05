@@ -6,7 +6,7 @@ import { Connection, PublicKey } from '@solana/web3.js'
 import { useEffect, useState } from 'react'
 import { assertFreshExit } from './chain.ts'
 import { ALIAS_RPC_URL, EXIT_RPC_URL, KEY_BASE_PATH, NIMBUS_GATEWAY_TOKEN, ORIGIN, OWNER_RPC_URL, sameProvider } from './config.ts'
-import { parseAmount, sol, usd } from './format.ts'
+import { errorText, parseAmount, sol, usd } from './format.ts'
 import { GAS, gasChunks, gasDeposit } from './gas.ts'
 import { PlanList } from './PlanList.tsx'
 import { PlanPreview, planLevel } from './PlanPreview.tsx'
@@ -14,7 +14,7 @@ import { answerWithin, type Checked, checkedFor, exitNeedsGas, offeredRails, ref
 import { RailPicker } from './RailPicker.tsx'
 import { aliasRailOwner, mainRailOwner } from './railOwners.ts'
 import { RAILS } from './rails.ts'
-import { LEVELS, message, planChunks, spacing, usePlans, walletBalances } from './usePlans.ts'
+import { LEVELS, planChunks, spacing, usePlans, walletBalances } from './usePlans.ts'
 import type { MainWallet } from './wallet.ts'
 
 const EXIT_RPC_WAIT_MS = 10_000
@@ -292,7 +292,7 @@ function ExitFlow({ main, funder, alias, exitRpc }: Props & { exitRpc: Connectio
               onClick={() => {
                 setChecking(true)
                 void check()
-                  .catch((error: unknown) => setRefusal(message(error)))
+                  .catch((error: unknown) => setRefusal(errorText(error)))
                   .finally(() => setChecking(false))
               }}
             >

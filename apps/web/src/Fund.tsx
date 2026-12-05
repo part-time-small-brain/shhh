@@ -6,14 +6,14 @@ import { Connection, PublicKey } from '@solana/web3.js'
 import { useEffect, useState } from 'react'
 import { sendSponsored, sponsorSigner } from './chain.ts'
 import { ALIAS_RPC_URL, KEY_BASE_PATH, NIMBUS_GATEWAY_TOKEN, ORIGIN, OWNER_RPC_URL } from './config.ts'
-import { parseAmount, usd } from './format.ts'
+import { errorText, parseAmount, usd } from './format.ts'
 import { PlanList } from './PlanList.tsx'
 import { PlanPreview, planLevel } from './PlanPreview.tsx'
 import { fundingRefusal, offeredRails, usdcAccountSetup } from './plans.ts'
 import { RailPicker } from './RailPicker.tsx'
 import { mainRailOwner } from './railOwners.ts'
 import { RAILS } from './rails.ts'
-import { LEVELS, message, planChunks, spacing, usePlans } from './usePlans.ts'
+import { LEVELS, planChunks, spacing, usePlans } from './usePlans.ts'
 import type { MainWallet } from './wallet.ts'
 
 const SPONSOR = [
@@ -128,7 +128,7 @@ export function Fund({ main, aliasSigner }: { main: MainWallet; aliasSigner: Ali
         if (live) setSetup(value)
       },
       (error: unknown) => {
-        if (live) setSetupError(message(error))
+        if (live) setSetupError(errorText(error))
       },
     )
     return () => {
@@ -140,7 +140,7 @@ export function Fund({ main, aliasSigner }: { main: MainWallet; aliasSigner: Ali
     setSettingUp(true)
     setSetupError(undefined)
     void sponsorUsdcAccount(aliasSigner)
-      .then(() => setSponsored((count) => count + 1), (error: unknown) => setSetupError(message(error)))
+      .then(() => setSponsored((count) => count + 1), (error: unknown) => setSetupError(errorText(error)))
       .finally(() => setSettingUp(false))
   }
 
