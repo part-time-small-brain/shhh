@@ -46,6 +46,7 @@ services:
         VITE_ALIAS_RPC_URL: ${VITE_ALIAS_RPC_URL:?}
         VITE_OWNER_RPC_URL: ${VITE_OWNER_RPC_URL:?}
         VITE_EXIT_RPC_URL: ${VITE_EXIT_RPC_URL:-}
+        VITE_NIMBUS_GATEWAY_TOKEN: ${VITE_NIMBUS_GATEWAY_TOKEN:-}
         VITE_SERVER_URL: https://${API_HOST:?}
     restart: unless-stopped
     environment: [APP_HOST, API_HOST, "TUNNEL_IP=${SUBNET:?}.86"]

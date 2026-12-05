@@ -14,6 +14,8 @@ Run: copy `env.example` to `.env`, run the Infisical agent with `infisical/agent
 
 Secret files: the containers run as different users (Kora `nobody`, server `node`, cloudflared its own), and Compose file secrets are bind mounts that keep the host file mode, so keep `SECRETS_ROOT` root-owned `0700` and the files `0644`; a `0600` file crash-loops the service that reads it. Kora refuses to start with an empty `KORA_API_KEY`.
 
+Nimbus: set `VITE_NIMBUS_GATEWAY_TOKEN` in `.env` (the token Umbra issues for this app; it is baked into the public bundle) and rebuild `web`. Its browser files are served from `/nimbus/` like any static file; no `COOP`/`COEP` headers are needed (the app proves on shard workers).
+
 Host: amd64 (the images are pinned to `linux/amd64`; on arm64 the Kora Rust build runs under emulation and takes very long), about 4 GB of RAM or swap for that build, or build elsewhere and push the images. Install the Infisical agent as a service with umask 022 and create `SECRETS_ROOT` (root, `0700`) and `/srv/infisical/client-id` / `client-secret` first: the agent doesn't create the folder. Containers read secrets only at start: restart the stack after a rotation. `RPC_URL` must not be empty: Kora then falls back to `127.0.0.1:8899` instead of refusing to start.
 
 Cloudflare zone: Always Use HTTPS on (`WEB_ORIGIN` is https, and an http origin derives a different alias). Rocket Loader, Email Obfuscation, Web Analytics auto-injection, Zaraz and Bot Fight Mode JS detections off: each injects a script and breaks the zero third-party scripts rule.

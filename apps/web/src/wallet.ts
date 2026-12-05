@@ -12,6 +12,7 @@ import { StandardConnect, type StandardConnectFeature } from '@wallet-standard/f
 export type MainWallet = {
   address: Address
   accounts: Address[]
+  signsV1Transactions: boolean
   signMessage(message: Uint8Array): Promise<Uint8Array>
   signTransaction(transaction: Uint8Array): Promise<Uint8Array>
 }
@@ -42,6 +43,7 @@ export async function connect(wallet: Wallet): Promise<MainWallet> {
   return {
     address: address(account.address),
     accounts: accounts.map((shared) => address(shared.address)),
+    signsV1Transactions: features[SolanaSignTransaction].supportedTransactionVersions.includes(1),
     async signMessage(message) {
       const [output] = await features[SolanaSignMessage].signMessage({ account, message })
       if (!output) throw new Error('wallet returned no signature')

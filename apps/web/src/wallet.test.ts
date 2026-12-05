@@ -16,7 +16,7 @@ describe('connect', () => {
       features: {
         [StandardConnect]: { connect: async () => ({ accounts: [account(first), account(second)] }) },
         [SolanaSignMessage]: { signMessage },
-        [SolanaSignTransaction]: { signTransaction: vi.fn() },
+        [SolanaSignTransaction]: { signTransaction: vi.fn(), supportedTransactionVersions: ['legacy', 0] },
       },
     } as unknown as Wallet
     const main = await connect(wallet)
@@ -24,5 +24,19 @@ describe('connect', () => {
     expect(main.accounts).toEqual([first, second])
     await main.signMessage(new Uint8Array([2]))
     expect(signMessage).toHaveBeenCalledWith({ account: account(first), message: new Uint8Array([2]) })
+  })
+
+  it('says whether the wallet signs version 1 transactions, as it declares them', async () => {
+    const declaring = (versions: unknown[]) =>
+      ({
+        name: 'Fake',
+        features: {
+          [StandardConnect]: { connect: async () => ({ accounts: [account(first)] }) },
+          [SolanaSignMessage]: { signMessage: vi.fn() },
+          [SolanaSignTransaction]: { signTransaction: vi.fn(), supportedTransactionVersions: versions },
+        },
+      }) as unknown as Wallet
+    expect((await connect(declaring(['legacy', 0]))).signsV1Transactions).toBe(false)
+    expect((await connect(declaring(['legacy', 0, 1]))).signsV1Transactions).toBe(true)
   })
 })

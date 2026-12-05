@@ -1,7 +1,7 @@
 import type { Op, RailId } from '@nameless/rails'
 import { address } from '@solana/kit'
 import { describe, expect, it } from 'vitest'
-import { byPlan, type Checked, checkedFor, depositShortfall, expectedLeft, fundingRefusal, nextStep, ownerHash, railOf, recordedRail, relayerCreatesAccount, usdcAccountSetup } from './plans.ts'
+import { byPlan, type Checked, checkedFor, depositShortfall, EXIT_RAILS, expectedLeft, fundingRails, fundingRefusal, nextStep, ownerHash, railOf, recordedRail, relayerCreatesAccount, usdcAccountSetup } from './plans.ts'
 
 const MINUTE = 60_000
 const T = 1_765_000_000_000
@@ -94,6 +94,8 @@ describe('recordedRail', () => {
 
   it('reopens the rail the deposit recorded', () => {
     expect(recordedRail([chunk(0, 5, 'planned'), cloakDeposit], 'h')).toBe('cloak')
+    const nimbusDeposit = deposit('done', { action: { kind: 'deposit', amount: 100n * USDC, plan: 'p', rail: 'nimbus', ownerHash: 'h' } })
+    expect(recordedRail([chunk(0, 5, 'planned'), nimbusDeposit], 'h')).toBe('nimbus')
   })
 
   it('refuses a plan started from another wallet, or one with no deposit op', () => {
@@ -109,12 +111,14 @@ describe('usdcAccountSetup and fundingRefusal', () => {
     expect(await usdcAccountSetup('cloak', async () => false)).toBe('sponsor')
     expect(await usdcAccountSetup('cloak', async () => true)).toBe('ready')
     expect(await usdcAccountSetup('privacy-cash', unasked)).toBe('ready')
+    expect(await usdcAccountSetup('nimbus', unasked)).toBe('ready')
   })
 
   it('refuses Cloak funding until the private account has a USDC account, pointing at the set-up, never Privacy Cash', async () => {
     expect(await fundingRefusal('cloak', async () => false)).toContain('use Set up for Cloak first')
     expect(await fundingRefusal('cloak', async () => true)).toBeUndefined()
     expect(await fundingRefusal('privacy-cash', unasked)).toBeUndefined()
+    expect(await fundingRefusal('nimbus', unasked)).toBeUndefined()
   })
 })
 
@@ -193,5 +197,18 @@ describe('depositShortfall', () => {
   it("keeps 0.004 SOL for a Cloak deposit, which pays rent for the rail's own accounts", () => {
     expect(depositShortfall(100n * USDC, 'USDC', 'cloak', enough)).toContain('0.004 SOL')
     expect(depositShortfall(100n * USDC, 'USDC', 'cloak', { ...enough, lamports: 4_000_000n })).toBeUndefined()
+  })
+
+  it("keeps 0.003 SOL for a Nimbus deposit, which registers the wallet and pays its platform wallet's USDC account rent", () => {
+    expect(depositShortfall(100n * USDC, 'USDC', 'nimbus', enough)).toContain('0.003 SOL')
+    expect(depositShortfall(100n * USDC, 'USDC', 'nimbus', { ...enough, lamports: 3_000_000n })).toBeUndefined()
+  })
+})
+
+describe('rail pickers', () => {
+  it('leaves Nimbus out of funding unless the build has a gateway token, and out of every exit', () => {
+    expect(fundingRails(undefined)).toEqual(['privacy-cash', 'cloak'])
+    expect(fundingRails('token')).toEqual(['privacy-cash', 'cloak', 'nimbus'])
+    expect(EXIT_RAILS).toEqual(['privacy-cash', 'cloak'])
   })
 })

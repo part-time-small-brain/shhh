@@ -10,7 +10,8 @@ import {
   VersionedTransaction,
 } from '@solana/web3.js'
 import { describe, expect, it } from 'vitest'
-import { aliasRailOwner } from './railOwners.ts'
+import { aliasRailOwner, mainRailOwner } from './railOwners.ts'
+import type { MainWallet } from './wallet.ts'
 
 const TABLE = new PublicKey('HEN49U2ySJ85Vc78qprSW9y6mFDhs1NczRxyppNHjofe')
 
@@ -49,5 +50,20 @@ describe('aliasRailOwner', () => {
     const { main, alias, transaction } = await setup((mainAddress) => mainAddress)
     await expect(aliasRailOwner(alias).signTransaction(transaction)).rejects.toThrow(main.address)
     expect(transaction.signatures[0]!.every((byte) => byte === 0)).toBe(true)
+  })
+})
+
+describe('mainRailOwner', () => {
+  it('signs raw version 1 transactions only for a wallet that declares it can, so Nimbus refuses the others at open', async () => {
+    const signTransaction = async (wire: Uint8Array) => wire
+    const main = (signsV1Transactions: boolean): MainWallet => ({
+      address: Keypair.generate().publicKey.toBase58() as Address,
+      accounts: [],
+      signsV1Transactions,
+      signMessage: async (m) => m,
+      signTransaction,
+    })
+    expect(mainRailOwner(main(false)).signWireTransaction).toBeUndefined()
+    expect(mainRailOwner(main(true)).signWireTransaction).toBe(signTransaction)
   })
 })
