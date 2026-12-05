@@ -1,0 +1,234 @@
+import { type Chunk, chunkBits, type Deposit, grossFor, planSweep, type PrivacyLevel, type RailTerms } from '@nameless/core'
+import type { Journal, Op, RailSession, RailToken } from '@nameless/rails'
+import { ata, USDC_MINT } from '@nameless/sdk'
+import type { Address } from '@solana/kit'
+import { type Connection, PublicKey } from '@solana/web3.js'
+import { useEffect, useRef, useState } from 'react'
+import { tokenAmount } from './chain.ts'
+import { SERVER_URL } from './config.ts'
+import { sol, usd } from './format.ts'
+import { byPlan, depositShortfall, expectedLeft, nextStep, ownerHash } from './plans.ts'
+
+const RETRY_MS = 30_000
+
+export const LEVELS: { level: PrivacyLevel; label: string; spacing: string }[] = [
+  { level: 'fast', label: 'Fast', spacing: 'one withdrawal 1–3 minutes after the deposit, keep this tab open' },
+  { level: 'balanced', label: 'Balanced', spacing: '3 withdrawals a few minutes apart, keep this tab open' },
+  { level: 'max', label: 'Max', spacing: '5 withdrawals over a few hours, keep this tab open' },
+]
+
+export type Plan = { id: string; deposit: bigint; chunks: Chunk[]; terms: RailTerms; bits?: number[] | undefined }
+
+type PlanRail = {
+  token: RailToken
+  owner: { address: Address; rpc: Connection }
+  recipient: Connection
+  to: Address | undefined
+  open(plan: string): Promise<RailSession>
+}
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+const message = (error: unknown) => (error instanceof Error ? error.message : String(error))
+
+async function crowd(): Promise<{ windowMs: number; deposits: Deposit[] }> {
+  const response = await fetch(`${SERVER_URL}/crowd`)
+  if (!response.ok) throw new Error(`crowd data unavailable (${response.status})`)
+  const body = (await response.json()) as { windowMs: number; deposits: [string, number][] }
+  if (body.deposits.length === 0) throw new Error('crowd data still loading on the server, try again in a few minutes')
+  return { windowMs: body.windowMs, deposits: body.deposits.map(([amount, at]) => ({ amount: BigInt(amount), at })) }
+}
+
+async function score(deposit: bigint, chunks: Chunk[], terms: RailTerms): Promise<number[]> {
+  const { windowMs, deposits } = await crowd()
+  const now = Date.now()
+  return chunks.map((chunk) =>
+    chunkBits(
+      { gross: grossFor(chunk.amount, terms.fee), arrivesAt: now + chunk.atMs, depositAt: now, ownDeposit: deposit, sameToken: true, windowMs, fee: terms.fee },
+      deposits,
+    ),
+  )
+}
+
+export async function walletBalances(rpc: Connection, wallet: Address): Promise<{ lamports: bigint; usdc: bigint }> {
+  const [account, usdc] = await rpc.getMultipleAccountsInfo([new PublicKey(wallet), new PublicKey(await ata(wallet, USDC_MINT))])
+  return { lamports: BigInt(account?.lamports ?? 0), usdc: usdc ? tokenAmount(usdc.data) : 0n }
+}
+
+export function usePlans(journalReady: Promise<Journal>, rail: PlanRail) {
+  const [draft, setDraft] = useState<Plan>()
+  const [ready, setReady] = useState(false)
+  const [ops, setOps] = useState<Op[]>([])
+  const [status, setStatus] = useState<string>()
+  const [busy, setBusy] = useState(false)
+  const sessions = useRef(new Map<string, RailSession>())
+  const mounted = useRef(true)
+  const format = rail.token === 'SOL' ? sol : usd
+
+  useEffect(() => {
+    mounted.current = true
+    journalReady.then(
+      async (journal) => {
+        setOps(await journal.resume())
+        setReady(true)
+      },
+      (error: unknown) => setStatus(`This is off in this tab (${message(error)}). Close the other tab and reload.`),
+    )
+    return () => {
+      mounted.current = false
+    }
+  }, [journalReady])
+
+  const plans = [...byPlan(ops)].map(([id, planOps]) => ({ id, ops: planOps, next: nextStep(planOps, Date.now()) }))
+  const idle = plans.every((plan) => plan.next.kind === 'finished')
+
+  async function step(label: string, work: () => Promise<void>) {
+    setBusy(true)
+    setStatus(`${label}…`)
+    try {
+      await work()
+      setStatus(undefined)
+    } catch (error) {
+      setStatus(`${label} stopped: ${message(error)}`)
+    } finally {
+      setOps(await (await journalReady).resume())
+      setBusy(false)
+    }
+  }
+
+  function destination(): Address {
+    if (!rail.to) throw new Error('name where the withdrawals go first')
+    return rail.to
+  }
+
+  async function sessionFor(plan: string) {
+    const open = sessions.current.get(plan)
+    if (open) return open
+    const depositOp = ops.find((op) => op.id === `${plan}:deposit`)
+    if (depositOp?.action.kind !== 'deposit' || depositOp.action.ownerHash !== (await ownerHash(plan, rail.owner.address))) {
+      throw new Error('this plan was started from a different wallet: connect that wallet to continue it')
+    }
+    const session = await rail.open(plan)
+    sessions.current.set(plan, session)
+    return session
+  }
+
+  async function assertFunded(deposit: bigint) {
+    const shortfall = depositShortfall(deposit, rail.token, await walletBalances(rail.owner.rpc, rail.owner.address))
+    if (shortfall) throw new Error(shortfall)
+  }
+
+  async function preview(deposit: bigint, chunksFor: (terms: RailTerms) => Chunk[], scored: boolean) {
+    const id = crypto.randomUUID()
+    const session = await rail.open(id)
+    sessions.current.set(id, session)
+    const terms = await session.terms()
+    const chunks = chunksFor(terms)
+    setDraft({ id, deposit, chunks, terms, bits: scored ? await score(deposit, chunks, terms) : undefined })
+  }
+
+  async function start(plan: Plan) {
+    destination()
+    await assertFunded(plan.deposit)
+    await (await journalReady).add([
+      {
+        id: `${plan.id}:deposit`,
+        atMs: 0,
+        action: { kind: 'deposit', amount: plan.deposit, plan: plan.id, ownerHash: await ownerHash(plan.id, rail.owner.address) },
+        state: 'planned',
+      },
+      ...plan.chunks.map((chunk, i) => ({
+        id: `${plan.id}:withdraw-${i}`,
+        atMs: chunk.atMs,
+        action: { kind: 'withdraw' as const, amount: chunk.amount },
+        state: 'planned' as const,
+      })),
+    ])
+    setDraft(undefined)
+    await depositAndRun(plan.id, plan.deposit)
+  }
+
+  async function depositAgain(plan: string, amount: bigint) {
+    await sessionFor(plan)
+    destination()
+    await assertFunded(amount)
+    await depositAndRun(plan, amount)
+  }
+
+  async function depositAndRun(plan: string, amount: bigint) {
+    const session = await sessionFor(plan)
+    await (await journalReady).run(`${plan}:deposit`, { railBalance: 0n, delta: amount }, (onSigned) => session.deposit(amount, onSigned))
+    await withdrawals(plan)
+  }
+
+  async function withdrawals(plan: string) {
+    const to = destination()
+    const journal = await journalReady
+    const session = await sessionFor(plan)
+    const { fee } = await session.terms()
+    while (mounted.current) {
+      const current = await journal.resume()
+      setOps(current)
+      const next = nextStep(byPlan(current).get(plan) ?? [], Date.now())
+      if (next.kind !== 'withdraw') return
+      if (next.waitMs > 0) {
+        setStatus(`Next withdrawal in ${Math.ceil(next.waitMs / 60_000)} min. Keep this tab open.`)
+        await sleep(Math.min(next.waitMs, RETRY_MS))
+        continue
+      }
+      const gross = grossFor(next.op.action.amount, fee)
+      const balance = await session.balance()
+      if (balance < gross) {
+        setStatus('Waiting for Privacy Cash to show the funds for the next withdrawal. Keep this tab open.')
+        await sleep(RETRY_MS)
+        continue
+      }
+      await journal.run(next.op.id, { railBalance: balance, delta: -gross }, () => session.withdrawTo(to, next.op.action.amount))
+    }
+  }
+
+  async function settle(plan: string, planOps: Op[]) {
+    const journal = await journalReady
+    for (const op of planOps.filter((candidate) => candidate.state === 'unknown')) {
+      if (op.action.kind === 'deposit') await journal.settle(op.id, { owner: rail.owner.rpc })
+      else await journal.settle(op.id, { railBalance: await (await sessionFor(plan)).balance(), recipient: rail.recipient })
+    }
+  }
+
+  async function sweep(plan: string, planOps: Op[]) {
+    const session = await sessionFor(plan)
+    const balance = await session.balance()
+    const journal = await journalReady
+    if (balance === 0n && expectedLeft(planOps) <= 0n) return journal.remove(planOps.map((op) => op.id))
+    if (balance === 0n) throw new Error(`Privacy Cash shows nothing under this plan but it should hold ${format(expectedLeft(planOps))}: keeping the plan, try again later`)
+    destination()
+    const chunk = planSweep(balance, await session.terms(), Math.max(...planOps.map((op) => op.atMs)))
+    if (!chunk) throw new Error(`${format(balance)} is left under this plan, too little to withdraw after the rail fee`)
+    await journal.add([
+      { id: `${plan}:withdraw-${planOps.length - 1}`, atMs: chunk.atMs, action: { kind: 'withdraw', amount: chunk.amount }, state: 'planned' },
+    ])
+    await withdrawals(plan)
+  }
+
+  async function discard(planOps: Op[]) {
+    await (await journalReady).remove(planOps.map((op) => op.id))
+  }
+
+  return {
+    ready,
+    plans,
+    idle,
+    draft,
+    status,
+    busy,
+    format,
+    clearDraft: () => setDraft(undefined),
+    preview: (deposit: bigint, chunksFor: (terms: RailTerms) => Chunk[], scored = true) =>
+      step('Preparing', () => preview(deposit, chunksFor, scored)),
+    start: (plan: Plan) => step('Starting', () => start(plan)),
+    depositAgain: (plan: string, amount: bigint) => step('Depositing', () => depositAgain(plan, amount)),
+    resume: (plan: string) => step('Continuing', () => withdrawals(plan)),
+    settle: (plan: string, planOps: Op[]) => step('Checking', () => settle(plan, planOps)),
+    sweep: (plan: string, planOps: Op[]) => step('Withdrawing what is left', () => sweep(plan, planOps)),
+    discard: (planOps: Op[]) => step('Discarding', () => discard(planOps)),
+  }
+}

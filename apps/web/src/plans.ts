@@ -1,6 +1,6 @@
-import type { Op } from '@nameless/rails'
+import type { Op, RailToken } from '@nameless/rails'
 import { getBase16Decoder } from '@solana/kit'
-import { usd } from './format.ts'
+import { sol, usd } from './format.ts'
 
 export type Step =
   | { kind: 'deposit'; discardable: boolean }
@@ -44,8 +44,9 @@ export async function ownerHash(plan: string, owner: string): Promise<string> {
   return getBase16Decoder().decode(new Uint8Array(digest))
 }
 
-export function depositShortfall(deposit: bigint, wallet: { lamports: bigint; usdc: bigint }): string | undefined {
-  if (wallet.usdc < deposit) return `your wallet holds ${usd(wallet.usdc)} USDC, less than the ${usd(deposit)} deposit`
-  if (wallet.lamports < LAMPORTS_FOR_DEPOSIT) return 'your wallet needs at least 0.002 SOL for the deposit'
+export function depositShortfall(deposit: bigint, token: RailToken, wallet: { lamports: bigint; usdc: bigint }): string | undefined {
+  if (token === 'USDC' && wallet.usdc < deposit) return `the depositing wallet holds ${usd(wallet.usdc)} USDC, less than the ${usd(deposit)} deposit`
+  const lamports = LAMPORTS_FOR_DEPOSIT + (token === 'SOL' ? deposit : 0n)
+  if (wallet.lamports < lamports) return `the depositing wallet needs at least ${sol(lamports)} for the deposit`
   return undefined
 }

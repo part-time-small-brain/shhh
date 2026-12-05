@@ -3,15 +3,18 @@ import {
   createKeyPairSignerFromPrivateKeyBytes,
   getPublicKeyFromAddress,
   isSignatureBytes,
+  signBytes,
   type TransactionPartialSigner,
   verifySignature,
 } from '@solana/kit'
-import { guardSigner, walletLinks } from './guard.ts'
+import { guardSigner, type LookupResolver, walletLinks } from './guard.ts'
 
 export interface WalletMessageSigner {
   address: Address
   signMessage(message: Uint8Array): Promise<Uint8Array>
 }
+
+export type AliasSigner = TransactionPartialSigner & WalletMessageSigner
 
 function aliasMessage(origin: string, wallet: Address, index: number): Uint8Array {
   const url = URL.parse(origin)
@@ -36,9 +39,40 @@ export async function signDeterministic(wallet: WalletMessageSigner, message: Ui
   return first
 }
 
-export async function deriveAlias(wallet: WalletMessageSigner, origin: string, index: number): Promise<TransactionPartialSigner> {
+export async function deriveAlias(
+  wallet: WalletMessageSigner,
+  origin: string,
+  index: number,
+  resolve?: LookupResolver,
+): Promise<AliasSigner> {
   const signature = await signDeterministic(wallet, aliasMessage(origin, wallet.address, index))
   const seed = new Uint8Array(await crypto.subtle.digest('SHA-256', new Uint8Array(signature)))
   const alias = await createKeyPairSignerFromPrivateKeyBytes(seed)
-  return guardSigner(alias, await walletLinks(wallet.address))
+  return {
+    ...guardSigner(alias, await walletLinks(wallet.address), resolve),
+    async signMessage(message) {
+      if (!isNoteKeyMessage(origin, alias.address, message)) {
+        throw new Error('the private account only signs the note-key message of one of its plans')
+      }
+      return signBytes(alias.keyPair.privateKey, message)
+    },
+  }
+}
+
+export function noteKeyMessage(origin: string, owner: Address, plan: string): Uint8Array {
+  const url = URL.parse(origin)
+  if (url?.origin !== origin) throw new Error(`not an origin: ${origin}`)
+  if (!/^[\w-]+$/.test(plan)) throw new Error(`bad plan id: ${plan}`)
+  return new TextEncoder().encode(
+    `${url.host} wants you to sign in with your Solana account:\n${owner}\n\n` +
+      `Unlock the private notes for plan ${plan}. This signature is the key to the funds in that plan: anyone who has it can withdraw them. Only sign on ${url.host}.\n\n` +
+      `URI: ${origin}\nVersion: 1`,
+  )
+}
+
+function isNoteKeyMessage(origin: string, owner: Address, message: Uint8Array): boolean {
+  const plan = /Unlock the private notes for plan ([\w-]+)\./.exec(new TextDecoder().decode(message))?.[1]
+  if (!plan) return false
+  const expected = noteKeyMessage(origin, owner, plan)
+  return expected.length === message.length && expected.every((byte, i) => byte === message[i])
 }

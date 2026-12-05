@@ -17,10 +17,9 @@ import {
   unrealizedPnl,
   withdraw,
 } from '@nameless/sdk'
-import { exitRefusal } from '@nameless/core'
 import { address, type Instruction, isAddress, type TransactionPartialSigner } from '@solana/kit'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { exitUsdcAccount, phoenixAccounts, sendSponsored, type Snapshot, snapshotReader, sponsorSigner } from './chain.ts'
+import { assertFreshExit, exitUsdcAccount, phoenixAccounts, sendSponsored, type Snapshot, snapshotReader, sponsorSigner } from './chain.ts'
 import type { Funder } from './owner.ts'
 import { SLIPPAGE_BPS } from './config.ts'
 import { parseAmount, price, size, usd } from './format.ts'
@@ -145,15 +144,8 @@ export function Trade({ main, funder, alias }: { main: MainWallet; funder: Funde
   }
 
   async function exit(): Promise<Instruction[]> {
-    if ('error' in funder) throw new Error(funder.error)
     const wallet = address(destination.trim())
-    const refusal = await exitRefusal(wallet, {
-      main: main.address,
-      alias: alias.address,
-      mainFunder: funder.found,
-      seen: [...main.accounts, (await sponsorSigner()).address],
-    })
-    if (refusal) throw new Error(`refused: ${refusal}. Exit to a fresh wallet that never touched your main wallet.`)
+    await assertFreshExit(wallet, main, funder, alias.address)
     return [await withdraw(alias, await keys, phoenix!, await exitUsdcAccount(wallet), parseAmount(exitAmount, 6)!)]
   }
 

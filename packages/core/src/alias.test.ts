@@ -1,18 +1,25 @@
 import {
+  AccountRole,
+  type Address,
+  address,
+  appendTransactionMessageInstruction,
   assertIsTransactionWithinSizeLimit,
   blockhash,
   compileTransaction,
+  compressTransactionMessageUsingAddressLookupTables,
   createKeyPairSignerFromPrivateKeyBytes,
   createTransactionMessage,
   generateKeyPairSigner,
+  getPublicKeyFromAddress,
   type KeyPairSigner,
   pipe,
   setTransactionMessageFeePayer,
   setTransactionMessageLifetimeUsingBlockhash,
   signBytes,
+  verifySignature,
 } from '@solana/kit'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { deriveAlias, type WalletMessageSigner } from './alias.ts'
+import { deriveAlias, noteKeyMessage, type WalletMessageSigner } from './alias.ts'
 
 const ORIGIN = 'https://app.example'
 
@@ -75,9 +82,9 @@ describe('deriveAlias', () => {
     await expect(deriveAlias(short, ORIGIN, 0)).rejects.toThrow('invalid signature')
   })
 
-  it('returns only a guarded signer that refuses txs the deriving wallet pays for', async () => {
+  it('returns a guarded signer that refuses txs the deriving wallet pays for, and nothing else', async () => {
     const alias = await deriveAlias(walletOf(main), ORIGIN, 0)
-    expect(Object.keys(alias).sort()).toEqual(['address', 'signTransactions'])
+    expect(Object.keys(alias).sort()).toEqual(['address', 'signMessage', 'signTransactions'])
     const paidByMain = compileTransaction(
       pipe(
         createTransactionMessage({ version: 1 }),
@@ -87,6 +94,86 @@ describe('deriveAlias', () => {
     )
     assertIsTransactionWithinSizeLimit(paidByMain)
     await expect(alias.signTransactions([paidByMain])).rejects.toThrow(main.address)
+  })
+})
+
+describe('alias as a rail owner', () => {
+  let main: KeyPairSigner
+  beforeAll(async () => {
+    main = await generateKeyPairSigner()
+  })
+
+  const signIn = (account: string, host = 'app.example') =>
+    new TextEncoder().encode(`${host} wants you to sign in with your Solana account:\n${account}\n\nUnlock notes.\n\nURI: ${ORIGIN}\nVersion: 1`)
+
+  it('signs only its own plan note-key message, verifiably', async () => {
+    const alias = await deriveAlias(walletOf(main), ORIGIN, 0)
+    const message = noteKeyMessage(ORIGIN, alias.address, 'plan-1')
+    const signature = await alias.signMessage(message)
+    expect(await verifySignature(await getPublicKeyFromAddress(alias.address), signature as never, message)).toBe(true)
+  })
+
+  it('refuses anything else: another site, the main wallet named, any other sign-in body, a tampered note-key message, a transaction message, bad UTF-8, plain text', async () => {
+    const alias = await deriveAlias(walletOf(main), ORIGIN, 0)
+    const tx = compileTransaction(
+      pipe(
+        createTransactionMessage({ version: 0 }),
+        (m) => setTransactionMessageFeePayer(alias.address, m),
+        (m) => setTransactionMessageLifetimeUsingBlockhash({ blockhash: blockhash('11111111111111111111111111111111'), lastValidBlockHeight: 0n }, m),
+      ),
+    )
+    const tampered = noteKeyMessage(ORIGIN, alias.address, 'plan-1')
+    tampered[tampered.length - 1] = 0x32
+    for (const message of [
+      signIn(alias.address),
+      signIn(alias.address, 'evil.example'),
+      signIn(main.address),
+      noteKeyMessage(ORIGIN, main.address, 'plan-1'),
+      noteKeyMessage('https://evil.example', alias.address, 'plan-1'),
+      tampered,
+      new Uint8Array(tx.messageBytes),
+      new Uint8Array([0xff, 0xfe, ...signIn(alias.address)]),
+      new TextEncoder().encode(`please sign\n${alias.address}`),
+    ]) {
+      await expect(alias.signMessage(message)).rejects.toThrow('only signs the note-key message')
+    }
+  })
+
+  describe('lookup tables', () => {
+    const SYSTEM = address('11111111111111111111111111111111')
+    const table = address('HEN49U2ySJ85Vc78qprSW9y6mFDhs1NczRxyppNHjofe')
+    const loading = (payer: Address, account: Address) => {
+      const tx = compileTransaction(
+        pipe(
+          createTransactionMessage({ version: 0 }),
+          (m) => setTransactionMessageFeePayer(payer, m),
+          (m) => setTransactionMessageLifetimeUsingBlockhash({ blockhash: blockhash('11111111111111111111111111111111'), lastValidBlockHeight: 0n }, m),
+          (m) => appendTransactionMessageInstruction({ programAddress: SYSTEM, accounts: [{ address: account, role: AccountRole.WRITABLE }], data: new Uint8Array(4) }, m),
+          (m) => compressTransactionMessageUsingAddressLookupTables(m, { [table]: [account] }),
+        ),
+      )
+      assertIsTransactionWithinSizeLimit(tx)
+      return tx
+    }
+
+    it('signs a v0 tx whose resolved table loads only rail accounts', async () => {
+      const rail = (await generateKeyPairSigner()).address
+      const asked: Address[][] = []
+      const alias = await deriveAlias(walletOf(main), ORIGIN, 0, async (tables) => {
+        asked.push(tables)
+        return { [table]: [rail] }
+      })
+      const [signatures] = await alias.signTransactions([loading(alias.address, rail)])
+      expect(signatures?.[alias.address]).toBeDefined()
+      expect(asked).toEqual([[table]])
+    })
+
+    it('refuses the main wallet loaded through a resolved table, and any table it cannot resolve', async () => {
+      const resolving = await deriveAlias(walletOf(main), ORIGIN, 0, async () => ({ [table]: [main.address] }))
+      await expect(resolving.signTransactions([loading(resolving.address, main.address)])).rejects.toThrow(main.address)
+      const blind = await deriveAlias(walletOf(main), ORIGIN, 0)
+      await expect(blind.signTransactions([loading(blind.address, main.address)])).rejects.toThrow('not resolved')
+    })
   })
 })
 

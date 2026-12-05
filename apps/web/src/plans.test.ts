@@ -109,11 +109,17 @@ describe('depositShortfall', () => {
   const enough = { lamports: 2_000_000n, usdc: 100n * USDC }
 
   it('allows a wallet holding exactly the deposit and 0.002 SOL', () => {
-    expect(depositShortfall(100n * USDC, enough)).toBeUndefined()
+    expect(depositShortfall(100n * USDC, 'USDC', enough)).toBeUndefined()
   })
 
   it('refuses one unit of USDC or one lamport short', () => {
-    expect(depositShortfall(100n * USDC + 1n, enough)).toContain('less than')
-    expect(depositShortfall(100n * USDC, { ...enough, lamports: 1_999_999n })).toContain('0.002 SOL')
+    expect(depositShortfall(100n * USDC + 1n, 'USDC', enough)).toContain('less than')
+    expect(depositShortfall(100n * USDC, 'USDC', { ...enough, lamports: 1_999_999n })).toContain('0.002 SOL')
+  })
+
+  it('needs a SOL deposit on top of the 0.002 SOL, and no USDC', () => {
+    const sol = 30_000_000n
+    expect(depositShortfall(sol, 'SOL', { lamports: 32_000_000n, usdc: 0n })).toBeUndefined()
+    expect(depositShortfall(sol, 'SOL', { lamports: 31_999_999n, usdc: 100n * USDC })).toContain('0.032 SOL')
   })
 })

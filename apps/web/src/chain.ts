@@ -17,7 +17,7 @@ import {
   type UserAccount,
   userAccount,
 } from '@nameless/sdk'
-import { usdcAccountRefusal } from '@nameless/core'
+import { exitRefusal, usdcAccountRefusal } from '@nameless/core'
 import {
   type Address,
   address,
@@ -29,8 +29,12 @@ import {
   type Signature,
 } from '@solana/kit'
 import { ALIAS_RPC_URL, SERVER_URL } from './config.ts'
+import type { Funder } from './owner.ts'
+import type { MainWallet } from './wallet.ts'
 
 const rpc = createSolanaRpc(ALIAS_RPC_URL)
+const LOOKUP_TABLE_PROGRAM = address('AddressLookupTab1e1111111111111111111111111')
+const RAIL_LOOKUP_TABLE = address('HEN49U2ySJ85Vc78qprSW9y6mFDhs1NczRxyppNHjofe')
 const CONFIRM_POLL_MS = 1_000
 
 const bytes = (data: readonly [string, string]) => Uint8Array.from(atob(data[0]), (char) => char.charCodeAt(0))
@@ -114,6 +118,26 @@ export function snapshotReader(alias: Address, phoenix: PhoenixAccounts) {
       slot,
     }
   }
+}
+
+export async function lookupTables(tables: Address[]): Promise<Record<Address, Address[]>> {
+  if (tables.some((table) => table !== RAIL_LOOKUP_TABLE)) throw new Error("the private account only loads accounts through the rail's lookup table")
+  const { AddressLookupTableAccount } = await import('@solana/web3.js')
+  const { value } = await rpc.getAccountInfo(RAIL_LOOKUP_TABLE, { encoding: 'base64' }).send()
+  if (value?.owner !== LOOKUP_TABLE_PROGRAM) throw new Error(`lookup table ${RAIL_LOOKUP_TABLE} not found`)
+  const { addresses } = AddressLookupTableAccount.deserialize(bytes(value.data))
+  return { [RAIL_LOOKUP_TABLE]: addresses.map((key) => address(key.toBase58())) }
+}
+
+export async function assertFreshExit(wallet: Address, main: MainWallet, funder: Funder, alias: Address): Promise<void> {
+  if ('error' in funder) throw new Error(funder.error)
+  const refusal = await exitRefusal(wallet, {
+    main: main.address,
+    alias,
+    mainFunder: funder.found,
+    seen: [...main.accounts, (await sponsorSigner()).address],
+  })
+  if (refusal) throw new Error(`refused: ${refusal}. Exit to a fresh wallet that never touched your main wallet.`)
 }
 
 export async function exitUsdcAccount(wallet: Address): Promise<Address> {

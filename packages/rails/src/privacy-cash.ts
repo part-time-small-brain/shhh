@@ -1,12 +1,11 @@
 import { WasmFactory } from '@lightprotocol/hasher.rs'
-import { assertUnlinked, grossFor, signDeterministic, walletLinks } from '@nameless/core'
+import { assertUnlinked, grossFor, noteKeyMessage, signDeterministic, walletLinks } from '@nameless/core'
 import { type Address, getBase58Decoder, type Transaction } from '@solana/kit'
 import { type BlockhashWithExpiryBlockHeight, type Connection, PublicKey, type VersionedTransaction } from '@solana/web3.js'
-import { depositSPL, EncryptionService, getConfig, getUtxosSPL, setLogger, withdrawSPL } from 'privacycash/utils'
-import { type RailAdapter, RailError } from './rail.ts'
+import { deposit, depositSPL, EncryptionService, getConfig, getUtxos, getUtxosSPL, setLogger, withdraw, withdrawSPL } from 'privacycash/utils'
+import { type RailAdapter, RailError, type RailToken } from './rail.ts'
 
 const USDC = new PublicKey('EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v')
-const USDC_UNITS = 1e6
 const RAIL_LOOKUP_TABLE = 'HEN49U2ySJ85Vc78qprSW9y6mFDhs1NczRxyppNHjofe'
 const RPC_TIMEOUT_MS = 10_000
 const RPC_ATTEMPTS = 3
@@ -15,11 +14,48 @@ const POLL_MS = 3_000
 
 setLogger(() => {})
 
+type Sdk = Omit<Parameters<typeof getUtxosSPL>[0], 'mintAddress'> & Pick<Parameters<typeof depositSPL>[0], 'keyBasePath' | 'lightWasm'>
+type Signer = Parameters<typeof depositSPL>[0]['transactionSigner']
+
+const TOKENS: Record<
+  RailToken,
+  {
+    units: number
+    fees(): Promise<{ rent: number | undefined; min: number | undefined }>
+    notes(sdk: Sdk): ReturnType<typeof getUtxos>
+    deposit(sdk: Sdk, units: number, transactionSigner: Signer): Promise<{ tx: string }>
+    withdraw(sdk: Sdk, units: number, recipient: PublicKey): Promise<{ isPartial: boolean; tx: string; received: number; indexingPending: boolean }>
+  }
+> = {
+  USDC: {
+    units: 1e6,
+    fees: async () => ({ rent: (await getConfig('rent_fees')).usdc, min: (await getConfig('minimum_withdrawal')).usdc }),
+    notes: (sdk) => getUtxosSPL({ ...sdk, mintAddress: USDC }),
+    deposit: (sdk, units, transactionSigner) => depositSPL({ ...sdk, mintAddress: USDC, base_units: units, transactionSigner }),
+    withdraw: async (sdk, units, recipient) => {
+      const result = await withdrawSPL({ ...sdk, mintAddress: USDC, base_units: units, recipient })
+      return { ...result, received: result.base_units }
+    },
+  },
+  SOL: {
+    units: 1e9,
+    // the SDK charges SOL withdrawals withdraw_rent_fee, not rent_fees.sol
+    fees: async () => ({ rent: await getConfig('withdraw_rent_fee'), min: (await getConfig('minimum_withdrawal')).sol }),
+    notes: (sdk) => getUtxos(sdk),
+    deposit: (sdk, units, transactionSigner) => deposit({ ...sdk, amount_in_lamports: units, transactionSigner }),
+    withdraw: async (sdk, units, recipient) => {
+      const result = await withdraw({ ...sdk, amount_in_lamports: units, recipient })
+      return { ...result, received: result.amount_in_lamports }
+    },
+  },
+}
+
 export const privacyCash: RailAdapter = {
   id: 'privacy-cash',
   hides: { link: true, amount: false },
 
-  async open(owner, { connections, keyBasePath, keepOut, origin, plan }) {
+  async open(owner, { connections, keyBasePath, keepOut, origin, plan, token }) {
+    const asset = TOKENS[token]
     if (new URL(connections.owner.rpcEndpoint).host === new URL(connections.recipient.rpcEndpoint).host) {
       throw new Error('the owner and recipient must use different RPC providers')
     }
@@ -36,7 +72,6 @@ export const privacyCash: RailAdapter = {
       publicKey: new PublicKey(owner.address),
       connection: notes.connection,
       encryptionService,
-      mintAddress: USDC,
     }
 
     let queue: Promise<unknown> = Promise.resolve()
@@ -48,7 +83,7 @@ export const privacyCash: RailAdapter = {
 
     function utxoAmounts() {
       return beforeSending(async () =>
-        (await serial(() => getUtxosSPL(sdk))).map((utxo) => BigInt(utxo.amount.toString())).sort((a, b) => (b > a ? 1 : -1)),
+        (await serial(() => asset.notes(sdk))).map((utxo) => BigInt(utxo.amount.toString())).sort((a, b) => (b > a ? 1 : -1)),
       )
     }
 
@@ -68,12 +103,11 @@ export const privacyCash: RailAdapter = {
     function terms() {
       return beforeSending(async () => {
         const rate = await getConfig('withdraw_fee_rate')
-        const rent = (await getConfig('rent_fees')).usdc
-        const min = (await getConfig('minimum_withdrawal')).usdc
-        if (!rent || !min) throw new Error('rail config has no USDC fees')
+        const { rent, min } = await asset.fees()
+        if (!rent || !min) throw new Error(`rail config has no ${token} fees`)
         return {
-          minWithdrawal: BigInt(Math.round(min * USDC_UNITS)),
-          fee: (gross: bigint) => BigInt(Math.floor(Number(gross) * rate + USDC_UNITS * rent)),
+          minWithdrawal: BigInt(Math.round(min * asset.units)),
+          fee: (gross: bigint) => BigInt(Math.floor(Number(gross) * rate + asset.units * rent)),
         }
       })
     }
@@ -102,7 +136,7 @@ export const privacyCash: RailAdapter = {
           return signed
         }
         const result = await rail(
-          () => serial(() => depositSPL({ ...sdk, storage: fresh.storage, connection: ownerRpc, base_units: baseUnits, transactionSigner })),
+          () => serial(() => asset.deposit({ ...sdk, storage: fresh.storage, connection: ownerRpc }, baseUnits, transactionSigner)),
           'unknown',
         )
         return result.tx
@@ -117,26 +151,15 @@ export const privacyCash: RailAdapter = {
         // withdrawSPL spends at most the two largest notes and silently sends less if they fall short
         const [first = 0n, second = 0n] = amounts
         if (first + second < gross) throw new RailError('failed', 'the two largest rail notes do not cover this withdrawal')
-        const result = await rail(() => serial(() => withdrawSPL({ ...sdk, base_units: baseUnits, recipient: new PublicKey(to) })), 'refused')
-        if (result.isPartial || BigInt(result.base_units) !== amount) {
-          throw new RailError('unknown', `rail sent ${result.base_units} instead of ${amount} in ${result.tx}`, result.tx)
+        const result = await rail(() => serial(() => asset.withdraw(sdk, baseUnits, new PublicKey(to))), 'refused')
+        if (result.isPartial || BigInt(result.received) !== amount) {
+          throw new RailError('unknown', `rail sent ${result.received} instead of ${amount} in ${result.tx}`, result.tx)
         }
         if (result.indexingPending) await indexed(total(amounts) - gross, result.tx)
         return result.tx
       },
     }
   },
-}
-
-function noteKeyMessage(origin: string, wallet: Address, plan: string): Uint8Array {
-  const url = URL.parse(origin)
-  if (url?.origin !== origin) throw new Error(`not an origin: ${origin}`)
-  if (!/^[\w-]+$/.test(plan)) throw new Error(`bad plan id: ${plan}`)
-  return new TextEncoder().encode(
-    `${url.host} wants you to sign in with your Solana account:\n${wallet}\n\n` +
-      `Unlock the private funding notes for plan ${plan}. This signature is the key to the funds in that plan: anyone who has it can withdraw them. Only sign on ${url.host}.\n\n` +
-      `URI: ${origin}\nVersion: 1`,
-  )
 }
 
 function noteReader(connection: Connection, spent: (nullifiers: PublicKey[]) => Promise<unknown[]>) {

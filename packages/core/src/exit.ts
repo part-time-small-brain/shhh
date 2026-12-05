@@ -16,10 +16,12 @@ export async function exitRefusal(destination: Address, links: ExitLinks): Promi
 export function usdcAccountRefusal(
   wallet: Address,
   accounts: { wallet: AccountBytes | null; usdc: AccountBytes | null },
+  relayerCreates = false,
 ): string | undefined {
   if (accounts.wallet?.owner === TOKEN_PROGRAM) return 'that is a token account: paste the wallet address, not its USDC account'
   if (isOffCurveAddress(wallet)) return 'that address is a program account, not a wallet: USDC sent there cannot be recovered'
   const usdc = accounts.usdc
+  if (!usdc && relayerCreates) return undefined
   if (usdc?.owner !== TOKEN_PROGRAM) {
     return 'that wallet has no USDC account yet: create one from that wallet first (any wallet app does it on receive)'
   }

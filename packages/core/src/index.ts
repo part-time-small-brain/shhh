@@ -1,4 +1,4 @@
-export { deriveAlias, signDeterministic, type WalletMessageSigner } from './alias.ts'
+export { type AliasSigner, deriveAlias, noteKeyMessage, signDeterministic, type WalletMessageSigner } from './alias.ts'
 export { type ExitLinks, exitRefusal, usdcAccountRefusal } from './exit.ts'
 export { assertUnlinked, guardSigner, walletLinks } from './guard.ts'
 export { type ChunkInput, chunkBits, type Deposit, type Level, level } from './score.ts'

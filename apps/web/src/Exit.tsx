@@ -1,0 +1,283 @@
+import { type AliasSigner, grossFor, planFunding, type PrivacyLevel, usdcAccountRefusal } from '@nameless/core'
+import { openJournal, privacyCash } from '@nameless/rails'
+import { ata, USDC_MINT } from '@nameless/sdk'
+import { type Address, address, isAddress } from '@solana/kit'
+import { Connection, PublicKey } from '@solana/web3.js'
+import { useEffect, useState } from 'react'
+import { assertFreshExit } from './chain.ts'
+import { ALIAS_RPC_URL, EXIT_RPC_URL, KEY_BASE_PATH, ORIGIN, OWNER_RPC_URL } from './config.ts'
+import { parseAmount, sol, usd } from './format.ts'
+import { GAS, gasChunks, gasDeposit } from './gas.ts'
+import type { Funder } from './owner.ts'
+import { PlanList } from './PlanList.tsx'
+import { PlanPreview } from './PlanPreview.tsx'
+import { aliasRailOwner, mainRailOwner } from './railOwners.ts'
+import { LEVELS, usePlans, walletBalances } from './usePlans.ts'
+import type { MainWallet } from './wallet.ts'
+
+const GAS_NEEDED = 5_000_000n
+const CHECKLIST = [
+  'Proof made in this browser: yes',
+  "Exit withdrawals use a third RPC host, apart from your wallet's and private account's: yes",
+  'The Privacy Cash relayer sees your IP and both sides: use a VPN',
+  'Our server keeps no logs of IPs or accounts',
+]
+
+const owner = new Connection(OWNER_RPC_URL, 'confirmed')
+const aliasRpc = new Connection(ALIAS_RPC_URL, 'confirmed')
+const gasJournal = openJournal('nameless-exit-gas')
+const exitJournal = openJournal('nameless-exit')
+const host = (url: string) => new URL(url).host
+const message = (error: unknown) => (error instanceof Error ? error.message : String(error))
+
+type Props = { main: MainWallet; funder: Funder; alias: AliasSigner }
+
+export function Exit(props: Props) {
+  const exitUrl = EXIT_RPC_URL
+  if (!exitUrl) return <ExitUnavailable reason="Set VITE_EXIT_RPC_URL to a third RPC provider to exit through Privacy Cash." />
+  if ([OWNER_RPC_URL, ALIAS_RPC_URL].some((url) => host(url) === host(exitUrl))) {
+    return <ExitUnavailable reason="VITE_EXIT_RPC_URL must use a different provider than your wallet's and your private account's RPC." />
+  }
+  return <ExitFlow {...props} exitRpc={new Connection(exitUrl, 'confirmed')} />
+}
+
+function ExitUnavailable({ reason }: { reason: string }) {
+  return (
+    <section>
+      <h2>Exit through Privacy Cash</h2>
+      <p className="warn">{reason}</p>
+    </section>
+  )
+}
+
+function ExitFlow({ main, funder, alias, exitRpc }: Props & { exitRpc: Connection }) {
+  const [balances, setBalances] = useState<{ lamports: bigint; usdc: bigint }>()
+  const [destination, setDestination] = useState('')
+  const [checked, setChecked] = useState<Address>()
+  const [refusal, setRefusal] = useState<string>()
+  const [amount, setAmount] = useState('')
+  const [level, setLevel] = useState<PrivacyLevel>('balanced')
+  const [gasLater, setGasLater] = useState(true)
+
+  const gas = usePlans(gasJournal, {
+    token: 'SOL',
+    owner: { address: main.address, rpc: owner },
+    recipient: aliasRpc,
+    to: alias.address,
+    open: (plan) =>
+      privacyCash.open(mainRailOwner(main), {
+        connections: { owner, recipient: aliasRpc },
+        keyBasePath: KEY_BASE_PATH,
+        keepOut: [alias.address],
+        origin: ORIGIN,
+        plan,
+        token: 'SOL',
+      }),
+  })
+  const exit = usePlans(exitJournal, {
+    token: 'USDC',
+    owner: { address: alias.address, rpc: aliasRpc },
+    recipient: exitRpc,
+    to: checked,
+    open: (plan) =>
+      privacyCash.open(aliasRailOwner(alias), {
+        connections: { owner: aliasRpc, recipient: exitRpc },
+        keyBasePath: KEY_BASE_PATH,
+        keepOut: [main.address],
+        origin: ORIGIN,
+        plan,
+        token: 'USDC',
+      }),
+  })
+
+  useEffect(() => {
+    walletBalances(aliasRpc, alias.address).then(setBalances, () => setBalances(undefined))
+  }, [alias.address, gas.busy, exit.busy])
+
+  async function check() {
+    setChecked(undefined)
+    setRefusal(undefined)
+    const wallet = address(destination.trim())
+    await assertFreshExit(wallet, main, funder, alias.address)
+    const accounts = await exitRpc.getMultipleAccountsInfo([new PublicKey(wallet), new PublicKey(await ata(wallet, USDC_MINT))])
+    const [walletInfo = null, usdcInfo = null] = accounts.map((info) => info && { owner: address(info.owner.toBase58()), data: info.data })
+    const refused = usdcAccountRefusal(wallet, { wallet: walletInfo, usdc: usdcInfo }, true)
+    if (refused) throw new Error(refused)
+    setChecked(wallet)
+  }
+
+  const needsGas =
+    balances !== undefined &&
+    balances.lamports < GAS_NEEDED &&
+    exit.plans.every((plan) => plan.next.kind === 'finished' || plan.next.kind === 'deposit')
+  const deposit = parseAmount(amount, 6)
+  const busy = gas.busy || exit.busy
+
+  return (
+    <section>
+      <h2>Exit through Privacy Cash</h2>
+      <p>
+        Your private account deposits USDC into Privacy Cash, then Privacy Cash pays round amounts to a fresh wallet: no
+        direct on-chain link; amounts and timing can still narrow it, especially with Fast. Withdraw from the pool to your
+        private account first. That deposit from your private account is public.
+      </p>
+      {balances && (
+        <p>
+          Private account wallet: {usd(balances.usdc)} USDC, {sol(balances.lamports)}.
+        </p>
+      )}
+
+      {(needsGas || gas.plans.length > 0) && (
+        <>
+          <h3>SOL for the deposit fee</h3>
+          {needsGas && gas.idle && (
+            <>
+              <p>
+                Privacy Cash makes the depositor pay its own fee, so your private account needs a little SOL. Your wallet
+                deposits 0.03 to 0.05 SOL into Privacy Cash and {sol(GAS)} arrives at your private account; the rest stays in
+                Privacy Cash under this plan.
+              </p>
+              <p className="warn">
+                This step can itself link your wallet to your private account: both transfers are public, and every nameless
+                exit receives exactly {sol(GAS)}. Privacy Cash's relayer sees both your wallet and your private account in
+                this step, whatever the wait. Privacy score: not measured, since we only track Privacy Cash's USDC
+                deposits. Right away is red: anyone can match the two by timing. A 30 to 90 minute wait makes the match
+                weaker, not safe.
+              </p>
+              <div className="row">
+                <button
+                  className={gasLater ? '' : 'selected'}
+                  disabled={busy}
+                  onClick={() => {
+                    setGasLater(false)
+                    gas.clearDraft()
+                  }}
+                >
+                  Right away
+                </button>
+                <button
+                  className={gasLater ? 'selected' : ''}
+                  disabled={busy}
+                  onClick={() => {
+                    setGasLater(true)
+                    gas.clearDraft()
+                  }}
+                >
+                  After 30 to 90 minutes, keep this tab open
+                </button>
+              </div>
+              {!gas.draft && (
+                <button
+                  disabled={busy || !gas.ready}
+                  onClick={() => {
+                    const deposit = gasDeposit()
+                    gas.preview(deposit, (terms) => gasChunks(terms, deposit, gasLater), false)
+                  }}
+                >
+                  Preview the SOL fee
+                </button>
+              )}
+              {gas.draft && (
+                <>
+                  <p>
+                    Rail fee: {sol(grossFor(GAS, gas.draft.terms.fee) - GAS)}. Stays in Privacy Cash under this plan:{' '}
+                    {sol(gas.draft.deposit - grossFor(GAS, gas.draft.terms.fee))}, never sent to your private account so its
+                    total doesn't match your deposit. Arrives{' '}
+                    {gas.draft.chunks[0]!.atMs === 0
+                      ? "right away, which also lets the private account's RPC see it check for the SOL seconds after your deposit"
+                      : `after ${Math.round(gas.draft.chunks[0]!.atMs / 60_000)} min`}
+                    .
+                  </p>
+                  <button disabled={busy || !gas.ready} onClick={() => gas.start(gas.draft!)}>
+                    Deposit {sol(gas.draft.deposit)} from your wallet and start
+                  </button>
+                </>
+              )}
+            </>
+          )}
+          <PlanList flow={gas} from="your wallet" to="your private account" keyOwner="your wallet" sweep={false} />
+        </>
+      )}
+
+      {(!needsGas || exit.plans.length > 0) && (
+        <>
+          <h3>Exit</h3>
+          {'error' in funder && (
+            <p className="warn">
+              Exit is off: we couldn't look up who funded your main wallet ({funder.error}). Reload and reconnect to retry.
+            </p>
+          )}
+          <input
+            placeholder="fresh wallet address"
+            value={destination}
+            onChange={(event) => {
+              setDestination(event.target.value)
+              setChecked(undefined)
+              setRefusal(undefined)
+            }}
+          />
+          <button
+            disabled={busy || 'error' in funder || !isAddress(destination.trim())}
+            onClick={() => void check().catch((error: unknown) => setRefusal(message(error)))}
+          >
+            Check this wallet
+          </button>
+          {refusal && <p className="error">{refusal}</p>}
+          {checked && (
+            <p>
+              Withdrawals go to <code>{checked}</code>.
+            </p>
+          )}
+          <PlanList flow={exit} from="your private account" to="the fresh wallet" keyOwner="your private account" needs={checked ? undefined : 'Check the destination wallet to continue.'} />
+          {!needsGas && exit.idle && (
+            <>
+              <input
+                placeholder="USDC to deposit"
+                value={amount}
+                disabled={busy}
+                onChange={(event) => {
+                  setAmount(event.target.value)
+                  exit.clearDraft()
+                }}
+              />
+              <div className="row">
+                {LEVELS.map((option) => (
+                  <button
+                    key={option.level}
+                    className={option.level === level ? 'selected' : ''}
+                    disabled={busy}
+                    onClick={() => {
+                      setLevel(option.level)
+                      exit.clearDraft()
+                    }}
+                  >
+                    {option.label}
+                  </button>
+                ))}
+              </div>
+              <p>{LEVELS.find((option) => option.level === level)?.spacing}</p>
+              {!exit.draft && (
+                <button
+                  disabled={busy || !exit.ready || !checked || !deposit || !balances || deposit > balances.usdc}
+                  onClick={() => exit.preview(deposit!, (terms) => planFunding(deposit!, level, terms))}
+                >
+                  Preview fees and timing
+                </button>
+              )}
+              {exit.draft && (
+                <>
+                  <PlanPreview plan={exit.draft} checklist={CHECKLIST} />
+                  <button disabled={busy || !exit.ready || !checked} onClick={() => exit.start(exit.draft!)}>
+                    Deposit {usd(exit.draft.deposit)} from your private account and start
+                  </button>
+                </>
+              )}
+            </>
+          )}
+        </>
+      )}
+      {gas.status && <p className="status">{gas.status}</p>}
+      {exit.status && <p className="status">{exit.status}</p>}
+    </section>
+  )
+}

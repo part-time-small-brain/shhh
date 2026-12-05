@@ -57,6 +57,16 @@ describe('exit USDC account', () => {
     expect(usdcAccountRefusal(pda!, { wallet: null, usdc: token(USDC_MINT, pda!) })).toContain('cannot be recovered')
   })
 
+  it('lets a relayer create a missing USDC account but still refuses token accounts, program accounts and bad USDC accounts', async () => {
+    const destination = await wallet()
+    expect(usdcAccountRefusal(destination, { wallet: null, usdc: null }, true)).toBeUndefined()
+    const [, usdcAccount] = await walletLinks(destination)
+    expect(usdcAccountRefusal(usdcAccount!, { wallet: null, usdc: null }, true)).toContain('cannot be recovered')
+    expect(usdcAccountRefusal(destination, { wallet: token(USDC_MINT, await wallet()), usdc: null }, true)).toContain('paste the wallet address')
+    expect(usdcAccountRefusal(destination, { wallet: null, usdc: token(USDC_MINT, destination, 2) }, true)).toContain('frozen')
+    expect(usdcAccountRefusal(destination, { wallet: null, usdc: { ...token(USDC_MINT, destination), owner: SYSTEM } }, true)).toContain('no USDC account')
+  })
+
   it("refuses a USDC account that is missing, frozen, uninitialized, not the wallet's own or another mint", async () => {
     const destination = await wallet()
     for (const usdc of [

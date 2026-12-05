@@ -8,12 +8,15 @@ export interface RailOwner {
   signTransaction(transaction: VersionedTransaction): Promise<VersionedTransaction>
 }
 
+export type RailToken = 'USDC' | 'SOL'
+
 interface RailOptions {
   connections: { owner: Connection; recipient: Connection }
   keyBasePath: string
   keepOut: readonly Address[]
   origin: string
   plan: string
+  token: RailToken
 }
 
 export interface Signed {
