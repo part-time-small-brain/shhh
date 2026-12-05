@@ -63,7 +63,7 @@ const clients = rpcUrl
       rpcSubscriptions: createSolanaRpcSubscriptions(process.env.WS_URL ?? rpcUrl.replace(/^http/, 'ws')),
     }
   : undefined
-const crowds = clients
+const crowds = clients && process.env.WEB_ORIGIN
   ? { 'privacy-cash': crowdTracker(clients, PRIVACY_CASH_USDC_VAULT), cloak: crowdTracker(clients, CLOAK_USDC_VAULT) }
   : undefined
 

@@ -1,0 +1,41 @@
+{
+	servers {
+		trusted_proxies static {$TUNNEL_IP}/32
+		client_ip_headers CF-Connecting-IP
+	}
+	log default {
+		exclude http.log.error
+	}
+}
+
+(api) {
+	reverse_proxy {args[0]} {
+		header_up X-Forwarded-For {client_ip}
+	}
+}
+
+http://{$APP_HOST} {
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy no-referrer
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+	}
+	root * /srv
+	handle /assets/* {
+		header Cache-Control "public, max-age=31536000, immutable"
+		file_server
+	}
+	handle /circuit2/* {
+		header Cache-Control "public, max-age=86400"
+		file_server
+	}
+	handle {
+		header Cache-Control no-cache
+		try_files {path} /index.html
+		file_server
+	}
+}
+
+http://{$API_HOST} {
+	import api api:8787
+}
