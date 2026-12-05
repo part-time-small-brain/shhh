@@ -53,7 +53,7 @@ export function App() {
       {!main && (
         <section>
           <h2>Connect your wallet</h2>
-          <p>Our server screens your wallet against sanctions lists first. Your wallet only signs the message that creates your private account and its own deposits into the privacy rail (funding, and SOL for an exit). It never appears in a trade.</p>
+          <p>Our screening server checks your wallet against sanctions lists first. It runs apart from the server that later sponsors your private account, but we run both, so you trust us not to join what they see. Your wallet only signs the message that creates your private account and its own deposits into the privacy rail (funding, and SOL for an exit). It never appears in a trade.</p>
           {wallets.length === 0 && <p>No Solana wallet found in this browser.</p>}
           {wallets.map((wallet) => (
             <button
