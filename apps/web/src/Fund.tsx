@@ -15,7 +15,7 @@ const CHECKLIST = [
   'Proof made in this browser: yes',
   'Wallet and private account use different RPC providers: yes',
   'The Privacy Cash relayer sees your IP and both sides: use a VPN',
-  "Our server screens your wallet against sanctions lists and sponsors your private account's trades: it sees your IP both times and keeps no logs, so you trust it not to link them",
+  "Our screening server saw your wallet and our sponsor sees your private account's trades, each with your IP. They are separate servers that keep no logs, but we run both: you trust us not to join them",
 ]
 
 const owner = new Connection(OWNER_RPC_URL, 'confirmed')

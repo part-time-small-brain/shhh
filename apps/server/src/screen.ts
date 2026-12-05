@@ -1,6 +1,6 @@
 import { isAddress } from '@solana/kit'
 
-export type Verdict = 'clear' | 'blocked' | 'unknown'
+type Verdict = 'clear' | 'blocked' | 'unknown'
 
 const SANCTIONS_URL = 'https://api.range.org/v1/risk/sanctions/'
 const TIMEOUT_MS = 10_000

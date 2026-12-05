@@ -92,6 +92,9 @@ async function followCrowd() {
 function startServer() {
   let sponsor: Awaited<ReturnType<typeof connectSponsor>> | undefined
   const sponsoring = Boolean(process.env.KORA_URL && process.env.KORA_API_KEY)
+  if (sponsoring && process.env.RANGE_API_KEY) {
+    throw new Error('screening and sponsoring must run as separate deployments: one sees the wallet, the other the private account')
+  }
   if (sponsoring) void connectSponsor().then((ready) => (sponsor = ready))
   const origin = process.env.WEB_ORIGIN
   const cors: Record<string, string> = origin
@@ -110,9 +113,9 @@ function startServer() {
     const json = (status: number, body: unknown) =>
       res.writeHead(status, { 'content-type': 'application/json', ...cors }).end(JSON.stringify(body))
     if (req.url === '/health') return json(200, { ok: true })
+    if (req.method === 'OPTIONS') return res.writeHead(204, cors).end()
     if (countryHeader && blockedRegion(req.headers[countryHeader])) return json(451, { error: 'not available in your region' })
     if (req.url === '/screen') {
-      if (req.method === 'OPTIONS') return res.writeHead(204, cors).end()
       if (req.method !== 'POST') return json(405, { error: 'method not allowed' })
       if (!rangeKey) return json(503, { error: 'sanctions screening is not configured' })
       const bucket = addressBucket(ipOf(req))
@@ -140,7 +143,6 @@ function startServer() {
       }
     }
     if (req.url !== '/sponsor' || !sponsoring) return json(404, { error: 'not found' })
-    if (req.method === 'OPTIONS') return res.writeHead(204, cors).end()
     if (!sponsor) return json(503, { error: 'sponsor starting' })
     if (req.method === 'GET') return json(200, { feePayer: sponsor.feePayer })
     if (req.method !== 'POST') return json(405, { error: 'method not allowed' })

@@ -44,11 +44,11 @@ describe('screen', () => {
 })
 
 describe('blockedRegion', () => {
-  it.each(['US', 'ca', ' GB ', 'IR', 'KP', 'XX', 'T1', '', undefined])('blocks %j', (country) => {
+  it.each(['US', 'ca', ' GB ', 'IR', 'KP', 'XX', 'T1', '', undefined, 'FR, US', ['FR', 'US'], 'DEU'])('blocks %j', (country) => {
     expect(blockedRegion(country)).toBe(true)
   })
 
-  it.each(['DE', 'IN', 'SG', ['FR', 'US']])('allows %j', (country) => {
+  it.each(['DE', 'in', 'SG', ['FR']])('allows %j', (country) => {
     expect(blockedRegion(country)).toBe(false)
   })
 })

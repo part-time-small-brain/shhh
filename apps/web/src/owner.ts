@@ -1,5 +1,5 @@
 import { type Address, createSolanaRpc } from '@solana/kit'
-import { OWNER_RPC_URL, SERVER_URL } from './config.ts'
+import { OWNER_RPC_URL, SCREEN_URL, SERVER_URL } from './config.ts'
 
 export const ownerRpc = createSolanaRpc(OWNER_RPC_URL)
 
@@ -15,7 +15,11 @@ export async function earliestFunder(main: Address): Promise<Address | undefined
 }
 
 export async function screenWallet(main: Address): Promise<string | undefined> {
-  const response = await fetch(`${SERVER_URL}/screen`, {
+  if (!SCREEN_URL) return 'Sanctions screening is not configured (VITE_SCREEN_URL), so nameless will not continue.'
+  if (new URL(SCREEN_URL).host === new URL(SERVER_URL).host) {
+    return 'Sanctions screening must run on its own server, apart from the sponsor that sees your private account.'
+  }
+  const response = await fetch(`${SCREEN_URL}/screen`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ address: main }),
