@@ -1,6 +1,8 @@
 import {
+  ata,
   createAta,
   deposit,
+  lockCloseAuthority,
   liquidate,
   openUser,
   type PhoenixAccounts,
@@ -11,6 +13,7 @@ import {
 } from '@nameless/sdk'
 import {
   AccountRole,
+  type Address,
   address,
   appendTransactionMessageInstructions,
   type Blockhash,
@@ -106,29 +109,75 @@ describe('sponsor checks', () => {
 
 describe("the private account's USDC account", () => {
   const USDC = address('EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v')
+  const setup = async (owner: Address = alias.address, mint: Address = USDC, lockTo?: Address) => {
+    const pool = lockTo ?? (await poolKeys()).pool
+    return [
+      await openUser(alias, sponsor),
+      await createAta(sponsor, owner, mint),
+      lockCloseAuthority(alias, await ata(owner, mint), pool),
+    ]
+  }
 
-  it('is created with its pool account, paid by the sponsor and counted in the budget', async () => {
+  it('is created and locked against closing with its pool account, paid by the sponsor and counted in the budget', async () => {
     const { send, calls } = service()
-    expect((await send(wire([await openUser(alias, sponsor), await createAta(sponsor, alias.address, USDC)]), '1.1.1.1')).status).toBe(200)
+    expect((await send(wire(await setup()), '1.1.1.1')).status).toBe(200)
     expect(calls).toHaveLength(1)
     const tight = service(3_567_840 + 2_039_279)
-    expect((await tight.send(wire([await openUser(alias, sponsor), await createAta(sponsor, alias.address, USDC)]), '1.1.1.1')).status).toBe(503)
+    expect((await tight.send(wire(await setup()), '1.1.1.1')).status).toBe(503)
   })
 
-  it('is refused for anyone else, any other mint, without open_user, twice, or as a plain create', async () => {
-    const plain = { ...(await createAta(sponsor, alias.address, USDC)), data: new Uint8Array([0]) }
+  it('is refused for anyone else, any other mint, unlocked, locked to someone who could close it, without open_user, twice, plain, or under Token-2022', async () => {
+    const [open, create, lock] = await setup()
+    const plain = { ...create!, data: new Uint8Array([0]) }
+    const token2022 = {
+      ...create!,
+      accounts: create!.accounts!.map((meta, i) => (i === 5 ? { ...meta, address: address('TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb') } : meta)),
+    }
+    const reordered = { ...create!, accounts: [...create!.accounts!].reverse() }
     const cases: [string, string][] = [
-      ['other owner', wire([await openUser(alias, sponsor), await createAta(sponsor, other.address, USDC)])],
-      ['other mint', wire([await openUser(alias, sponsor), await createAta(sponsor, alias.address, address('So11111111111111111111111111111111111111112'))])],
-      ['without open_user', wire([await aliasDeposit(), await createAta(sponsor, alias.address, USDC)])],
-      ['twice', wire([await openUser(alias, sponsor), await createAta(sponsor, alias.address, USDC), await createAta(sponsor, alias.address, USDC)])],
-      ['plain create', wire([await openUser(alias, sponsor), plain])],
+      ['other owner', wire(await setup(other.address))],
+      ['other mint', wire(await setup(alias.address, address('So11111111111111111111111111111111111111112')))],
+      ['unlocked', wire([open!, create!])],
+      ['locked to the alias', wire(await setup(alias.address, USDC, alias.address))],
+      ['lock without create', wire([open!, lock!])],
+      ['without open_user', wire([await aliasDeposit(), create!, lock!])],
+      ['twice', wire([open!, create!, lock!, create!])],
+      ['plain create', wire([open!, plain, lock!])],
+      ['token-2022', wire([open!, token2022, lock!])],
+      ['reordered accounts', wire([open!, reordered, lock!])],
     ]
     for (const [name, transaction] of cases) {
       const { send, calls } = service()
       expect((await send(transaction, '1.1.1.1')).status, name).toBe(400)
       expect(calls, name).toEqual([])
     }
+  })
+})
+
+describe('concurrent requests', () => {
+  it('reserve the budget before Kora answers, so a burst cannot overspend it', async () => {
+    let release = () => {}
+    const gate = new Promise<void>((resolve) => (release = resolve))
+    const slow: Kora = async () => {
+      await gate
+      return { signature: 'sig' }
+    }
+    const { send } = sponsorService(slow, sponsor.address, () => {}, 2 * 60_000)
+    const signers = [alias, other, createNoopSigner(address('So11111111111111111111111111111111111111112'))]
+    const transactions = await Promise.all(signers.map(async (signer) => wire([await aliasDeposit(signer)])))
+    const burst = transactions.map((transaction, i) => send(transaction, `10.1.0.${i}`))
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    release()
+    const statuses = (await Promise.all(burst)).map((reply) => reply.status).sort()
+    expect(statuses).toEqual([200, 200, 503])
+  })
+
+  it('gives the reservation back when Kora refuses', async () => {
+    const refusing: Kora = async () => {
+      throw new Refused('kora refused: simulation failed')
+    }
+    const { send } = sponsorService(refusing, sponsor.address, () => {}, 60_000)
+    for (let i = 0; i < 5; i++) expect((await send(wire([await aliasDeposit()]), '1.1.1.1')).status).toBe(400)
   })
 })
 

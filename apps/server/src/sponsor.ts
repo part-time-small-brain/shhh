@@ -1,10 +1,11 @@
 import { isIPv6 } from 'node:net'
-import { ata, POOL_PROGRAM, poolTransaction, USDC_MINT } from '@nameless/sdk'
+import { ata, POOL_PROGRAM, poolKeys, poolTransaction, USDC_MINT } from '@nameless/sdk'
 import {
   type Address,
   type Blockhash,
   compileTransactionMessage,
   createNoopSigner,
+  getAddressEncoder,
   getCompiledTransactionMessageDecoder,
   getTransactionDecoder,
 } from '@solana/kit'
@@ -25,6 +26,7 @@ const ATA_PROGRAM = 'ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL'
 const SYSTEM_PROGRAM = '11111111111111111111111111111111'
 const TOKEN_PROGRAM = 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA'
 const CREATE_IDEMPOTENT = 1
+const SET_CLOSE_AUTHORITY = [6, 3, 1]
 const LIMITS = {
   perAddressPerMinute: 30,
   perAliasPerMinute: 10,
@@ -44,6 +46,9 @@ function policyConfig(sponsor: Address) {
 
 type Checked = { opensUser: boolean; createsUsdcAccount: boolean; alias: Address }
 
+const sameBytes = (a: ArrayLike<number>, b: ArrayLike<number>) =>
+  a.length === b.length && Array.from(a).every((byte, i) => byte === b[i])
+
 export async function checkSponsorable(wire: Uint8Array, sponsor: Address): Promise<Checked> {
   let message
   try {
@@ -60,7 +65,9 @@ export async function checkSponsorable(wire: Uint8Array, sponsor: Address): Prom
   }
   let opensUser = false
   let createsUsdcAccount = false
+  let locksUsdcAccount = false
   const aliasUsdc = await ata(alias, USDC_MINT)
+  const lockedTo = [...SET_CLOSE_AUTHORITY, ...getAddressEncoder().encode((await poolKeys()).pool)]
   for (const [i, header] of message.instructionHeaders.entries()) {
     const payload = message.instructionPayloads[i]
     const program = message.staticAccounts[header.programAccountIndex]
@@ -71,6 +78,14 @@ export async function checkSponsorable(wire: Uint8Array, sponsor: Address): Prom
         throw new Refused("the sponsor only creates the private account's own USDC account")
       }
       createsUsdcAccount = true
+      continue
+    }
+    if (payload && program === TOKEN_PROGRAM && !locksUsdcAccount) {
+      const accounts = payload.instructionAccountIndices.map((index) => message.staticAccounts[index])
+      if (!sameBytes(payload.instructionData, lockedTo) || accounts.join() !== [aliasUsdc, alias].join()) {
+        throw new Refused("the only token instruction sponsored locks the private account's USDC account against closing")
+      }
+      locksUsdcAccount = true
       continue
     }
     if (!payload || program !== POOL_PROGRAM) {
@@ -84,6 +99,9 @@ export async function checkSponsorable(wire: Uint8Array, sponsor: Address): Prom
     opensUser ||= discriminator === OPEN_USER
   }
   if (createsUsdcAccount && !opensUser) throw new Refused("the private account's USDC account is only created with its pool account")
+  if (createsUsdcAccount !== locksUsdcAccount) {
+    throw new Refused("a sponsored USDC account must be locked against closing in the same transaction, so its rent can't be taken back")
+  }
   return { opensUser, createsUsdcAccount, alias }
 }
 
@@ -171,16 +189,20 @@ export function sponsorService(
       return { status: 429, body: { error: 'too many new accounts from this address' } }
     }
     if (!budget.fits('all', cost)) return { status: 503, body: { error: 'sponsor budget used up, try again later' } }
+    const reserve = (sign: 1 | -1) => {
+      budget.add('all', sign * cost)
+      aliases.add(checked.alias, sign)
+      if (checked.opensUser) opens.add(bucket, sign)
+    }
+    reserve(1)
     try {
       const { signature } = await kora('signAndSendTransaction', { transaction })
       if (typeof signature !== 'string') throw new Error('kora returned no signature')
-      budget.add('all', cost)
-      aliases.add(checked.alias)
-      if (checked.opensUser) opens.add(bucket)
       return { status: 200, body: { signature } }
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
       log(error instanceof Refused ? 'sponsor-refused' : 'sponsor-error', { error: message })
+      if (error instanceof Refused) reserve(-1)
       return error instanceof Refused ? { status: 400, body: { error: message } } : { status: 502, body: { error: 'sponsor unavailable' } }
     }
   }
