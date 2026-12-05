@@ -51,7 +51,7 @@ The rail exit asks for the gas step under 0.005 SOL (0.0055 with MagicBlock pick
 
 ## Plans
 
-Funding, SOL gas and rail exit plans all run through `src/usePlans.ts`.
+Funding, SOL gas and rail exit plans all run through `src/usePlans.ts` (withdrawals in `src/withdrawals.ts`).
 
 - **Levels.** Fast: one chunk 1–3 min after the deposit lands. Balanced: 3 chunks a few minutes apart. Max: 5 over a few hours. The tab must stay open until the last chunk. Cloak funding offers Fast and Balanced only (the wallet signs each withdrawal request, valid 300 s); every other rail and every exit offers all three. No max button.
 - **Preview.** Shows each chunk, its fee, arrival and score before anything is sent. No score, no deposit button.
