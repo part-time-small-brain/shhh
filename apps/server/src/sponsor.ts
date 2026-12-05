@@ -1,5 +1,5 @@
 import { isIPv6 } from 'node:net'
-import { POOL_PROGRAM, poolTransaction } from '@nameless/sdk'
+import { ata, POOL_PROGRAM, poolTransaction, USDC_MINT } from '@nameless/sdk'
 import {
   type Address,
   type Blockhash,
@@ -20,6 +20,11 @@ const SPONSORED = new Set([
 const OPEN_USER_PAYER = 1
 const FEE_LAMPORTS = 60_000
 const OPEN_USER_RENT_LAMPORTS = 3_507_840
+const TOKEN_ACCOUNT_RENT_LAMPORTS = 2_039_280
+const ATA_PROGRAM = 'ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL'
+const SYSTEM_PROGRAM = '11111111111111111111111111111111'
+const TOKEN_PROGRAM = 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA'
+const CREATE_IDEMPOTENT = 1
 const LIMITS = {
   perAddressPerMinute: 30,
   perAliasPerMinute: 10,
@@ -37,7 +42,9 @@ function policyConfig(sponsor: Address) {
   return json([reference.configMask, reference.configValues])
 }
 
-export function checkSponsorable(wire: Uint8Array, sponsor: Address): { opensUser: boolean; alias: Address } {
+type Checked = { opensUser: boolean; createsUsdcAccount: boolean; alias: Address }
+
+export async function checkSponsorable(wire: Uint8Array, sponsor: Address): Promise<Checked> {
   let message
   try {
     message = getCompiledTransactionMessageDecoder().decode(getTransactionDecoder().decode(wire).messageBytes)
@@ -52,9 +59,21 @@ export function checkSponsorable(wire: Uint8Array, sponsor: Address): { opensUse
     throw new Refused('use the app transaction policy')
   }
   let opensUser = false
+  let createsUsdcAccount = false
+  const aliasUsdc = await ata(alias, USDC_MINT)
   for (const [i, header] of message.instructionHeaders.entries()) {
     const payload = message.instructionPayloads[i]
-    if (!payload || message.staticAccounts[header.programAccountIndex] !== POOL_PROGRAM) {
+    const program = message.staticAccounts[header.programAccountIndex]
+    if (payload && program === ATA_PROGRAM && !createsUsdcAccount) {
+      const accounts = payload.instructionAccountIndices.map((index) => message.staticAccounts[index])
+      const expected = [sponsor, aliasUsdc, alias, USDC_MINT, SYSTEM_PROGRAM, TOKEN_PROGRAM]
+      if (payload.instructionData.length !== 1 || payload.instructionData[0] !== CREATE_IDEMPOTENT || accounts.join() !== expected.join()) {
+        throw new Refused("the sponsor only creates the private account's own USDC account")
+      }
+      createsUsdcAccount = true
+      continue
+    }
+    if (!payload || program !== POOL_PROGRAM) {
       throw new Refused('only pool program instructions are sponsored')
     }
     const discriminator = Buffer.from(payload.instructionData.subarray(0, 8)).toString('hex')
@@ -64,7 +83,8 @@ export function checkSponsorable(wire: Uint8Array, sponsor: Address): { opensUse
     if (sponsorAt.join() !== allowed.join()) throw new Refused('the sponsor may only pay rent for open_user')
     opensUser ||= discriminator === OPEN_USER
   }
-  return { opensUser, alias }
+  if (createsUsdcAccount && !opensUser) throw new Refused("the private account's USDC account is only created with its pool account")
+  return { opensUser, createsUsdcAccount, alias }
 }
 
 export function windowed(limit: number, windowMs: number) {
@@ -138,11 +158,14 @@ export function sponsorService(
     requests.add(bucket)
     let checked
     try {
-      checked = checkSponsorable(new Uint8Array(Buffer.from(transaction, 'base64')), sponsor)
+      checked = await checkSponsorable(new Uint8Array(Buffer.from(transaction, 'base64')), sponsor)
     } catch (error) {
       return { status: 400, body: { error: error instanceof Refused ? error.message : 'not a valid transaction' } }
     }
-    const cost = FEE_LAMPORTS + (checked.opensUser ? OPEN_USER_RENT_LAMPORTS : 0)
+    const cost =
+      FEE_LAMPORTS +
+      (checked.opensUser ? OPEN_USER_RENT_LAMPORTS : 0) +
+      (checked.createsUsdcAccount ? TOKEN_ACCOUNT_RENT_LAMPORTS : 0)
     if (!aliases.fits(checked.alias)) return { status: 429, body: { error: 'too many requests for this account' } }
     if (checked.opensUser && !opens.fits(bucket)) {
       return { status: 429, body: { error: 'too many new accounts from this address' } }

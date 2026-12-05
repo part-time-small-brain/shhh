@@ -1,4 +1,5 @@
 import {
+  createAta,
   deposit,
   liquidate,
   openUser,
@@ -98,6 +99,34 @@ describe('sponsor checks', () => {
       const reply = await send(transaction, '1.1.1.1')
       expect(reply.status, name).toBe(400)
       expect(String(reply.body.error), name).toContain(reason)
+      expect(calls, name).toEqual([])
+    }
+  })
+})
+
+describe("the private account's USDC account", () => {
+  const USDC = address('EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v')
+
+  it('is created with its pool account, paid by the sponsor and counted in the budget', async () => {
+    const { send, calls } = service()
+    expect((await send(wire([await openUser(alias, sponsor), await createAta(sponsor, alias.address, USDC)]), '1.1.1.1')).status).toBe(200)
+    expect(calls).toHaveLength(1)
+    const tight = service(3_567_840 + 2_039_279)
+    expect((await tight.send(wire([await openUser(alias, sponsor), await createAta(sponsor, alias.address, USDC)]), '1.1.1.1')).status).toBe(503)
+  })
+
+  it('is refused for anyone else, any other mint, without open_user, twice, or as a plain create', async () => {
+    const plain = { ...(await createAta(sponsor, alias.address, USDC)), data: new Uint8Array([0]) }
+    const cases: [string, string][] = [
+      ['other owner', wire([await openUser(alias, sponsor), await createAta(sponsor, other.address, USDC)])],
+      ['other mint', wire([await openUser(alias, sponsor), await createAta(sponsor, alias.address, address('So11111111111111111111111111111111111111112'))])],
+      ['without open_user', wire([await aliasDeposit(), await createAta(sponsor, alias.address, USDC)])],
+      ['twice', wire([await openUser(alias, sponsor), await createAta(sponsor, alias.address, USDC), await createAta(sponsor, alias.address, USDC)])],
+      ['plain create', wire([await openUser(alias, sponsor), plain])],
+    ]
+    for (const [name, transaction] of cases) {
+      const { send, calls } = service()
+      expect((await send(transaction, '1.1.1.1')).status, name).toBe(400)
       expect(calls, name).toEqual([])
     }
   })
