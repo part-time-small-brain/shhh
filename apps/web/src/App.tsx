@@ -1,11 +1,11 @@
-import { type AliasSigner, deriveAlias } from '@nameless/core'
+import { type AliasSigner, deriveAlias, sanctionsRefusal } from '@nameless/core'
 import { createSolanaRpc } from '@solana/kit'
 import type { Wallet } from '@wallet-standard/base'
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { lookupTables } from './chain.ts'
 import { ORIGIN, OWNER_RPC_URL } from './config.ts'
 import { short } from './format.ts'
-import { earliestFunder, type Funder, screenWallet } from './owner.ts'
+import { earliestFunder, type Funder } from './owner.ts'
 import { Seen } from './Seen.tsx'
 import { Trade } from './Trade.tsx'
 import { connect, type MainWallet, watchWallets } from './wallet.ts'
@@ -75,7 +75,7 @@ export function App() {
       {attested && !main && (
         <section>
           <h2>Connect your wallet</h2>
-          <p>Our screening server checks your wallet against sanctions lists first, through Range. Range is an analytics firm: it learns that your wallet uses nameless, but not your IP. It runs apart from the server that later sponsors your private account, but we run both, and the proxy in front of both (such as Cloudflare) sees both, so you trust us and it not to join what they see. Your wallet only signs the message that creates your private account, the key message of each privacy rail plan, and its own deposits into the rail (funding, and SOL for an exit). It never appears in a trade.</p>
+          <p>First, this browser checks your wallet, every account it shares and the wallet that first funded it against the app's copy of OFAC's sanctioned Solana addresses. None of our servers sees your wallet. Privacy Cash screens deposits on its side. Your wallet only signs the message that creates your private account, the key message of each privacy rail plan, and its own deposits into the rail (funding, and SOL for an exit). It never appears in a trade.</p>
           {wallets.length === 0 && <p>No Solana wallet found in this browser.</p>}
           {wallets.map((wallet) => (
             <button
@@ -84,9 +84,10 @@ export function App() {
               onClick={() =>
                 run(async () => {
                   const connected = await connect(wallet)
-                  const refusal = await screenWallet(connected.address)
-                  if (refusal) throw new Error(refusal)
-                  setFunder(await earliestFunder(ownerRpc, connected.address).then((found) => ({ found }), (error: unknown) => ({ error: message(error) })))
+                  const fundedBy = await earliestFunder(ownerRpc, connected.address).then((found) => ({ found }), (error: unknown) => ({ error: message(error) }))
+                  const refusal = sanctionsRefusal([connected.address, ...connected.accounts, 'found' in fundedBy ? fundedBy.found : undefined])
+                  if (refusal) throw new Error(`${refusal}, so nameless will not continue.`)
+                  setFunder(fundedBy)
                   setMain(connected)
                 })
               }

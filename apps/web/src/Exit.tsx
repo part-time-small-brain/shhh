@@ -20,8 +20,7 @@ const CHECKLIST = [
   'Proof made in this browser: yes',
   "Exit withdrawals use a third RPC host, apart from your wallet's and private account's: yes",
   'The Privacy Cash relayer sees your IP and both sides: a VPN hides your IP from it, but our region rule applies to where you are, not where a VPN exits',
-  'Range, which runs our sanctions check, knows your wallet uses nameless',
-  "Our screening server saw your wallet and our sponsor your private account; we run both, keep no logs, and a proxy in front of both could see both",
+  'Our sponsor sees your private account and your IP, never your wallet, and keeps no logs of either',
 ]
 
 const owner = new Connection(OWNER_RPC_URL, 'confirmed')
