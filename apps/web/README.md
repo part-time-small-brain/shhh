@@ -1,6 +1,6 @@
 # @nameless/web
 
-The trading app: connect wallet, derive the private account (alias), fund it through Privacy Cash (Fast, Balanced, Max), deposit, trade SOL and BTC, see positions with liquidation price, withdraw. The exit is next. Loads zero third-party scripts.
+The trading app: connect wallet, derive the private account (alias), fund it through Privacy Cash (Fast, Balanced, Max), deposit, trade SOL and BTC, see positions with liquidation price, withdraw, exit to a fresh wallet. Loads zero third-party scripts.
 
 Run: `VITE_ALIAS_RPC_URL=<alias rpc> VITE_OWNER_RPC_URL=<main wallet rpc> VITE_SERVER_URL=<apps/server url> pnpm dev` (or put them in `apps/web/.env.local`). The alias RPC and the owner RPC must be different providers (the rail refuses the same host). The server must run the sponsor (`/sponsor`) and serves `/phoenix`; set its `WEB_ORIGIN` to this app's origin.
 
@@ -12,3 +12,4 @@ Run: `VITE_ALIAS_RPC_URL=<alias rpc> VITE_OWNER_RPC_URL=<main wallet rpc> VITE_S
 - The alias is derived per origin: localhost and production give different accounts.
 - Funding: the preview opens a rail session (the wallet signs the plan's note-key message twice) and shows each chunk, its fee and when it arrives before anything is sent. The journal in IndexedDB resumes a plan after reload; Balanced and Max need the tab open until the last chunk. What a plan leaves in Privacy Cash stays under that plan's key, so the app never clears a plan's journal. Privacy Cash only runs on mainnet: the deposit path is check C4.
 - The Privacy Cash SDK and its circuits (19 MB, copied from the package at build) load only with the funding card.
+- Exit: a pool withdraw straight to a fresh wallet's USDC account, sponsor-paid, no max button. Refused for the main wallet, its earliest funder we can find (oldest of its last 1,000 transactions, on the owner RPC), the private account and the sponsor, each as wallet or USDC account (`exitRefusal` in core). This exit links the private account to the destination on-chain; the main wallet stays unlinked. The exit back through Privacy Cash needs the alias to pay its own SOL (C8) and is not built.

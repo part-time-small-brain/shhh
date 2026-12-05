@@ -80,7 +80,7 @@ export function App() {
           <Suspense fallback={<section>Loading the privacy rail…</section>}>
             <Fund main={main} alias={alias.address} />
           </Suspense>
-          <Trade alias={alias} />
+          <Trade main={main.address} alias={alias} />
         </>
       )}
       {error && <p className="error">{error}</p>}

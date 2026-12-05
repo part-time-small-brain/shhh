@@ -17,9 +17,11 @@ import {
   unrealizedPnl,
   withdraw,
 } from '@nameless/sdk'
-import type { Instruction, TransactionPartialSigner } from '@solana/kit'
+import { exitRefusal } from '@nameless/core'
+import { type Address, address, type Instruction, isAddress, type TransactionPartialSigner } from '@solana/kit'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { phoenixAccounts, sendSponsored, type Snapshot, snapshotReader, sponsorSigner } from './chain.ts'
+import { isUsdcAccount, phoenixAccounts, sendSponsored, type Snapshot, snapshotReader, sponsorSigner } from './chain.ts'
+import { earliestFunder } from './owner.ts'
 import { SLIPPAGE_BPS } from './config.ts'
 import { parseAmount, price, size, usd } from './format.ts'
 
@@ -35,7 +37,7 @@ function attempt<T>(compute: () => T): T | undefined {
   }
 }
 
-export function Trade({ alias }: { alias: TransactionPartialSigner }) {
+export function Trade({ main, alias }: { main: Address; alias: TransactionPartialSigner }) {
   const [phoenix, setPhoenix] = useState<PhoenixAccounts>()
   const [snapshot, setSnapshot] = useState<Snapshot>()
   const [updatedAt, setUpdatedAt] = useState(0)
@@ -45,6 +47,8 @@ export function Trade({ alias }: { alias: TransactionPartialSigner }) {
   const [amount, setAmount] = useState('')
   const [marketIndex, setMarketIndex] = useState<number>()
   const [orderSize, setOrderSize] = useState('')
+  const [destination, setDestination] = useState('')
+  const [exitAmount, setExitAmount] = useState('')
   const latest = useRef(0)
 
   useEffect(() => {
@@ -139,6 +143,24 @@ export function Trade({ alias }: { alias: TransactionPartialSigner }) {
     })
   }
 
+  async function exit(): Promise<Instruction[]> {
+    const wallet = address(destination.trim())
+    const sponsorAddress = (await sponsorSigner()).address
+    const refusal = await exitRefusal(wallet, {
+      main,
+      alias: alias.address,
+      mainFunder: await earliestFunder(main),
+      seen: [sponsorAddress],
+    })
+    if (refusal) throw new Error(`refused: ${refusal}. Exit to a fresh wallet that never touched your main wallet.`)
+    const account = await ata(wallet, USDC_MINT)
+    if (!(await isUsdcAccount(account))) {
+      throw new Error('that wallet has no USDC account yet: create one from that wallet first (any wallet app does it on receive)')
+    }
+    return [await withdraw(alias, await keys, phoenix!, account, parseAmount(exitAmount, 6)!)]
+  }
+
+  const exitUsdc = parseAmount(exitAmount, 6)
   const decimals = (index: number) => markets.get(index)?.baseLotDecimals ?? 0
   const blockedOrder = busy || !user || pool.paused || !market || stale(marketData) || !baseLots
 
@@ -273,6 +295,29 @@ export function Trade({ alias }: { alias: TransactionPartialSigner }) {
           </table>
         </section>
       )}
+      <section>
+        <h2>Exit to a fresh wallet</h2>
+        <p>
+          Sends USDC from the pool straight to a wallet you name. On-chain this links your private account to that wallet;
+          your main wallet stays unlinked. Use a wallet that never touched your main wallet, let funds rest first, and don't
+          exit exactly what you deposited.
+        </p>
+        <input placeholder="fresh wallet address" value={destination} onChange={(event) => setDestination(event.target.value)} />
+        <input placeholder="USDC amount" value={exitAmount} onChange={(event) => setExitAmount(event.target.value)} />
+        <button
+          disabled={
+            busy ||
+            !isAddress(destination.trim()) ||
+            !exitUsdc ||
+            !health ||
+            exitUsdc > health.free ||
+            (hasPositions && anyStale)
+          }
+          onClick={() => act('Exit', exit)}
+        >
+          Exit
+        </button>
+      </section>
       {status && <p className="status">{status}</p>}
       <p className="status">
         {pollError ? `Not updating: ${pollError}` : `Updated ${new Date(updatedAt).toLocaleTimeString()}`}
