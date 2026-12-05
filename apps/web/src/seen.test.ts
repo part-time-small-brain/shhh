@@ -1,3 +1,4 @@
+import { RAIL_META } from '@nameless/rails/meta'
 import { ata, discriminator, POOL_PROGRAM, USDC_MINT } from '@nameless/sdk'
 import { type Address, address, getBase58Decoder } from '@solana/kit'
 import { describe, expect, it } from 'vitest'
@@ -301,5 +302,18 @@ describe('what the chain sees', () => {
     ['a trade', { programs: [POOL_PROGRAM] }, 'Traded or updated its nameless pool account'],
   ])('describes %s in the direction the chain shows', (_, fields, line) => {
     expect(summarize({ signature: 's', at: 0, keys: [], owners: [], programs: [], usdc: 0n, lamports: 0n, paidOut: undefined, failed: false, liquidates: [], liquidation: false, touchesPoolAccount: false, ...fields })).toBe(line)
+  })
+
+  it('names exactly the five rail programs, each after its rail', () => {
+    const named = Object.values(RAIL_META).flatMap(({ name, programs }) => programs.map((program) => [program, name] as const))
+    expect(new Map(named)).toEqual(
+      new Map<Address, string>([
+        [PRIVACY_CASH, 'Privacy Cash'],
+        [CLOAK, 'Cloak'],
+        [NIMBUS, 'Nimbus'],
+        [MAGICBLOCK_TOKEN, 'MagicBlock'],
+        [MAGICBLOCK_DELEGATION, 'MagicBlock'],
+      ]),
+    )
   })
 })

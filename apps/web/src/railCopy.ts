@@ -15,8 +15,8 @@ const CROWD = {
 }
 const PRIVACY_CASH_RELAYER =
   'The Privacy Cash relayer sees your IP and both sides: a VPN hides your IP from it, but our region rule applies to where you are, not where a VPN exits'
-const FUND_RPC = 'Wallet and private account use different RPC hosts: yes'
-const EXIT_RPC = "Exit withdrawals use a third RPC host, apart from your wallet's and private account's: yes"
+const FUND_RPC = 'Wallet and private account use different RPC providers: yes'
+const EXIT_RPC = "Exit withdrawals use a third RPC provider, apart from your wallet's and private account's: yes"
 const FUND_SPONSOR =
   "Our sponsor sees your private account's trades and your IP, never your wallet, and logs neither (IPs held in memory for rate limits only)"
 const EXIT_SPONSOR = 'Our sponsor sees your private account and your IP, never your wallet, and logs neither (IPs held in memory for rate limits only)'

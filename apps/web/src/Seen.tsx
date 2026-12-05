@@ -1,13 +1,14 @@
-import { walletLinks } from '@nameless/core'
+import { sameProvider, walletLinks } from '@nameless/core'
 import { userAccount } from '@nameless/sdk'
 import type { Address } from '@solana/kit'
 import { useState } from 'react'
 import { aliasRpc } from './chain.ts'
-import { ALIAS_RPC_URL, OWNER_RPC_URL, sameProvider } from './config.ts'
+import { ALIAS_RPC_URL, OWNER_RPC_URL } from './config.ts'
 import { errorText } from './format.ts'
 import { type History, history, linkedSignatures, poolAccountHistory, type SeenTx, summarize, verdict, walletSince, withLiquidations } from './seen.ts'
 
 const SHOWN = 20
+const SHARED_PROVIDER = sameProvider(ALIAS_RPC_URL, OWNER_RPC_URL)
 
 type View = { wallet: History; account: History; result: ReturnType<typeof verdict> }
 
@@ -17,9 +18,6 @@ export function Seen({ main, alias, ownerRpc }: { main: Address; alias: Address;
   const [busy, setBusy] = useState(false)
 
   async function look() {
-    if (sameProvider(ALIAS_RPC_URL, OWNER_RPC_URL)) {
-      return setStatus('Your wallet and private account use the same RPC provider, so this panel would hand it both histories. Use different providers.')
-    }
     setView(undefined)
     setBusy(true)
     setStatus('Reading the chain…')
@@ -55,7 +53,10 @@ export function Seen({ main, alias, ownerRpc }: { main: Address; alias: Address;
         before it, up to 300 transactions each for the address and for its USDC account. Both RPCs must keep full history:
         one that drops old transactions makes this check look more complete than it is.
       </p>
-      <button disabled={busy} onClick={() => void look()}>
+      {SHARED_PROVIDER && (
+        <p className="warn">Your wallet and private account use the same RPC provider, so this panel would hand it both histories. Use different providers.</p>
+      )}
+      <button disabled={busy || SHARED_PROVIDER} onClick={() => void look()}>
         Look
       </button>
       {view && (

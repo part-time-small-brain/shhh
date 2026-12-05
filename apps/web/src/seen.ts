@@ -1,14 +1,9 @@
 import { ata, discriminator, POOL_PROGRAM, USDC_MINT } from '@nameless/sdk'
-import { type Address, address, type createSolanaRpc, getBase58Encoder, type Signature } from '@solana/kit'
+import { RAIL_META } from '@nameless/rails/meta'
+import { type Address, type createSolanaRpc, getBase58Encoder, type Signature } from '@solana/kit'
 import { short, sol, usd } from './format.ts'
 
-const RAIL_PROGRAMS = new Map<Address, string>([
-  [address('9fhQBbumKEFuXtMBDw8AaQyAjCorLGJQiS3skWZdQyQD'), 'Privacy Cash'],
-  [address('zh1eLd6rSphLejbFfJEneUwzHRfMKxgzrgkfwA6qRkW'), 'Cloak'],
-  [address('nimBUs55CbjkNfy8UvK48DqFTY7L2mdkmZMQC9mk6LK'), 'Nimbus'],
-  [address('SPLxh1LVZzEkX99H6rqYizhytLWPZVV296zyYDPagv2'), 'MagicBlock'],
-  [address('DELeGGvXpWV2fqJUhqcF5ZSYMS4JTLjteaAMARRSaeSh'), 'MagicBlock'],
-])
+const RAIL_PROGRAMS = new Map<Address, string>(Object.values(RAIL_META).flatMap(({ name, programs }) => programs.map((program) => [program, name] as const)))
 const CAP = 300
 const BATCH = 10
 const HOUR = 3_600_000
