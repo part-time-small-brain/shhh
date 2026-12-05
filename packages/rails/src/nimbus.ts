@@ -7,6 +7,7 @@ import {
   getBase58Decoder,
   getCompiledTransactionMessageDecoder,
   getTransactionDecoder,
+  type Instruction,
   type Transaction,
 } from '@solana/kit'
 import { type Connection, PublicKey } from '@solana/web3.js'
@@ -39,6 +40,10 @@ const POOL_PROGRAM = 'nimBUs55CbjkNfy8UvK48DqFTY7L2mdkmZMQC9mk6LK'
 const USER_REGISTRY = 'user69YjhU8d8noiQy9H3zsPnSiT38DK8qZfmrWSLjL'
 const TOKEN_PROGRAM = 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA'
 const ATA_PROGRAM = 'ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL'
+const SYSTEM_PROGRAM = '11111111111111111111111111111111'
+const CREATE_IDEMPOTENT = 1
+const TRANSFER_CHECKED = 12
+const TRANSFER_CHECKED_BYTES = 10
 const STEPS = {
   registration: { programs: [USER_REGISTRY, POOL_PROGRAM], poolTag: 0 },
   deposit: { programs: [ATA_PROGRAM, TOKEN_PROGRAM, POOL_PROGRAM], poolTag: 24 },
@@ -55,6 +60,7 @@ const UNPOSTED = ['start', 'synced', 'prepared']
 
 type Sign = (wire: Uint8Array) => Promise<Uint8Array>
 type Step = keyof typeof STEPS
+type Funding = { owner: Address; ownerUsdc: Address; platform: Address; platformUsdc: Address; amount: bigint }
 
 export function nimbus({ gatewayToken, assetsBaseUrl }: { gatewayToken: string | undefined; assetsBaseUrl: string }): RailAdapter {
   return {
@@ -94,6 +100,7 @@ export function nimbus({ gatewayToken, assetsBaseUrl }: { gatewayToken: string |
           session(connections.recipient.rpcEndpoint, {}),
         ]),
       )
+      const platformUsdc = (await walletLinks(ownerSession.platformWallet))[1]!
 
       let queue: Promise<unknown> = Promise.resolve()
       function serial<T>(call: () => Promise<T>): Promise<T> {
@@ -120,13 +127,14 @@ export function nimbus({ gatewayToken, assetsBaseUrl }: { gatewayToken: string |
         }
       }
 
-      const guarded = async (wire: Uint8Array, step: Step) => {
+      const guarded = async (wire: Uint8Array, step: Step, amount = 0n) => {
         const { messageBytes, lastValidBlockHeight } = await beforeSending(async () => {
           const { messageBytes, signatures } = getTransactionDecoder().decode(wire)
           const message = decompileTransactionMessage(getCompiledTransactionMessageDecoder().decode(messageBytes))
           const { programs, poolTag } = STEPS[step]
           if (message.version !== 1) throw new RailError('failed', `the owner only signs a version 1 Nimbus ${step}`)
           if (message.feePayer.address !== owner.address) throw new RailError('failed', `the owner must pay for its own Nimbus ${step}`)
+          if (message.config?.priorityFeeLamports) throw new RailError('failed', `the owner pays no priority fee on a Nimbus ${step}`)
           if (Object.keys(signatures).sort().join() !== [owner.address, ownerSession.platformWallet].sort().join()) {
             throw new RailError('failed', `a Nimbus ${step} is signed by the owner and its Nimbus platform wallet only`)
           }
@@ -139,6 +147,7 @@ export function nimbus({ gatewayToken, assetsBaseUrl }: { gatewayToken: string |
           const lastValidBlockHeight = 'blockhash' in message.lifetimeConstraint ? blockhashes.get(message.lifetimeConstraint.blockhash) : undefined
           if (lastValidBlockHeight === undefined) throw new RailError('failed', 'the transaction uses a blockhash the adapter did not fetch')
           assertUnlinked({ messageBytes } as unknown as Transaction, linked)
+          assertFundsPlatformWallet(message.instructions, { owner: owner.address, ownerUsdc: ownerLinks[1]!, platform: ownerSession.platformWallet, platformUsdc, amount })
           return { messageBytes, lastValidBlockHeight }
         })
         const signed = await signWire(wire)
@@ -203,7 +212,7 @@ export function nimbus({ gatewayToken, assetsBaseUrl }: { gatewayToken: string |
               const result = await signing(
                 async (wire) => {
                   if (tx) throw new RailError('failed', 'Nimbus asked the owner to sign a second deposit transaction')
-                  const signed = await guarded(wire, 'deposit')
+                  const signed = await guarded(wire, 'deposit', amount)
                   await beforeSending(() => onSigned({ signature: signed.signature, lastValidBlockHeight: signed.lastValidBlockHeight }))
                   tx = signed.signature
                   return signed.wire
@@ -248,6 +257,24 @@ export function nimbus({ gatewayToken, assetsBaseUrl }: { gatewayToken: string |
     },
   }
 }
+
+function assertFundsPlatformWallet(instructions: readonly Instruction[], { owner, ownerUsdc, platform, platformUsdc, amount }: Funding) {
+  const creates = instructions.filter((instruction) => instruction.programAddress === ATA_PROGRAM)
+  const transfers = instructions.filter((instruction) => instruction.programAddress === TOKEN_PROGRAM)
+  const createsPlatformUsdc = (create: Instruction) =>
+    sameBytes(new Uint8Array(create.data ?? []), new Uint8Array([CREATE_IDEMPOTENT])) &&
+    accountsOf(create) === [owner, platformUsdc, platform, USDC, SYSTEM_PROGRAM, TOKEN_PROGRAM].join()
+  const fundsPlatformUsdc = ({ data = new Uint8Array(), ...transfer }: Instruction) =>
+    data.length === TRANSFER_CHECKED_BYTES &&
+    data[0] === TRANSFER_CHECKED &&
+    new DataView(data.buffer, data.byteOffset).getBigUint64(1, true) <= amount &&
+    accountsOf(transfer) === [ownerUsdc, USDC, platformUsdc, owner].join()
+  if (creates.length > 1 || transfers.length > 1 || !creates.every(createsPlatformUsdc) || !transfers.every(fundsPlatformUsdc)) {
+    throw new RailError('failed', `a Nimbus deposit only creates its platform wallet's USDC account and moves at most ${amount} USDC base units into it from the owner's`)
+  }
+}
+
+const accountsOf = (instruction: Pick<Instruction, 'accounts'>) => (instruction.accounts ?? []).map((account) => account.address).join()
 
 function deposited(result: DepositResult, tx: string | undefined): string {
   if (result.kind !== 'submitted' || !tx) throw new RailError(tx ? 'unknown' : 'failed', `the Nimbus deposit ended ${result.kind}`, tx)

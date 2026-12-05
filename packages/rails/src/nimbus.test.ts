@@ -14,6 +14,7 @@ import {
   type KeyPairSigner,
   partiallySignTransaction,
   pipe,
+  setTransactionMessageConfig,
   setTransactionMessageFeePayer,
   setTransactionMessageLifetimeUsingBlockhash,
   signBytes,
@@ -93,6 +94,7 @@ const POOL = address('nimBUs55CbjkNfy8UvK48DqFTY7L2mdkmZMQC9mk6LK')
 const USER_REGISTRY = address('user69YjhU8d8noiQy9H3zsPnSiT38DK8qZfmrWSLjL')
 const TOKEN_PROGRAM = address('TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA')
 const ATA_PROGRAM = address('ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL')
+const SYSTEM_PROGRAM = address('11111111111111111111111111111111')
 const PROCESS = [24, 0, 0]
 const REGISTER = [0, 0, 0]
 const FEE_POLICY = '4JXa6asEd1JeV8VND5BooKNz2j4zXJJVjLtRGhCLiJ4X'
@@ -106,6 +108,8 @@ const deny = () => new sdk.FlowError('committee-mismatched', 'the screener did n
 
 describe('nimbus adapter', () => {
   let mainKey: KeyPairSigner
+  let mainUsdc: Address
+  let platformUsdc: Address
   const alias = key()
   const platform = key()
   let messages: Uint8Array[]
@@ -157,8 +161,9 @@ describe('nimbus adapter', () => {
   const open = (plan = 'p1') => adapter.open(owner, options({ plan }))
   const ownerSession = () => sdk.sessions.find((s) => s.sdk.settings.endpoints.rpc === ownerRpc.rpcEndpoint)!
 
-  type Ix = { program?: Address; data?: number[]; touches?: Address[]; signers?: Address[] }
-  const nimbusTx = (blockhash: Blockhash, instructions: Ix[], { version = 1, payer = mainKey.address }: { version?: 0 | 1; payer?: Address } = {}) =>
+  type Ix = { program?: Address; data?: number[]; accounts?: Address[]; touches?: Address[]; signers?: Address[] }
+  type TxOptions = { version?: 0 | 1; payer?: Address; priorityFee?: bigint }
+  const nimbusTx = (blockhash: Blockhash, instructions: Ix[], { version = 1, payer = mainKey.address, priorityFee }: TxOptions = {}) =>
     new Uint8Array(
       getTransactionEncoder().encode(
         compileTransaction(
@@ -166,12 +171,13 @@ describe('nimbus adapter', () => {
             createTransactionMessage({ version: version as 1 }),
             (m) => setTransactionMessageFeePayer(payer, m),
             (m) => setTransactionMessageLifetimeUsingBlockhash({ blockhash, lastValidBlockHeight: 0n }, m),
+            (m) => (priorityFee === undefined ? m : setTransactionMessageConfig({ priorityFeeLamports: priorityFee }, m)),
             (m) =>
               appendTransactionMessageInstructions(
-                instructions.map(({ program = POOL, data = PROCESS, touches = [], signers = [platform] }) => ({
+                instructions.map(({ program = POOL, data = PROCESS, accounts = [mainKey.address], touches = [], signers = [platform] }) => ({
                   programAddress: program,
                   accounts: [
-                    { address: mainKey.address, role: AccountRole.WRITABLE_SIGNER },
+                    ...accounts.map((account) => ({ address: account, role: AccountRole.READONLY })),
                     ...signers.map((signer) => ({ address: signer, role: AccountRole.READONLY_SIGNER })),
                     ...touches.map((touched) => ({ address: touched, role: AccountRole.WRITABLE })),
                   ],
@@ -183,11 +189,21 @@ describe('nimbus adapter', () => {
         ),
       ),
     )
-  const funding: Ix[] = [
-    { program: ATA_PROGRAM, data: [1], signers: [] },
-    { program: TOKEN_PROGRAM, data: [12], signers: [] },
-  ]
-  const depositTx = (blockhash: Blockhash, pool: Ix = {}) => nimbusTx(blockhash, [...funding, pool])
+  const createUsdcAccount = (account = platformUsdc, wallet = platform): Ix => ({
+    program: ATA_PROGRAM,
+    data: [1],
+    accounts: [mainKey.address, account, wallet, address(USDC), SYSTEM_PROGRAM, TOKEN_PROGRAM],
+    signers: [],
+  })
+  const transfer = (amount: bigint, { from = mainUsdc, to = platformUsdc, mint = address(USDC) as Address, tag = 12 } = {}): Ix => {
+    const data = new Uint8Array(10)
+    new DataView(data.buffer).setBigUint64(1, amount, true)
+    data[0] = tag
+    data[9] = 6
+    return { program: TOKEN_PROGRAM, data: [...data], accounts: [from, mint, to, mainKey.address], signers: [] }
+  }
+  const funding = () => [createUsdcAccount(), transfer(10n * UNIT)]
+  const depositTx = (blockhash: Blockhash, pool: Ix = {}) => nimbusTx(blockhash, [...funding(), pool])
   const registrationTx = (blockhash: Blockhash) => nimbusTx(blockhash, [{ program: USER_REGISTRY }, { data: REGISTER }])
   const sdkSigns = async ({ session }: Context, build: (blockhash: Blockhash) => Uint8Array = (b) => depositTx(b)) => {
     const response = await session.sdk.platform.fetch(session.sdk.settings.endpoints.rpc, {
@@ -208,6 +224,8 @@ describe('nimbus adapter', () => {
 
   beforeAll(async () => {
     mainKey = await createKeyPairSignerFromPrivateKeyBytes(new Uint8Array(32).fill(5))
+    mainUsdc = (await walletLinks(mainKey.address))[1]!
+    platformUsdc = (await walletLinks(platform))[1]!
   })
 
   beforeEach(() => {
@@ -353,12 +371,33 @@ describe('nimbus adapter', () => {
     })
 
     it('refuses a deposit that does not call the Nimbus pool', async () => {
-      await refusedUnsigned((b) => nimbusTx(b, [funding[0]!, { ...funding[1], signers: [platform] }]), 'Nimbus pool')
+      await refusedUnsigned((b) => nimbusTx(b, [createUsdcAccount(), { ...transfer(10n * UNIT), signers: [platform] }]), 'Nimbus pool')
     })
 
     it('refuses a deposit that also calls a program Nimbus deposits never need', async () => {
-      const system = address('11111111111111111111111111111111')
-      await refusedUnsigned((b) => nimbusTx(b, [...funding, { program: system, signers: [] }, {}]), system)
+      await refusedUnsigned((b) => nimbusTx(b, [...funding(), { program: SYSTEM_PROGRAM, signers: [] }, {}]), SYSTEM_PROGRAM)
+    })
+
+    it.each([
+      ["from a token account other than the owner's USDC account", () => [createUsdcAccount(), transfer(10n * UNIT, { from: key() })]],
+      ["into an account other than the platform wallet's USDC account", () => [createUsdcAccount(), transfer(10n * UNIT, { to: key() })]],
+      ['of another mint', () => [createUsdcAccount(), transfer(10n * UNIT, { mint: key() })]],
+      ['beyond the deposit', () => [createUsdcAccount(), transfer(10n * UNIT + 1n)]],
+      ['in two transfers that add up to more than the deposit', () => [createUsdcAccount(), transfer(10n * UNIT), transfer(10n * UNIT)]],
+      ['through another token instruction (Approve)', () => [createUsdcAccount(), transfer(10n * UNIT, { tag: 4 })]],
+      ["after creating a token account other than the platform wallet's USDC account", () => [createUsdcAccount(mainUsdc, mainKey.address), transfer(10n * UNIT)]],
+    ])("refuses a deposit that moves the owner's USDC %s", async (_, funding) => {
+      await refusedUnsigned((b) => nimbusTx(b, [...funding(), {}]), "platform wallet's USDC account")
+    })
+
+    it("signs a deposit that only tops up what the platform wallet's existing USDC account lacks", async () => {
+      sdkDeposits((b) => nimbusTx(b, [transfer(4n * UNIT), {}]))
+      const tx = await (await open()).deposit(10n * UNIT, onSigned)
+      expect(sdk.sent).toEqual([tx])
+    })
+
+    it('refuses a deposit that pays a priority fee, which the SOL kept for it does not cover', async () => {
+      await refusedUnsigned((b) => nimbusTx(b, [...funding(), {}], { priorityFee: 5_000n }), 'priority fee')
     })
 
     it.each([
@@ -370,16 +409,16 @@ describe('nimbus adapter', () => {
     })
 
     it('refuses a deposit someone else pays for', async () => {
-      await refusedUnsigned((b) => nimbusTx(b, [...funding, {}], { payer: platform }), 'pay for its own')
+      await refusedUnsigned((b) => nimbusTx(b, [...funding(), {}], { payer: platform }), 'pay for its own')
     })
 
     it('refuses a version 0 deposit, which could load accounts through a lookup table', async () => {
-      await refusedUnsigned((b) => nimbusTx(b, [...funding, {}], { version: 0 }), 'version 1')
+      await refusedUnsigned((b) => nimbusTx(b, [...funding(), {}], { version: 0 }), 'version 1')
     })
 
     it('refuses a registration handed over as the deposit, so the platform wallet co-signs only the step being run', async () => {
       await refusedUnsigned(registrationTx, USER_REGISTRY)
-      await refusedUnsigned((b) => nimbusTx(b, [...funding, { data: REGISTER }]), "pool's deposit instruction")
+      await refusedUnsigned((b) => nimbusTx(b, [...funding(), { data: REGISTER }]), "pool's deposit instruction")
     })
 
     it('refuses a deposit handed over as the registration', async () => {
