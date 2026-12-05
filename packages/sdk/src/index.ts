@@ -18,5 +18,6 @@ export const POOL_ERRORS = {
 
 export * from './accounts.ts'
 export * from './instructions.ts'
+export * from './market.ts'
 export * from './phoenix.ts'
 export * from './transaction.ts'
