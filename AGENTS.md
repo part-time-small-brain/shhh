@@ -17,9 +17,9 @@ Each folder has a README saying what goes there. Pool instructions return `Inval
 | `programs/pool` | Pool program: UserAccount per alias, margin, fees, funding, liquidation, insurance, Phoenix CPI | Rust, Pinocchio 0.9.3, `phoenix-rise` 0.15.0 |
 | `testdata/` | Cross-language vectors (PDAs, encodings, margin cases). Rust and TS both test against them | JSON |
 | `packages/sdk` | Pool PDAs, instruction builders, account decoders, error codes, Phoenix account snapshot, v1 transaction policy | TypeScript |
-| `packages/core` | Alias derivation, tx guard, privacy level planner, privacy score | TypeScript |
+| `packages/core` | Alias derivation, tx guard, privacy level planner, privacy score, OFAC address check | TypeScript |
 | `packages/rails` | One adapter per privacy rail behind `RailAdapter` | TypeScript |
-| `apps/server` | Kora sponsor, liquidation bot, cached crowd sizes, screening, geofence, Helius integrations | TypeScript, Node |
+| `apps/server` | Kora sponsor, liquidation bot, cached crowd sizes, geofence, Helius integrations | TypeScript, Node |
 | `apps/web` | Trading app | TypeScript, React, Vite |
 | `deploy` | Docker Compose stack: Caddy behind a Cloudflare tunnel, server, Kora on a private network, secrets from Infisical | Docker |
 | `scripts` | Ops CLIs: admin (init incl. SOL/BTC markets, fee, caps, pause, insurance, fee claims) and one-alias user flow for smoke tests | TypeScript, Node |
@@ -103,7 +103,7 @@ Then get a fresh-context review of the whole package with the same questions. Fi
 - Never push to `main`, and never force-push. Work on a branch in its own worktree (`.worktrees/<name>`), commit with Conventional Commits, and open a PR to `main` (`--assignee @me`). Merge only after a fresh-context review, and only when a maintainer merges or says an agent may.
 - Never create remotes or change repo settings. A human does that.
 - Never sign transactions, spend funds or deploy. Program tests run in LiteSVM; the rails have no devnet, so rail checks and every mainnet step are run by a human from the exact command the agent prepares.
-- No secrets in the repo. Keys (DFlow, Helius, Kora signer, Range) come from env vars. Never read `.env*` files.
+- No secrets in the repo. Keys (DFlow, Helius, Kora signer) come from env vars. Never read `.env*` files.
 
 ## Before you say "done"
 

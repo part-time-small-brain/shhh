@@ -22,6 +22,11 @@ describe('exit destination', () => {
     }
   })
 
+  it("refuses a destination on OFAC's sanctions list even when nothing in the session links it", async () => {
+    const sanctioned = address('FuCC7GoYwt5TsNTjWL23Xx9UKCvC18chjMEFPL3vJDCC')
+    expect(await exitRefusal(sanctioned, { main, alias, seen: [] })).toContain("OFAC's sanctions list")
+  })
+
   it('allows a fresh wallet and works without a known funder', async () => {
     expect(await exitRefusal(fresh, links)).toBeUndefined()
     expect(await exitRefusal(funder, { main, alias, seen: [] })).toBeUndefined()

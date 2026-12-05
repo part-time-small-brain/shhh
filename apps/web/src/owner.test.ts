@@ -1,52 +1,8 @@
 import { address } from '@solana/kit'
-import { afterEach, describe, expect, it, vi } from 'vitest'
-
-const config = vi.hoisted(() => ({
-  SERVER_URL: 'https://api.nameless.example',
-  SCREEN_URL: 'https://screen.other.example' as string | undefined,
-  sameProvider: (a: string, b: string) => new URL(a).hostname.split('.').slice(-2).join('.') === new URL(b).hostname.split('.').slice(-2).join('.'),
-}))
-vi.mock('./config.ts', () => config)
-const { earliestFunder, screenWallet } = await import('./owner.ts')
+import { describe, expect, it, vi } from 'vitest'
+import { checkConnect, earliestFunder } from './owner.ts'
 
 const MAIN = address('97rSMQUukMDjA7PYErccyx7ZxbHvSDaeXp2ig5BwSrTf')
-const answer = (status: number, body: string) => vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(body, { status }))
-
-describe('screenWallet', () => {
-  afterEach(() => vi.restoreAllMocks())
-
-  it('sends the wallet in a POST body, never the URL, and lets a clear wallet through', async () => {
-    const fetch = answer(200, '{"verdict":"clear"}')
-    expect(await screenWallet(MAIN)).toBeUndefined()
-    const [url, init] = fetch.mock.calls[0]!
-    expect(String(url)).toBe('https://screen.other.example/screen')
-    expect(init?.method).toBe('POST')
-    expect(JSON.parse(String(init?.body))).toEqual({ address: MAIN })
-  })
-
-  it.each([
-    [undefined, 'not configured'],
-    ['https://screen.nameless.example', 'its own server'],
-  ])('refuses without asking when the screening server is %j', async (url, refusal) => {
-    const fetch = vi.spyOn(globalThis, 'fetch')
-    config.SCREEN_URL = url
-    expect(await screenWallet(MAIN)).toContain(refusal)
-    expect(fetch).not.toHaveBeenCalled()
-    config.SCREEN_URL = 'https://screen.other.example'
-  })
-
-  it.each([
-    [200, '{"verdict":"blocked"}', 'failed sanctions screening'],
-    [200, '{"verdict":"unknown"}', 'could not confirm'],
-    [503, '{"error":"sanctions screening is not configured"}', 'could not confirm'],
-    [200, '<html>', 'could not confirm'],
-    [451, '{"error":"not available in your region"}', 'not available in your region'],
-  ])('refuses on HTTP %i %s', async (status, body, refusal) => {
-    answer(status, body)
-    expect(await screenWallet(MAIN)).toContain(refusal)
-  })
-})
-
 const funder = address('CFupopDymBDnia6zh8vRxY6oKJp8WPaKahv4ooFebyEw')
 const later = address('9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM')
 
@@ -81,5 +37,26 @@ describe('earliestFunder', () => {
   it('fails instead of guessing when the RPC errors or lost the transaction', async () => {
     await expect(earliestFunder(fakeRpc(['oldest'], { oldest: funder }, true), MAIN)).rejects.toThrow('rate limited')
     await expect(earliestFunder(fakeRpc(['oldest'], { oldest: null }), MAIN)).rejects.toThrow('no transaction oldest')
+  })
+})
+
+describe('checkConnect', () => {
+  const listed = address('42RLPACwZPx3vYYmxSueqsogfynBDqXK298EDsNoyoHi')
+
+  it('refuses a listed wallet or shared account before asking the RPC anything', async () => {
+    for (const wallet of [{ address: listed, accounts: [] }, { address: MAIN, accounts: [later, listed] }]) {
+      const rpc = fakeRpc(['oldest'], { oldest: funder })
+      await expect(checkConnect(rpc, wallet)).rejects.toThrow("OFAC's sanctions list")
+      expect(rpc.getSignaturesForAddress).not.toHaveBeenCalled()
+    }
+  })
+
+  it('refuses a wallet funded by a listed address, and refuses when the funder cannot be looked up', async () => {
+    await expect(checkConnect(fakeRpc(['oldest'], { oldest: listed }), { address: MAIN, accounts: [] })).rejects.toThrow("OFAC's sanctions list")
+    await expect(checkConnect(fakeRpc(['oldest'], { oldest: funder }, true), { address: MAIN, accounts: [] })).rejects.toThrow("can't finish")
+  })
+
+  it('returns the funder for a clean wallet', async () => {
+    expect(await checkConnect(fakeRpc(['oldest'], { oldest: funder }), { address: MAIN, accounts: [later] })).toBe(funder)
   })
 })
