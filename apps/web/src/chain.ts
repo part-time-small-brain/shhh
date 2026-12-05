@@ -135,7 +135,7 @@ export async function assertFreshExit(wallet: Address, main: MainWallet, funder:
     main: main.address,
     alias,
     mainFunder: funder.found,
-    seen: [...main.accounts, (await sponsorSigner()).address],
+    seen: [...main.accounts, ...(await sponsorIfRunning())],
   })
   if (refusal) throw new Error(`refused: ${refusal}. Exit to a fresh wallet that never touched your main wallet.`)
 }
@@ -163,6 +163,12 @@ function sponsor(): Promise<Address> {
       throw error
     })
   return feePayer
+}
+
+// a server without the sponsor answers 404: then there is no sponsor address to keep out
+async function sponsorIfRunning(): Promise<Address[]> {
+  const response = await fetch(`${SERVER_URL}/sponsor`)
+  return response.status === 404 ? [] : [await sponsor()]
 }
 
 export async function sponsorSigner() {

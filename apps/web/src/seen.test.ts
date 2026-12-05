@@ -175,6 +175,18 @@ describe('what the chain sees', () => {
     expect(withLiquidations(own, { ...poolAccount, complete: false }, ALIAS).complete).toBe(false)
   })
 
+  it('never calls dust or a failed transaction on the pool account a liquidation', async () => {
+    const POOL_ACCOUNT = address('7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU')
+    const SYSTEM = address('11111111111111111111111111111111')
+    const dust: Fake = { sig: 'dust', keys: [RELAYER, POOL_ACCOUNT, SYSTEM], program: SYSTEM, at: 3_000 }
+    const failed: Fake = { sig: 'failed', keys: [RELAYER, POOL_ACCOUNT, POOL_PROGRAM], program: POOL_PROGRAM, at: 2_000, failed: true }
+    const account = withLiquidations(clean, await history(rpcWith(POOL_ACCOUNT, [dust, failed]), POOL_ACCOUNT), ALIAS)
+    expect(account.txs.map((tx) => summarize(tx))).toEqual([
+      'Other transaction touching its nameless pool account',
+      'Failed transaction by another account touching its nameless pool account',
+    ])
+  })
+
   it('never shows green when a transaction could not be read', async () => {
     const account = await history(rpcWith(ALIAS, [{ keys: [ALIAS], program: POOL_PROGRAM, missing: true }]), ALIAS)
     expect(account.unreadable).toBe(1)
@@ -207,6 +219,6 @@ describe('what the chain sees', () => {
     ['a pool withdrawal', { programs: [POOL_PROGRAM], usdc: 380_000_000n }, 'Withdrew $380.00 from the nameless pool'],
     ['a trade', { programs: [POOL_PROGRAM] }, 'Traded or updated its nameless pool account'],
   ])('describes %s in the direction the chain shows', (_, fields, line) => {
-    expect(summarize({ signature: 's', at: 0, keys: [], owners: [], programs: [], usdc: 0n, lamports: 0n, paidOut: undefined, failed: false, liquidation: false, ...fields })).toBe(line)
+    expect(summarize({ signature: 's', at: 0, keys: [], owners: [], programs: [], usdc: 0n, lamports: 0n, paidOut: undefined, failed: false, liquidation: false, touchesPoolAccount: false, ...fields })).toBe(line)
   })
 })

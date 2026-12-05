@@ -18,6 +18,7 @@ export type SeenTx = {
   paidOut: { to: Address; usdc: bigint } | undefined
   failed: boolean
   liquidation: boolean
+  touchesPoolAccount: boolean
 }
 
 export type History = { txs: SeenTx[]; complete: boolean; unreadable: number }
@@ -25,8 +26,9 @@ export type History = { txs: SeenTx[]; complete: boolean; unreadable: number }
 const size = (value: bigint) => (value < 0n ? -value : value)
 
 export function summarize(tx: SeenTx): string {
-  if (tx.failed) return 'Failed transaction: only its fee was paid'
+  if (tx.failed) return tx.touchesPoolAccount ? 'Failed transaction by another account touching its nameless pool account' : 'Failed transaction: only its fee was paid'
   if (tx.liquidation) return 'Liquidated: another account closed its nameless pool position'
+  if (tx.touchesPoolAccount) return 'Other transaction touching its nameless pool account'
   const moved = tx.usdc !== 0n ? usd(size(tx.usdc)) : tx.lamports !== 0n ? sol(size(tx.lamports)) : undefined
   const out = tx.usdc !== 0n ? tx.usdc < 0n : tx.lamports < 0n
   if (tx.programs.includes(PRIVACY_CASH)) {
@@ -46,10 +48,12 @@ export function touching(txs: readonly SeenTx[], others: readonly Address[]): Se
   return txs.filter((tx) => [...tx.keys, ...tx.owners].some((key) => others.includes(key)))
 }
 
-// the pool's only instruction that takes another user's account without that user signing is liquidate
+// liquidate is the only pool instruction that takes another user's account without that user in the transaction
 export function withLiquidations(own: History, poolAccount: History, alias: Address): History {
   const seen = new Set(own.txs.map((tx) => tx.signature))
-  const liquidations = poolAccount.txs.filter((tx) => !seen.has(tx.signature) && !tx.keys.includes(alias)).map((tx) => ({ ...tx, liquidation: true }))
+  const liquidations = poolAccount.txs
+    .filter((tx) => !seen.has(tx.signature) && !tx.keys.includes(alias))
+    .map((tx) => (tx.programs.includes(POOL_PROGRAM) && !tx.failed ? { ...tx, liquidation: true } : { ...tx, touchesPoolAccount: true }))
   return {
     txs: [...own.txs, ...liquidations].sort((a, b) => (b.at ?? 0) - (a.at ?? 0)),
     complete: own.complete && poolAccount.complete,
@@ -146,5 +150,6 @@ function read(signature: string, owner: Address, tx: Loaded): SeenTx {
     paidOut,
     failed: meta.err !== null,
     liquidation: false,
+    touchesPoolAccount: false,
   }
 }
