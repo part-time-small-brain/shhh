@@ -12,7 +12,7 @@ const SCREENS_PER_MINUTE = 10
 export type Env = Record<string, string | undefined>
 export type Deps = {
   sponsor: () => (Pick<ReturnType<typeof sponsorService>, 'send'> & { feePayer: Address }) | undefined
-  crowd: Pick<ReturnType<typeof crowdTracker>, 'deposits'> | undefined
+  crowds: Record<string, Pick<ReturnType<typeof crowdTracker>, 'deposits'>> | undefined
   phoenix: () => Promise<PhoenixAccounts>
   screen: typeof screen
 }
@@ -77,11 +77,14 @@ export function handler(env: Env, deps: Deps) {
         return json(400, { error: 'send { address }' })
       }
     }
-    if (req.url === '/crowd' && req.method === 'GET') {
-      if (!deps.crowd) return json(404, { error: 'not found' })
+    const [path, query] = (req.url ?? '').split('?')
+    if (path === '/crowd' && req.method === 'GET') {
+      const rail = new URLSearchParams(query).get('rail') ?? 'privacy-cash'
+      const crowd = deps.crowds && Object.hasOwn(deps.crowds, rail) ? deps.crowds[rail] : undefined
+      if (!crowd) return json(404, { error: 'not found' })
       return json(200, {
         windowMs: CROWD_WINDOW_MS,
-        deposits: deps.crowd.deposits().map(({ amount, at }) => [amount.toString(), at]),
+        deposits: crowd.deposits().map(({ amount, at }) => [amount.toString(), at]),
       })
     }
     if (req.url === '/phoenix' && req.method === 'GET') {

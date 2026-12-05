@@ -17,7 +17,7 @@ afterEach(() => servers.splice(0).forEach((server) => server.close()))
 function deps(): Deps {
   return {
     sponsor: () => ({ feePayer: FEE_PAYER, send: async () => ({ status: 200, body: { signature: 'sig' } }) }),
-    crowd: { deposits: () => [{ amount: 5n, at: 1 }] },
+    crowds: { 'privacy-cash': { deposits: () => [{ amount: 5n, at: 1 }] }, cloak: { deposits: () => [{ amount: 7n, at: 2 }] } },
     phoenix: async () => ({}) as PhoenixAccounts,
     screen: vi.fn(async () => 'clear' as const),
   }
@@ -65,6 +65,15 @@ describe('handler', () => {
       expect(response.headers.get('access-control-allow-origin')).toBe('https://app.example')
     }
     expect((await request(path, 'DE', { method, body })).status).toBe(200)
+  })
+
+  it("serves each rail's crowd, Privacy Cash's when no rail is named, and 404 for a rail it does not follow", async () => {
+    const request = await serve(GEOFENCED)
+    expect(await (await request('/crowd', 'DE')).json()).toMatchObject({ deposits: [['5', 1]] })
+    expect(await (await request('/crowd?rail=privacy-cash', 'DE')).json()).toMatchObject({ deposits: [['5', 1]] })
+    expect(await (await request('/crowd?rail=cloak', 'DE')).json()).toMatchObject({ deposits: [['7', 2]] })
+    expect((await request('/crowd?rail=umbra', 'DE')).status).toBe(404)
+    expect((await request('/crowd?rail=constructor', 'DE')).status).toBe(404)
   })
 
   it('geofences /screen before calling Range', async () => {

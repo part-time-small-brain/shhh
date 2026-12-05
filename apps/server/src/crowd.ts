@@ -2,6 +2,7 @@ import type { Address, Signature } from '@solana/kit'
 import type { Clients } from './chain.ts'
 
 export const PRIVACY_CASH_USDC_VAULT = 'Eedj2sjSCa4D7gYbbcJ1fZRUtP2gNn9QBF8LUhy1HkvJ' as Address
+export const CLOAK_USDC_VAULT = '9rgTvN6BYFcaYLKYA2XqKuTiKQ24wgenLg6HWdF4kuA1' as Address
 export const CROWD_WINDOW_MS = 7 * 24 * 3_600_000
 const PAGE = 1_000
 const PARALLEL = 2
@@ -34,7 +35,7 @@ export function vaultDeposit(transaction: ParsedTransaction, vault: Address): bi
   return delta > 0n ? delta : undefined
 }
 
-export function crowdTracker({ rpc }: Clients, vault = PRIVACY_CASH_USDC_VAULT) {
+export function crowdTracker({ rpc }: Clients, vault: Address) {
   const seen = new Map<Signature, { amount: bigint | undefined; at: number }>()
 
   async function refresh(now = Date.now()) {
