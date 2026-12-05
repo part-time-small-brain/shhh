@@ -25,6 +25,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm -r typecheck
       - run: pnpm -r test
+      - run: pnpm --filter @nameless/web build
 
   rust:
     runs-on: ubuntu-latest
