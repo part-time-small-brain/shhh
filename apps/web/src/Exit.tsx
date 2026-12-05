@@ -5,13 +5,13 @@ import { address, isAddress } from '@solana/kit'
 import { Connection, PublicKey } from '@solana/web3.js'
 import { useEffect, useState } from 'react'
 import { assertFreshExit } from './chain.ts'
-import { ALIAS_RPC_URL, EXIT_RPC_URL, KEY_BASE_PATH, ORIGIN, OWNER_RPC_URL, sameProvider } from './config.ts'
+import { ALIAS_RPC_URL, EXIT_RPC_URL, KEY_BASE_PATH, NIMBUS_GATEWAY_TOKEN, ORIGIN, OWNER_RPC_URL, sameProvider } from './config.ts'
 import { parseAmount, sol, usd } from './format.ts'
 import { GAS, gasChunks, gasDeposit } from './gas.ts'
 import type { Funder } from './owner.ts'
 import { PlanList } from './PlanList.tsx'
 import { PlanPreview } from './PlanPreview.tsx'
-import { answerWithin, type Checked, checkedFor, EXIT_RAILS, type ExitRail, refreshEvery, relayerCreatesAccount } from './plans.ts'
+import { answerWithin, type Checked, checkedFor, type ExitRail, exitRails, refreshEvery, relayerCreatesAccount } from './plans.ts'
 import { aliasRailOwner, mainRailOwner } from './railOwners.ts'
 import { RAILS } from './rails.ts'
 import { LEVELS, message, usePlans, walletBalances } from './usePlans.ts'
@@ -38,7 +38,17 @@ const CHECKLISTS: Record<ExitRail, string[]> = {
     "Each withdrawal asks Cloak for a screening quote naming your private account and the fresh wallet, so Cloak's screening provider (likely Range, an analytics firm) gets both. The quote goes on-chain with a field we couldn't decode: whether it reveals your private account is unchecked until our first mainnet run",
     ...SPONSOR,
   ],
+  nimbus: [
+    "Proof made in this browser: yes, with Nimbus's prover served from this site and its proving keys from assets.api-v2.umbraprivacy.com, all checked against hashes pinned in the Nimbus SDK; Umbra's asset host sees your IP when they load",
+    "Exit withdrawals use a third RPC host, apart from your wallet's and private account's: yes",
+    "Registering is public: your private account's first Nimbus exit registers it with Nimbus, which marks it on-chain as a Nimbus user and ties it to its Nimbus platform wallet for good. One Nimbus account per private account: every Nimbus exit plan shares its balance",
+    "Private from the public, not from Nimbus: its context service gets your private account's Nimbus identity and, with each withdrawal, the fresh wallet's USDC account and amount; its three guardian nodes each get a share of every transaction's viewing key; its screener (CipherOwl and OFAC) checks your private account and the fresh wallet; its relayer sees every withdrawal. So Nimbus knows private account → fresh wallet, and its services see your IP",
+    "Your private account pays its own Nimbus fees and must hold about 0.003 SOL for its first exit (registration, deposit, rent for its platform wallet's USDC account, and a minimum the Nimbus SDK keeps back). That SOL comes from your wallet through Privacy Cash in the SOL step, which can itself link the two",
+    "Nimbus's crowd is small (about $150k to $230k in the pool and some 76 transactions a day in early December 2026): timing and amounts narrow you down more than on Privacy Cash",
+    ...SPONSOR,
+  ],
 }
+const EXIT_RAILS = exitRails(NIMBUS_GATEWAY_TOKEN)
 
 const owner = new Connection(OWNER_RPC_URL, 'confirmed')
 const aliasRpc = new Connection(ALIAS_RPC_URL, 'confirmed')
@@ -138,11 +148,13 @@ function ExitFlow({ main, funder, alias, exitRpc }: Props & { exitRpc: Connectio
     <section>
       <h2>Exit through a privacy rail</h2>
       <p>
-        Your private account deposits USDC into Privacy Cash or Cloak, then the rail pays round amounts to a fresh wallet: no
-        direct on-chain link; amounts and timing can still narrow it, especially with Fast. Withdraw from the pool to your
-        private account first. That deposit from your private account is public. The SOL for its fee always comes through
-        Privacy Cash. Cloak does not create the fresh wallet's USDC account, so it needs one already, and Cloak itself learns
-        the link.
+        Your private account deposits USDC into a privacy rail ({EXIT_RAILS.map((id) => RAILS[id].name).join(', ')}), then it
+        pays round amounts to a fresh wallet: no direct on-chain link; amounts and timing can still narrow it, especially with Fast.
+        Withdraw from the pool to your private account first. That deposit from your private account is public. The SOL for
+        its fee always comes through Privacy Cash. Cloak does not create the fresh wallet's USDC account, so it needs one
+        already, and Cloak itself learns the link.
+        {EXIT_RAILS.includes('nimbus') &&
+          " Nimbus registers your private account on its first Nimbus exit, a public transaction, and Nimbus itself learns the link."}
       </p>
       {balances && (
         <p>
@@ -156,7 +168,7 @@ function ExitFlow({ main, funder, alias, exitRpc }: Props & { exitRpc: Connectio
           {needsGas && gas.idle && (
             <>
               <p>
-                Privacy Cash makes the depositor pay its own fee, so your private account needs a little SOL. Your wallet
+                The rails make the depositor pay its own fee, so your private account needs a little SOL. Your wallet
                 deposits 0.03 to 0.05 SOL into Privacy Cash and {sol(GAS)} arrives at your private account; the rest stays in
                 Privacy Cash under this plan.
               </p>

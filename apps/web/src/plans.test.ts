@@ -1,7 +1,7 @@
 import { MAGICBLOCK_LEVELS, type Op, planMagicBlock, type RailId } from '@nameless/rails'
 import { address } from '@solana/kit'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { answerWithin, arrivalCheck, byPlan, type Checked, checkedFor, depositShortfall, EXIT_RAILS, expectedLeft, foldedInto, fundingRails, fundingRefusal, nextStep, ownerHash, railOf, recordedRail, refreshEvery, relayerCreatesAccount, usdcAccountSetup } from './plans.ts'
+import { answerWithin, arrivalCheck, byPlan, type Checked, checkedFor, depositShortfall, exitRails, expectedLeft, foldedInto, fundingRails, fundingRefusal, nextStep, ownerHash, railOf, recordedRail, refreshEvery, relayerCreatesAccount, usdcAccountSetup } from './plans.ts'
 
 const MINUTE = 60_000
 const T = 1_765_000_000_000
@@ -150,11 +150,13 @@ describe('usdcAccountSetup and fundingRefusal', () => {
 })
 
 describe('relayerCreatesAccount', () => {
-  it('lets the relayer create the destination account only for Privacy Cash, and not while any Cloak exit plan is open', () => {
+  it('lets the relayer create the destination account for Privacy Cash and Nimbus, never while any Cloak exit plan is open', () => {
     expect(relayerCreatesAccount('privacy-cash', [])).toBe(true)
     expect(relayerCreatesAccount('privacy-cash', ['privacy-cash', undefined])).toBe(true)
     expect(relayerCreatesAccount('cloak', [])).toBe(false)
     expect(relayerCreatesAccount('privacy-cash', ['privacy-cash', 'cloak'])).toBe(false)
+    expect(relayerCreatesAccount('nimbus', ['privacy-cash'])).toBe(true)
+    expect(relayerCreatesAccount('nimbus', ['cloak'])).toBe(false)
   })
 })
 
@@ -318,9 +320,10 @@ describe('depositShortfall', () => {
 })
 
 describe('rail pickers', () => {
-  it('leaves Nimbus out of funding unless the build has a gateway token, and Nimbus and MagicBlock out of every exit', () => {
+  it('offers Nimbus for funding and exits only with a gateway token, and MagicBlock for funding only', () => {
     expect(fundingRails(undefined)).toEqual(['privacy-cash', 'cloak', 'magicblock'])
     expect(fundingRails('token')).toEqual(['privacy-cash', 'cloak', 'nimbus', 'magicblock'])
-    expect(EXIT_RAILS).toEqual(['privacy-cash', 'cloak'])
+    expect(exitRails(undefined)).toEqual(['privacy-cash', 'cloak'])
+    expect(exitRails('token')).toEqual(['privacy-cash', 'cloak', 'nimbus'])
   })
 })

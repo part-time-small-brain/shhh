@@ -36,6 +36,13 @@ import { type RailAdapter, RailError } from './rail.ts'
 
 const USDC = address('EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v')
 const POOL_PROGRAM = 'nimBUs55CbjkNfy8UvK48DqFTY7L2mdkmZMQC9mk6LK'
+const USER_REGISTRY = 'user69YjhU8d8noiQy9H3zsPnSiT38DK8qZfmrWSLjL'
+const TOKEN_PROGRAM = 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA'
+const ATA_PROGRAM = 'ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL'
+const STEPS = {
+  registration: { programs: [USER_REGISTRY, POOL_PROGRAM], poolTag: 0 },
+  deposit: { programs: [ATA_PROGRAM, TOKEN_PROGRAM, POOL_PROGRAM], poolTag: 24 },
+} as const
 const FEE_POLICY = new PublicKey('4JXa6asEd1JeV8VND5BooKNz2j4zXJJVjLtRGhCLiJ4X')
 const FEE_POLICY_BYTES = 85
 const DEPOSIT_BPS_AT = 37
@@ -47,6 +54,7 @@ const POLL_MS = 3_000
 const UNPOSTED = ['start', 'synced', 'prepared']
 
 type Sign = (wire: Uint8Array) => Promise<Uint8Array>
+type Step = keyof typeof STEPS
 
 export function nimbus({ gatewayToken, assetsBaseUrl }: { gatewayToken: string | undefined; assetsBaseUrl: string }): RailAdapter {
   return {
@@ -112,12 +120,21 @@ export function nimbus({ gatewayToken, assetsBaseUrl }: { gatewayToken: string |
         }
       }
 
-      const guarded = async (wire: Uint8Array) => {
+      const guarded = async (wire: Uint8Array, step: Step) => {
         const { messageBytes, lastValidBlockHeight } = await beforeSending(async () => {
-          const { messageBytes } = getTransactionDecoder().decode(wire)
+          const { messageBytes, signatures } = getTransactionDecoder().decode(wire)
           const message = decompileTransactionMessage(getCompiledTransactionMessageDecoder().decode(messageBytes))
-          if (!message.instructions.some((instruction) => instruction.programAddress === POOL_PROGRAM)) {
-            throw new RailError('failed', 'the owner only signs transactions that call the Nimbus pool')
+          const { programs, poolTag } = STEPS[step]
+          if (message.version !== 1) throw new RailError('failed', `the owner only signs a version 1 Nimbus ${step}`)
+          if (message.feePayer.address !== owner.address) throw new RailError('failed', `the owner must pay for its own Nimbus ${step}`)
+          if (Object.keys(signatures).sort().join() !== [owner.address, ownerSession.platformWallet].sort().join()) {
+            throw new RailError('failed', `a Nimbus ${step} is signed by the owner and its Nimbus platform wallet only`)
+          }
+          const foreign = message.instructions.find((instruction) => !(programs as readonly string[]).includes(instruction.programAddress))
+          if (foreign) throw new RailError('failed', `the Nimbus ${step} calls ${foreign.programAddress}, which it never needs`)
+          const pool = message.instructions.filter((instruction) => instruction.programAddress === POOL_PROGRAM)
+          if (pool.length !== 1 || pool[0]!.data?.[0] !== poolTag) {
+            throw new RailError('failed', `the owner only signs a Nimbus ${step} that calls the Nimbus pool's ${step} instruction once`)
           }
           const lastValidBlockHeight = 'blockhash' in message.lifetimeConstraint ? blockhashes.get(message.lifetimeConstraint.blockhash) : undefined
           if (lastValidBlockHeight === undefined) throw new RailError('failed', 'the transaction uses a blockhash the adapter did not fetch')
@@ -137,7 +154,7 @@ export function nimbus({ gatewayToken, assetsBaseUrl }: { gatewayToken: string |
       async function registered() {
         if ((await beforeSending(() => readRegistration(ownerSession))).kind === 'registered') return
         const result = await signing(
-          async (wire) => (await guarded(wire)).wire,
+          async (wire) => (await guarded(wire, 'registration')).wire,
           async () => register(await createRegistrationContext(ownerSession)),
         ).catch((error: unknown) => {
           throw refusalOf(error)
@@ -186,7 +203,7 @@ export function nimbus({ gatewayToken, assetsBaseUrl }: { gatewayToken: string |
               const result = await signing(
                 async (wire) => {
                   if (tx) throw new RailError('failed', 'Nimbus asked the owner to sign a second deposit transaction')
-                  const signed = await guarded(wire)
+                  const signed = await guarded(wire, 'deposit')
                   await beforeSending(() => onSigned({ signature: signed.signature, lastValidBlockHeight: signed.lastValidBlockHeight }))
                   tx = signed.signature
                   return signed.wire

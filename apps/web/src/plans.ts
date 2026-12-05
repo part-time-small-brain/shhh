@@ -12,11 +12,14 @@ const LAMPORTS_FOR_DEPOSIT: Record<RailId, bigint> = { 'privacy-cash': 2_000_000
 const CREATES_USDC_ACCOUNT: Record<RailId, boolean> = { 'privacy-cash': true, cloak: false, nimbus: true, magicblock: true }
 const ONE_BALANCE_PER_WALLET: Record<RailId, boolean> = { 'privacy-cash': false, cloak: false, nimbus: true, magicblock: false }
 const ARRIVAL_GRACE_MS = 24 * 3_600_000
-export const EXIT_RAILS = ['privacy-cash', 'cloak'] as const
-export type ExitRail = (typeof EXIT_RAILS)[number]
+export type ExitRail = 'privacy-cash' | 'cloak' | 'nimbus'
+
+export function exitRails(nimbusGatewayToken: string | undefined): ExitRail[] {
+  return nimbusGatewayToken ? ['privacy-cash', 'cloak', 'nimbus'] : ['privacy-cash', 'cloak']
+}
 
 export function fundingRails(nimbusGatewayToken: string | undefined): RailId[] {
-  return nimbusGatewayToken ? [...EXIT_RAILS, 'nimbus', 'magicblock'] : [...EXIT_RAILS, 'magicblock']
+  return [...exitRails(nimbusGatewayToken), 'magicblock']
 }
 
 export function byPlan(ops: readonly Op[]): Map<string, Op[]> {

@@ -3,7 +3,7 @@ import {
   AccountRole,
   type Address,
   address,
-  appendTransactionMessageInstruction,
+  appendTransactionMessageInstructions,
   type Blockhash,
   compileTransaction,
   createKeyPairSignerFromPrivateKeyBytes,
@@ -27,6 +27,7 @@ type Session = {
   sdk: { settings: { endpoints: { rpc: string } }; platform: { fetch: typeof fetch }; options: Record<string, unknown> }
   wallet: { account: unknown; signMessage: (...inputs: unknown[]) => Promise<unknown>; signTransaction: (...inputs: { transaction: Uint8Array }[]) => Promise<{ signedTransaction: Uint8Array }[]> }
   walletAddress: string
+  platformWallet: string
   gatewayToken: string
 }
 type Context = { session: Session }
@@ -45,6 +46,7 @@ const sdk = vi.hoisted(() => {
     secrets: [] as Uint8Array[],
     sessions: [] as Session[],
     registered: false,
+    platformWallet: '',
     balances: [] as { mint: string; state: string; total: bigint }[],
     reads: [] as string[],
     sent: [] as string[],
@@ -66,7 +68,7 @@ vi.mock('@umbra-privacy/nimbus-solana-web', () => ({
     { gatewayToken, signatureSecretStore }: { gatewayToken: string; signatureSecretStore: { readSignatureSecret: () => Promise<{ signatureSecret: { reveal(): Uint8Array } }> } },
   ) => {
     sdk.secrets.push((await signatureSecretStore.readSignatureSecret()).signatureSecret.reveal())
-    const session = { sdk: loaded, wallet: connectedWallet, walletAddress: connectedWallet.account.address, gatewayToken }
+    const session = { sdk: loaded, wallet: connectedWallet, walletAddress: connectedWallet.account.address, platformWallet: sdk.platformWallet, gatewayToken }
     sdk.sessions.push(session)
     return { kind: 'opened', session }
   },
@@ -88,6 +90,11 @@ vi.mock('@umbra-privacy/nimbus-solana-web', () => ({
 
 const USDC = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v'
 const POOL = address('nimBUs55CbjkNfy8UvK48DqFTY7L2mdkmZMQC9mk6LK')
+const USER_REGISTRY = address('user69YjhU8d8noiQy9H3zsPnSiT38DK8qZfmrWSLjL')
+const TOKEN_PROGRAM = address('TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA')
+const ATA_PROGRAM = address('ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL')
+const PROCESS = [24, 0, 0]
+const REGISTER = [0, 0, 0]
 const FEE_POLICY = '4JXa6asEd1JeV8VND5BooKNz2j4zXJJVjLtRGhCLiJ4X'
 const ORIGIN = 'https://nameless.trade'
 const TOKEN = 'gateway-token'
@@ -100,6 +107,7 @@ const deny = () => new sdk.FlowError('committee-mismatched', 'the screener did n
 describe('nimbus adapter', () => {
   let mainKey: KeyPairSigner
   const alias = key()
+  const platform = key()
   let messages: Uint8Array[]
   let walletSigned: Uint8Array[]
   let noted: Signed[]
@@ -149,24 +157,39 @@ describe('nimbus adapter', () => {
   const open = (plan = 'p1') => adapter.open(owner, options({ plan }))
   const ownerSession = () => sdk.sessions.find((s) => s.sdk.settings.endpoints.rpc === ownerRpc.rpcEndpoint)!
 
-  const poolTx = (blockhash: Blockhash, touches: Address[] = [], program: Address = POOL) =>
+  type Ix = { program?: Address; data?: number[]; touches?: Address[]; signers?: Address[] }
+  const nimbusTx = (blockhash: Blockhash, instructions: Ix[], { version = 1, payer = mainKey.address }: { version?: 0 | 1; payer?: Address } = {}) =>
     new Uint8Array(
       getTransactionEncoder().encode(
         compileTransaction(
           pipe(
-            createTransactionMessage({ version: 1 }),
-            (m) => setTransactionMessageFeePayer(mainKey.address, m),
+            createTransactionMessage({ version: version as 1 }),
+            (m) => setTransactionMessageFeePayer(payer, m),
             (m) => setTransactionMessageLifetimeUsingBlockhash({ blockhash, lastValidBlockHeight: 0n }, m),
             (m) =>
-              appendTransactionMessageInstruction(
-                { programAddress: program, accounts: [mainKey.address, ...touches].map((a) => ({ address: a, role: AccountRole.WRITABLE })), data: new Uint8Array([1]) },
+              appendTransactionMessageInstructions(
+                instructions.map(({ program = POOL, data = PROCESS, touches = [], signers = [platform] }) => ({
+                  programAddress: program,
+                  accounts: [
+                    { address: mainKey.address, role: AccountRole.WRITABLE_SIGNER },
+                    ...signers.map((signer) => ({ address: signer, role: AccountRole.READONLY_SIGNER })),
+                    ...touches.map((touched) => ({ address: touched, role: AccountRole.WRITABLE })),
+                  ],
+                  data: new Uint8Array(data),
+                })),
                 m,
               ),
           ),
         ),
       ),
     )
-  const sdkSigns = async ({ session }: Context, build: (blockhash: Blockhash) => Uint8Array = (b) => poolTx(b)) => {
+  const funding: Ix[] = [
+    { program: ATA_PROGRAM, data: [1], signers: [] },
+    { program: TOKEN_PROGRAM, data: [12], signers: [] },
+  ]
+  const depositTx = (blockhash: Blockhash, pool: Ix = {}) => nimbusTx(blockhash, [...funding, pool])
+  const registrationTx = (blockhash: Blockhash) => nimbusTx(blockhash, [{ program: USER_REGISTRY }, { data: REGISTER }])
+  const sdkSigns = async ({ session }: Context, build: (blockhash: Blockhash) => Uint8Array = (b) => depositTx(b)) => {
     const response = await session.sdk.platform.fetch(session.sdk.settings.endpoints.rpc, {
       method: 'POST',
       body: JSON.stringify({ jsonrpc: '2.0', method: 'getLatestBlockhash' }),
@@ -195,12 +218,13 @@ describe('nimbus adapter', () => {
     sdk.secrets = []
     sdk.sessions = []
     sdk.registered = true
+    sdk.platformWallet = platform
     sdk.balances = [{ mint: USDC, state: 'available', total: 1_000n * UNIT }]
     sdk.reads = []
     sdk.sent = []
     sdk.register.mockReset()
     sdk.register.mockImplementation(async (ctx: Context) => {
-      await sdkSigns(ctx)
+      await sdkSigns(ctx, registrationTx)
       sdk.registered = true
       return landed
     })
@@ -259,7 +283,7 @@ describe('nimbus adapter', () => {
       sdk.registered = false
       const order: string[] = []
       sdk.register.mockImplementationOnce(async (ctx: Context) => {
-        await sdkSigns(ctx)
+        await sdkSigns(ctx, registrationTx)
         order.push('registered')
         sdk.registered = true
         return landed
@@ -315,25 +339,64 @@ describe('nimbus adapter', () => {
     }
 
     it('never lets the owner sign a deposit that touches the alias', async () => {
-      await refusedUnsigned((b) => poolTx(b, [alias]), alias)
+      await refusedUnsigned((b) => depositTx(b, { touches: [alias] }), alias)
     })
 
     it("never lets the owner sign a deposit that touches the alias's USDC account", async () => {
       const [, aliasUsdc] = await walletLinks(alias)
-      await refusedUnsigned((b) => poolTx(b, [aliasUsdc!]), aliasUsdc!)
+      await refusedUnsigned((b) => depositTx(b, { touches: [aliasUsdc!] }), aliasUsdc!)
     })
 
-    it('refuses to sign anything that does not call the Nimbus pool', async () => {
-      await refusedUnsigned((b) => poolTx(b, [], address('11111111111111111111111111111111')), 'Nimbus pool')
+    it('never lets the owner sign a deposit whose platform wallet is an account kept out', async () => {
+      sdk.platformWallet = alias
+      await refusedUnsigned((b) => depositTx(b, { signers: [alias] }), alias)
+    })
+
+    it('refuses a deposit that does not call the Nimbus pool', async () => {
+      await refusedUnsigned((b) => nimbusTx(b, [funding[0]!, { ...funding[1], signers: [platform] }]), 'Nimbus pool')
+    })
+
+    it('refuses a deposit that also calls a program Nimbus deposits never need', async () => {
+      const system = address('11111111111111111111111111111111')
+      await refusedUnsigned((b) => nimbusTx(b, [...funding, { program: system, signers: [] }, {}]), system)
+    })
+
+    it.each([
+      ['a third signer', [platform, key()]],
+      ['no platform wallet', []],
+      ['another platform wallet', [key()]],
+    ])('refuses a deposit signed by %s', async (_, signers) => {
+      await refusedUnsigned((b) => depositTx(b, { signers: signers as Address[] }), 'platform wallet only')
+    })
+
+    it('refuses a deposit someone else pays for', async () => {
+      await refusedUnsigned((b) => nimbusTx(b, [...funding, {}], { payer: platform }), 'pay for its own')
+    })
+
+    it('refuses a version 0 deposit, which could load accounts through a lookup table', async () => {
+      await refusedUnsigned((b) => nimbusTx(b, [...funding, {}], { version: 0 }), 'version 1')
+    })
+
+    it('refuses a registration handed over as the deposit, so the platform wallet co-signs only the step being run', async () => {
+      await refusedUnsigned(registrationTx, USER_REGISTRY)
+      await refusedUnsigned((b) => nimbusTx(b, [...funding, { data: REGISTER }]), "pool's deposit instruction")
+    })
+
+    it('refuses a deposit handed over as the registration', async () => {
+      sdk.registered = false
+      sdk.register.mockImplementationOnce(async (ctx: Context) => sdkSigns(ctx, depositTx))
+      await expect((await open()).deposit(10n * UNIT, onSigned)).rejects.toMatchObject({ outcome: 'failed', message: expect.stringContaining('Nimbus registration calls') })
+      expect(walletSigned).toHaveLength(0)
+      expect(sdk.deposit).not.toHaveBeenCalled()
     })
 
     it('refuses a deposit built on a blockhash the adapter did not fetch, so its expiry is known', async () => {
-      await refusedUnsigned(() => poolTx(key() as unknown as Blockhash), 'blockhash')
+      await refusedUnsigned(() => depositTx(key() as unknown as Blockhash), 'blockhash')
     })
 
     it('refuses a deposit the wallet changed while signing', async () => {
       sdkDeposits()
-      const changed = vi.spyOn(owner, 'signWireTransaction').mockImplementationOnce(async () => signWire(poolTx(BLOCKHASH, [key()])))
+      const changed = vi.spyOn(owner, 'signWireTransaction').mockImplementationOnce(async () => signWire(depositTx(BLOCKHASH, { touches: [key()] })))
       await expect((await open()).deposit(10n * UNIT, onSigned)).rejects.toMatchObject({ outcome: 'failed', message: expect.stringContaining('changed') })
       expect(noted).toEqual([])
       expect(sdk.sent).toEqual([])
