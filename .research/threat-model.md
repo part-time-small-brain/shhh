@@ -154,7 +154,7 @@ Severity: **H** means a single occurrence links W↔A with near certainty. **M**
 | Venue frontend analytics | Torres et al.: 2,000+ address leaks to third parties. A user who ever opened jup.ag with W in the same browser has analytics IDs and cookies that can link to A. | **H** (A5) | Trade through **APIs/SDKs from our app**, never by opening venue frontends with A. Our app ships with **zero third-party scripts** (no GA, Segment or Sentry carrying addresses). |
 | Wallet extension | If the user imports A into the same Phantom profile, the wallet vendor sees both addresses. Extension probing fingerprints the browser (PoPETs 2026). | M–H | A lives only in our app (in-memory or IndexedDB key) and signs locally. Never "export alias to Phantom". |
 | Alias key derivation | Derived from a W signature over a fixed message (Privacy Cash does the same: VERIFIED). Anyone who phishes that signature derives A, which means theft *and* deanonymization. | H | Domain-bound message (include origin, version, index). Optional user passphrase as salt. Warn that "this signature is your private account". |
-| Our backend | Built 2026-12-05. The sponsor sees A and the user's IP on every sponsored tx; screening sees W and the IP once at connect. They are separate processes on separate origins that refuse to co-run, but one operator runs both, and a proxy in front of both (Cloudflare) sees both with the same IP, so the operator or the proxy can link W↔A. Range sees W and our server's IP, not the user's. | **H** (A6) | Separate deployments; no IP or address logs; verdicts not cached; the app says the operator and the proxy see both. Publish a no-logs statement. |
+| Our backend | Built 2026-12-05. The sponsor sees A and the user's IP on every sponsored tx. No server of ours sees W: the sanctions check runs in the browser against OFAC's sanctioned Solana addresses, pinned in the app (Range was dropped the same day: its API is institution-only). The operator or the proxy in front of the sponsor (Cloudflare) can only link W↔A by joining the IP with another party's logs (an RPC provider's or the rail relayer's). | M | No IP or address logs; publish a no-logs statement. |
 | Network observer | Timing correlation of the user's connections. | L–M | Out of scope; state it. |
 
 ---
@@ -223,7 +223,7 @@ ANALYSIS, for our UX:
 ### 6.3 What this means for us (ANALYSIS, not legal advice)
 
 1. **Stay non-custodial and fee-free on the mixing step.** We never hold user funds or keys and never run a relayer that takes fees. Storm's conviction was for *unlicensed money transmission*, and DOJ's 2025 memo de-prioritizes that charge, but SDNY kept going. The BRCA shield isn't law.
-2. **Screen W before we help it deposit.** Range Risk API (`GET /v3/risk/address`, or the v1 sanctions check). Optionally use the Range Onchain Risk Verifier pattern later. The rails screen too, which gives defence in depth and a good pitch line.
+2. **Screen W before we help it deposit.** Built 2026-12-05: the browser refuses W, its shared accounts and its earliest funder, and any exit destination, when on OFAC's sanctioned Solana addresses (0xB10C's MIT extract of the SDN list, pinned in `packages/core` and refreshed before each deploy). Range's API is institution-only, and a browser check means no server sees W. The rails screen too (Privacy Cash's relayer, via CipherOwl), which gives defence in depth and a good pitch line.
 3. **Geo-block.** At minimum the US and South Korea for Jupiter Predict (the venue blocks them itself), the OFAC countries, and every venue's own list. **Do not tell users to VPN around geo-blocks.** Our VPN/Tor advice is for privacy from operators. Say so explicitly; Polymarket's terms forbid VPN circumvention (VERIFIED (secondary): degenbench). Built 2026-12-05: the geofence reads only the proxy's country header, so Crimea, Donetsk and Luhansk (OFAC-sanctioned regions) report as UA and get through; only the app's connect attestation covers them.
 4. **Prediction markets and insider trading.** The ToS forbids trading on MNPI. Consider disabling private mode for high insider-risk categories (mention markets, military or geopolitical strikes); nice-to-have. Offer **user-held selective disclosure**: an exportable signed proof linking W→A (deposit tx, withdraw tx, alias key signature) for tax or an auditor. Pitch line: "private from the public, accountable to the law".
 5. **No KYC venue in private mode** (DFlow/Kalshi), or label it clearly. KYC'd private trading is fine (privacy from copy-traders), but it isn't anonymity.
@@ -243,10 +243,10 @@ ANALYSIS, for our UX:
 | M4 | **Amount hygiene.** Deposit presets in round amounts (10/50/100 SOL, 100/500/1k USDC). Alias funding = randomized split into 2–3 withdrawals that **differ from the deposit**. No "max" button. Exit = round amounts, never the cumulative balance. | Unique amounts, knapsack, send-max | M |
 | M5 | **Timing.** Default minimum wait with a visible countdown plus random jitter. "Demo mode" can skip it but the score visibly drops. Proofs bind to recent Merkle roots, so the user must return to withdraw (no pre-signing). | FIFO and timing heuristics | S |
 | M6 | **Exit destination checks.** Red-block if the destination equals W, any address connected this session, or any address that funded W (1 hop via RPC). | Withdraw-to-known-address | S |
-| M7 | **Network separation.** Separate RPC endpoint or key for A traffic. Talk to venues via APIs/SDKs, never their frontends. **Zero third-party scripts.** No backend on the A path; the only backend call is the stateless Range screen of W. Recommend VPN/Tor with the geo-block caveat. | RPC, frontend and our-own-backend linking | M |
+| M7 | **Network separation.** Separate RPC endpoint or key for A traffic. Talk to venues via APIs/SDKs, never their frontends. **Zero third-party scripts.** No backend sees W; its sanctions check runs in the browser. Recommend VPN/Tor with the geo-block caveat. | RPC, frontend and our-own-backend linking | M |
 | M8 | **Uniform tx fingerprint.** One app-wide CU price/limit policy and one Jito tip policy for all users. No referrers or memos tied to the user. No ALTs or nonces owned by W. | Tx-construction fingerprinting | S |
 | M9 | **Rail honesty in the picker.** Privacy Cash and Umbra = "unlinkable". Helius Default Ring and Confidential Balances = "hides amount only". Show TVL and the 24 h deposit count per rail and token. | Users picking a non-anonymizing rail | S |
-| M10 | **Compliance gate.** Range screen of W before deposit; geo-block (US, KR, OFAC, plus venue lists); ToS anti-MNPI; private mode off for KYC'd venues. | Legal and judging narrative | S |
+| M10 | **Compliance gate.** OFAC address check of W in the browser before deposit; geo-block (US, KR, OFAC, plus venue lists); ToS anti-MNPI; private mode off for KYC'd venues. | Legal and judging narrative | S |
 | M11 | **Privacy score panel** (§7.3) on every action. | Makes the limits visible and is the demo hook | M |
 
 ### 7.2 Nice-to-have
@@ -308,7 +308,7 @@ The data comes from public pool events, which we read client-side from RPC or Du
 4. **Operators can see metadata.** Rail relayers, indexers and screeners (and Helius when proving server-side), RPCs and venues see IPs and sometimes the note being spent. We rely on their no-log policies; logs are subpoenable.
 5. **One mistake is retroactive.** A single link exposes the alias's *entire* history. Aliases should be rotated.
 6. **KYC venues aren't anonymous.** DFlow/Kalshi Proof binds identity to the wallet.
-7. **Not a tool to evade the law.** Sanctions screening and geo-blocks are enforced. Trading on material non-public information stays illegal (CFTC Rule 180.1) and venues surveil for it. Users can produce a disclosure bundle.
+7. **Not a tool to evade the law.** The app checks the wallet against OFAC's listed Solana addresses (4 as of 2026-11-20, exact match, no exposure analysis; a modified client skips it) and our servers geo-block; Privacy Cash's relayer screens deposits on its side. Trading on material non-public information stays illegal (CFTC Rule 180.1) and venues surveil for it. Users can produce a disclosure bundle.
 8. **Hackathon build.** Unaudited app code; demo-mode timing shortcuts give weak privacy, and the score shows it. Out of scope: global network adversaries and compromised devices.
 9. **Rail risk.** Rails can pause deposits (Privacy Cash, 2026-11-04) and have upgradeable programs (multisig). Withdrawals stayed open in that incident.
 
@@ -325,7 +325,7 @@ The data comes from public pool events, which we read client-side from RPC or Du
 4. **Drift venue status** after the 2026-04 $285M exploit. The docs.drift.trade FAQ fetched today describes "Velocity", which suggests a rebrand. (UNVERIFIED; another research file should confirm venue choice.)
 5. Does **Jupiter Perps / Predict** expose any per-wallet social or profile data beyond the documented `pnl-history`? Does its API require a key tied to us, and does it log the client IP?
 6. Live per-token pool stats for the score: is there a public indexer endpoint, or do we parse program logs ourselves via Dune / `getSignaturesForAddress`?
-7. Range API terms and rate limits for a hackathon key; can screening run client-side without exposing our key? (The attestation pattern implies a backend.)
+7. Range API terms and rate limits for a hackathon key. Answered 2026-12-05: the API is institution-only, so we check OFAC's sanctioned Solana addresses in the browser instead (no key, no backend).
 
 ---
 

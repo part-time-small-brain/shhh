@@ -58,7 +58,7 @@ No devnet exists for Privacy Cash, Cloak or Umbra, so rail checks use small main
 | A3 | Umbra gateway token (dev@umbraprivacy.com) | | |
 | A4 | Demo location outside Phoenix's geoblock (US, CA, UK) | | |
 | A5 | Read Phoenix's ToS and builder terms ourselves: is a pooled PDA trader account allowed, and what applies to CPI access | | |
-| A6 | Range API key with the Risk API scope (app.range.org/keys, access by request): the app refuses every wallet without screening, so C4 waits on it | | |
+| A6 | Range API key with the Risk API scope (app.range.org/keys, access by request) | dropped: Range's API is institution-only; the app checks OFAC's sanctioned Solana addresses in the browser instead, so C4 no longer waits on a key | 2026-12-05 |
 
 ## Later: Helius Privacy Rings for the v2 encrypted ledger
 

@@ -6,7 +6,6 @@ function required(name: string, value: string | undefined): string {
 }
 
 export const SERVER_URL = env.VITE_SERVER_URL ?? 'http://localhost:8787'
-export const SCREEN_URL: string | undefined = env.VITE_SCREEN_URL
 
 export function sameProvider(a: string, b: string): boolean {
   const domain = (url: string) => new URL(url).hostname.split('.').slice(-2).join('.')
