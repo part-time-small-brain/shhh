@@ -1,7 +1,7 @@
 import type { Op, RailId } from '@nameless/rails'
 import { address } from '@solana/kit'
 import { describe, expect, it } from 'vitest'
-import { byPlan, type Checked, checkedFor, depositShortfall, EXIT_RAILS, expectedLeft, fundingRails, fundingRefusal, nextStep, ownerHash, railOf, recordedRail, relayerCreatesAccount, usdcAccountSetup } from './plans.ts'
+import { byPlan, type Checked, checkedFor, depositShortfall, EXIT_RAILS, expectedLeft, foldedInto, fundingRails, fundingRefusal, nextStep, ownerHash, railOf, recordedRail, relayerCreatesAccount, usdcAccountSetup } from './plans.ts'
 
 const MINUTE = 60_000
 const T = 1_765_000_000_000
@@ -94,8 +94,6 @@ describe('recordedRail', () => {
 
   it('reopens the rail the deposit recorded', () => {
     expect(recordedRail([chunk(0, 5, 'planned'), cloakDeposit], 'h')).toBe('cloak')
-    const nimbusDeposit = deposit('done', { action: { kind: 'deposit', amount: 100n * USDC, plan: 'p', rail: 'nimbus', ownerHash: 'h' } })
-    expect(recordedRail([chunk(0, 5, 'planned'), nimbusDeposit], 'h')).toBe('nimbus')
   })
 
   it('refuses a plan started from another wallet, or one with no deposit op', () => {
@@ -147,6 +145,26 @@ describe('checkedFor', () => {
     answer()
     expect(checkedFor(await running, rail)).toBeUndefined()
     expect(checkedFor(await running, 'privacy-cash')).toBe(fresh)
+  })
+})
+
+describe('foldedInto', () => {
+  const OWNER = '97rSMQUukMDjA7PYErccyx7ZxbHvSDaeXp2ig5BwSrTf'
+  const plan = async (id: string, rail: RailId, owner: string, last: Op['state']): Promise<Op[]> => [
+    { id: `${id}:deposit`, atMs: 0, action: { kind: 'deposit', amount: 100n * USDC, plan: id, rail, ownerHash: await ownerHash(id, owner) }, state: 'done', doneAt: T },
+    { id: `${id}:withdraw-0`, atMs: 5 * MINUTE, action: { kind: 'withdraw', amount: 20n * USDC }, state: last },
+  ]
+
+  it("folds this wallet's finished Nimbus plans into a new one, whose balance they share, never another wallet's, a running one or another rail's", async () => {
+    const finished = await plan('a', 'nimbus', OWNER, 'done')
+    const ops = [
+      ...finished,
+      ...(await plan('b', 'nimbus', '9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM', 'done')),
+      ...(await plan('c', 'nimbus', OWNER, 'planned')),
+      ...(await plan('d', 'cloak', OWNER, 'done')),
+    ]
+    expect(await foldedInto('nimbus', ops, OWNER)).toEqual(finished)
+    expect(await foldedInto('cloak', ops, OWNER)).toEqual([])
   })
 })
 
