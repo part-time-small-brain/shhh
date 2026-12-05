@@ -1,5 +1,5 @@
 import type { Op, RailId, RailToken } from '@nameless/rails'
-import { getBase16Decoder } from '@solana/kit'
+import { type Address, getBase16Decoder } from '@solana/kit'
 import { sol, usd } from './format.ts'
 
 export type Step =
@@ -63,6 +63,12 @@ export function usdcAccountSetup(
 ): 'ready' | 'sponsor' | 'fund-through-privacy-cash' {
   if (CREATES_USDC_ACCOUNT[rail] || aliasHasUsdcAccount) return 'ready'
   return aliasHasPoolAccount ? 'fund-through-privacy-cash' : 'sponsor'
+}
+
+export type Checked = { wallet: Address; rail: RailId }
+
+export function checkedFor(checked: Checked | undefined, rail: RailId): Address | undefined {
+  return checked?.rail === rail ? checked.wallet : undefined
 }
 
 export function relayerCreatesAccount(picked: RailId, openPlans: readonly (RailId | undefined)[]): boolean {

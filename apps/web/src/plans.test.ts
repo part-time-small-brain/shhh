@@ -1,6 +1,7 @@
-import type { Op } from '@nameless/rails'
+import type { Op, RailId } from '@nameless/rails'
+import { address } from '@solana/kit'
 import { describe, expect, it } from 'vitest'
-import { byPlan, depositShortfall, expectedLeft, fundingRefusal, nextStep, ownerHash, railOf, recordedRail, relayerCreatesAccount, usdcAccountSetup } from './plans.ts'
+import { byPlan, type Checked, checkedFor, depositShortfall, expectedLeft, fundingRefusal, nextStep, ownerHash, railOf, recordedRail, relayerCreatesAccount, usdcAccountSetup } from './plans.ts'
 
 const MINUTE = 60_000
 const T = 1_765_000_000_000
@@ -124,6 +125,25 @@ describe('relayerCreatesAccount', () => {
     expect(relayerCreatesAccount('privacy-cash', ['privacy-cash', undefined])).toBe(true)
     expect(relayerCreatesAccount('cloak', [])).toBe(false)
     expect(relayerCreatesAccount('privacy-cash', ['privacy-cash', 'cloak'])).toBe(false)
+  })
+})
+
+describe('checkedFor', () => {
+  it('drops a destination checked while the user switched rails, so a Privacy Cash check never passes a Cloak exit', async () => {
+    const fresh = address('4Nd1mBQtrMJVYVfKf2PJy9NZUZdTAsp7D4xWLs4gDB4T')
+    let rail: RailId = 'privacy-cash'
+    let answer!: () => void
+    const lookup = new Promise<void>((resolve) => (answer = resolve))
+    const check = async (): Promise<Checked> => {
+      const startedOn = rail
+      await lookup
+      return { wallet: fresh, rail: startedOn }
+    }
+    const running = check()
+    rail = 'cloak'
+    answer()
+    expect(checkedFor(await running, rail)).toBeUndefined()
+    expect(checkedFor(await running, 'privacy-cash')).toBe(fresh)
   })
 })
 
