@@ -1,9 +1,9 @@
-import { type Chunk, grossFor, planFunding, type PrivacyLevel, type RailTerms } from '@nameless/core'
+import { type Chunk, chunkBits, type Deposit, grossFor, level, planFunding, type PrivacyLevel, type RailTerms } from '@nameless/core'
 import { type Journal, type Op, openJournal, privacyCash, type RailSession } from '@nameless/rails'
 import type { Address } from '@solana/kit'
 import { Connection, VersionedTransaction } from '@solana/web3.js'
 import { useEffect, useRef, useState } from 'react'
-import { ALIAS_RPC_URL, ORIGIN, OWNER_RPC_URL } from './config.ts'
+import { ALIAS_RPC_URL, ORIGIN, OWNER_RPC_URL, SERVER_URL } from './config.ts'
 import { parseAmount, usd } from './format.ts'
 import type { MainWallet } from './wallet.ts'
 
@@ -37,11 +37,19 @@ const openSession = (main: MainWallet, alias: Address, plan: string) =>
     plan,
   })
 
-type Plan = { id: string; deposit: bigint; chunks: Chunk[]; terms: RailTerms }
+type Plan = { id: string; deposit: bigint; chunks: Chunk[]; terms: RailTerms; bits: number[] }
+
+async function crowd(): Promise<{ windowMs: number; deposits: Deposit[] }> {
+  const response = await fetch(`${SERVER_URL}/crowd`)
+  if (!response.ok) throw new Error(`crowd data unavailable (${response.status})`)
+  const body = (await response.json()) as { windowMs: number; deposits: [string, number][] }
+  if (body.deposits.length === 0) throw new Error('crowd data still loading on the server, try again in a few minutes')
+  return { windowMs: body.windowMs, deposits: body.deposits.map(([amount, at]) => ({ amount: BigInt(amount), at })) }
+}
 
 export function Fund({ main, alias }: { main: MainWallet; alias: Address }) {
   const [amount, setAmount] = useState('')
-  const [level, setLevel] = useState<PrivacyLevel>('balanced')
+  const [privacyLevel, setLevel] = useState<PrivacyLevel>('balanced')
   const [plan, setPlan] = useState<Plan>()
   const [ops, setOps] = useState<Op[]>([])
   const [status, setStatus] = useState<string>()
@@ -87,7 +95,24 @@ export function Fund({ main, alias }: { main: MainWallet; alias: Address }) {
     const id = crypto.randomUUID()
     session.current = await openSession(main, alias, id)
     const terms = await session.current.terms()
-    setPlan({ id, deposit: deposit!, chunks: planFunding(deposit!, level, terms), terms })
+    const chunks = planFunding(deposit!, privacyLevel, terms)
+    const { windowMs, deposits } = await crowd()
+    const now = Date.now()
+    const bits = chunks.map((chunk) =>
+      chunkBits(
+        {
+          gross: grossFor(chunk.amount, terms.fee),
+          arrivesAt: now + chunk.atMs,
+          depositAt: now,
+          ownDeposit: deposit!,
+          sameToken: true,
+          windowMs,
+          fee: terms.fee,
+        },
+        deposits,
+      ),
+    )
+    setPlan({ id, deposit: deposit!, chunks, terms, bits })
   }
 
   async function fund() {
@@ -160,7 +185,7 @@ export function Fund({ main, alias }: { main: MainWallet; alias: Address }) {
             {LEVELS.map((option) => (
               <button
                 key={option.level}
-                className={option.level === level ? 'selected' : ''}
+                className={option.level === privacyLevel ? 'selected' : ''}
                 onClick={() => {
                   setLevel(option.level)
                   setPlan(undefined)
@@ -170,7 +195,7 @@ export function Fund({ main, alias }: { main: MainWallet; alias: Address }) {
               </button>
             ))}
           </div>
-          <p>{LEVELS.find((option) => option.level === level)?.spacing}</p>
+          <p>{LEVELS.find((option) => option.level === privacyLevel)?.spacing}</p>
           {!plan && (
             <button disabled={busy || !deposit} onClick={() => step('Preparing', preview)}>
               Preview fees and timing
@@ -184,6 +209,7 @@ export function Fund({ main, alias }: { main: MainWallet; alias: Address }) {
                     <th>Arrives</th>
                     <th>Amount</th>
                     <th>Rail fee</th>
+                    <th>Blends in with</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -192,6 +218,7 @@ export function Fund({ main, alias }: { main: MainWallet; alias: Address }) {
                       <td>{chunk.atMs === 0 ? 'right away' : `after ${Math.round(chunk.atMs / 60_000)} min`}</td>
                       <td>{usd(chunk.amount)}</td>
                       <td>{usd(grossFor(chunk.amount, plan.terms.fee) - chunk.amount)}</td>
+                      <td className={level(plan.bits[i] ?? 0)}>~{Math.round(2 ** (plan.bits[i] ?? 0))} deposits</td>
                     </tr>
                   ))}
                 </tbody>
@@ -202,6 +229,18 @@ export function Fund({ main, alias }: { main: MainWallet; alias: Address }) {
                 Left in Privacy Cash under this plan: {usd(plan.deposit - plan.chunks.reduce((sum, chunk) => sum + grossFor(chunk.amount, plan.terms.fee), 0n))}.
                 Same token in and out, and amounts plus timing can still narrow who you are in a small crowd.
               </p>
+              <p className={level(Math.min(...plan.bits))}>
+                Privacy score: {level(Math.min(...plan.bits))}, your weakest withdrawal blends in with about{' '}
+                {Math.round(2 ** Math.min(...plan.bits))} comparable Privacy Cash deposits from the last 7 days, after
+                penalties for short waits and using the same token in and out.
+              </p>
+              <ul className="checklist">
+                <li>Proof made in this browser: yes</li>
+                <li>Wallet and private account use different RPC providers: yes</li>
+                <li>The Privacy Cash relayer sees your IP and both sides: use a VPN</li>
+                <li>Our sponsor sees your private account's trades and your IP; it never sees your wallet</li>
+                <li>Our server keeps no logs of IPs or accounts</li>
+              </ul>
               <button disabled={busy} onClick={() => step('Funding', fund)}>
                 Deposit {usd(plan.deposit)} and start
               </button>

@@ -1,7 +1,8 @@
 import { createServer, type IncomingMessage } from 'node:http'
 import { loadPhoenixAccounts, type PhoenixAccounts, poolKeys, type UserAccount, userAccount } from '@nameless/sdk'
 import { type Address, address, createKeyPairSignerFromBytes, createSolanaRpc, createSolanaRpcSubscriptions } from '@solana/kit'
-import { rpcChain, watchUsers } from './chain.ts'
+import { type Clients, rpcChain, watchUsers } from './chain.ts'
+import { CROWD_WINDOW_MS, crowdTracker } from './crowd.ts'
 import { tick } from './liquidator.ts'
 import { clientIp, koraClient, sponsorService } from './sponsor.ts'
 
@@ -63,6 +64,28 @@ function phoenix(): Promise<PhoenixAccounts> {
   return phoenixLast ? phoenixLoading.catch(() => phoenixLast!.accounts) : phoenixLoading
 }
 
+const CROWD_REFRESH_MS = 10 * 60_000
+const rpcUrl = process.env.RPC_URL
+const clients = rpcUrl
+  ? {
+      rpc: createSolanaRpc(rpcUrl),
+      rpcSubscriptions: createSolanaRpcSubscriptions(process.env.WS_URL ?? rpcUrl.replace(/^http/, 'ws')),
+    }
+  : undefined
+const crowd = clients ? crowdTracker(clients) : undefined
+
+async function followCrowd() {
+  for (;;) {
+    try {
+      await crowd!.refresh()
+      log('crowd-refreshed', { deposits: crowd!.deposits().length })
+    } catch (error) {
+      log('crowd-failed', { error: error instanceof Error ? error.message : String(error) })
+    }
+    await new Promise((resolve) => setTimeout(resolve, CROWD_REFRESH_MS))
+  }
+}
+
 function startServer() {
   let sponsor: Awaited<ReturnType<typeof connectSponsor>> | undefined
   const sponsoring = Boolean(process.env.KORA_URL && process.env.KORA_API_KEY)
@@ -76,6 +99,13 @@ function startServer() {
     const json = (status: number, body: unknown) =>
       res.writeHead(status, { 'content-type': 'application/json', ...cors }).end(JSON.stringify(body))
     if (req.url === '/health') return json(200, { ok: true })
+    if (req.url === '/crowd' && req.method === 'GET') {
+      if (!crowd) return json(404, { error: 'not found' })
+      return json(200, {
+        windowMs: CROWD_WINDOW_MS,
+        deposits: crowd.deposits().map(({ amount, at }) => [amount.toString(), at]),
+      })
+    }
     if (req.url === '/phoenix' && req.method === 'GET') {
       try {
         return json(200, await phoenix())
@@ -106,11 +136,7 @@ function startServer() {
   log('server-started', { port, sponsor: sponsoring })
 }
 
-async function startLiquidator(rpcUrl: string, secret: string) {
-  const clients = {
-    rpc: createSolanaRpc(rpcUrl),
-    rpcSubscriptions: createSolanaRpcSubscriptions(process.env.WS_URL ?? rpcUrl.replace(/^http/, 'ws')),
-  }
+async function startLiquidator(clients: Clients, secret: string) {
   const intervalMs = Number(process.env.LIQUIDATOR_INTERVAL_MS ?? 5_000)
   const signer = await createKeyPairSignerFromBytes(new Uint8Array(JSON.parse(secret) as number[]))
   const keys = await poolKeys()
@@ -133,10 +159,10 @@ async function startLiquidator(rpcUrl: string, secret: string) {
 
 startServer()
 
-const rpcUrl = process.env.RPC_URL
+if (crowd) void followCrowd()
 const secret = process.env.LIQUIDATOR_KEYPAIR
-if (rpcUrl && secret) {
-  startLiquidator(rpcUrl, secret).catch((error: unknown) => {
+if (clients && secret) {
+  startLiquidator(clients, secret).catch((error: unknown) => {
     log('liquidator-stopped', { error: error instanceof Error ? error.message : String(error) })
     process.exit(1)
   })
