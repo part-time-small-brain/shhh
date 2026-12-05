@@ -112,7 +112,7 @@ td.end { text-align: right; }
 details { margin: 0 0 14px; padding: 10px 14px; background: var(--card-2); border: 1px solid var(--line); border-radius: 10px; }
 summary { cursor: pointer; color: var(--muted); font-size: 13px; font-weight: 600; }
 details[open] > summary { margin-bottom: 8px; }
-details p:last-child, details ul:last-child { margin-bottom: 0; }
+details ul:last-child { margin-bottom: 0; }
 
 .checklist { color: var(--muted); font-size: 13px; padding-left: 18px; margin: 0 0 14px; }
 .checklist li { margin-bottom: 4px; }

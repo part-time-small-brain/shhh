@@ -7,7 +7,7 @@ const TRADE_OFF: Record<RailId, { text: string; tone?: Level }> = {
   'privacy-cash': { text: 'Biggest crowd' },
   cloak: { text: 'Cloak learns the link, tiny crowd' },
   nimbus: { text: 'Nimbus learns the link, small crowd' },
-  magicblock: { text: 'Always red: amounts match', tone: 'red' },
+  magicblock: { text: 'Always red: amounts match, MagicBlock learns the link', tone: 'red' },
 }
 
 export function RailPicker<T extends RailId>({

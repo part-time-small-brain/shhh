@@ -50,18 +50,10 @@ export function Seen({ main, alias, ownerRpc }: { main: Address; alias: Address;
       </h2>
       <p>
         Your wallet's history is read on your wallet's RPC and your private account's on its own, so no provider gets both
-        addresses from this panel.
+        addresses from this panel. The check covers your private account's whole history and your wallet's back to an hour
+        before it, up to 300 transactions each for the address and for its USDC account. Both RPCs must keep full history:
+        one that drops old transactions makes this check look more complete than it is.
       </p>
-      <p className="hint">
-        Both RPCs must keep full history: one that drops old transactions makes this check look more complete than it is.
-      </p>
-      <details>
-        <summary>How this works</summary>
-        <p>
-          The check covers your private account's whole history and your wallet's back to an hour before it, up to 300
-          transactions each for the address and for its USDC account.
-        </p>
-      </details>
       <button disabled={busy} onClick={() => void look()}>
         Look
       </button>

@@ -3,7 +3,7 @@ import { usd } from './format.ts'
 import { RAILS } from './rails.ts'
 import type { Plan } from './usePlans.ts'
 
-const ALWAYS_SHOWN = /not from|both sides|Amounts are public|pays/
+const PASSED_CHECK = /: yes$/
 
 export const planLevel = (plan: Plan) => level(Math.min(...(plan.bits ?? [0])))
 
@@ -11,8 +11,8 @@ export function PlanPreview({ plan, checklist }: { plan: Plan; checklist: string
   const gross = (amount: bigint) => grossFor(amount, plan.terms.fee)
   const weakest = Math.min(...(plan.bits ?? [0]))
   const name = RAILS[plan.rail].name
-  const shown = checklist.filter((item) => ALWAYS_SHOWN.test(item))
-  const folded = checklist.filter((item) => !ALWAYS_SHOWN.test(item))
+  const shown = checklist.filter((item) => !PASSED_CHECK.test(item))
+  const folded = checklist.filter((item) => PASSED_CHECK.test(item))
   return (
     <div className="preview">
       <div className={`score ${level(weakest)}`}>
