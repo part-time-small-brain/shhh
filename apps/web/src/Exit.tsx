@@ -19,7 +19,7 @@ const GAS_NEEDED = 5_000_000n
 const CHECKLIST = [
   'Proof made in this browser: yes',
   "Exit withdrawals use a third RPC host, apart from your wallet's and private account's: yes",
-  'The Privacy Cash relayer sees your IP and both sides: use a VPN in a country where nameless is available, never to get around the region block',
+  'The Privacy Cash relayer sees your IP and both sides: a VPN hides your IP from it, but our region rule applies to where you are, not where a VPN exits',
   'Range, which runs our sanctions check, knows your wallet uses nameless',
   "Our screening server saw your wallet and our sponsor your private account; we run both, keep no logs, and a proxy in front of both could see both",
 ]
