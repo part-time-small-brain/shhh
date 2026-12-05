@@ -8,8 +8,9 @@ import { sendSponsored, sponsorSigner } from './chain.ts'
 import { ALIAS_RPC_URL, KEY_BASE_PATH, NIMBUS_GATEWAY_TOKEN, ORIGIN, OWNER_RPC_URL } from './config.ts'
 import { parseAmount, usd } from './format.ts'
 import { PlanList } from './PlanList.tsx'
-import { PlanPreview } from './PlanPreview.tsx'
+import { PlanPreview, planLevel } from './PlanPreview.tsx'
 import { fundingRefusal, offeredRails, usdcAccountSetup } from './plans.ts'
+import { RailPicker } from './RailPicker.tsx'
 import { mainRailOwner } from './railOwners.ts'
 import { RAILS } from './rails.ts'
 import { LEVELS, message, planChunks, spacing, usePlans } from './usePlans.ts'
@@ -62,6 +63,13 @@ const COPY: Record<RailId, string> = {
     "Your wallet sends USDC through MagicBlock's private payments: MagicBlock's enclave pays your private account in equal round parts at random times from its shared vault. No transaction names both, but amounts are public, the parts add up to your deposit minus 0.1% and the crowd is tiny, so this hides the link from a casual look only. MagicBlock itself learns the link.",
 }
 const CLOAK_LEVELS: PrivacyLevel[] = ['fast', 'balanced']
+
+const NOTES: Record<RailId, string> = {
+  'privacy-cash': 'Fast, Balanced or Max',
+  cloak: 'Fast or Balanced, your wallet signs each withdrawal',
+  nimbus: 'Fast, Balanced or Max, public registration',
+  magicblock: 'Pays out with this tab closed',
+}
 
 const owner = new Connection(OWNER_RPC_URL, 'confirmed')
 const recipient = new Connection(ALIAS_RPC_URL, 'confirmed')
@@ -137,67 +145,70 @@ export function Fund({ main, aliasSigner }: { main: MainWallet; aliasSigner: Ali
   }
 
   return (
-    <section>
-      <h2>Fund privately</h2>
+    <section id="fund">
+      <h2>
+        <span className="step">2</span>Fund privately
+      </h2>
       <PlanList flow={funding} from="your wallet" to="your private account" keyOwner="your wallet" />
       {idle && (
         <>
-          <div className="row">
-            {offeredRails(NIMBUS_GATEWAY_TOKEN).map((id) => (
-              <button
-                key={id}
-                className={id === rail ? 'selected' : ''}
-                disabled={busy}
-                onClick={() => {
-                  setRail(id)
-                  if (id === 'cloak' && !CLOAK_LEVELS.includes(privacyLevel)) setLevel('balanced')
-                  funding.clearDraft()
-                }}
-              >
-                {RAILS[id].name}
-              </button>
-            ))}
-          </div>
+          <RailPicker
+            offered={offeredRails(NIMBUS_GATEWAY_TOKEN)}
+            picked={rail}
+            disabled={busy}
+            onPick={(id) => {
+              setRail(id)
+              if (id === 'cloak' && !CLOAK_LEVELS.includes(privacyLevel)) setLevel('balanced')
+              funding.clearDraft()
+            }}
+            notes={(id) => NOTES[id]}
+            score={draft && { rail: draft.rail, level: planLevel(draft) }}
+          />
           <p>
             {COPY[rail]} Your deposit itself is public and analytics firms label it as a privacy-pool deposit.
           </p>
           {setup === 'sponsor' && (
-            <p>
-              Cloak needs your private account to have a USDC account already. Our sponsor can create it together with
-              your pool account and lock it so only the pool program could close it: no SOL from you, and your wallet stays
-              out of it. The set-up is public and Cloak's crowd is tiny, so its timing can narrow you down: do it well
-              before you deposit.{' '}
+            <>
+              <p className="warn">
+                Cloak needs your private account to have a USDC account already. Our sponsor can create it together with
+                your pool account and lock it so only the pool program could close it: no SOL from you, and your wallet
+                stays out of it. The set-up is public and Cloak's crowd is tiny, so its timing can narrow you down: do it
+                well before you deposit.
+              </p>
               <button disabled={busy || settingUp} onClick={setUpForCloak}>
                 {settingUp ? 'Setting up…' : 'Set up for Cloak'}
               </button>
-            </p>
+            </>
           )}
           {setupError && <p className="error">{setupError}</p>}
-          <input
-            placeholder="USDC to deposit"
-            value={amount}
-            disabled={busy}
-            onChange={(event) => {
-              setAmount(event.target.value)
-              funding.clearDraft()
-            }}
-          />
-          <div className="row">
-            {levels.map((option) => (
-              <button
-                key={option.level}
-                className={option.level === privacyLevel ? 'selected' : ''}
-                disabled={busy}
-                onClick={() => {
-                  setLevel(option.level)
-                  funding.clearDraft()
-                }}
-              >
-                {option.label}
-              </button>
-            ))}
+          <h3>Amount and privacy level</h3>
+          <div className="field">
+            <input
+              placeholder="USDC to deposit"
+              value={amount}
+              disabled={busy}
+              onChange={(event) => {
+                setAmount(event.target.value)
+                funding.clearDraft()
+              }}
+            />
+            <div className="row">
+              {levels.map((option) => (
+                <button
+                  key={option.level}
+                  className={option.level === privacyLevel ? 'selected' : ''}
+                  disabled={busy}
+                  onClick={() => {
+                    setLevel(option.level)
+                    funding.clearDraft()
+                  }}
+                >
+                  {option.label}
+                </button>
+              ))}
+            </div>
           </div>
-          <p>{spacing(rail, privacyLevel)}</p>
+          <p className="hint">{spacing(rail, privacyLevel)}</p>
           {!draft && (
             <button
               disabled={busy || !ready || !deposit}

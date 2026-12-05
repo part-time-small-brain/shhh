@@ -39,7 +39,15 @@ export function Seen({ main, alias, ownerRpc }: { main: Address; alias: Address;
 
   return (
     <section>
-      <h2>What the chain sees</h2>
+      <h2>
+        <span className="step">
+          <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.4">
+            <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z" />
+            <circle cx="12" cy="12" r="3" />
+          </svg>
+        </span>
+        What the chain sees
+      </h2>
       <p>
         Your wallet's history is read on your wallet's RPC and your private account's on its own, so no provider gets both
         addresses from this panel. The check covers your private account's whole history and your wallet's back to an hour
@@ -51,7 +59,10 @@ export function Seen({ main, alias, ownerRpc }: { main: Address; alias: Address;
       </button>
       {view && (
         <>
-          <p className={view.result.level}>{view.result.text}</p>
+          <div className={`score ${view.result.level}`}>
+            <span className={`badge ${view.result.level}`}>{view.result.level}</span>
+            <p>{view.result.text}</p>
+          </div>
           <h3>Anyone looking at your wallet sees</h3>
           <Lines txs={view.wallet.txs} />
           <h3>Anyone looking at your private account sees</h3>
@@ -68,12 +79,13 @@ export function Seen({ main, alias, ownerRpc }: { main: Address; alias: Address;
 }
 
 function Lines({ txs }: { txs: SeenTx[] }) {
-  if (txs.length === 0) return <p>Nothing yet.</p>
+  if (txs.length === 0) return <p className="hint">Nothing yet.</p>
   return (
-    <ul>
+    <ul className="seen-lines">
       {txs.slice(0, SHOWN).map((tx) => (
         <li key={tx.signature}>
-          {tx.at ? new Date(tx.at).toLocaleString() : 'unknown time'}: {summarize(tx)}
+          <time>{tx.at ? new Date(tx.at).toLocaleString() : 'unknown time'}</time>
+          <span>{summarize(tx)}</span>
         </li>
       ))}
     </ul>

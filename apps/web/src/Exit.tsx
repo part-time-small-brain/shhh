@@ -10,8 +10,9 @@ import { parseAmount, sol, usd } from './format.ts'
 import { GAS, gasChunks, gasDeposit } from './gas.ts'
 import type { Funder } from './owner.ts'
 import { PlanList } from './PlanList.tsx'
-import { PlanPreview } from './PlanPreview.tsx'
+import { PlanPreview, planLevel } from './PlanPreview.tsx'
 import { answerWithin, type Checked, checkedFor, exitNeedsGas, offeredRails, refreshEvery, relayerCreatesAccount } from './plans.ts'
+import { RailPicker } from './RailPicker.tsx'
 import { aliasRailOwner, mainRailOwner } from './railOwners.ts'
 import { RAILS } from './rails.ts'
 import { LEVELS, message, planChunks, spacing, usePlans, walletBalances } from './usePlans.ts'
@@ -79,7 +80,9 @@ export function Exit(props: Props) {
 function ExitUnavailable({ reason }: { reason: string }) {
   return (
     <section>
-      <h2>Exit through a privacy rail</h2>
+      <h2>
+        <span className="step">4</span>Exit through a privacy rail
+      </h2>
       <p className="warn">{reason}</p>
     </section>
   )
@@ -157,18 +160,26 @@ function ExitFlow({ main, funder, alias, exitRpc }: Props & { exitRpc: Connectio
 
   return (
     <section>
-      <h2>Exit through a privacy rail</h2>
+      <h2>
+        <span className="step">4</span>Exit through a privacy rail
+      </h2>
       <p>
         Your private account deposits USDC into a privacy rail ({EXIT_RAILS.map((id) => RAILS[id].name).join(', ')}), then it
         pays round amounts to a fresh wallet: no direct on-chain link; amounts and timing can still narrow it, especially with Fast.
-        Withdraw from the pool to your private account first. That deposit from your private account is public. The SOL for
-        its fee always comes through Privacy Cash. Cloak does not create the fresh wallet's USDC account, so it needs one
-        already, and Cloak itself learns the link.
-        {EXIT_RAILS.includes('nimbus') &&
-          " Nimbus registers your private account on its first Nimbus exit, a public transaction, and Nimbus itself learns the link."}
-        {' '}MagicBlock pays the fresh wallet equal round parts that add up to your deposit minus 0.1%, so amounts link the two
-        in public, MagicBlock itself learns the link, and every MagicBlock exit charges your private account 0.00453928 SOL.
+        Withdraw from the pool to your private account first.
       </p>
+      <ul className="facts">
+        <li>That deposit from your private account is public.</li>
+        <li>The SOL for its fee always comes through Privacy Cash.</li>
+        <li>Cloak does not create the fresh wallet's USDC account, so it needs one already, and Cloak itself learns the link.</li>
+        {EXIT_RAILS.includes('nimbus') && (
+          <li>Nimbus registers your private account on its first Nimbus exit, a public transaction, and Nimbus itself learns the link.</li>
+        )}
+        <li>
+          MagicBlock pays the fresh wallet equal round parts that add up to your deposit minus 0.1%, so amounts link the two in
+          public, MagicBlock itself learns the link, and every MagicBlock exit charges your private account 0.00453928 SOL.
+        </li>
+      </ul>
       {balances && (
         <p>
           Private account wallet: {usd(balances.usdc)} USDC, {sol(balances.lamports)}.
@@ -256,45 +267,44 @@ function ExitFlow({ main, funder, alias, exitRpc }: Props & { exitRpc: Connectio
             </p>
           )}
           {exit.idle && (
-            <div className="row">
-              {EXIT_RAILS.map((id) => (
-                <button
-                  key={id}
-                  className={id === rail ? 'selected' : ''}
-                  disabled={busy}
-                  onClick={() => {
-                    setRail(id)
-                    setChecked(undefined)
-                    setRefusal(undefined)
-                    exit.clearDraft()
-                  }}
-                >
-                  {RAILS[id].name}
-                </button>
-              ))}
-            </div>
+            <RailPicker
+              offered={EXIT_RAILS}
+              picked={rail}
+              disabled={busy}
+              onPick={(id) => {
+                setRail(id)
+                setChecked(undefined)
+                setRefusal(undefined)
+                exit.clearDraft()
+              }}
+              notes={(id) => (relayerCreatesAccount(id, []) ? "Creates the fresh wallet's USDC account" : 'Fresh wallet needs a USDC account')}
+              score={exit.draft && { rail: exit.draft.rail, level: planLevel(exit.draft) }}
+            />
           )}
-          <input
-            placeholder="fresh wallet address"
-            value={destination}
-            disabled={checking}
-            onChange={(event) => {
-              setDestination(event.target.value)
-              setChecked(undefined)
-              setRefusal(undefined)
-            }}
-          />
-          <button
-            disabled={busy || checking || 'error' in funder || !isAddress(destination.trim())}
-            onClick={() => {
-              setChecking(true)
-              void check()
-                .catch((error: unknown) => setRefusal(message(error)))
-                .finally(() => setChecking(false))
-            }}
-          >
-            {checking ? 'Checking…' : 'Check this wallet'}
-          </button>
+          <div className="field">
+            <input
+              className="wide"
+              placeholder="fresh wallet address"
+              value={destination}
+              disabled={checking}
+              onChange={(event) => {
+                setDestination(event.target.value)
+                setChecked(undefined)
+                setRefusal(undefined)
+              }}
+            />
+            <button
+              disabled={busy || checking || 'error' in funder || !isAddress(destination.trim())}
+              onClick={() => {
+                setChecking(true)
+                void check()
+                  .catch((error: unknown) => setRefusal(message(error)))
+                  .finally(() => setChecking(false))
+              }}
+            >
+              {checking ? 'Checking…' : 'Check this wallet'}
+            </button>
+          </div>
           {refusal && <p className="error">{refusal}</p>}
           {checkedWallet && (
             <p>
@@ -304,31 +314,33 @@ function ExitFlow({ main, funder, alias, exitRpc }: Props & { exitRpc: Connectio
           <PlanList flow={exit} from="your private account" to="the fresh wallet" keyOwner="your private account" needs={checkedWallet ? undefined : NEEDS_DESTINATION} />
           {!needsGas && exit.idle && (
             <>
-              <input
-                placeholder="USDC to deposit"
-                value={amount}
-                disabled={busy}
-                onChange={(event) => {
-                  setAmount(event.target.value)
-                  exit.clearDraft()
-                }}
-              />
-              <div className="row">
-                {LEVELS.map((option) => (
-                  <button
-                    key={option.level}
-                    className={option.level === level ? 'selected' : ''}
-                    disabled={busy}
-                    onClick={() => {
-                      setLevel(option.level)
-                      exit.clearDraft()
-                    }}
-                  >
-                    {option.label}
-                  </button>
-                ))}
+              <div className="field">
+                <input
+                  placeholder="USDC to deposit"
+                  value={amount}
+                  disabled={busy}
+                  onChange={(event) => {
+                    setAmount(event.target.value)
+                    exit.clearDraft()
+                  }}
+                />
+                <div className="row">
+                  {LEVELS.map((option) => (
+                    <button
+                      key={option.level}
+                      className={option.level === level ? 'selected' : ''}
+                      disabled={busy}
+                      onClick={() => {
+                        setLevel(option.level)
+                        exit.clearDraft()
+                      }}
+                    >
+                      {option.label}
+                    </button>
+                  ))}
+                </div>
               </div>
-              <p>{spacing(rail, level)}</p>
+              <p className="hint">{spacing(rail, level)}</p>
               {!exit.draft && (
                 <button
                   disabled={busy || !exit.ready || !checkedWallet || !deposit || !balances || deposit > balances.usdc}

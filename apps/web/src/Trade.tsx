@@ -101,7 +101,7 @@ export function Trade({ main, funder, alias }: { main: MainWallet; funder: Funde
     }
   }, [read])
 
-  if (!snapshot || !phoenix) return <section>{pollError ?? 'Loading the pool…'}</section>
+  if (!snapshot || !phoenix) return <section className="hint">{pollError ?? 'Loading the pool…'}</section>
   const { pool, user, markets, aliasUsdc, slot } = snapshot
   const tradable = pool.markets.filter((candidate) => candidate.enabled && markets.has(candidate.index))
   const market = tradable.find((candidate) => candidate.index === marketIndex) ?? tradable[0]
@@ -155,44 +155,57 @@ export function Trade({ main, funder, alias }: { main: MainWallet; funder: Funde
 
   return (
     <>
-      <section>
-        <h2>Account</h2>
-        <dl>
-          <dt>In your private account</dt>
-          <dd>{usd(aliasUsdc)} USDC</dd>
-          <dt>Collateral in the pool</dt>
-          <dd>{user ? usd(user.collateral) : 'no pool account yet'}</dd>
+      <section id="trade">
+        <h2>
+          <span className="step">3</span>Account
+        </h2>
+        <dl className="stats">
+          <div>
+            <dt>In your private account</dt>
+            <dd>{usd(aliasUsdc)} USDC</dd>
+          </div>
+          <div>
+            <dt>Collateral in the pool</dt>
+            <dd>{user ? usd(user.collateral) : 'no pool account yet'}</dd>
+          </div>
           {user && (
             <>
-              <dt>Equity</dt>
-              <dd>{health ? usd(health.equity) : 'mark unavailable'}</dd>
-              <dt>Withdrawable</dt>
-              <dd>{health ? usd(health.free) : 'mark unavailable'}</dd>
+              <div>
+                <dt>Equity</dt>
+                <dd>{health ? usd(health.equity) : 'mark unavailable'}</dd>
+              </div>
+              <div>
+                <dt>Withdrawable</dt>
+                <dd>{health ? usd(health.free) : 'mark unavailable'}</dd>
+              </div>
             </>
           )}
         </dl>
-        <input placeholder="USDC amount" value={amount} onChange={(event) => setAmount(event.target.value)} />
-        <button
-          disabled={busy || pool.paused || !usdcAmount || usdcAmount > aliasUsdc || usdcAmount > depositRoom}
-          onClick={() =>
-            act('Deposit', async () => [
-              ...(user ? [] : [await openUser(alias, await sponsorSigner())]),
-              await deposit(alias, await keys, phoenix, usdcAmount!),
-            ])
-          }
-        >
-          Deposit to pool
-        </button>
-        <button
-          disabled={busy || !usdcAmount || !health || usdcAmount > health.free || (hasPositions && anyStale)}
-          onClick={() =>
-            act('Withdraw', async () => [
-              await withdraw(alias, await keys, phoenix, await ata(alias.address, USDC_MINT), usdcAmount!),
-            ])
-          }
-        >
-          Withdraw to private account
-        </button>
+        <div className="field">
+          <input placeholder="USDC amount" value={amount} onChange={(event) => setAmount(event.target.value)} />
+          <button
+            disabled={busy || pool.paused || !usdcAmount || usdcAmount > aliasUsdc || usdcAmount > depositRoom}
+            onClick={() =>
+              act('Deposit', async () => [
+                ...(user ? [] : [await openUser(alias, await sponsorSigner())]),
+                await deposit(alias, await keys, phoenix, usdcAmount!),
+              ])
+            }
+          >
+            Deposit to pool
+          </button>
+          <button
+            className="secondary"
+            disabled={busy || !usdcAmount || !health || usdcAmount > health.free || (hasPositions && anyStale)}
+            onClick={() =>
+              act('Withdraw', async () => [
+                await withdraw(alias, await keys, phoenix, await ata(alias.address, USDC_MINT), usdcAmount!),
+              ])
+            }
+          >
+            Withdraw to private account
+          </button>
+        </div>
         <p className="status">Deposit limit per account: {usd(pool.userCap)}.</p>
         {pool.paused && <p className="warn">The pool is paused: new orders and deposits are off. Withdrawals still work.</p>}
         {hasPositions && anyStale && (
@@ -201,7 +214,9 @@ export function Trade({ main, funder, alias }: { main: MainWallet; funder: Funde
       </section>
 
       <section>
-        <h2>Trade</h2>
+        <h2>
+          <span className="step">3</span>Trade
+        </h2>
         <div className="row">
           {tradable.map((candidate) => {
             const data = markets.get(candidate.index)
@@ -217,106 +232,125 @@ export function Trade({ main, funder, alias }: { main: MainWallet; funder: Funde
             )
           })}
         </div>
-        <input
-          placeholder={`size in ${market?.symbol ?? ''}`}
-          value={orderSize}
-          onChange={(event) => setOrderSize(event.target.value)}
-        />
+        <div className="field">
+          <input
+            placeholder={`size in ${market?.symbol ?? ''}`}
+            value={orderSize}
+            onChange={(event) => setOrderSize(event.target.value)}
+          />
+          <button className="long" disabled={blockedOrder} onClick={() => act('Buy', async () => [await order(market!.index, 'buy', baseLots!, false)])}>
+            Long
+          </button>
+          <button className="short" disabled={blockedOrder} onClick={() => act('Sell', async () => [await order(market!.index, 'sell', baseLots!, false)])}>
+            Short
+          </button>
+        </div>
         {notional !== undefined && market && (
-          <p>
+          <p className="hint">
             Notional {usd(notional)} · initial margin {usd(requirement(notional, market.imBps))} plus fees · fills at most{' '}
             {Number(SLIPPAGE_BPS) / 100}% from the mark shown, possibly partly
           </p>
         )}
-        <button disabled={blockedOrder} onClick={() => act('Buy', async () => [await order(market!.index, 'buy', baseLots!, false)])}>
-          Long
-        </button>
-        <button disabled={blockedOrder} onClick={() => act('Sell', async () => [await order(market!.index, 'sell', baseLots!, false)])}>
-          Short
-        </button>
       </section>
 
       {user && hasPositions && (
         <section>
-          <h2>Positions</h2>
-          <table>
-            <thead>
-              <tr>
-                <th>Market</th>
-                <th>Size</th>
-                <th>Entry</th>
-                <th>Mark</th>
-                <th>PnL (excl. funding)</th>
-                <th>Liquidation</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {user.positions.map((position) => {
-                const config = pool.markets.find((candidate) => candidate.index === position.marketIndex)
-                const data = markets.get(position.marketIndex)
-                const symbol = config?.symbol ?? `market ${position.marketIndex}`
-                const places = decimals(position.marketIndex)
-                const liquidation = attempt(() => liquidationMark(user, pool, markets, position.marketIndex))
-                const close = closeOrder(position)
-                return (
-                  <tr key={position.marketIndex}>
-                    <td>{symbol}</td>
-                    <td>{size(position.baseLots, places, symbol)}</td>
-                    <td>{price(-position.virtualQuoteLots / position.baseLots, places)}</td>
-                    <td>{data ? price(markOf(data), places) : 'unavailable'}</td>
-                    <td>{data ? usd(unrealizedPnl(position, markOf(data))) : '—'}</td>
-                    <td>{liquidation ? price(liquidation, places) : '—'}</td>
-                    <td>
-                      <button
-                        disabled={busy || stale(data)}
-                        onClick={() =>
-                          act('Close', async () => [await order(position.marketIndex, close.side, close.baseLots, true)])
-                        }
-                      >
-                        Close
-                      </button>
-                    </td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
+          <h2>
+            <span className="step">3</span>Positions
+          </h2>
+          <div className="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>Market</th>
+                  <th>Side</th>
+                  <th>Size</th>
+                  <th>Entry</th>
+                  <th>Mark</th>
+                  <th>PnL (excl. funding)</th>
+                  <th>Liquidation</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {user.positions.map((position) => {
+                  const config = pool.markets.find((candidate) => candidate.index === position.marketIndex)
+                  const data = markets.get(position.marketIndex)
+                  const symbol = config?.symbol ?? `market ${position.marketIndex}`
+                  const places = decimals(position.marketIndex)
+                  const liquidation = attempt(() => liquidationMark(user, pool, markets, position.marketIndex))
+                  const close = closeOrder(position)
+                  const pnl = data ? unrealizedPnl(position, markOf(data)) : undefined
+                  return (
+                    <tr key={position.marketIndex}>
+                      <td>
+                        <strong>{symbol}</strong>
+                      </td>
+                      <td className={position.baseLots > 0n ? 'green' : 'red'}>{position.baseLots > 0n ? 'Long' : 'Short'}</td>
+                      <td>{size(position.baseLots > 0n ? position.baseLots : -position.baseLots, places, symbol)}</td>
+                      <td>{price(-position.virtualQuoteLots / position.baseLots, places)}</td>
+                      <td>{data ? price(markOf(data), places) : 'unavailable'}</td>
+                      <td className={pnl === undefined ? '' : pnl >= 0n ? 'green' : 'red'}>{pnl === undefined ? '—' : usd(pnl)}</td>
+                      <td className="warn">{liquidation ? price(liquidation, places) : '—'}</td>
+                      <td className="end">
+                        <button
+                          className="secondary small"
+                          disabled={busy || stale(data)}
+                          onClick={() =>
+                            act('Close', async () => [await order(position.marketIndex, close.side, close.baseLots, true)])
+                          }
+                        >
+                          Close
+                        </button>
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
         </section>
       )}
-      <section>
-        <h2>Exit to a fresh wallet</h2>
-        <p>
-          Sends USDC from the pool straight to a wallet you name. On-chain this links your private account to that wallet.
-          Your main wallet has no direct on-chain link to it; amounts and timing can still narrow it, especially with Fast.
-          Use a wallet that never touched your main wallet, let funds rest first, and don't exit exactly what you deposited.
+      <section id="exit">
+        <h2>
+          <span className="step">4</span>Exit to a fresh wallet
+        </h2>
+        <p>Sends USDC from the pool straight to a wallet you name.</p>
+        <p className="warn">
+          On-chain this links your private account to that wallet. Your main wallet has no direct on-chain link to it;
+          amounts and timing can still narrow it, especially with Fast. Use a wallet that never touched your main wallet, let
+          funds rest first, and don't exit exactly what you deposited.
         </p>
         {'error' in funder && (
           <p className="warn">
             Exit is off: we couldn't look up who funded your main wallet ({funder.error}). Reload and reconnect to retry.
           </p>
         )}
-        <input placeholder="fresh wallet address" value={destination} onChange={(event) => setDestination(event.target.value)} />
-        <input placeholder="USDC amount" value={exitAmount} onChange={(event) => setExitAmount(event.target.value)} />
-        <button
-          disabled={
-            busy ||
-            'error' in funder ||
-            !isAddress(destination.trim()) ||
-            !exitUsdc ||
-            !health ||
-            exitUsdc > health.free ||
-            (hasPositions && anyStale)
-          }
-          onClick={() => act('Exit', exit)}
-        >
-          Exit
-        </button>
+        <div className="field">
+          <input className="wide" placeholder="fresh wallet address" value={destination} onChange={(event) => setDestination(event.target.value)} />
+          <input placeholder="USDC amount" value={exitAmount} onChange={(event) => setExitAmount(event.target.value)} />
+          <button
+            disabled={
+              busy ||
+              'error' in funder ||
+              !isAddress(destination.trim()) ||
+              !exitUsdc ||
+              !health ||
+              exitUsdc > health.free ||
+              (hasPositions && anyStale)
+            }
+            onClick={() => act('Exit', exit)}
+          >
+            Exit
+          </button>
+        </div>
       </section>
-      {status && <p className="status">{status}</p>}
-      <p className="status">
-        {pollError ? `Not updating: ${pollError}` : `Updated ${new Date(updatedAt).toLocaleTimeString()}`}
-      </p>
+      <div className="trade-status">
+        {status && <p className="status">{status}</p>}
+        <p className="status">
+          {pollError ? `Not updating: ${pollError}` : `Updated ${new Date(updatedAt).toLocaleTimeString()}`}
+        </p>
+      </div>
     </>
   )
 }
