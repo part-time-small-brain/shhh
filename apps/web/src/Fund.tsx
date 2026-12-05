@@ -1,5 +1,5 @@
-import { type AliasSigner, planFunding, type PrivacyLevel } from '@nameless/core'
-import { MAGICBLOCK_LEVELS, openJournal, planMagicBlock, type RailId } from '@nameless/rails'
+import type { AliasSigner, PrivacyLevel } from '@nameless/core'
+import { openJournal, type RailId } from '@nameless/rails'
 import { ata, createAta, lockCloseAuthority, openUser, poolKeys, USDC_MINT } from '@nameless/sdk'
 import type { Address } from '@solana/kit'
 import { Connection, PublicKey } from '@solana/web3.js'
@@ -9,10 +9,10 @@ import { ALIAS_RPC_URL, KEY_BASE_PATH, NIMBUS_GATEWAY_TOKEN, ORIGIN, OWNER_RPC_U
 import { parseAmount, usd } from './format.ts'
 import { PlanList } from './PlanList.tsx'
 import { PlanPreview } from './PlanPreview.tsx'
-import { fundingRails, fundingRefusal, usdcAccountSetup } from './plans.ts'
+import { fundingRefusal, offeredRails, usdcAccountSetup } from './plans.ts'
 import { mainRailOwner } from './railOwners.ts'
 import { RAILS } from './rails.ts'
-import { LEVELS, message, usePlans } from './usePlans.ts'
+import { LEVELS, message, planChunks, spacing, usePlans } from './usePlans.ts'
 import type { MainWallet } from './wallet.ts'
 
 const SPONSOR = [
@@ -59,14 +59,9 @@ const COPY: Record<RailId, string> = {
   nimbus:
     "Your wallet registers with Nimbus once, a public transaction tying it to a Nimbus platform wallet, then deposits USDC. Nimbus's relayer then pays round amounts that differ from your deposit to your private account: no direct on-chain link; amounts and timing can still narrow it, and Nimbus itself learns the link. Needs a wallet that signs version 1 transactions.",
   magicblock:
-    "Your wallet sends USDC through MagicBlock's private payments: MagicBlock's enclave pays your private account in equal round parts at random times from its shared vault. No transaction names both, but amounts are public, the parts add up to your deposit minus 0.1% and the crowd is tiny, so this hides the link from a casual look only. MagicBlock itself learns the link. Funding only: exits don't offer MagicBlock.",
+    "Your wallet sends USDC through MagicBlock's private payments: MagicBlock's enclave pays your private account in equal round parts at random times from its shared vault. No transaction names both, but amounts are public, the parts add up to your deposit minus 0.1% and the crowd is tiny, so this hides the link from a casual look only. MagicBlock itself learns the link.",
 }
 const CLOAK_LEVELS: PrivacyLevel[] = ['fast', 'balanced']
-const span = (ms: number) => (ms < 7_200_000 ? `${ms / 60_000} minutes` : `${ms / 3_600_000} hours`)
-const magicBlockSpacing = (level: PrivacyLevel) => {
-  const { split, minDelayMs, maxDelayMs } = MAGICBLOCK_LEVELS[level]
-  return `${split} equal parts at random times ${span(minDelayMs)} to ${span(maxDelayMs)} after the deposit lands, paid by MagicBlock whether this tab is open or not`
-}
 
 const owner = new Connection(OWNER_RPC_URL, 'confirmed')
 const recipient = new Connection(ALIAS_RPC_URL, 'confirmed')
@@ -148,7 +143,7 @@ export function Fund({ main, aliasSigner }: { main: MainWallet; aliasSigner: Ali
       {idle && (
         <>
           <div className="row">
-            {fundingRails(NIMBUS_GATEWAY_TOKEN).map((id) => (
+            {offeredRails(NIMBUS_GATEWAY_TOKEN).map((id) => (
               <button
                 key={id}
                 className={id === rail ? 'selected' : ''}
@@ -202,11 +197,11 @@ export function Fund({ main, aliasSigner }: { main: MainWallet; aliasSigner: Ali
               </button>
             ))}
           </div>
-          <p>{rail === 'magicblock' ? magicBlockSpacing(privacyLevel) : LEVELS.find((option) => option.level === privacyLevel)?.spacing}</p>
+          <p>{spacing(rail, privacyLevel)}</p>
           {!draft && (
             <button
               disabled={busy || !ready || !deposit}
-              onClick={() => funding.preview(rail, deposit!, (terms) => (rail === 'magicblock' ? planMagicBlock(deposit!, privacyLevel) : planFunding(deposit!, privacyLevel, terms)))}
+              onClick={() => funding.preview(rail, deposit!, (terms) => planChunks(rail, deposit!, privacyLevel, terms))}
             >
               Preview fees and timing
             </button>

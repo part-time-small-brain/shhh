@@ -1,5 +1,5 @@
-import { type AliasSigner, grossFor, planFunding, type PrivacyLevel, usdcAccountRefusal } from '@nameless/core'
-import { openJournal, privacyCash } from '@nameless/rails'
+import { type AliasSigner, grossFor, type PrivacyLevel, usdcAccountRefusal } from '@nameless/core'
+import { openJournal, privacyCash, type RailId } from '@nameless/rails'
 import { ata, USDC_MINT } from '@nameless/sdk'
 import { address, isAddress } from '@solana/kit'
 import { Connection, PublicKey } from '@solana/web3.js'
@@ -11,19 +11,18 @@ import { GAS, gasChunks, gasDeposit } from './gas.ts'
 import type { Funder } from './owner.ts'
 import { PlanList } from './PlanList.tsx'
 import { PlanPreview } from './PlanPreview.tsx'
-import { answerWithin, type Checked, checkedFor, type ExitRail, exitRails, refreshEvery, relayerCreatesAccount } from './plans.ts'
+import { answerWithin, type Checked, checkedFor, exitNeedsGas, offeredRails, refreshEvery, relayerCreatesAccount } from './plans.ts'
 import { aliasRailOwner, mainRailOwner } from './railOwners.ts'
 import { RAILS } from './rails.ts'
-import { LEVELS, message, usePlans, walletBalances } from './usePlans.ts'
+import { LEVELS, message, planChunks, spacing, usePlans, walletBalances } from './usePlans.ts'
 import type { MainWallet } from './wallet.ts'
 
-const GAS_NEEDED = 5_000_000n
 const EXIT_RPC_WAIT_MS = 10_000
 const BALANCE_REFRESH_MS = 30_000
 const SPONSOR = [
   'Our sponsor sees your private account and your IP, never your wallet, and logs neither (IPs held in memory for rate limits only)',
 ]
-const CHECKLISTS: Record<ExitRail, string[]> = {
+const CHECKLISTS: Record<RailId, string[]> = {
   'privacy-cash': [
     'Proof made in this browser: yes',
     "Exit withdrawals use a third RPC host, apart from your wallet's and private account's: yes",
@@ -47,8 +46,19 @@ const CHECKLISTS: Record<ExitRail, string[]> = {
     "Nimbus's crowd is small (about $150k to $230k in the pool and some 76 transactions a day in early December 2026): timing and amounts narrow you down more than on Privacy Cash",
     ...SPONSOR,
   ],
+  magicblock: [
+    "No proof: MagicBlock's API encrypts where the money goes, so this app can't check it, and its enclave (an Intel TDX TEE) decrypts it and schedules the payouts: you trust MagicBlock's API, hardware and operator",
+    "Exit arrivals are checked on a third RPC host, apart from your wallet's and private account's: yes",
+    "Private from the public, not from MagicBlock: this browser asks MagicBlock's API (payments.magicblock.app) to build the transfer, naming your private account, the fresh wallet and the amount, from your IP, so MagicBlock and its enclave operator know private account → fresh wallet. MagicBlock says it screens with Range (an analytics firm) and blocks regions by IP",
+    'Amounts are public: the parts that reach the fresh wallet add up to exactly your exit deposit minus 0.1%, so anyone can match the two by amount. That is why every MagicBlock exit scores red, whatever the level',
+    "MagicBlock's crowd is tiny (about $2,750 in its USDC vault and some 20 deposits a day in early December 2026)",
+    "Your private account pays MagicBlock's setup charge of 0.00453928 SOL plus the fee again on every MagicBlock exit, and needs at least 0.0055 SOL to start one. The SOL step's 0.01 SOL covers one MagicBlock exit, so expect a SOL step from your wallet through Privacy Cash before each, which can itself link the two",
+    ...SPONSOR,
+  ],
 }
-const EXIT_RAILS = exitRails(NIMBUS_GATEWAY_TOKEN)
+const EXIT_RAILS = offeredRails(NIMBUS_GATEWAY_TOKEN)
+const NEEDS_DESTINATION =
+  'Check the destination wallet to continue. A MagicBlock plan already told MagicBlock where to pay: check that same wallet, or its arrivals count as missing and the plan ends as unpaid.'
 
 const owner = new Connection(OWNER_RPC_URL, 'confirmed')
 const aliasRpc = new Connection(ALIAS_RPC_URL, 'confirmed')
@@ -83,7 +93,7 @@ function ExitFlow({ main, funder, alias, exitRpc }: Props & { exitRpc: Connectio
   const [refusal, setRefusal] = useState<string>()
   const [amount, setAmount] = useState('')
   const [level, setLevel] = useState<PrivacyLevel>('balanced')
-  const [rail, setRail] = useState<ExitRail>('privacy-cash')
+  const [rail, setRail] = useState<RailId>('privacy-cash')
   const [gasLater, setGasLater] = useState(true)
   const checkedWallet = checkedFor(checked, rail)
 
@@ -137,10 +147,11 @@ function ExitFlow({ main, funder, alias, exitRpc }: Props & { exitRpc: Connectio
     setChecked({ wallet, rail })
   }
 
-  const needsGas =
+  const gasShort = (rails: readonly (RailId | undefined)[]) =>
     balances !== undefined &&
-    balances.lamports < GAS_NEEDED &&
+    exitNeedsGas(balances.lamports, rails) &&
     exit.plans.every((plan) => plan.next.kind === 'finished' || plan.next.kind === 'deposit')
+  const needsGas = gasShort([rail, ...exit.plans.filter((plan) => plan.next.kind === 'deposit').map((plan) => plan.rail)])
   const deposit = parseAmount(amount, 6)
   const busy = gas.busy || exit.busy
 
@@ -155,6 +166,8 @@ function ExitFlow({ main, funder, alias, exitRpc }: Props & { exitRpc: Connectio
         already, and Cloak itself learns the link.
         {EXIT_RAILS.includes('nimbus') &&
           " Nimbus registers your private account on its first Nimbus exit, a public transaction, and Nimbus itself learns the link."}
+        {' '}MagicBlock pays the fresh wallet equal round parts that add up to your deposit minus 0.1%, so amounts link the two
+        in public, MagicBlock itself learns the link, and every MagicBlock exit charges your private account 0.00453928 SOL.
       </p>
       {balances && (
         <p>
@@ -234,7 +247,7 @@ function ExitFlow({ main, funder, alias, exitRpc }: Props & { exitRpc: Connectio
         </>
       )}
 
-      {(!needsGas || exit.plans.length > 0) && (
+      {(!gasShort([]) || exit.plans.length > 0) && (
         <>
           <h3>Exit</h3>
           {'error' in funder && (
@@ -288,7 +301,7 @@ function ExitFlow({ main, funder, alias, exitRpc }: Props & { exitRpc: Connectio
               Withdrawals go to <code>{checkedWallet}</code>.
             </p>
           )}
-          <PlanList flow={exit} from="your private account" to="the fresh wallet" keyOwner="your private account" needs={checkedWallet ? undefined : 'Check the destination wallet to continue.'} />
+          <PlanList flow={exit} from="your private account" to="the fresh wallet" keyOwner="your private account" needs={checkedWallet ? undefined : NEEDS_DESTINATION} />
           {!needsGas && exit.idle && (
             <>
               <input
@@ -315,18 +328,18 @@ function ExitFlow({ main, funder, alias, exitRpc }: Props & { exitRpc: Connectio
                   </button>
                 ))}
               </div>
-              <p>{LEVELS.find((option) => option.level === level)?.spacing}</p>
+              <p>{spacing(rail, level)}</p>
               {!exit.draft && (
                 <button
                   disabled={busy || !exit.ready || !checkedWallet || !deposit || !balances || deposit > balances.usdc}
-                  onClick={() => exit.preview(rail, deposit!, (terms) => planFunding(deposit!, level, terms))}
+                  onClick={() => exit.preview(rail, deposit!, (terms) => planChunks(rail, deposit!, level, terms))}
                 >
                   Preview fees and timing
                 </button>
               )}
               {exit.draft && (
                 <>
-                  <PlanPreview plan={exit.draft} checklist={CHECKLISTS[exit.draft.rail as ExitRail]} />
+                  <PlanPreview plan={exit.draft} checklist={CHECKLISTS[exit.draft.rail]} />
                   <button disabled={busy || !exit.ready || !checkedWallet} onClick={() => exit.start(exit.draft!)}>
                     Deposit {usd(exit.draft.deposit)} from your private account into {RAILS[exit.draft.rail].name} and start
                   </button>

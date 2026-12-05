@@ -1,5 +1,5 @@
-import { type Chunk, chunkBits, type Deposit, grossFor, planSweep, type PrivacyLevel, type RailTerms } from '@nameless/core'
-import { type Journal, type Op, RailError, type RailId, type RailSession, type RailToken } from '@nameless/rails'
+import { type Chunk, chunkBits, type Deposit, grossFor, planFunding, planSweep, type PrivacyLevel, type RailTerms } from '@nameless/core'
+import { type Journal, MAGICBLOCK_LEVELS, type Op, planMagicBlock, RailError, type RailId, type RailSession, type RailToken } from '@nameless/rails'
 import { ata, USDC_MINT } from '@nameless/sdk'
 import type { Address } from '@solana/kit'
 import { type Connection, PublicKey } from '@solana/web3.js'
@@ -17,6 +17,18 @@ export const LEVELS: { level: PrivacyLevel; label: string; spacing: string }[] =
   { level: 'balanced', label: 'Balanced', spacing: '3 withdrawals a few minutes apart, keep this tab open' },
   { level: 'max', label: 'Max', spacing: '5 withdrawals over a few hours, keep this tab open' },
 ]
+
+const span = (ms: number) => (ms < 7_200_000 ? `${ms / 60_000} minutes` : `${ms / 3_600_000} hours`)
+
+export function spacing(rail: RailId, level: PrivacyLevel): string | undefined {
+  if (rail !== 'magicblock') return LEVELS.find((option) => option.level === level)?.spacing
+  const { split, minDelayMs, maxDelayMs } = MAGICBLOCK_LEVELS[level]
+  return `${split} equal parts at random times ${span(minDelayMs)} to ${span(maxDelayMs)} after the deposit lands, paid by MagicBlock whether this tab is open or not`
+}
+
+export function planChunks(rail: RailId, deposit: bigint, level: PrivacyLevel, terms: RailTerms): Chunk[] {
+  return rail === 'magicblock' ? planMagicBlock(deposit, level) : planFunding(deposit, level, terms)
+}
 
 export type Plan = { id: string; rail: RailId; deposit: bigint; chunks: Chunk[]; terms: RailTerms; bits?: number[] | undefined }
 

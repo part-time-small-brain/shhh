@@ -49,9 +49,9 @@ describe('lookupTables', () => {
     expect(fetch).not.toHaveBeenCalled()
   })
 
-  it("resolves Privacy Cash's and Cloak's tables together, and refuses one the RPC says is not a lookup table", async () => {
-    const tables = ['HEN49U2ySJ85Vc78qprSW9y6mFDhs1NczRxyppNHjofe', '329p1x7iBASenvrerfEcBML4irzJph7dCbCR6yRemAxz'].map(address)
-    const held = [MAIN, FRESH]
+  it("resolves Privacy Cash's, Cloak's and MagicBlock's tables together, and refuses one the RPC says is not a lookup table", async () => {
+    const tables = ['HEN49U2ySJ85Vc78qprSW9y6mFDhs1NczRxyppNHjofe', '329p1x7iBASenvrerfEcBML4irzJph7dCbCR6yRemAxz', '54M1BrqVSg1UGTmhH44gQPsPVyuMpmcVBkaY2wYNSVZB'].map(address)
+    const held = [MAIN, FRESH, ALIAS]
     const table = (entry: string) => {
       const data = new Uint8Array(56 + 32)
       data.set([1, 0, 0, 0], 0)
@@ -63,9 +63,9 @@ describe('lookupTables', () => {
       vi.spyOn(globalThis, 'fetch').mockImplementationOnce(
         async () => new Response(JSON.stringify({ jsonrpc: '2.0', id: 0, result: { context: { slot: 1 }, value: held.map((entry, i) => ({ ...table(entry), owner: owners[i] })) } })),
       )
-    answer(['AddressLookupTab1e1111111111111111111111111', 'AddressLookupTab1e1111111111111111111111111'])
-    expect(await lookupTables(tables)).toEqual({ [tables[0]!]: [MAIN], [tables[1]!]: [FRESH] })
-    answer(['AddressLookupTab1e1111111111111111111111111', '11111111111111111111111111111111'])
+    answer(['AddressLookupTab1e1111111111111111111111111', 'AddressLookupTab1e1111111111111111111111111', 'AddressLookupTab1e1111111111111111111111111'])
+    expect(await lookupTables(tables)).toEqual({ [tables[0]!]: [MAIN], [tables[1]!]: [FRESH], [tables[2]!]: [ALIAS] })
+    answer(['AddressLookupTab1e1111111111111111111111111', '11111111111111111111111111111111', 'AddressLookupTab1e1111111111111111111111111'])
     await expect(lookupTables(tables)).rejects.toThrow(`lookup table ${tables[1]} not found`)
   })
 })
