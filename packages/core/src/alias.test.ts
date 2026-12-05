@@ -19,7 +19,7 @@ import {
   verifySignature,
 } from '@solana/kit'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { deriveAlias, type WalletMessageSigner } from './alias.ts'
+import { deriveAlias, noteKeyMessage, type WalletMessageSigner } from './alias.ts'
 
 const ORIGIN = 'https://app.example'
 
@@ -106,14 +106,14 @@ describe('alias as a rail owner', () => {
   const signIn = (account: string, host = 'app.example') =>
     new TextEncoder().encode(`${host} wants you to sign in with your Solana account:\n${account}\n\nUnlock notes.\n\nURI: ${ORIGIN}\nVersion: 1`)
 
-  it('signs a sign-in message that names the alias, verifiably', async () => {
+  it('signs only its own plan note-key message, verifiably', async () => {
     const alias = await deriveAlias(walletOf(main), ORIGIN, 0)
-    const message = signIn(alias.address)
+    const message = noteKeyMessage(ORIGIN, alias.address, 'plan-1')
     const signature = await alias.signMessage(message)
     expect(await verifySignature(await getPublicKeyFromAddress(alias.address), signature as never, message)).toBe(true)
   })
 
-  it('refuses anything else: another site, the main wallet named, a transaction message, bad UTF-8, plain text', async () => {
+  it('refuses anything else: another site, the main wallet named, any other sign-in body, a tampered note-key message, a transaction message, bad UTF-8, plain text', async () => {
     const alias = await deriveAlias(walletOf(main), ORIGIN, 0)
     const tx = compileTransaction(
       pipe(
@@ -122,14 +122,20 @@ describe('alias as a rail owner', () => {
         (m) => setTransactionMessageLifetimeUsingBlockhash({ blockhash: blockhash('11111111111111111111111111111111'), lastValidBlockHeight: 0n }, m),
       ),
     )
+    const tampered = noteKeyMessage(ORIGIN, alias.address, 'plan-1')
+    tampered[tampered.length - 1] = 0x32
     for (const message of [
+      signIn(alias.address),
       signIn(alias.address, 'evil.example'),
       signIn(main.address),
+      noteKeyMessage(ORIGIN, main.address, 'plan-1'),
+      noteKeyMessage('https://evil.example', alias.address, 'plan-1'),
+      tampered,
       new Uint8Array(tx.messageBytes),
       new Uint8Array([0xff, 0xfe, ...signIn(alias.address)]),
       new TextEncoder().encode(`please sign\n${alias.address}`),
     ]) {
-      await expect(alias.signMessage(message)).rejects.toThrow('only signs our sign-in messages')
+      await expect(alias.signMessage(message)).rejects.toThrow('only signs the note-key message')
     }
   })
 

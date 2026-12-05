@@ -4,12 +4,14 @@ export function PlanList({
   flow,
   from,
   to,
+  keyOwner,
   needs,
   sweep = true,
 }: {
   flow: ReturnType<typeof usePlans>
   from: string
   to: string
+  keyOwner: string
   needs?: string | undefined
   sweep?: boolean
 }) {
@@ -31,7 +33,7 @@ export function PlanList({
         </table>
         <p className="status">
           Plan <code>{id}</code>: back this up. This browser keeps the plan id and the key to its funds in Privacy Cash
-          comes from your wallet's signature over it; both are needed.
+          comes from {keyOwner}'s signature over it; both are needed.
         </p>
         {needs && next.kind !== 'settle' && <p>{needs}</p>}
         {next.kind === 'deposit' && depositOp && (

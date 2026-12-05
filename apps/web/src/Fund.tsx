@@ -49,7 +49,7 @@ export function Fund({ main, alias }: { main: MainWallet; alias: Address }) {
   return (
     <section>
       <h2>Fund privately</h2>
-      <PlanList flow={funding} from="your wallet" to="your private account" />
+      <PlanList flow={funding} from="your wallet" to="your private account" keyOwner="your wallet" />
       {idle && (
         <>
           <p>
