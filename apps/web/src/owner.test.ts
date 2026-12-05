@@ -1,7 +1,12 @@
 import { address } from '@solana/kit'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-const config = vi.hoisted(() => ({ OWNER_RPC_URL: 'https://owner.example', SERVER_URL: 'https://server.example', SCREEN_URL: 'https://screen.example' as string | undefined }))
+const config = vi.hoisted(() => ({
+  OWNER_RPC_URL: 'https://owner.example',
+  SERVER_URL: 'https://api.nameless.example',
+  SCREEN_URL: 'https://screen.other.example' as string | undefined,
+  sameProvider: (a: string, b: string) => new URL(a).hostname.split('.').slice(-2).join('.') === new URL(b).hostname.split('.').slice(-2).join('.'),
+}))
 vi.mock('./config.ts', () => config)
 const { screenWallet } = await import('./owner.ts')
 
@@ -15,20 +20,20 @@ describe('screenWallet', () => {
     const fetch = answer(200, '{"verdict":"clear"}')
     expect(await screenWallet(MAIN)).toBeUndefined()
     const [url, init] = fetch.mock.calls[0]!
-    expect(String(url)).toBe('https://screen.example/screen')
+    expect(String(url)).toBe('https://screen.other.example/screen')
     expect(init?.method).toBe('POST')
     expect(JSON.parse(String(init?.body))).toEqual({ address: MAIN })
   })
 
   it.each([
     [undefined, 'not configured'],
-    ['https://server.example', 'its own server'],
+    ['https://screen.nameless.example', 'its own server'],
   ])('refuses without asking when the screening server is %j', async (url, refusal) => {
     const fetch = vi.spyOn(globalThis, 'fetch')
     config.SCREEN_URL = url
     expect(await screenWallet(MAIN)).toContain(refusal)
     expect(fetch).not.toHaveBeenCalled()
-    config.SCREEN_URL = 'https://screen.example'
+    config.SCREEN_URL = 'https://screen.other.example'
   })
 
   it.each([

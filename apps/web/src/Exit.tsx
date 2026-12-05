@@ -4,7 +4,7 @@ import { type Address, address, isAddress } from '@solana/kit'
 import { Connection } from '@solana/web3.js'
 import { useEffect, useState } from 'react'
 import { aliasBalances, sponsorSigner } from './chain.ts'
-import { ALIAS_RPC_URL, EXIT_RPC_URL, ORIGIN, OWNER_RPC_URL } from './config.ts'
+import { ALIAS_RPC_URL, EXIT_RPC_URL, ORIGIN, OWNER_RPC_URL, sameProvider } from './config.ts'
 import { parseAmount, usd } from './format.ts'
 import { GAS, gasChunks, gasDeposit, sol } from './gas.ts'
 import { earliestFunder } from './owner.ts'
@@ -18,17 +18,17 @@ const KEYS = `${ORIGIN}/circuit2/transaction2`
 const CHECKLIST = [
   'Proof made in this browser: yes',
   "Exit withdrawals use a third RPC host, apart from your wallet's and private account's: yes",
-  'The Privacy Cash relayer sees your IP and both sides: use a VPN',
+  'The Privacy Cash relayer sees your IP and both sides: use a VPN in a country where nameless is available, never to get around the region block',
+  'Range, which runs our sanctions check, knows your wallet uses nameless',
   "Our screening server saw your wallet and our sponsor your private account; we run both, keep no logs, and a proxy in front of both could see both",
 ]
 
 const owner = new Connection(OWNER_RPC_URL, 'confirmed')
 const aliasRpc = new Connection(ALIAS_RPC_URL, 'confirmed')
-const host = (url: string) => new URL(url).host
 export function Exit({ main, alias }: { main: MainWallet; alias: AliasSigner }) {
   const exitUrl = EXIT_RPC_URL
   if (!exitUrl) return <ExitUnavailable reason="Set VITE_EXIT_RPC_URL to a third RPC provider to exit through Privacy Cash." />
-  if ([OWNER_RPC_URL, ALIAS_RPC_URL].some((url) => host(url) === host(exitUrl))) {
+  if ([OWNER_RPC_URL, ALIAS_RPC_URL].some((url) => sameProvider(url, exitUrl))) {
     return <ExitUnavailable reason="VITE_EXIT_RPC_URL must use a different provider than your wallet's and your private account's RPC." />
   }
   return <ExitFlow main={main} alias={alias} exitRpc={new Connection(exitUrl, 'confirmed')} />

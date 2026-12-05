@@ -16,7 +16,7 @@ export async function screen(wallet: string, apiKey: string, fetcher: typeof fet
     const body = (await response.json()) as { lists_checked?: unknown; is_sanctioned?: unknown; is_token_blacklisted?: unknown }
     if (body.is_sanctioned === true || body.is_token_blacklisted === true) return 'blocked'
     // Range: lists_checked false or is_sanctioned null means the check did not run, not that the wallet is clean
-    return body.lists_checked === true && body.is_sanctioned === false ? 'clear' : 'unknown'
+    return body.lists_checked === true && body.is_sanctioned === false && body.is_token_blacklisted === false ? 'clear' : 'unknown'
   } catch {
     return 'unknown'
   }
