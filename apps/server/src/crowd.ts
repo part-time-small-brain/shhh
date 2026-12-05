@@ -1,10 +1,12 @@
 import type { Address, Signature } from '@solana/kit'
 import type { Clients } from './chain.ts'
 
-export const PRIVACY_CASH_USDC_VAULT = 'Eedj2sjSCa4D7gYbbcJ1fZRUtP2gNn9QBF8LUhy1HkvJ' as Address
-export const CLOAK_USDC_VAULT = '9rgTvN6BYFcaYLKYA2XqKuTiKQ24wgenLg6HWdF4kuA1' as Address
-export const NIMBUS_USDC_VAULT = 'E3jzAVzHRSPPxRSbA3ckaiawY7vQA86MS6CoF7zSHaUQ' as Address
-export const MAGICBLOCK_USDC_VAULT = 'EgUQeWLDL8QyduApWvAPZcEitcNKQKdnNuvLm16Db8Dy' as Address
+export const CROWD_VAULTS = {
+  'privacy-cash': 'Eedj2sjSCa4D7gYbbcJ1fZRUtP2gNn9QBF8LUhy1HkvJ' as Address,
+  cloak: '9rgTvN6BYFcaYLKYA2XqKuTiKQ24wgenLg6HWdF4kuA1' as Address,
+  nimbus: 'E3jzAVzHRSPPxRSbA3ckaiawY7vQA86MS6CoF7zSHaUQ' as Address,
+  magicblock: 'EgUQeWLDL8QyduApWvAPZcEitcNKQKdnNuvLm16Db8Dy' as Address,
+}
 export const CROWD_WINDOW_MS = 7 * 24 * 3_600_000
 const PAGE = 1_000
 const PARALLEL = 2
