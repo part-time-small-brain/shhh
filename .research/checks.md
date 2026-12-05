@@ -59,6 +59,8 @@ No devnet exists for Privacy Cash, Cloak or Umbra, so rail checks use small main
 | A4 | Demo location outside Phoenix's geoblock (US, CA, UK) | | |
 | A5 | Read Phoenix's ToS and builder terms ourselves: is a pooled PDA trader account allowed, and what applies to CPI access | | |
 | A6 | Range API key with the Risk API scope (app.range.org/keys, access by request) | dropped: Range's API is institution-only; the app checks OFAC's sanctioned Solana addresses in the browser instead, so C4 no longer waits on a key | 2026-12-05 |
+| A7 | Aurora / NEAR Confidential Intents partner key (every confidential 1Click quote needs one, `privacy-rails.md` §2.11) | not pursued: a NEAR partner key is backend-only, so our server would see wallet → alias; an Aurora key tags every deposit with a public referral, shrinking the crowd to nameless users. Revisit if a confidential quote takes only a user session | 2026-12-05 |
+| A8 | Hinkal (`@hinkal/common` 0.4.1) as a rail (`privacy-rails.md` §2.15) | not pursued: the SDK breaks the Vite build (+2 MB gzip), signs and sends deposits itself (up to 10 prompts, unsigned path private), ignores our RPCs, loads unpinned circuits handed the spend key, and tells Hinkal owner → recipient. Revisit with a Solana-only entry, a public unsigned deposit tx, an injectable connection and pinned circuit hashes | 2026-12-05 |
 
 ## Later: Helius Privacy Rings for the v2 encrypted ledger
 

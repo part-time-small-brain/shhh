@@ -207,6 +207,15 @@ Sources [V]: [overview](https://www.helius.dev/docs/privacy/concepts/overview) (
 * **"Delivers into a confidential balance":** since 2026-11-10, Aurora can deposit swap output into the recipient's **Helius Privacy Rings (Default Ring)** balance, "same Solana address" [V: [@auroraisnear tweet](https://x.com/auroraisnear/status/2120162655491297647)]. Because Default Ring deposits show the recipient, this hides the *size* of what lands at the alias, not *who* received it.
 * **Combined:** main (any chain) → Confidential Intents → alias Rings balance would hide the origin (trusting NEAR's shard), asset and amount. Whether `confidentiality:"advanced"` and Rings delivery can be combined in one quote is **[U]**.
 * **Verdict:** usable "route" rail with a trust-based (operator shard) model, and a good cross-chain onboarding story.
+* **Tested 2026-12-05 against `1click.chaindefuser.com/v0`, no key (check A7: not pursued):**
+  * Without a key: `/v0/tokens` (Solana USDC = `nep141:sol-5ce3bf3a31af18be40ba30f721101b4341690186.omft.near`, CORS `*`), `/v0/status`, and a public same-asset quote: 20 USDC → 19.846658, `withdrawFee` 0.153342, ETA 17 s [V].
+  * Every confidential quote is 401 `User authentication is required for confidential intent quotes`: deposit into a confidential balance (`ORIGIN_CHAIN` → `CONFIDENTIAL_INTENTS`), withdrawal from it (`CONFIDENTIAL_INTENTS` → `DESTINATION_CHAIN`), and even a plain swap with `confidentiality:"advanced"` [V].
+  * A User-Session needs no key: `raw_ed25519`, `signer_id` = hex of the ed25519 public key, sign the UTF-8 payload JSON, empty `intents`. `/v0/auth/authenticate` gave a 900 s JWT and `/v0/account/balances` answered with it (throwaway key holding nothing) [V].
+  * The nonce salt is intents.near `current_salt` (`252812b3` on 2026-12-05) and it rotates: the documented `e110f317` fails `is_valid_salt`. Each auth needs a NEAR RPC view call first [V].
+  * On `/v0/quote` a User-Session sent as `Authorization: Bearer` is parsed as a partner JWT (`Invalid token`); no other header carries it. Docs: partner key in `X-API-Key`, user session in `Authorization`. So confidential quotes need a partner key [V].
+  * Aurora's proxy (`intents-api.aurora.dev/api/{route}/{apiKey}`) has quote, auth, balances and undocumented `generate-intent` / `submit-intent` routes (`raw_ed25519` accepted) and forwards a user session, but quotes refuse an unknown key (`Application key not found`) [V].
+  * **Why neither key fits:** a NEAR partner-portal key is "backend only", so our server would proxy every call and see the plan account, the deposit address and the alias: the server would hold the wallet → alias link. An Aurora Studio key may ship in the browser, but it carries a referral "reflected in on-chain data and public analytics", which would tag every nameless deposit and shrink the crowd to nameless users (rules 6 and 10).
+  * **Would change our mind:** a confidential quote route that takes only a user session, or an Aurora key whose referral is not published.
 
 ### 2.12 Houdini (Houdini Swap, owned by SOL Strategies)
 
@@ -234,6 +243,14 @@ Sources [V]: [overview](https://www.helius.dev/docs/privacy/concepts/overview) (
 * **Veil:** mainnet; withdraw to any address "or to a fresh one-time address only your vault controls"; relayer submits; fee 0.3% on shield, withdraw and swap; ContractWolf audit; TVL ~$856 [V: [launch](https://app.veilit.xyz/launch), [compliance](https://app.veilit.xyz/compliance), DefiLlama]. No npm SDK found [U].
 * **Mixoor:** SOL/USDC, 0.15% withdraw fee, min 0.05 SOL / 10 USDC. **On Solana the user submits the withdrawal themselves (no relayer)**, so the alias would need SOL, or the withdrawing signer becomes a link. Range screening; TVL ~$49 [V: [fees](https://mixoor.fun/fees), Range blog, DefiLlama].
 * **Hinkal:** multichain shielded-UTXO SDK `@hinkal/common` (browser and Node; `prepareSolanaHinkal…`); Solana program with whitelisted relayers; Solana TVL ~$4k [V: [SDK](https://hinkal-team.gitbook.io/hinkal/hinkal-sdk/sdk-description), [program logic](https://hinkal-team.gitbook.io/hinkal/protocol/solana-program/program-logic), DefiLlama].
+  * **Tested `@hinkal/common` 0.4.1 on 2026-12-05 (check A8: not pursued):**
+    * The Vite build fails: the main class always loads `@defuse-protocol/intents-sdk` → Wormhole Algorand → missing `algosdk`. It adds ~2 MB gzip and pulls in Aptos, Cosmos, Stellar and Tron libraries.
+    * The public `depositSolana` signs and sends by itself, retries up to 10 times with a new blockhash and a new wallet prompt each time, and reports to Hinkal's admin API. The unsigned-transaction path is private, so our guard can't check the deposit before the wallet signs it.
+    * It ignores our RPCs: common reads go to a hard-coded `solana-rpc.publicnode.com` and Hinkal's `/server/solana` proxy, so one provider sees both sides (rule 7).
+    * Circuit `.wasm` / `.zkey` come from `wallet-prodv12.hinkal.io/verifiers-v4/` with no hash check and are handed the spend key. The workers are SHA-384 pinned; the circuits are not.
+    * Hinkal learns owner → recipient: notes are sealed to a hard-coded enclave key, withdrawals POST spent-note data and the recipient to `enclave-server.hinkal.io`, and `open` POSTs `{address: owner}` to `/monitor`.
+    * Good: proofs run locally, withdrawals need no wallet signature (all levels possible), and the relayer creates the recipient's USDC account (e.g. tx `3MbtWP8kLW…`). USDC vault `BQ1S2Ra9rNJKsduZFfh8SGZv2oQhvfaUVLa9MWevZJHU` held ~1,014 USDC with 2-3 tx/day. The relayer (`EUTDvi…`) charges ~25 bps + 0.06-0.14 USDC flat.
+    * **Would change our mind:** a Solana-only entry point, a public unsigned deposit transaction, an injectable RPC connection and pinned circuit hashes.
 * **Turbine Cash:** live per the Range blog; shielded transfers, private DCA, withdrawal fee [V: [Range](https://range.org/blog/privacy-meets-compliance-the-winners-of-our-solana-privacy-hack-bounty)]. No SDK found [U].
 * **Nullmask, Voidify, DARKPOOL:** DefiLlama "Privacy" category, Solana TVL $35k / $2.8k / $209 [V: DefiLlama]. Not investigated.
 
