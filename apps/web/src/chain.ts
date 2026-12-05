@@ -32,6 +32,7 @@ import {
 import { ALIAS_RPC_URL, SERVER_URL } from './config.ts'
 
 const rpc = createSolanaRpc(ALIAS_RPC_URL)
+export { rpc as aliasRpc }
 const TOKEN_PROGRAM = address('TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA')
 const LOOKUP_TABLE_PROGRAM = address('AddressLookupTab1e1111111111111111111111111')
 // LOOKUP_TABLE_META_SIZE in the address lookup table program

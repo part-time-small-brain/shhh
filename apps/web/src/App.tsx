@@ -6,6 +6,7 @@ import { ORIGIN } from './config.ts'
 import { short } from './format.ts'
 import { Trade } from './Trade.tsx'
 import { screenWallet } from './owner.ts'
+import { Seen } from './Seen.tsx'
 import { connect, type MainWallet, watchWallets } from './wallet.ts'
 
 const Fund = lazy(() => import('./Fund.tsx').then((module) => ({ default: module.Fund })))
@@ -97,6 +98,7 @@ export function App() {
           <Suspense fallback={<section>Loading the privacy rail…</section>}>
             <Exit main={main} alias={alias} />
           </Suspense>
+          <Seen main={main.address} alias={alias.address} />
         </>
       )}
       {error && <p className="error">{error}</p>}

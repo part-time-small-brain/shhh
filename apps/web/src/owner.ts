@@ -1,7 +1,7 @@
 import { type Address, createSolanaRpc } from '@solana/kit'
 import { OWNER_RPC_URL, SERVER_URL } from './config.ts'
 
-const ownerRpc = createSolanaRpc(OWNER_RPC_URL)
+export const ownerRpc = createSolanaRpc(OWNER_RPC_URL)
 
 export async function earliestFunder(main: Address): Promise<Address | undefined> {
   const signatures = await ownerRpc.getSignaturesForAddress(main, { limit: 1000 }).send()
