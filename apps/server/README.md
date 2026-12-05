@@ -32,7 +32,7 @@ Checks the alias's partially signed v1 transaction, then forwards it to Kora `si
 |---|---|
 | Instructions | Pool `open_user`, `deposit`, `withdraw`, `place_market_order` |
 | USDC account | With `open_user` only: the sdk's `createAta` for the alias's own USDC account plus `lockCloseAuthority` to the pool PDA, so the rent can't be taken back. Rails whose relayer doesn't create it (Cloak) need it |
-| Sponsor | Fee payer, and rent payer of those two accounts only |
+| Sponsor | Fee payer, and rent payer only in `open_user` and that USDC account create |
 | Signers | Exactly one alias |
 | Policy | The sdk's transaction policy |
 
