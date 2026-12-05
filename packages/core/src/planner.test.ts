@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { grossFor, planFunding, type PrivacyLevel, type RailTerms } from './planner.ts'
+import { grossFor, planFunding, planSweep, type PrivacyLevel, type RailTerms } from './planner.ts'
 
 const USDC = 1_000_000n
 // Privacy Cash SDK withdrawSPL.ts:66-67, with /config values read 2026-12-04: float math, fee taken out of the request
@@ -83,11 +83,11 @@ describe('planFunding', () => {
     }
   })
 
-  it('never makes fast wait, and spaces every other chunk, the first included, within its window', () => {
+  it('spaces every chunk within its window, the first and the only fast one included', () => {
     const minute = 60_000
     for (const random of randoms) {
-      expect(planFunding(1_000n * USDC, 'fast', PRIVACY_CASH, random).map((c) => c.atMs)).toEqual([0])
       for (const [level, low, high] of [
+        ['fast', minute, 3 * minute],
         ['balanced', 2 * minute, 8 * minute],
         ['max', 30 * minute, 90 * minute],
       ] as const) {
@@ -98,6 +98,40 @@ describe('planFunding', () => {
           previous = atMs
         }
       }
+    }
+  })
+})
+
+describe('planSweep', () => {
+  const BALANCES = [2_500_000n, 4_409_150n, 7_873_219n, 10n * USDC, 123_456_789n, 99_999_999_999n]
+
+  it('sends a round amount the balance covers with its fee, never the exact odd leftover', () => {
+    for (const balance of BALANCES) {
+      for (const random of randoms) {
+        const sweep = planSweep(balance, PRIVACY_CASH, 0, random)
+        if (!sweep) continue
+        const gross = grossFor(sweep.amount, PRIVACY_CASH.fee)
+        expect(significantDigits(sweep.amount)).toBeLessThanOrEqual(2)
+        expect(sweep.amount).toBeGreaterThanOrEqual(PRIVACY_CASH.minWithdrawal)
+        expect(gross).toBeLessThanOrEqual(balance)
+      }
+    }
+    expect(planSweep(123_456_789n, PRIVACY_CASH, 0)?.amount).toBe(120_000_000n)
+  })
+
+  it('leaves dust it cannot withdraw at the rail minimum instead of sending less', () => {
+    for (const balance of [0n, 1n, PRIVACY_CASH.minWithdrawal, grossFor(PRIVACY_CASH.minWithdrawal, PRIVACY_CASH.fee) - 1n]) {
+      expect(planSweep(balance, PRIVACY_CASH, 0)).toBeUndefined()
+    }
+    expect(planSweep(grossFor(PRIVACY_CASH.minWithdrawal, PRIVACY_CASH.fee), PRIVACY_CASH, 0)?.amount).toBe(PRIVACY_CASH.minWithdrawal)
+  })
+
+  it('waits 10 to 60 minutes after the last withdrawal', () => {
+    const minute = 60_000
+    for (const random of randoms) {
+      const { atMs } = planSweep(10n * USDC, PRIVACY_CASH, 7 * minute, random)!
+      expect(atMs - 7 * minute).toBeGreaterThanOrEqual(10 * minute)
+      expect(atMs - 7 * minute).toBeLessThan(60 * minute)
     }
   })
 })

@@ -1,20 +1,25 @@
 import { type AliasSigner, deriveAlias } from '@nameless/core'
+import { createSolanaRpc } from '@solana/kit'
 import type { Wallet } from '@wallet-standard/base'
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { lookupTables } from './chain.ts'
-import { ORIGIN } from './config.ts'
+import { ORIGIN, OWNER_RPC_URL } from './config.ts'
 import { short } from './format.ts'
-import { Trade } from './Trade.tsx'
-import { screenWallet } from './owner.ts'
+import { earliestFunder, type Funder, screenWallet } from './owner.ts'
 import { Seen } from './Seen.tsx'
+import { Trade } from './Trade.tsx'
 import { connect, type MainWallet, watchWallets } from './wallet.ts'
 
 const Fund = lazy(() => import('./Fund.tsx').then((module) => ({ default: module.Fund })))
 const Exit = lazy(() => import('./Exit.tsx').then((module) => ({ default: module.Exit })))
+const ownerRpc = createSolanaRpc(OWNER_RPC_URL)
+const message = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
 export function App() {
   const [wallets, setWallets] = useState<Wallet[]>([])
+  const [attested, setAttested] = useState<boolean>()
   const [main, setMain] = useState<MainWallet>()
+  const [funder, setFunder] = useState<Funder>()
   const [alias, setAlias] = useState<AliasSigner>()
   const [error, setError] = useState<string>()
   const [busy, setBusy] = useState(false)
@@ -27,7 +32,7 @@ export function App() {
     try {
       await step()
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : String(failure))
+      setError(message(failure))
     } finally {
       setBusy(false)
     }
@@ -51,10 +56,26 @@ export function App() {
         )}
       </header>
 
-      {!main && (
+      {attested === undefined && (
+        <section>
+          <h2>Before you connect</h2>
+          <p>
+            I am not a resident or citizen of, or located in, the United States, Canada, the United Kingdom, Cuba, Iran, North
+            Korea, Syria, Crimea, Donetsk or Luhansk, and I am not using a VPN or anything else to hide where I am.
+          </p>
+          <p>
+            From a blocked region our servers refuse every request, withdrawals included. Your funds stay in the pool, which
+            never pauses withdrawals: withdraw from an allowed region. nameless offers no other way.
+          </p>
+          <button onClick={() => setAttested(true)}>I confirm</button> <button onClick={() => setAttested(false)}>I can't confirm</button>
+        </section>
+      )}
+      {attested === false && <p className="error">nameless is not available to you.</p>}
+
+      {attested && !main && (
         <section>
           <h2>Connect your wallet</h2>
-          <p>Our screening server checks your wallet against sanctions lists first, through Range. Range is an analytics firm: it learns that your wallet uses nameless. It runs apart from the server that later sponsors your private account, but we run both, and a proxy in front of both could see both, so you trust us not to join what they see. Your wallet only signs the message that creates your private account, the key message of each privacy rail plan, and its own deposits into the rail (funding, and SOL for an exit). It never appears in a trade.</p>
+          <p>Our screening server checks your wallet against sanctions lists first, through Range. Range is an analytics firm: it learns that your wallet uses nameless, but not your IP. It runs apart from the server that later sponsors your private account, but we run both, and the proxy in front of both (such as Cloudflare) sees both, so you trust us and it not to join what they see. Your wallet only signs the message that creates your private account, the key message of each privacy rail plan, and its own deposits into the rail (funding, and SOL for an exit). It never appears in a trade.</p>
           {wallets.length === 0 && <p>No Solana wallet found in this browser.</p>}
           {wallets.map((wallet) => (
             <button
@@ -65,6 +86,7 @@ export function App() {
                   const connected = await connect(wallet)
                   const refusal = await screenWallet(connected.address)
                   if (refusal) throw new Error(refusal)
+                  setFunder(await earliestFunder(ownerRpc, connected.address).then((found) => ({ found }), (error: unknown) => ({ error: message(error) })))
                   setMain(connected)
                 })
               }
@@ -89,16 +111,16 @@ export function App() {
         </section>
       )}
 
-      {main && alias && (
+      {main && funder && alias && (
         <>
           <Suspense fallback={<section>Loading the privacy rail…</section>}>
             <Fund main={main} alias={alias.address} />
           </Suspense>
-          <Trade main={main.address} alias={alias} />
+          <Trade main={main} funder={funder} alias={alias} />
           <Suspense fallback={<section>Loading the privacy rail…</section>}>
-            <Exit main={main} alias={alias} />
+            <Exit main={main} funder={funder} alias={alias} />
           </Suspense>
-          <Seen main={main.address} alias={alias.address} />
+          <Seen main={main.address} alias={alias.address} ownerRpc={ownerRpc} />
         </>
       )}
       {error && <p className="error">{error}</p>}

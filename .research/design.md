@@ -104,7 +104,7 @@ One way: $1,000 costs $3.91 / $4.73 / $5.55; $10,000 costs $35.41 / $36.23 / $37
 3. Crowds are small. Big size needs Balanced or Max.
 4. Relayers, indexers and RPCs see metadata (IP).
 5. Unaudited program with caps; upgrade authority is one disclosed key.
-6. Our program calls Phoenix directly, so Phoenix's website geoblock doesn't apply; our geofence (US, CA, UK, OFAC) and screening do. Not for evading the law, no MNPI.
+6. Our program calls Phoenix directly, so Phoenix's website geoblock doesn't apply; our geofence (US, CA, UK, OFAC countries; Crimea, Donetsk and Luhansk only through the connect attestation, since they report as UA) and screening do. Not for evading the law, no MNPI.
 
 ## Later
 

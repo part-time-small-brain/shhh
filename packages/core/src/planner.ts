@@ -13,10 +13,11 @@ export interface Chunk {
 
 const MINUTE = 60_000
 const LEVELS: Record<PrivacyLevel, { chunks: number; gapMs: [number, number] }> = {
-  fast: { chunks: 1, gapMs: [0, 0] },
+  fast: { chunks: 1, gapMs: [MINUTE, 3 * MINUTE] },
   balanced: { chunks: 3, gapMs: [2 * MINUTE, 8 * MINUTE] },
   max: { chunks: 5, gapMs: [30 * MINUTE, 90 * MINUTE] },
 }
+const SWEEP_DELAY_MS: [number, number] = [10 * MINUTE, 60 * MINUTE]
 const BPS = 10_000n
 const FUNDED_SHARE_BPS: [bigint, bigint] = [8_000n, 9_500n]
 
@@ -32,10 +33,16 @@ export function planFunding(deposit: bigint, level: PrivacyLevel, rail: RailTerm
   const totalWeight = weights.reduce((a, b) => a + b)
   let atMs = 0
   return weights.map((weight) => {
-    atMs += gapMs[0] + Math.floor(random() * (gapMs[1] - gapMs[0]))
+    atMs += delay(gapMs, random)
     const amount = roundDown((target * weight) / totalWeight)
     return { amount, atMs }
   })
+}
+
+export function planSweep(balance: bigint, rail: RailTerms, afterMs: number, random = secureRandom): Chunk | undefined {
+  const amount = roundDown(balance - rail.fee(balance))
+  if (amount < rail.minWithdrawal) return undefined
+  return { amount, atMs: afterMs + delay(SWEEP_DELAY_MS, random) }
 }
 
 export function grossFor(amount: bigint, fee: RailTerms['fee']): bigint {
@@ -54,6 +61,10 @@ function roundDown(amount: bigint): bigint {
 
 function between([low, high]: [bigint, bigint], random: () => number): bigint {
   return low + BigInt(Math.floor(random() * Number(high - low)))
+}
+
+function delay([low, high]: [number, number], random: () => number): number {
+  return low + Math.floor(random() * (high - low))
 }
 
 function secureRandom(): number {

@@ -16,4 +16,5 @@ export const ALIAS_RPC_URL = required('VITE_ALIAS_RPC_URL', env.VITE_ALIAS_RPC_U
 export const OWNER_RPC_URL = required('VITE_OWNER_RPC_URL', env.VITE_OWNER_RPC_URL)
 export const EXIT_RPC_URL: string | undefined = env.VITE_EXIT_RPC_URL
 export const ORIGIN = window.location.origin
+export const KEY_BASE_PATH = new URL(`${env.BASE_URL}circuit2/transaction2`, ORIGIN).href
 export const SLIPPAGE_BPS = 100n

@@ -3,14 +3,13 @@ import type { Address } from '@solana/kit'
 import { useState } from 'react'
 import { aliasRpc } from './chain.ts'
 import { ALIAS_RPC_URL, OWNER_RPC_URL, sameProvider } from './config.ts'
-import { ownerRpc } from './owner.ts'
 import { type History, history, linkedSignatures, type SeenTx, summarize, verdict, walletSince } from './seen.ts'
 
 const SHOWN = 20
 
 type View = { wallet: History; account: History; result: ReturnType<typeof verdict> }
 
-export function Seen({ main, alias }: { main: Address; alias: Address }) {
+export function Seen({ main, alias, ownerRpc }: { main: Address; alias: Address; ownerRpc: Parameters<typeof history>[0] }) {
   const [view, setView] = useState<View>()
   const [status, setStatus] = useState<string>()
   const [busy, setBusy] = useState(false)
