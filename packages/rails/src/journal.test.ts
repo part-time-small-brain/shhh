@@ -7,7 +7,7 @@ import { RailError } from './rail.ts'
 let dbCount = 0
 const freshName = () => `journal-${dbCount++}`
 const planned = (id: string, amount = 400_000_000n): Op => ({ id, atMs: 0, action: { kind: 'withdraw', amount }, state: 'planned' })
-const deposit = (id: string): Op => ({ id, atMs: 0, action: { kind: 'deposit', amount: 500_000_000n, plan: 'plan-1' }, state: 'planned' })
+const deposit = (id: string): Op => ({ id, atMs: 0, action: { kind: 'deposit', amount: 500_000_000n, plan: 'plan-1', ownerHash: 'f00d' }, state: 'planned' })
 const GROSS = 401_809_149n
 const claim = { railBalance: 1_000_000_000n, delta: -GROSS }
 const SIGNED = { signature: '5'.repeat(88), lastValidBlockHeight: 1_000 }
@@ -120,12 +120,12 @@ describe('journal', () => {
     expect(await (await reload(journal, name)).resume()).toMatchObject([{ id: 'a', state: 'done', action: { amount: 400_000_000n } }])
   })
 
-  it('does not bring back an op cleared while it was being sent', async () => {
+  it('does not bring back an op removed while it was being sent', async () => {
     const name = freshName()
     const journal = await openJournal(name)
     await journal.add([deposit('a')])
     await journal.run('a', claim, async (onSigned) => {
-      await journal.clear()
+      await journal.remove(['a'])
       await onSigned(SIGNED)
     })
     expect(await (await reload(journal, name)).resume()).toEqual([])
@@ -261,11 +261,11 @@ describe('journal', () => {
     expect(op?.action).toEqual({ kind: 'withdraw', amount: 123_456_789_012_345n })
   })
 
-  it('clear leaves nothing behind for the next load', async () => {
+  it('removes only the named ops, for good, and keeps every other plan', async () => {
     const name = freshName()
     const journal = await openJournal(name)
-    await journal.add([planned('a'), planned('b')])
-    await journal.clear()
-    expect(await (await reload(journal, name)).resume()).toEqual([])
+    await journal.add([deposit('p1:deposit'), planned('p1:withdraw-0'), deposit('p2:deposit'), planned('p2:withdraw-0')])
+    await journal.remove(['p1:deposit', 'p1:withdraw-0', 'p3:deposit'])
+    expect((await (await reload(journal, name)).resume()).map((op) => op.id)).toEqual(['p2:deposit', 'p2:withdraw-0'])
   })
 })

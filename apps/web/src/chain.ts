@@ -17,12 +17,12 @@ import {
   type UserAccount,
   userAccount,
 } from '@nameless/sdk'
+import { usdcAccountRefusal } from '@nameless/core'
 import {
   type Address,
   address,
   createNoopSigner,
   createSolanaRpc,
-  getAddressEncoder,
   getBase64EncodedWireTransaction,
   type Instruction,
   partiallySignTransactionMessageWithSigners,
@@ -31,12 +31,10 @@ import {
 import { ALIAS_RPC_URL, SERVER_URL } from './config.ts'
 
 const rpc = createSolanaRpc(ALIAS_RPC_URL)
-const TOKEN_PROGRAM = address('TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA')
-const USDC_BYTES = getAddressEncoder().encode(USDC_MINT)
 const CONFIRM_POLL_MS = 1_000
 
 const bytes = (data: readonly [string, string]) => Uint8Array.from(atob(data[0]), (char) => char.charCodeAt(0))
-const tokenAmount = (data: Uint8Array) => new DataView(data.buffer, data.byteOffset).getBigUint64(64, true)
+export const tokenAmount = (data: Uint8Array) => new DataView(data.buffer, data.byteOffset).getBigUint64(64, true)
 
 export type Snapshot = {
   pool: Pool
@@ -118,9 +116,13 @@ export function snapshotReader(alias: Address, phoenix: PhoenixAccounts) {
   }
 }
 
-export async function isUsdcAccount(account: Address): Promise<boolean> {
-  const { value } = await rpc.getAccountInfo(account, { encoding: 'base64' }).send()
-  return value?.owner === TOKEN_PROGRAM && bytes(value.data).subarray(0, 32).every((byte, i) => byte === USDC_BYTES[i])
+export async function exitUsdcAccount(wallet: Address): Promise<Address> {
+  const account = await ata(wallet, USDC_MINT)
+  const { value } = await rpc.getMultipleAccounts([wallet, account], { encoding: 'base64', commitment: 'confirmed' }).send()
+  const [walletInfo, usdcInfo] = value.map((info) => info && { owner: info.owner, data: bytes(info.data) })
+  const refusal = usdcAccountRefusal(wallet, { wallet: walletInfo ?? null, usdc: usdcInfo ?? null })
+  if (refusal) throw new Error(refusal)
+  return account
 }
 
 let feePayer: Promise<Address> | undefined
