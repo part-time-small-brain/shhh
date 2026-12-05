@@ -1,11 +1,13 @@
 import { deriveAlias } from '@nameless/core'
 import type { TransactionPartialSigner } from '@solana/kit'
 import type { Wallet } from '@wallet-standard/base'
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { ORIGIN } from './config.ts'
 import { short } from './format.ts'
 import { Trade } from './Trade.tsx'
 import { connect, type MainWallet, watchWallets } from './wallet.ts'
+
+const Fund = lazy(() => import('./Fund.tsx').then((module) => ({ default: module.Fund })))
 
 export function App() {
   const [wallets, setWallets] = useState<Wallet[]>([])
@@ -73,7 +75,14 @@ export function App() {
         </section>
       )}
 
-      {main && alias && <Trade alias={alias} />}
+      {main && alias && (
+        <>
+          <Suspense fallback={<section>Loading the privacy rail…</section>}>
+            <Fund main={main} alias={alias.address} />
+          </Suspense>
+          <Trade alias={alias} />
+        </>
+      )}
       {error && <p className="error">{error}</p>}
     </main>
   )

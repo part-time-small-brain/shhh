@@ -7,5 +7,6 @@ function required(name: string, value: string | undefined): string {
 
 export const SERVER_URL = env.VITE_SERVER_URL ?? 'http://localhost:8787'
 export const ALIAS_RPC_URL = required('VITE_ALIAS_RPC_URL', env.VITE_ALIAS_RPC_URL)
+export const OWNER_RPC_URL = required('VITE_OWNER_RPC_URL', env.VITE_OWNER_RPC_URL)
 export const ORIGIN = window.location.origin
 export const SLIPPAGE_BPS = 100n
