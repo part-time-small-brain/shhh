@@ -44,10 +44,10 @@ No devnet exists for Privacy Cash, Cloak or Umbra, so rail checks use small main
 
 | # | Check | Pass when | Result | Date |
 |---|---|---|---|---|
-| G1 | Explorer review of a full round trip: W never appears in any alias or pool tx (payer, signer, refund, bundle) | none found | | |
-| G2 | Alias RPC traffic uses a different endpoint/key than W | confirmed in network tab | | |
-| G3 | Web app loads zero third-party scripts | confirmed in network tab | | |
-| G4 | Exit to W is red-blocked | blocked | | |
+| G1 | Explorer review of a full round trip: W never appears in any alias or pool tx (payer, signer, refund, bundle) | none found | Local fork only, through the Compose stack: set up for Cloak, deposit 40, long 0.1 SOL, close, withdraw 20, direct exit 5: all 6 txs v1, paid by the sponsor, signed by the alias, no lookup tables, neither W nor its USDC account in accounts or token-balance owners; the chain panel agreed. Mainnet still to run | 2026-12-05 |
+| G2 | Alias RPC traffic uses a different endpoint/key than W | confirmed in network tab | Local fork only: every RPC request body checked; W and its USDC account only on the owner RPC, the alias, its USDC and pool accounts only on the alias RPC, the exit destination only on the exit RPC, the sponsor got alias txs only. Mainnet still to run | 2026-12-05 |
+| G3 | Web app loads zero third-party scripts | confirmed in network tab | Local, no Cloudflare in front: all scripts from the app origin plus `blob:` prover workers; hosts contacted: app, API, 3 RPCs, `api3.privacycash.org` (anonymous GETs, no wallet). Cloak hosts not reached (its SDK refuses a local RPC). Re-run on the live host behind Cloudflare | 2026-12-05 |
+| G4 | Exit to W is red-blocked | blocked | Local fork: direct and rail exit refuse W, its USDC account, the sponsor, the alias and its USDC account, a token account and the pool account; a fresh wallet went through. Mainnet still to run | 2026-12-05 |
 
 ## Access
 

@@ -37,5 +37,7 @@ http://{$APP_HOST} {
 }
 
 http://{$API_HOST} {
+	@untrusted not remote_ip {$TUNNEL_IP}/32
+	request_header @untrusted -CF-IPCountry
 	import api api:8787
 }
