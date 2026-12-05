@@ -52,9 +52,11 @@ export function handler(env: Env, deps: Deps) {
       const rail = new URLSearchParams(query).get('rail') ?? 'privacy-cash'
       const crowd = deps.crowds && Object.hasOwn(deps.crowds, rail) ? deps.crowds[rail] : undefined
       if (!crowd) return json(404, { error: 'not found' })
+      const deposits = crowd.deposits()
+      if (!deposits) return json(503, { error: 'crowd loading' })
       return json(200, {
         windowMs: CROWD_WINDOW_MS,
-        deposits: crowd.deposits().map(({ amount, at }) => [amount.toString(), at]),
+        deposits: deposits.map(({ amount, at }) => [amount.toString(), at]),
       })
     }
     if (req.url === '/phoenix' && req.method === 'GET') {

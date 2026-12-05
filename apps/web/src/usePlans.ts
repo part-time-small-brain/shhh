@@ -33,9 +33,9 @@ export const message = (error: unknown) => (error instanceof Error ? error.messa
 
 async function crowd(rail: RailId): Promise<{ windowMs: number; deposits: Deposit[] }> {
   const response = await fetch(`${SERVER_URL}/crowd?rail=${rail}`)
+  if (response.status === 503) throw new Error('crowd data still loading on the server, try again in a few minutes')
   if (!response.ok) throw new Error(`crowd data unavailable (${response.status})`)
   const body = (await response.json()) as { windowMs: number; deposits: [string, number][] }
-  if (body.deposits.length === 0) throw new Error('crowd data still loading on the server, try again in a few minutes')
   return { windowMs: body.windowMs, deposits: body.deposits.map(([amount, at]) => ({ amount: BigInt(amount), at })) }
 }
 
