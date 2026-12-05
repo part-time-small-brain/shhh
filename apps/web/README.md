@@ -9,9 +9,9 @@ The trading app: connect, derive the private account (alias), fund it through a 
 | Env | Required | Effect |
 |---|---|---|
 | `VITE_ALIAS_RPC_URL` | yes | The alias's RPC. Ships in the bundle: restrict its key to this app's origin |
-| `VITE_OWNER_RPC_URL` | yes | The main wallet's RPC. Use another provider than the alias's: the rails refuse the same host |
+| `VITE_OWNER_RPC_URL` | yes | The main wallet's RPC. Use another provider than the alias's: the rails refuse the same provider (core `sameProvider`) |
 | `VITE_SERVER_URL` | no (`http://localhost:8787`) | `apps/server`: `/sponsor`, `/phoenix`, `/crowd`. Set the server's `WEB_ORIGIN` to this app's origin |
-| `VITE_EXIT_RPC_URL` | no | A third provider: turns on the rail exit, which stays off if it shares a provider (registrable domain) with either RPC above |
+| `VITE_EXIT_RPC_URL` | no | A third provider: turns on the rail exit, which stays off if it shares a provider (core `sameProvider`) with either RPC above |
 | `VITE_NIMBUS_GATEWAY_TOKEN` | no | Umbra's token for this app (dev@umbraprivacy.com), public in the bundle. Adds Nimbus; unset, a saved Nimbus plan can't continue |
 
 The alias is derived per origin: localhost and production give different accounts.
@@ -92,7 +92,7 @@ Under the score sits the operator checklist (`threat-model.md` §7.3, copy in `s
 
 ## What the chain sees
 
-On request, reads the latest 300 transactions of the alias and its pool account (alias RPC) and of the main wallet (owner RPC), each merged with its USDC account's, so no provider gets both sides. Refused when both RPCs share a provider.
+On request, reads the latest 300 transactions of the alias and its pool account (alias RPC) and of the main wallet (owner RPC), each merged with its USDC account's, so no provider gets both sides. Off, with a warning, when both RPCs share a provider.
 
 | Verdict | When |
 |---|---|

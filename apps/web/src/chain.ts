@@ -18,6 +18,7 @@ import {
   userAccount,
 } from '@nameless/sdk'
 import { exitRefusal, usdcAccountRefusal } from '@nameless/core'
+import { RAIL_META } from '@nameless/rails/meta'
 import {
   type Address,
   address,
@@ -34,12 +35,7 @@ import type { MainWallet } from './wallet.ts'
 
 export const aliasRpc = createSolanaRpc(ALIAS_RPC_URL)
 const LOOKUP_TABLE_PROGRAM = address('AddressLookupTab1e1111111111111111111111111')
-const RAIL_LOOKUP_TABLES = [
-  'HEN49U2ySJ85Vc78qprSW9y6mFDhs1NczRxyppNHjofe',
-  '329p1x7iBASenvrerfEcBML4irzJph7dCbCR6yRemAxz',
-  'DJMC2S5QoQU7aXMYpFcAtTbw1i2aCKjAdhAhzJdm9b7A',
-  '54M1BrqVSg1UGTmhH44gQPsPVyuMpmcVBkaY2wYNSVZB',
-].map(address)
+const RAIL_LOOKUP_TABLES = Object.values(RAIL_META).flatMap((rail) => rail.lookupTables)
 const CONFIRM_POLL_MS = 1_000
 const SERVER_WAIT_MS = 10_000
 
