@@ -57,6 +57,8 @@ const CHECKLISTS: Record<RailId, string[]> = {
   ],
 }
 const EXIT_RAILS = offeredRails(NIMBUS_GATEWAY_TOKEN)
+const NEEDS_DESTINATION =
+  'Check the destination wallet to continue. A MagicBlock plan already told MagicBlock where to pay: check that same wallet, or its arrivals count as missing and the plan ends as unpaid.'
 
 const owner = new Connection(OWNER_RPC_URL, 'confirmed')
 const aliasRpc = new Connection(ALIAS_RPC_URL, 'confirmed')
@@ -299,7 +301,7 @@ function ExitFlow({ main, funder, alias, exitRpc }: Props & { exitRpc: Connectio
               Withdrawals go to <code>{checkedWallet}</code>.
             </p>
           )}
-          <PlanList flow={exit} from="your private account" to="the fresh wallet" keyOwner="your private account" needs={checkedWallet ? undefined : 'Check the destination wallet to continue.'} />
+          <PlanList flow={exit} from="your private account" to="the fresh wallet" keyOwner="your private account" needs={checkedWallet ? undefined : NEEDS_DESTINATION} />
           {!needsGas && exit.idle && (
             <>
               <input
