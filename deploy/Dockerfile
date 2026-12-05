@@ -11,7 +11,7 @@ ENTRYPOINT ["secrets-env"]
 CMD ["sh", "-c", "test -n \"$KORA_API_KEY\" || { echo KORA_API_KEY is empty >&2; exit 1; }; exec kora --config /etc/kora/kora.toml rpc start --signers-config /etc/kora/signers.toml --port 8080"]
 
 FROM node:24.15.0-slim AS deps
-RUN npm install -g pnpm@12.23.0
+RUN corepack enable
 WORKDIR /app
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./
 COPY testdata testdata
