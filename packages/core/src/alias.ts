@@ -16,6 +16,9 @@ export interface WalletMessageSigner {
 
 export type AliasSigner = TransactionPartialSigner & WalletMessageSigner
 
+const CLOAK_PROGRAM = 'zh1eLd6rSphLejbFfJEneUwzHRfMKxgzrgkfwA6qRkW'
+const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}'
+
 function aliasMessage(origin: string, wallet: Address, index: number): Uint8Array {
   const url = URL.parse(origin)
   if (url?.origin !== origin) throw new Error(`not an origin: ${origin}`)
@@ -51,8 +54,8 @@ export async function deriveAlias(
   return {
     ...guardSigner(alias, await walletLinks(wallet.address), resolve),
     async signMessage(message) {
-      if (!isNoteKeyMessage(origin, alias.address, message)) {
-        throw new Error('the private account only signs the note-key message of one of its plans')
+      if (!isNoteKeyMessage(origin, alias.address, message) && !isCloakRequest(alias.address, message)) {
+        throw new Error("the private account only signs the note-key message of one of its plans, or Cloak's key registration and relay requests for itself")
       }
       return signBytes(alias.keyPair.privateKey, message)
     },
@@ -67,6 +70,16 @@ export function noteKeyMessage(origin: string, owner: Address, plan: string): Ui
     `${url.host} wants you to sign in with your Solana account:\n${owner}\n\n` +
       `Unlock the private notes for plan ${plan}. This signature is the key to the funds in that plan: anyone who has it can withdraw them. Only sign on ${url.host}.\n\n` +
       `URI: ${origin}\nVersion: 1`,
+  )
+}
+
+function isCloakRequest(owner: Address, message: Uint8Array): boolean {
+  const text = new TextDecoder().decode(message)
+  const exact = new TextEncoder().encode(text)
+  if (exact.length !== message.length || !exact.every((byte, i) => byte === message[i])) return false
+  return (
+    new RegExp(`^CLOAK_VIEWING_KEY_REGISTER\n${owner}\n${UUID}\n[0-9a-f]{64}$`).test(text) ||
+    new RegExp(`^CLOAK_RELAY_REQUEST_AUTH_V1\n/transact\n${CLOAK_PROGRAM}\n${UUID}\n\\d{10}\n[0-9a-f]{64}$`).test(text)
   )
 }
 
