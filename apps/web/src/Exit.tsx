@@ -18,7 +18,7 @@ import type { MainWallet } from './wallet.ts'
 const GAS_NEEDED = 5_000_000n
 const CHECKLIST = [
   'Proof made in this browser: yes',
-  'Exit withdrawals use a third RPC provider, apart from your wallet and private account: yes',
+  "Exit withdrawals use a third RPC host, apart from your wallet's and private account's: yes",
   'The Privacy Cash relayer sees your IP and both sides: use a VPN',
   'Our server keeps no logs of IPs or accounts',
 ]
@@ -139,7 +139,8 @@ function ExitFlow({ main, funder, alias, exitRpc }: Props & { exitRpc: Connectio
               </p>
               <p className="warn">
                 This step can itself link your wallet to your private account: both transfers are public, and every nameless
-                exit receives exactly {sol(GAS)}. Privacy score: not measured, since we only track Privacy Cash's USDC
+                exit receives exactly {sol(GAS)}. Privacy Cash's relayer sees both your wallet and your private account in
+                this step, whatever the wait. Privacy score: not measured, since we only track Privacy Cash's USDC
                 deposits. Right away is red: anyone can match the two by timing. A 30 to 90 minute wait makes the match
                 weaker, not safe.
               </p>

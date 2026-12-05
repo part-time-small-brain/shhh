@@ -13,7 +13,7 @@ import type { MainWallet } from './wallet.ts'
 
 const CHECKLIST = [
   'Proof made in this browser: yes',
-  'Wallet and private account use different RPC providers: yes',
+  'Wallet and private account use different RPC hosts: yes',
   'The Privacy Cash relayer sees your IP and both sides: use a VPN',
   "Our sponsor sees your private account's trades and your IP; it never sees your wallet",
   'Our server keeps no logs of IPs or accounts',
