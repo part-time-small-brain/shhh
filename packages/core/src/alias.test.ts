@@ -103,8 +103,8 @@ describe('alias as a rail owner', () => {
     main = await generateKeyPairSigner()
   })
 
-  const signIn = (account: string) =>
-    new TextEncoder().encode(`app.example wants you to sign in with your Solana account:\n${account}\n\nUnlock notes.\n\nURI: ${ORIGIN}\nVersion: 1`)
+  const signIn = (account: string, host = 'app.example') =>
+    new TextEncoder().encode(`${host} wants you to sign in with your Solana account:\n${account}\n\nUnlock notes.\n\nURI: ${ORIGIN}\nVersion: 1`)
 
   it('signs a sign-in message that names the alias, verifiably', async () => {
     const alias = await deriveAlias(walletOf(main), ORIGIN, 0)
@@ -113,7 +113,7 @@ describe('alias as a rail owner', () => {
     expect(await verifySignature(await getPublicKeyFromAddress(alias.address), signature as never, message)).toBe(true)
   })
 
-  it('refuses anything else: the main wallet named, a transaction message, bad UTF-8, plain text', async () => {
+  it('refuses anything else: another site, the main wallet named, a transaction message, bad UTF-8, plain text', async () => {
     const alias = await deriveAlias(walletOf(main), ORIGIN, 0)
     const tx = compileTransaction(
       pipe(
@@ -123,12 +123,13 @@ describe('alias as a rail owner', () => {
       ),
     )
     for (const message of [
+      signIn(alias.address, 'evil.example'),
       signIn(main.address),
       new Uint8Array(tx.messageBytes),
       new Uint8Array([0xff, 0xfe, ...signIn(alias.address)]),
       new TextEncoder().encode(`please sign\n${alias.address}`),
     ]) {
-      await expect(alias.signMessage(message)).rejects.toThrow('only signs sign-in messages')
+      await expect(alias.signMessage(message)).rejects.toThrow('only signs our sign-in messages')
     }
   })
 

@@ -36,7 +36,7 @@ export function Fund({ main, alias }: { main: MainWallet; alias: Address }) {
   const [amount, setAmount] = useState('')
   const [privacyLevel, setLevel] = useState<PrivacyLevel>('balanced')
   const funding = usePlan(JOURNAL, { open: (plan) => openSession(main, alias, plan), to: alias, owner, recipient })
-  const { plan, ops, busy, status, unknown, pending, finished } = funding
+  const { plan, ops, busy, status, unknown, pending, finished, stalled } = funding
   const deposit = parseAmount(amount, 6)
 
   return (
@@ -102,6 +102,14 @@ export function Fund({ main, alias }: { main: MainWallet; alias: Address }) {
             <button disabled={busy} onClick={funding.resume}>
               Continue
             </button>
+          )}
+          {stalled && (
+            <>
+              <p>The deposit did not go through, so nothing moved.</p>
+              <button disabled={busy} onClick={funding.discard}>
+                Start over
+              </button>
+            </>
           )}
           {finished && (
             <p>
