@@ -1,34 +1,15 @@
-import { type Chunk, chunkBits, type Deposit, grossFor, planFunding, planSweep, type PrivacyLevel, type RailTerms } from '@nameless/core'
-import { type Journal, MAGICBLOCK_LEVELS, type Op, planMagicBlock, RailError, type RailId, type RailSession, type RailToken } from '@nameless/rails'
+import { type Chunk, chunkBits, type Deposit, grossFor, planSweep, type RailTerms } from '@nameless/core'
+import type { Journal, Op, RailId, RailSession, RailToken } from '@nameless/rails'
 import { ata, USDC_MINT } from '@nameless/sdk'
 import type { Address } from '@solana/kit'
 import { type Connection, PublicKey } from '@solana/web3.js'
 import { useEffect, useRef, useState } from 'react'
 import { tokenAmount } from './chain.ts'
 import { SERVER_URL } from './config.ts'
-import { sol, usd } from './format.ts'
-import { arrivalCheck, byPlan, depositShortfall, expectedLeft, foldedInto, nextStep, ownerHash, railOf, recordedRail } from './plans.ts'
+import { errorText, sol, usd } from './format.ts'
+import { byPlan, depositShortfall, expectedLeft, foldedInto, nextStep, ownerHash, railOf, recordedRail } from './plans.ts'
 import { RAILS } from './rails.ts'
-
-const RETRY_MS = 30_000
-
-export const LEVELS: { level: PrivacyLevel; label: string; spacing: string }[] = [
-  { level: 'fast', label: 'Fast', spacing: 'one withdrawal 1–3 minutes after the deposit, keep this tab open' },
-  { level: 'balanced', label: 'Balanced', spacing: '3 withdrawals a few minutes apart, keep this tab open' },
-  { level: 'max', label: 'Max', spacing: '5 withdrawals over a few hours, keep this tab open' },
-]
-
-const span = (ms: number) => (ms < 7_200_000 ? `${ms / 60_000} minutes` : `${ms / 3_600_000} hours`)
-
-export function spacing(rail: RailId, level: PrivacyLevel): string | undefined {
-  if (rail !== 'magicblock') return LEVELS.find((option) => option.level === level)?.spacing
-  const { split, minDelayMs, maxDelayMs } = MAGICBLOCK_LEVELS[level]
-  return `${split} equal parts at random times ${span(minDelayMs)} to ${span(maxDelayMs)} after the deposit lands, paid by MagicBlock whether this tab is open or not`
-}
-
-export function planChunks(rail: RailId, deposit: bigint, level: PrivacyLevel, terms: RailTerms): Chunk[] {
-  return rail === 'magicblock' ? planMagicBlock(deposit, level) : planFunding(deposit, level, terms)
-}
+import { runWithdrawals } from './withdrawals.ts'
 
 export type Plan = { id: string; rail: RailId; deposit: bigint; chunks: Chunk[]; terms: RailTerms; bits?: number[] | undefined }
 
@@ -39,9 +20,6 @@ type PlanRail = {
   to: Address | undefined
   open(plan: string, rail: RailId): Promise<RailSession>
 }
-
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
-export const message = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
 async function crowd(rail: RailId): Promise<{ windowMs: number; deposits: Deposit[] }> {
   const response = await fetch(`${SERVER_URL}/crowd?rail=${rail}`)
@@ -84,7 +62,7 @@ export function usePlans(journalReady: Promise<Journal>, rail: PlanRail) {
         setOps(await journal.resume())
         setReady(true)
       },
-      (error: unknown) => setStatus(`This is off in this tab (${message(error)}). Close the other tab and reload.`),
+      (error: unknown) => setStatus(`This is off in this tab (${errorText(error)}). Close the other tab and reload.`),
     )
     return () => {
       mounted.current = false
@@ -101,7 +79,7 @@ export function usePlans(journalReady: Promise<Journal>, rail: PlanRail) {
       await work()
       setStatus(undefined)
     } catch (error) {
-      setStatus(`${label} stopped: ${message(error)}`)
+      setStatus(`${label} stopped: ${errorText(error)}`)
     } finally {
       setOps(await (await journalReady).resume())
       setBusy(false)
@@ -177,52 +155,17 @@ export function usePlans(journalReady: Promise<Journal>, rail: PlanRail) {
 
   async function withdrawals(plan: string) {
     const to = destination()
-    const journal = await journalReady
     const session = await sessionFor(plan)
-    const { fee } = await session.terms()
-    const name = RAILS[session.rail].name
-    while (mounted.current) {
-      const current = await journal.resume()
-      setOps(current)
-      const planOps = byPlan(current).get(plan) ?? []
-      const next = nextStep(planOps, Date.now())
-      if (next.kind !== 'withdraw') return
-      if (next.waitMs > 0) {
-        const minutes = Math.ceil(next.waitMs / 60_000)
-        setStatus(
-          session.arrived
-            ? `${name} pays out by itself within ${minutes} min; this tab only checks that it arrived. You can close it and come back.`
-            : `Next withdrawal in ${minutes} min. Keep this tab open.`,
-        )
-        await sleep(Math.min(next.waitMs, RETRY_MS))
-        continue
-      }
-      const gross = grossFor(next.op.action.amount, fee)
-      if (session.arrived) {
-        const deposit = planOps.find((op) => op.action.kind === 'deposit')?.claim?.signed?.signature
-        if (!deposit) throw new Error('the deposit has no recorded signature to check arrivals against')
-        const expected = next.op.action.amount
-        const arrived = await session.arrived(to, deposit)
-        const check = arrivalCheck(expected, arrived.amount, next.waitMs)
-        if (check === 'waiting') {
-          setStatus(`${name} has paid ${format(arrived.amount)} of ${format(expected)} so far. Checking again shortly.`)
-          await sleep(RETRY_MS)
-          continue
-        }
-        await journal.run(next.op.id, { railBalance: 0n, delta: -gross }, async () => {
-          if (check === 'overdue') throw new RailError('refused', `${name} paid ${format(arrived.amount)} of ${format(expected)} by a day after its window ended`)
-          return arrived.tx
-        })
-        continue
-      }
-      const balance = await session.balance()
-      if (balance < gross) {
-        setStatus(`Waiting for ${RAILS[session.rail].name} to show the funds for the next withdrawal. Keep this tab open.`)
-        await sleep(RETRY_MS)
-        continue
-      }
-      await journal.run(next.op.id, { railBalance: balance, delta: -gross }, () => session.withdrawTo(to, next.op.action.amount))
-    }
+    await runWithdrawals(plan, {
+      journal: await journalReady,
+      session,
+      name: RAILS[session.rail].name,
+      to,
+      format,
+      live: () => mounted.current,
+      show: setStatus,
+      showOps: setOps,
+    })
   }
 
   async function settle(plan: string, planOps: Op[]) {

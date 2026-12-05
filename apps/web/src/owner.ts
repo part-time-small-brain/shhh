@@ -1,8 +1,6 @@
 import { sanctionsRefusal } from '@nameless/core'
 import type { Address, GetSignaturesForAddressApi, GetTransactionApi, Rpc } from '@solana/kit'
 
-export type Funder = { found: Address | undefined } | { error: string }
-
 export async function earliestFunder(rpc: Rpc<GetSignaturesForAddressApi & GetTransactionApi>, main: Address): Promise<Address | undefined> {
   const signatures = await rpc.getSignaturesForAddress(main, { limit: 1000 }).send()
   const oldest = signatures.at(-1)

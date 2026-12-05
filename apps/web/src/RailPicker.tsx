@@ -1,14 +1,9 @@
 import type { Level } from '@nameless/core'
 import type { RailId } from '@nameless/rails'
+import { TRADE_OFF, UNAVAILABLE } from './railCopy.ts'
 import { RAILS } from './rails.ts'
 
 const ORDER: RailId[] = ['privacy-cash', 'cloak', 'nimbus', 'magicblock']
-const TRADE_OFF: Record<RailId, { text: string; tone?: Level }> = {
-  'privacy-cash': { text: 'Biggest crowd' },
-  cloak: { text: 'Cloak learns the link, tiny crowd' },
-  nimbus: { text: 'Nimbus learns the link, small crowd' },
-  magicblock: { text: 'Always red: amounts match, MagicBlock learns the link', tone: 'red' },
-}
 
 export function RailPicker<T extends RailId>({
   offered,
@@ -42,10 +37,10 @@ export function RailPicker<T extends RailId>({
           )
         }
         return (
-          id === 'nimbus' && (
+          UNAVAILABLE[id] && (
             <button key={id} disabled>
               <span className="rail-head">{RAILS[id].name}</span>
-              <span className="rail-trade-off">Needs Umbra's gateway token</span>
+              <span className="rail-trade-off">{UNAVAILABLE[id]}</span>
             </button>
           )
         )

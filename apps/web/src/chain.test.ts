@@ -1,8 +1,8 @@
 import { address, getAddressEncoder } from '@solana/kit'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('./config.ts', () => ({ ALIAS_RPC_URL: 'https://alias.example', SERVER_URL: 'https://server.example' }))
-const { assertFreshExit, lookupTables } = await import('./chain.ts')
+let { assertFreshExit, lookupTables, sponsorSigner } = await import('./chain.ts')
 
 const MAIN = address('97rSMQUukMDjA7PYErccyx7ZxbHvSDaeXp2ig5BwSrTf')
 const ALIAS = address('9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM')
@@ -11,30 +11,62 @@ const FRESH = address('CFupopDymBDnia6zh8vRxY6oKJp8WPaKahv4ooFebyEw')
 const main = { address: MAIN, accounts: [MAIN] } as never
 const sponsorAnswers = (status: number, body: unknown) => vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } }))
 
-describe('assertFreshExit', () => {
+describe('assertFreshExit and sponsorSigner', () => {
+  beforeEach(async () => {
+    vi.resetModules()
+    ;({ assertFreshExit, sponsorSigner } = await import('./chain.ts'))
+  })
   afterEach(() => vi.restoreAllMocks())
 
   it('still refuses the main wallet and allows a fresh one when the server says it runs no sponsor', async () => {
     sponsorAnswers(200, { feePayer: null })
-    await expect(assertFreshExit(MAIN, main, { found: undefined }, ALIAS)).rejects.toThrow('main wallet')
-    await expect(assertFreshExit(FRESH, main, { found: undefined }, ALIAS)).resolves.toBeUndefined()
+    await expect(assertFreshExit(MAIN, main, undefined, ALIAS)).rejects.toThrow('main wallet')
+    await expect(assertFreshExit(FRESH, main, undefined, ALIAS)).resolves.toBeUndefined()
   })
 
   it('refuses the sponsor when one runs, and refuses to judge while the sponsor cannot be read', async () => {
     sponsorAnswers(503, { error: 'sponsor starting' })
-    await expect(assertFreshExit(FRESH, main, { found: undefined }, ALIAS)).rejects.toThrow('sponsor starting')
+    await expect(assertFreshExit(FRESH, main, undefined, ALIAS)).rejects.toThrow('sponsor starting')
     vi.restoreAllMocks()
     sponsorAnswers(404, { error: 'not found' })
-    await expect(assertFreshExit(FRESH, main, { found: undefined }, ALIAS)).rejects.toThrow('not found')
+    await expect(assertFreshExit(FRESH, main, undefined, ALIAS)).rejects.toThrow('not found')
     vi.restoreAllMocks()
     sponsorAnswers(200, { feePayer: SPONSOR })
-    await expect(assertFreshExit(SPONSOR, main, { found: undefined }, ALIAS)).rejects.toThrow('this session')
+    await expect(assertFreshExit(SPONSOR, main, undefined, ALIAS)).rejects.toThrow('this session')
+  })
+
+  it('never signs for a sponsor the server says is not running, and keeps the one it signed for', async () => {
+    sponsorAnswers(200, { feePayer: null })
+    await expect(sponsorSigner()).rejects.toThrow('sponsor unavailable')
+    vi.restoreAllMocks()
+    sponsorAnswers(200, { feePayer: SPONSOR })
+    expect((await sponsorSigner()).address).toBe(SPONSOR)
+    vi.restoreAllMocks()
+    const fetch = sponsorAnswers(503, { error: 'sponsor starting' })
+    expect((await sponsorSigner()).address).toBe(SPONSOR)
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
+  it('asks the server on every exit check even after signing for a sponsor, and refuses every sponsor it read this session', async () => {
+    sponsorAnswers(200, { feePayer: SPONSOR })
+    await sponsorSigner()
+    vi.restoreAllMocks()
+    sponsorAnswers(503, { error: 'sponsor starting' })
+    await expect(assertFreshExit(FRESH, main, undefined, ALIAS)).rejects.toThrow('sponsor starting')
+    vi.restoreAllMocks()
+    sponsorAnswers(200, { feePayer: FRESH })
+    await expect(assertFreshExit(FRESH, main, undefined, ALIAS)).rejects.toThrow('this session')
+    await expect(assertFreshExit(SPONSOR, main, undefined, ALIAS)).rejects.toThrow('this session')
+    vi.restoreAllMocks()
+    sponsorAnswers(200, { feePayer: null })
+    await expect(assertFreshExit(SPONSOR, main, undefined, ALIAS)).rejects.toThrow('this session')
+    await expect(assertFreshExit(FRESH, main, undefined, ALIAS)).rejects.toThrow('this session')
   })
 
   it('gives up on a server that never answers instead of leaving the check hanging', async () => {
     vi.useFakeTimers()
     vi.spyOn(globalThis, 'fetch').mockImplementation(() => new Promise<Response>(() => {}))
-    const outcome = assertFreshExit(FRESH, main, { found: undefined }, ALIAS).then(() => 'fresh', (error: Error) => error.message)
+    const outcome = assertFreshExit(FRESH, main, undefined, ALIAS).then(() => 'fresh', (error: Error) => error.message)
     await vi.advanceTimersByTimeAsync(10_000)
     vi.useRealTimers()
     expect(await outcome).toMatch(/^our server did not answer/)

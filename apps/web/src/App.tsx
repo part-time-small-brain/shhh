@@ -1,11 +1,11 @@
 import { type AliasSigner, deriveAlias } from '@nameless/core'
-import { createSolanaRpc } from '@solana/kit'
+import { type Address, createSolanaRpc } from '@solana/kit'
 import type { Wallet } from '@wallet-standard/base'
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { lookupTables } from './chain.ts'
 import { ORIGIN, OWNER_RPC_URL } from './config.ts'
-import { short } from './format.ts'
-import { checkConnect, type Funder } from './owner.ts'
+import { errorText, short } from './format.ts'
+import { checkConnect } from './owner.ts'
 import { Seen } from './Seen.tsx'
 import { Trade } from './Trade.tsx'
 import { connect, type MainWallet, watchWallets } from './wallet.ts'
@@ -14,13 +14,12 @@ const Fund = lazy(() => import('./Fund.tsx').then((module) => ({ default: module
 const Exit = lazy(() => import('./Exit.tsx').then((module) => ({ default: module.Exit })))
 const ownerRpc = createSolanaRpc(OWNER_RPC_URL)
 const STEPS = ['Connect', 'Fund', 'Trade', 'Exit']
-const message = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
 export function App() {
   const [wallets, setWallets] = useState<Wallet[]>([])
   const [attested, setAttested] = useState<boolean>()
   const [main, setMain] = useState<MainWallet>()
-  const [funder, setFunder] = useState<Funder>()
+  const [funder, setFunder] = useState<Address>()
   const [alias, setAlias] = useState<AliasSigner>()
   const [error, setError] = useState<string>()
   const [busy, setBusy] = useState(false)
@@ -33,7 +32,7 @@ export function App() {
     try {
       await step()
     } catch (failure) {
-      setError(message(failure))
+      setError(errorText(failure))
     } finally {
       setBusy(false)
     }
@@ -140,7 +139,7 @@ export function App() {
               onClick={() =>
                 run(async () => {
                   const connected = await connect(wallet)
-                  setFunder({ found: await checkConnect(ownerRpc, connected) })
+                  setFunder(await checkConnect(ownerRpc, connected))
                   setMain(connected)
                 })
               }
@@ -167,7 +166,7 @@ export function App() {
         </section>
       )}
 
-      {main && funder && alias && (
+      {main && alias && (
         <>
           <Suspense fallback={<section className="hint">Loading the privacy rail…</section>}>
             <Fund main={main} aliasSigner={alias} />

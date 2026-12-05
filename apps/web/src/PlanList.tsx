@@ -1,3 +1,4 @@
+import { PAYS_OUT_ITSELF } from './plans.ts'
 import { RAILS } from './rails.ts'
 import type { usePlans } from './usePlans.ts'
 
@@ -20,7 +21,7 @@ export function PlanList({
   return flow.plans.map(({ id, ops, rail, next }) => {
     const depositOp = ops.find((op) => op.action.kind === 'deposit')
     const name = rail ? RAILS[rail].name : 'the rail'
-    const paysOutItself = rail === 'magicblock'
+    const paysOutItself = rail !== undefined && PAYS_OUT_ITSELF[rail]
     return (
       <div key={id} className="plan">
         <div className="table-scroll">

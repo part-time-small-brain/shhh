@@ -289,36 +289,26 @@ describe('ownerHash', () => {
 })
 
 describe('depositShortfall', () => {
-  const enough = { lamports: 2_000_000n, usdc: 100n * USDC }
+  const usdc = 100n * USDC
 
-  it('allows a wallet holding exactly the deposit and 0.002 SOL', () => {
-    expect(depositShortfall(100n * USDC, 'USDC', 'privacy-cash', enough)).toBeUndefined()
+  it('refuses one unit of USDC short', () => {
+    expect(depositShortfall(usdc + 1n, 'USDC', 'privacy-cash', { lamports: 2_000_000n, usdc })).toContain('less than')
   })
 
-  it('refuses one unit of USDC or one lamport short', () => {
-    expect(depositShortfall(100n * USDC + 1n, 'USDC', 'privacy-cash', enough)).toContain('less than')
-    expect(depositShortfall(100n * USDC, 'USDC', 'privacy-cash', { ...enough, lamports: 1_999_999n })).toContain('0.002 SOL')
+  it.each([
+    ['privacy-cash', 2_000_000n, '0.002 SOL'],
+    ['cloak', 4_000_000n, '0.004 SOL'],
+    ['nimbus', 3_000_000n, '0.003 SOL'],
+    ['magicblock', 5_500_000n, '0.0055 SOL'],
+  ] as const)('refuses a %s deposit one lamport short of %s lamports', (rail, lamports, shown) => {
+    expect(depositShortfall(usdc, 'USDC', rail, { lamports: lamports - 1n, usdc })).toContain(shown)
+    expect(depositShortfall(usdc, 'USDC', rail, { lamports, usdc })).toBeUndefined()
   })
 
   it('needs a SOL deposit on top of the 0.002 SOL, and no USDC', () => {
     const sol = 30_000_000n
     expect(depositShortfall(sol, 'SOL', 'privacy-cash', { lamports: 32_000_000n, usdc: 0n })).toBeUndefined()
-    expect(depositShortfall(sol, 'SOL', 'privacy-cash', { lamports: 31_999_999n, usdc: 100n * USDC })).toContain('0.032 SOL')
-  })
-
-  it("keeps 0.004 SOL for a Cloak deposit, which pays rent for the rail's own accounts", () => {
-    expect(depositShortfall(100n * USDC, 'USDC', 'cloak', enough)).toContain('0.004 SOL')
-    expect(depositShortfall(100n * USDC, 'USDC', 'cloak', { ...enough, lamports: 4_000_000n })).toBeUndefined()
-  })
-
-  it("keeps 0.003 SOL for a Nimbus deposit, which registers the wallet and pays its platform wallet's USDC account rent", () => {
-    expect(depositShortfall(100n * USDC, 'USDC', 'nimbus', enough)).toContain('0.003 SOL')
-    expect(depositShortfall(100n * USDC, 'USDC', 'nimbus', { ...enough, lamports: 3_000_000n })).toBeUndefined()
-  })
-
-  it("keeps 0.0055 SOL for a MagicBlock deposit: its 0.00453928 SOL setup charge, the fee, and the wallet's own rent-exempt minimum", () => {
-    expect(depositShortfall(100n * USDC, 'USDC', 'magicblock', { ...enough, lamports: 5_499_999n })).toContain('0.0055 SOL')
-    expect(depositShortfall(100n * USDC, 'USDC', 'magicblock', { ...enough, lamports: 5_500_000n })).toBeUndefined()
+    expect(depositShortfall(sol, 'SOL', 'privacy-cash', { lamports: 31_999_999n, usdc })).toContain('0.032 SOL')
   })
 })
 
