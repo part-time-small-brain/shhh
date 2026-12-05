@@ -1,3 +1,80 @@
+import { deriveAlias } from '@nameless/core'
+import type { TransactionPartialSigner } from '@solana/kit'
+import type { Wallet } from '@wallet-standard/base'
+import { useEffect, useState } from 'react'
+import { ORIGIN } from './config.ts'
+import { short } from './format.ts'
+import { Trade } from './Trade.tsx'
+import { connect, type MainWallet, watchWallets } from './wallet.ts'
+
 export function App() {
-  return <h1>nameless</h1>
+  const [wallets, setWallets] = useState<Wallet[]>([])
+  const [main, setMain] = useState<MainWallet>()
+  const [alias, setAlias] = useState<TransactionPartialSigner>()
+  const [error, setError] = useState<string>()
+  const [busy, setBusy] = useState(false)
+
+  useEffect(() => watchWallets(setWallets), [])
+
+  async function run(step: () => Promise<void>) {
+    setError(undefined)
+    setBusy(true)
+    try {
+      await step()
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : String(failure))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <main>
+      <header>
+        <h1>nameless</h1>
+        <p className="tagline">Trade Phoenix perps from a shared pool. Privacy from the public, not from the law.</p>
+        {main && (
+          <p className="ids">
+            wallet <code>{short(main.address)}</code>
+            {alias && (
+              <>
+                {' '}
+                · private account <code>{short(alias.address)}</code>
+              </>
+            )}
+          </p>
+        )}
+      </header>
+
+      {!main && (
+        <section>
+          <h2>Connect your wallet</h2>
+          <p>Your wallet only signs two things: the message that creates your private account, and funding through the privacy rail. It never appears in a trade.</p>
+          {wallets.length === 0 && <p>No Solana wallet found in this browser.</p>}
+          {wallets.map((wallet) => (
+            <button key={wallet.name} disabled={busy} onClick={() => run(async () => setMain(await connect(wallet)))}>
+              {wallet.name}
+            </button>
+          ))}
+        </section>
+      )}
+
+      {main && !alias && (
+        <section>
+          <h2>Create your private account</h2>
+          <p>
+            Your wallet signs a message for <code>{new URL(ORIGIN).host}</code> twice. The signature becomes the key of a
+            new account that lives only in this tab. Anyone who gets that signature controls the account: only sign it on
+            this site.
+          </p>
+          <button disabled={busy} onClick={() => run(async () => setAlias(await deriveAlias(main, ORIGIN, 0)))}>
+            Sign and create
+          </button>
+        </section>
+      )}
+
+      {main && alias && <Trade alias={alias} />}
+      {error && <p className="error">{error}</p>}
+    </main>
+  )
 }

@@ -1,5 +1,5 @@
 import { createServer, type IncomingMessage } from 'node:http'
-import { loadPhoenixAccounts, poolKeys, type UserAccount, userAccount } from '@nameless/sdk'
+import { loadPhoenixAccounts, type PhoenixAccounts, poolKeys, type UserAccount, userAccount } from '@nameless/sdk'
 import { type Address, address, createKeyPairSignerFromBytes, createSolanaRpc, createSolanaRpcSubscriptions } from '@solana/kit'
 import { rpcChain, watchUsers } from './chain.ts'
 import { tick } from './liquidator.ts'
@@ -49,6 +49,17 @@ async function connectSponsor(): Promise<ReturnType<typeof sponsorService> & { f
   }
 }
 
+let phoenixCache: { at: number; accounts: Promise<PhoenixAccounts> } | undefined
+
+function phoenix(): Promise<PhoenixAccounts> {
+  if (!phoenixCache || Date.now() - phoenixCache.at > PHOENIX_REFRESH_MS) {
+    const accounts = loadPhoenixAccounts()
+    phoenixCache = { at: Date.now(), accounts }
+    accounts.catch(() => (phoenixCache = undefined))
+  }
+  return phoenixCache.accounts
+}
+
 function startServer() {
   let sponsor: Awaited<ReturnType<typeof connectSponsor>> | undefined
   const sponsoring = Boolean(process.env.KORA_URL && process.env.KORA_API_KEY)
@@ -62,6 +73,13 @@ function startServer() {
     const json = (status: number, body: unknown) =>
       res.writeHead(status, { 'content-type': 'application/json', ...cors }).end(JSON.stringify(body))
     if (req.url === '/health') return json(200, { ok: true })
+    if (req.url === '/phoenix' && req.method === 'GET') {
+      try {
+        return json(200, await phoenix())
+      } catch {
+        return json(502, { error: 'phoenix snapshot unavailable' })
+      }
+    }
     if (req.url !== '/sponsor' || !sponsoring) return json(404, { error: 'not found' })
     if (req.method === 'OPTIONS') return res.writeHead(204, cors).end()
     if (!sponsor) return json(503, { error: 'sponsor starting' })

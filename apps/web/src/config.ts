@@ -1,0 +1,11 @@
+const env = import.meta.env
+
+function required(name: string, value: string | undefined): string {
+  if (!value) throw new Error(`set ${name} in apps/web/.env.local`)
+  return value
+}
+
+export const SERVER_URL = env.VITE_SERVER_URL ?? 'http://localhost:8787'
+export const ALIAS_RPC_URL = required('VITE_ALIAS_RPC_URL', env.VITE_ALIAS_RPC_URL)
+export const ORIGIN = window.location.origin
+export const SLIPPAGE_BPS = 100n
