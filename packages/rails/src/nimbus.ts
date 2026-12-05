@@ -33,10 +33,11 @@ import {
 } from '@umbra-privacy/nimbus-solana-web'
 import { wrapInSecret } from '@umbra-privacy/secret'
 import { beforeSending, sameBytes } from './guarded.ts'
+import { RAIL_META } from './meta.ts'
 import { type RailAdapter, RailError } from './rail.ts'
 
 const USDC = address('EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v')
-const POOL_PROGRAM = 'nimBUs55CbjkNfy8UvK48DqFTY7L2mdkmZMQC9mk6LK'
+const [POOL_PROGRAM] = RAIL_META.nimbus.programs
 const USER_REGISTRY = 'user69YjhU8d8noiQy9H3zsPnSiT38DK8qZfmrWSLjL'
 const TOKEN_PROGRAM = 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA'
 const ATA_PROGRAM = 'ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL'
@@ -65,7 +66,7 @@ type Funding = { owner: Address; ownerUsdc: Address; platform: Address; platform
 export function nimbus({ gatewayToken, assetsBaseUrl }: { gatewayToken: string | undefined; assetsBaseUrl: string }): RailAdapter {
   return {
     id: 'nimbus',
-    name: 'Nimbus',
+    name: RAIL_META.nimbus.name,
     hides: { link: true, amount: false },
 
     async open(owner, { connections, keepOut, origin, token }) {

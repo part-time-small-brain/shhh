@@ -1,6 +1,7 @@
 import type { Chunk, RailTerms } from '@nameless/core'
 import type { Address } from '@solana/kit'
 import type { Connection, VersionedTransaction } from '@solana/web3.js'
+import type { RailId } from './meta.ts'
 
 export interface RailOwner {
   address: Address
@@ -10,8 +11,6 @@ export interface RailOwner {
 }
 
 export type RailToken = 'USDC' | 'SOL'
-
-export type RailId = 'privacy-cash' | 'cloak' | 'nimbus' | 'magicblock'
 
 interface RailOptions {
   connections: { owner: Connection; recipient: Connection }

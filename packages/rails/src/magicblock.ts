@@ -2,13 +2,13 @@ import { type Chunk, grossFor, type PrivacyLevel, sameProvider, walletLinks } fr
 import { type Address, address, createSolanaRpc, getBase58Decoder, getBase64Encoder, type Signature } from '@solana/kit'
 import { VersionedTransaction } from '@solana/web3.js'
 import { beforeSending, signGuarded } from './guarded.ts'
+import { RAIL_META } from './meta.ts'
 import { type RailAdapter, RailError, type Route } from './rail.ts'
 
 const API = 'https://payments.magicblock.app/v1/spl/transfer'
 const USDC = address('EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v')
-const PROGRAM = 'SPLxh1LVZzEkX99H6rqYizhytLWPZVV296zyYDPagv2'
+const [PROGRAM] = RAIL_META.magicblock.programs
 const VAULT = 'EgUQeWLDL8QyduApWvAPZcEitcNKQKdnNuvLm16Db8Dy'
-const LOOKUP_TABLE = '54M1BrqVSg1UGTmhH44gQPsPVyuMpmcVBkaY2wYNSVZB'
 const PRIVATE_TRANSFER = 25
 const AMOUNT_OFFSET = 5
 const EXACT_OUT_OFFSET = 13
@@ -34,7 +34,7 @@ export function planMagicBlock(deposit: bigint, level: PrivacyLevel): Chunk[] {
 
 export const magicBlock: RailAdapter = {
   id: 'magicblock',
-  name: 'MagicBlock',
+  name: RAIL_META.magicblock.name,
   hides: { link: true, amount: false },
 
   async open(owner, { connections, keepOut, token }) {
@@ -109,7 +109,7 @@ export const magicBlock: RailAdapter = {
         const { transaction, destination } = await beforeSending(() => build(route, amount))
         const latest = await beforeSending(() => connections.owner.getLatestBlockhash())
         transaction.message.recentBlockhash = latest.blockhash
-        const signed = await signGuarded(owner, transaction, { connection: connections.owner, linked: [...linked, ...destination], tables: [LOOKUP_TABLE] })
+        const signed = await signGuarded(owner, transaction, { connection: connections.owner, linked: [...linked, ...destination], tables: RAIL_META.magicblock.lookupTables })
         const signature = getBase58Decoder().decode(signed.signatures[0]!)
         await beforeSending(() => onSigned({ signature, lastValidBlockHeight: latest.lastValidBlockHeight }))
         let failure: unknown

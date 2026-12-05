@@ -21,10 +21,10 @@ import { grossFor, noteKeyMessage, sameProvider, signDeterministic, walletLinks 
 import { address, getBase58Decoder, type SignatureDictionary, type TransactionPartialSigner } from '@solana/kit'
 import { VersionedMessage, VersionedTransaction } from '@solana/web3.js'
 import { beforeSending, signGuarded } from './guarded.ts'
+import { RAIL_META } from './meta.ts'
 import { type RailAdapter, RailError } from './rail.ts'
 
 const USDC = address('EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v')
-const LOOKUP_TABLES = ['329p1x7iBASenvrerfEcBML4irzJph7dCbCR6yRemAxz', 'DJMC2S5QoQU7aXMYpFcAtTbw1i2aCKjAdhAhzJdm9b7A']
 const MIN_WITHDRAWAL = 1_000_000n
 const INDEXING_MS = 60_000
 const POLL_MS = 10_000
@@ -34,7 +34,7 @@ type Latest = { blockhash: string; lastValidBlockHeight: bigint }
 
 export const cloak: RailAdapter = {
   id: 'cloak',
-  name: 'Cloak',
+  name: RAIL_META.cloak.name,
   hides: { link: true, amount: false },
 
   async open(owner, { connections, keepOut, origin, plan, token }) {
@@ -127,7 +127,7 @@ export const cloak: RailAdapter = {
                 }
                 if (!invokes(transaction, CLOAK_PROGRAM_ID)) throw new RailError('failed', 'the owner only signs the Cloak deposit itself')
                 const { lastValidBlockHeight } = latest
-                const done = await signGuarded(owner, transaction, { connection: connections.owner, linked, tables: LOOKUP_TABLES })
+                const done = await signGuarded(owner, transaction, { connection: connections.owner, linked, tables: RAIL_META.cloak.lookupTables })
                 const signature = getBase58Decoder().decode(done.signatures[0]!)
                 await beforeSending(() => onSigned({ signature, lastValidBlockHeight: Number(lastValidBlockHeight) }))
                 signed = signature

@@ -1,6 +1,7 @@
 export { cloak } from './cloak.ts'
 export { type Journal, type Op, openJournal } from './journal.ts'
 export { MAGICBLOCK_LEVELS, magicBlock, planMagicBlock } from './magicblock.ts'
+export type { RailId } from './meta.ts'
 export { nimbus } from './nimbus.ts'
 export { privacyCash } from './privacy-cash.ts'
-export { type RailAdapter, RailError, type RailId, type RailOwner, type RailSession, type RailToken } from './rail.ts'
+export { type RailAdapter, RailError, type RailOwner, type RailSession, type RailToken } from './rail.ts'

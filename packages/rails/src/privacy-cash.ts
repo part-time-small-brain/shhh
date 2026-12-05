@@ -4,10 +4,10 @@ import { getBase58Decoder } from '@solana/kit'
 import { type BlockhashWithExpiryBlockHeight, type Connection, PublicKey, type VersionedTransaction } from '@solana/web3.js'
 import { deposit, depositSPL, EncryptionService, getConfig, getUtxos, getUtxosSPL, setLogger, withdraw, withdrawSPL } from 'privacycash/utils'
 import { beforeSending, signGuarded } from './guarded.ts'
+import { RAIL_META } from './meta.ts'
 import { type RailAdapter, RailError, type RailToken } from './rail.ts'
 
 const USDC = new PublicKey('EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v')
-const RAIL_LOOKUP_TABLE = 'HEN49U2ySJ85Vc78qprSW9y6mFDhs1NczRxyppNHjofe'
 const RPC_TIMEOUT_MS = 10_000
 const RPC_ATTEMPTS = 3
 const INDEXING_MS = 60_000
@@ -53,7 +53,7 @@ const TOKENS: Record<
 
 export const privacyCash: RailAdapter = {
   id: 'privacy-cash',
-  name: 'Privacy Cash',
+  name: RAIL_META['privacy-cash'].name,
   hides: { link: true, amount: false },
 
   async open(owner, { connections, keyBasePath, keepOut, origin, plan, token }) {
@@ -130,7 +130,7 @@ export const privacyCash: RailAdapter = {
         const transactionSigner = async (transaction: VersionedTransaction) => {
           if (!latest || transaction.message.recentBlockhash !== latest.blockhash) throw new RailError('failed', 'the deposit uses a blockhash the adapter did not fetch')
           const { lastValidBlockHeight } = latest
-          const signed = await signGuarded(owner, transaction, { connection: connections.owner, linked, tables: [RAIL_LOOKUP_TABLE] })
+          const signed = await signGuarded(owner, transaction, { connection: connections.owner, linked, tables: RAIL_META['privacy-cash'].lookupTables })
           await beforeSending(() => onSigned({ signature: getBase58Decoder().decode(signed.signatures[0]!), lastValidBlockHeight }))
           return signed
         }
