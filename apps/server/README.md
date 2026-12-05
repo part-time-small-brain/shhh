@@ -1,13 +1,82 @@
 # @nameless/server
 
-Kora sponsor, liquidation bot, `/crowd` (Privacy Cash, Cloak, Nimbus and MagicBlock USDC vault deposits), geofence. Never sees alias keys or the main wallet: sanctions screening runs in the web app (`sanctionsRefusal` in `packages/core`). Keys come from env vars.
+Kora sponsor, liquidation bot, crowd sizes per rail vault, geofence. Never sees alias keys or the main wallet: sanctions screening runs in the web app (`sanctionsRefusal` in `packages/core`). Logs are JSON lines without IPs or aliases; IPs stay in memory for the limit windows only.
 
-Liquidator: starts when `RPC_URL` and `LIQUIDATOR_KEYPAIR` (secret key as a JSON byte array) are set; optional `WS_URL`, `LIQUIDATOR_INTERVAL_MS` (default 5000). Its key needs SOL for fees and its own user account (`pnpm user open` in `scripts/`), which receives the caller half of liquidation fees. It loads user accounts with `getProgramAccounts` and follows them with `programSubscribe`, reconnecting if the stream drops. Every interval it simulates `liquidate` for each open position and sends only what the program accepts, and sends `reconcile` only when insurance, pause or an insurance position would change. Logs are JSON lines; `reconcile-failed` means every pool instruction is failing and needs a human.
+| Env | Default | Effect |
+|---|---|---|
+| `RPC_URL`, `WS_URL` | –, `RPC_URL` as ws | Needed by the liquidator and the crowd |
+| `LIQUIDATOR_KEYPAIR` | – | Starts the liquidator (secret key as a JSON byte array) |
+| `LIQUIDATOR_INTERVAL_MS` | `5000` | Liquidator tick |
+| `KORA_URL`, `KORA_API_KEY` | – | Both set: starts the sponsor |
+| `SPONSOR_LAMPORTS_PER_HOUR` | 0.1 SOL | Sponsor budget |
+| `WEB_ORIGIN` | – | CORS origin; starts the crowd |
+| `COUNTRY_HEADER` | off | Turns the geofence on (Cloudflare: `CF-IPCountry`) |
+| `TRUST_PROXY` | – | `1`: client IP from the last `x-forwarded-for` hop |
+| `GEOFENCE` | – | `off`: sponsor without a geofence, for development |
+| `PORT` | `8787` | |
 
-Sponsor: `/sponsor` (GET returns the fee payer, POST `{ transaction }` base64) checks the alias's partially signed v1 transaction and forwards it to Kora `signAndSendTransaction`. It sponsors only pool `open_user`, `deposit`, `withdraw` and `place_market_order`, plus, in the same transaction as `open_user`, one idempotent create of the signing private account's own USDC account together with a Token `SetAuthority` that makes the pool PDA its close authority (rails whose relayer doesn't create it, such as Cloak, need it to exist; the lock means only the pool program, which has no instruction for it, could close it and take the rent back, which would make the sponsor a faucet): the sponsor is fee payer and appears in no other account slot except those two rent payers, exactly one alias signs, and the transaction uses the sdk's transaction policy. Limits: 30 requests a minute per IP (IPv6 per /64), 10 a minute per alias, 3 `open_user` an hour per IP, and `SPONSOR_LAMPORTS_PER_HOUR` overall (default 0.1 SOL; 503 when spent). Limits are reserved before Kora is called and given back only when Kora refuses, so a burst of concurrent requests can't overspend them. Starts when `KORA_URL` and `KORA_API_KEY` are set, retries until Kora is up, and refuses to sponsor if Kora answers without the key. `WEB_ORIGIN` sets CORS; `TRUST_PROXY=1` takes the client IP from the last `x-forwarded-for` hop. It never logs IPs or aliases; it keeps IPs in memory for the limit windows only.
+Routes: `/health` (before the geofence), `/phoenix` (Phoenix account snapshot, 10-minute cache), `/crowd?rail=`, `/sponsor` (GET `{ feePayer }`, `null` when no sponsor runs here; POST `{ transaction }` base64 → `{ signature }`).
 
-Kora: `cargo +1.97.1 install kora-cli --version 3.0.0 --locked`, then `RUST_LOG=warn KORA_API_KEY=... KORA_SPONSOR_PRIVATE_KEY='[..secret bytes..]' kora --config kora/kora.toml --rpc-url $RPC_URL rpc start --signers-config kora/signers.toml --port 8080`. Kora binds 0.0.0.0 and, with `allow_transfer` on for `open_user` rent, would sign a System transfer of up to `max_allowed_lamports` on its own: keep its port on a private network that only this server reaches. `RUST_LOG=warn` because Kora logs every request at info; also turn off proxy access logs for `/sponsor`, since IP plus time matches the on-chain transaction. `force_sig_verify` stays off: Kora would verify before adding its own fee-payer signature and refuse every transaction. Cost: about 0.0036 SOL per `open_user` (rent), 0.002 SOL more when it also creates the USDC account, and 0.00006 SOL per other transaction. Kora's `max_allowed_lamports` (0.006 SOL) covers both rents; `allow_create_account` is on for the USDC account.
+## Liquidator
 
-Crowd: with `RPC_URL` and `WEB_ORIGIN` set (a process that serves the app), the server follows the Privacy Cash USDC vault (`Eedj2…`), Cloak's (`9rgTvN6…`, owned by the USDC pool's vault authority PDA) and Nimbus's (`E3jzAVz…`, the shielded pool's USDC account, owned by its PDA `2sjnjAB…`; if Nimbus opens a new pool with another USDC account, its deposits are missed) and MagicBlock's (`EgUQeWL…`, its global USDC vault, owned by PDA `5inNvZh…`; it also counts deposits into private MagicBlock balances, which can pay out later) and serves `/crowd?rail=privacy-cash`, `cloak`, `nimbus` or `magicblock` (no `rail`: Privacy Cash, as before; any other rail: 404): every deposit of the last 7 days (amount, time), read as the vault's balance increase per transaction. It's public data and the request carries nothing about the user. It answers 503 until its first complete read (~1,000 transactions, about 3 minutes on a free Helius key; the app then says the crowd is still loading), and an empty list for a vault with no deposits in the window (every chunk scores red). It refreshes incrementally every 10 minutes. The web app scores funding plans from it.
+- Its key needs SOL for fees and its own user account (`pnpm user open` in `scripts/`), which receives the caller half of liquidation fees.
+- Follows user accounts with `getProgramAccounts` plus `programSubscribe`, reconnecting if the stream drops.
+- Each tick simulates `liquidate` for every open position and sends only what the program accepts; sends `reconcile` only when insurance, pause or an insurance position would change.
+- `reconcile-failed` needs a human: every pool instruction is failing.
 
-Geofence: set `COUNTRY_HEADER` to the header your proxy sets with the client's country (Cloudflare: `CF-IPCountry`) and `TRUST_PROXY=1`. Every route but `/health` then answers 451 for US, CA and GB (Phoenix's own list), CU, IR, KP and SY (OFAC's sanctioned countries), unknown (`XX`), Tor (`T1`) or a missing header. Crimea, Donetsk and Luhansk, also under OFAC sanctions, report as UA and get through: only the web app's attestation covers them. The server refuses to start with `KORA_URL` or `KORA_API_KEY` but no `COUNTRY_HEADER` (`GEOFENCE=off` lets the sponsor run without it in development), and with `COUNTRY_HEADER` but no `TRUST_PROXY=1`. The header is only trustworthy if the server accepts traffic from the proxy alone (Cloudflare IP ranges or authenticated origin pulls); reached directly, anyone can send it. CORS preflights are answered before the geofence so a blocked browser gets the 451 message. Withdrawals get the 451 too: funds stay in the pool, which never pauses withdrawals, until the user is back in an allowed region; the app says so before connecting.
+## Sponsor
+
+Checks the alias's partially signed v1 transaction, then forwards it to Kora `signAndSendTransaction`. Refused unless:
+
+| Check | Rule |
+|---|---|
+| Instructions | Pool `open_user`, `deposit`, `withdraw`, `place_market_order` |
+| USDC account | With `open_user` only: the sdk's `createAta` for the alias's own USDC account plus `lockCloseAuthority` to the pool PDA, so the rent can't be taken back. Rails whose relayer doesn't create it (Cloak) need it |
+| Sponsor | Fee payer, and rent payer only in `open_user` and that USDC account create |
+| Signers | Exactly one alias |
+| Policy | The sdk's transaction policy |
+
+| Limit | Value |
+|---|---|
+| Requests per IP (IPv6 per /64) | 30 a minute |
+| Requests per alias | 10 a minute |
+| `open_user` per IP | 3 an hour |
+| Lamports | `SPONSOR_LAMPORTS_PER_HOUR`, then 503 |
+
+- Limits are reserved before Kora is called and given back only when Kora refuses, so a burst can't overspend them.
+- Retries until Kora is up; refuses to sponsor if Kora answers without the API key.
+- Cost: about 0.0036 SOL rent per `open_user`, 0.002 SOL more with the USDC account, 0.00006 SOL per other transaction.
+
+## Kora
+
+```bash
+cargo +1.97.1 install kora-cli --version 3.0.0 --locked
+RUST_LOG=warn KORA_API_KEY=... KORA_SPONSOR_PRIVATE_KEY='[..secret bytes..]' \
+  kora --config kora/kora.toml --rpc-url $RPC_URL rpc start --signers-config kora/signers.toml --port 8080
+```
+
+- Kora binds 0.0.0.0 and, with `allow_transfer` on for `open_user` rent, signs System transfers up to `max_allowed_lamports` (0.006 SOL, both rents) on its own: keep its port on a private network only this server reaches.
+- `RUST_LOG=warn` because Kora logs every request at info. Turn off proxy access logs for `/sponsor` too: IP plus time matches the on-chain transaction.
+- `force_sig_verify` stays off: Kora would verify before adding its own signature and refuse everything.
+
+## Crowd
+
+| `rail` | USDC vault | Caveat |
+|---|---|---|
+| `privacy-cash` | `Eedj2…` | – |
+| `cloak` | `9rgTvN6…`, owned by the USDC pool's vault authority PDA | – |
+| `nimbus` | `E3jzAVz…`, owned by the shielded pool PDA `2sjnjAB…` | A new Nimbus pool with another USDC account is missed |
+| `magicblock` | `EgUQeWL…`, global vault owned by PDA `5inNvZh…` | Also counts deposits into private balances, which can pay out later |
+
+- Every deposit of the last 7 days (amount, time): the vault's balance increase per transaction. Public data; the request says nothing about the user.
+- No `rail` or any other: 404. 503 until the first complete read (about 3 minutes on a free Helius key). An empty list for a vault with no deposits in the window.
+- Refreshes every 10 minutes.
+
+## Geofence
+
+With `COUNTRY_HEADER`, every route but `/health` and CORS preflights answers 451 for US, CA, GB (Phoenix's list), CU, IR, KP, SY (OFAC), `XX` (unknown), `T1` (Tor), or a missing header.
+
+- Crimea, Donetsk and Luhansk report as UA and get through: only the web app's attestation covers them.
+- Won't start with a Kora var but no `COUNTRY_HEADER` (unless `GEOFENCE=off`), or with `COUNTRY_HEADER` but no `TRUST_PROXY=1`.
+- The header is only trustworthy if the server accepts traffic from the proxy alone (Cloudflare IP ranges or authenticated origin pulls).
+- Withdrawals get the 451 too; funds wait in the pool, which never pauses withdrawals. The app says so before connecting.

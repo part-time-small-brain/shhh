@@ -49,7 +49,7 @@ export function handler(env: Env, deps: Deps) {
     if (countryHeader && blockedRegion(req.headers[countryHeader])) return json(451, { error: 'not available in your region' })
     const [path, query] = (req.url ?? '').split('?')
     if (path === '/crowd' && req.method === 'GET') {
-      const rail = new URLSearchParams(query).get('rail') ?? 'privacy-cash'
+      const rail = new URLSearchParams(query).get('rail') ?? ''
       const crowd = deps.crowds && Object.hasOwn(deps.crowds, rail) ? deps.crowds[rail] : undefined
       if (!crowd) return json(404, { error: 'not found' })
       const deposits = crowd.deposits()

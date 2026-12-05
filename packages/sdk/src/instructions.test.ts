@@ -5,13 +5,14 @@ import { decodePool, decodeUserAccount } from './accounts.ts'
 import {
   addMarket,
   ata,
-  bps,
   claimFees,
   closeInsurancePosition,
+  createAta,
   deposit,
   fundInsurance,
   initPool,
   liquidate,
+  lockCloseAuthority,
   openUser,
   type PhoenixAccounts,
   placeMarketOrder,
@@ -22,7 +23,6 @@ import {
   setProtocolFee,
   splineCollection,
   USDC_MINT,
-  usdcAtoms,
   userAccount,
   withdraw,
 } from './instructions.ts'
@@ -188,6 +188,28 @@ describe('user instructions', () => {
     expect(hex(ix.data)).toBe(vectors.discriminators.open_user)
   })
 
+  it("creates only the alias's own classic-Token USDC account, idempotently, and locks it to the pool against closing", async () => {
+    const aliasUsdc = await ata(alias.address, USDC_MINT)
+    const create = await createAta(sponsor, alias.address, USDC_MINT)
+    expect(create.programAddress).toBe('ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL')
+    expect(metas(create)).toEqual([
+      [sponsor.address, WRITABLE_SIGNER],
+      [aliasUsdc, WRITABLE],
+      [alias.address, READONLY],
+      [USDC_MINT, READONLY],
+      ['11111111111111111111111111111111', READONLY],
+      ['TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA', READONLY],
+    ])
+    expect(hex(create.data)).toBe('01')
+    const lock = lockCloseAuthority(alias, aliasUsdc, address(vectors.pdas.pool.address))
+    expect(lock.programAddress).toBe('TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA')
+    expect(metas(lock)).toEqual([
+      [aliasUsdc, WRITABLE],
+      [alias.address, READONLY_SIGNER],
+    ])
+    expect(hex(lock.data)).toBe(`060301${hex(getAddressEncoder().encode(address(vectors.pdas.pool.address)))}`)
+  })
+
   it('deposits from the alias USDC account into its own user account', async () => {
     const ix = await deposit(alias, await poolKeys(), phoenix, 20_000_000n)
     expect(metas(ix)).toEqual([
@@ -292,19 +314,5 @@ describe('decoders', () => {
     expect(() => decodeUserAccount(blank(vectors.accounts.Pool))).toThrow()
     expect(() => decodePool(blank(vectors.accounts.Pool).subarray(0, 1000))).toThrow()
     expect(decodePool(blank(vectors.accounts.Pool)).markets).toEqual([])
-  })
-})
-
-describe('parsing', () => {
-  it('converts USDC to atoms exactly and refuses anything ambiguous', () => {
-    expect(usdcAtoms('12.5')).toBe(12_500_000n)
-    expect(usdcAtoms('0.000001')).toBe(1n)
-    expect(usdcAtoms('500')).toBe(500_000_000n)
-    for (const bad of ['1.0000001', '-1', '1e3', '', '1,5', '.5']) expect(() => usdcAtoms(bad)).toThrow()
-  })
-
-  it('refuses a fee that would silently encode as 0', () => {
-    expect(bps('10')).toBe(10)
-    for (const bad of ['abc', '', '5.5', '-1', '1e1']) expect(() => bps(bad)).toThrow()
   })
 })

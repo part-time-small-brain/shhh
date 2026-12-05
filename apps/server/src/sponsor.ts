@@ -1,13 +1,13 @@
 import { isIPv6 } from 'node:net'
-import { ata, POOL_PROGRAM, poolKeys, poolTransaction, USDC_MINT } from '@nameless/sdk'
+import { ata, createAta, lockCloseAuthority, POOL_PROGRAM, poolKeys, poolTransaction, USDC_MINT } from '@nameless/sdk'
 import {
   type Address,
   type Blockhash,
   compileTransactionMessage,
   createNoopSigner,
-  getAddressEncoder,
   getCompiledTransactionMessageDecoder,
   getTransactionDecoder,
+  type Instruction,
 } from '@solana/kit'
 import vectors from '../../../testdata/vectors.json' with { type: 'json' }
 
@@ -22,11 +22,6 @@ const OPEN_USER_PAYER = 1
 const FEE_LAMPORTS = 60_000
 const OPEN_USER_RENT_LAMPORTS = 3_507_840
 const TOKEN_ACCOUNT_RENT_LAMPORTS = 2_039_280
-const ATA_PROGRAM = 'ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL'
-const SYSTEM_PROGRAM = '11111111111111111111111111111111'
-const TOKEN_PROGRAM = 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA'
-const CREATE_IDEMPOTENT = 1
-const SET_CLOSE_AUTHORITY = [6, 3, 1]
 const LIMITS = {
   perAddressPerMinute: 30,
   perAliasPerMinute: 10,
@@ -49,7 +44,7 @@ type Checked = { opensUser: boolean; createsUsdcAccount: boolean; alias: Address
 const sameBytes = (a: ArrayLike<number>, b: ArrayLike<number>) =>
   a.length === b.length && Array.from(a).every((byte, i) => byte === b[i])
 
-export async function checkSponsorable(wire: Uint8Array, sponsor: Address): Promise<Checked> {
+async function checkSponsorable(wire: Uint8Array, sponsor: Address): Promise<Checked> {
   let message
   try {
     message = getCompiledTransactionMessageDecoder().decode(getTransactionDecoder().decode(wire).messageBytes)
@@ -66,31 +61,26 @@ export async function checkSponsorable(wire: Uint8Array, sponsor: Address): Prom
   let opensUser = false
   let createsUsdcAccount = false
   let locksUsdcAccount = false
-  const aliasUsdc = await ata(alias, USDC_MINT)
-  const lockedTo = [...SET_CLOSE_AUTHORITY, ...getAddressEncoder().encode((await poolKeys()).pool)]
+  const create = await createAta(createNoopSigner(sponsor), alias, USDC_MINT)
+  const lock = lockCloseAuthority(createNoopSigner(alias), await ata(alias, USDC_MINT), (await poolKeys()).pool)
   for (const [i, header] of message.instructionHeaders.entries()) {
     const payload = message.instructionPayloads[i]
+    if (!payload) throw new Refused('only pool program instructions are sponsored')
     const program = message.staticAccounts[header.programAccountIndex]
-    if (payload && program === ATA_PROGRAM && !createsUsdcAccount) {
-      const accounts = payload.instructionAccountIndices.map((index) => message.staticAccounts[index])
-      const expected = [sponsor, aliasUsdc, alias, USDC_MINT, SYSTEM_PROGRAM, TOKEN_PROGRAM]
-      if (payload.instructionData.length !== 1 || payload.instructionData[0] !== CREATE_IDEMPOTENT || accounts.join() !== expected.join()) {
-        throw new Refused("the sponsor only creates the private account's own USDC account")
-      }
+    const accounts = payload.instructionAccountIndices.map((index) => message.staticAccounts[index]).join()
+    const is = (expected: Instruction) =>
+      sameBytes(payload.instructionData, expected.data ?? []) && accounts === (expected.accounts ?? []).map((meta) => meta.address).join()
+    if (program === create.programAddress && !createsUsdcAccount) {
+      if (!is(create)) throw new Refused("the sponsor only creates the private account's own USDC account")
       createsUsdcAccount = true
       continue
     }
-    if (payload && program === TOKEN_PROGRAM && !locksUsdcAccount) {
-      const accounts = payload.instructionAccountIndices.map((index) => message.staticAccounts[index])
-      if (!sameBytes(payload.instructionData, lockedTo) || accounts.join() !== [aliasUsdc, alias].join()) {
-        throw new Refused("the only token instruction sponsored locks the private account's USDC account against closing")
-      }
+    if (program === lock.programAddress && !locksUsdcAccount) {
+      if (!is(lock)) throw new Refused("the only token instruction sponsored locks the private account's USDC account against closing")
       locksUsdcAccount = true
       continue
     }
-    if (!payload || program !== POOL_PROGRAM) {
-      throw new Refused('only pool program instructions are sponsored')
-    }
+    if (program !== POOL_PROGRAM) throw new Refused('only pool program instructions are sponsored')
     const discriminator = Buffer.from(payload.instructionData.subarray(0, 8)).toString('hex')
     if (!SPONSORED.has(discriminator)) throw new Refused('this pool instruction is not sponsored')
     const sponsorAt = payload.instructionAccountIndices.flatMap((account, position) => (account === 0 ? [position] : []))

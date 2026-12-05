@@ -1,6 +1,3 @@
-export const POOL_SEED = 'pool'
-export const USER_SEED = 'user'
-
 export const POOL_ERRORS = {
   6000: 'Paused',
   6001: 'CapExceeded',

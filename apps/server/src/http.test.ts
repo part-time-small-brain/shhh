@@ -49,7 +49,7 @@ describe('handler', () => {
   it.each([
     ['/sponsor', 'GET'],
     ['/phoenix', 'GET'],
-    ['/crowd', 'GET'],
+    ['/crowd?rail=privacy-cash', 'GET'],
     ['/sponsor', 'POST'],
   ])('answers 451 on %s %s from a blocked or missing country, and serves it elsewhere', async (path, method) => {
     const request = await serve(SPONSOR)
@@ -68,9 +68,10 @@ describe('handler', () => {
     expect(await (await request('/crowd?rail=cloak', 'DE')).json()).toMatchObject({ deposits: [] })
   })
 
-  it("serves each rail's crowd, Privacy Cash's when no rail is named, and 404 for a rail it does not follow", async () => {
+  it("serves each rail's crowd, and 404 when no rail is named or for a rail it does not follow", async () => {
     const request = await serve(GEOFENCED)
-    expect(await (await request('/crowd', 'DE')).json()).toMatchObject({ deposits: [['5', 1]] })
+    expect((await request('/crowd', 'DE')).status).toBe(404)
+    expect((await request('/crowd?rail=', 'DE')).status).toBe(404)
     expect(await (await request('/crowd?rail=privacy-cash', 'DE')).json()).toMatchObject({ deposits: [['5', 1]] })
     expect(await (await request('/crowd?rail=cloak', 'DE')).json()).toMatchObject({ deposits: [['7', 2]] })
     expect((await request('/crowd?rail=umbra', 'DE')).status).toBe(404)

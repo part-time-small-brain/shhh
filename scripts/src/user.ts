@@ -6,12 +6,11 @@ import {
   openUser,
   placeMarketOrder,
   poolKeys,
-  usdcAtoms,
   userAccount,
   withdraw,
 } from '@nameless/sdk'
 import { address, type Instruction } from '@solana/kit'
-import { fetchDecoded, loadSigner, main, print, submit } from './send.ts'
+import { fetchDecoded, loadSigner, main, print, submit, usdcAtoms } from './send.ts'
 
 const USAGE = `usage: pnpm user <command> [--send]
   status

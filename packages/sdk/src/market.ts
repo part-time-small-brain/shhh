@@ -4,7 +4,7 @@ import type { Pool, Position, UserAccount } from './accounts.ts'
 export const PERP_ASSET_MAP_FIRST_ENTRY = 64
 export const PERP_ASSET_MAP_STRIDE = 1584
 export const PERP_ASSET_MAP_ENTRY = 1568
-export const MAX_MARK_AGE_SLOTS = 150n
+const MAX_MARK_AGE_SLOTS = 150n
 const MARK_SLOT = 16
 const MARK_TICKS = 24
 const MARKET = 904
@@ -66,7 +66,7 @@ export function closeOrder(position: Position): { side: 'buy' | 'sell'; baseLots
 }
 const abs = (value: bigint) => (value < 0n ? -value : value)
 
-export function fundingPayment(position: Position, cumulativeFunding: bigint): bigint {
+function fundingPayment(position: Position, cumulativeFunding: bigint): bigint {
   return -(cumulativeFunding - position.fundingSnapshot) * position.baseLots
 }
 
