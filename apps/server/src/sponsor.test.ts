@@ -140,6 +140,7 @@ describe("the private account's USDC account", () => {
       ['unlocked', wire([open!, create!])],
       ['locked to the alias', wire(await setup(alias.address, USDC, alias.address))],
       ['lock without create', wire([open!, lock!])],
+      ['locks another account', wire([open!, create!, lockCloseAuthority(alias, await ata(other.address, USDC), (await poolKeys()).pool)])],
       ['without open_user', wire([await aliasDeposit(), create!, lock!])],
       ['twice', wire([open!, create!, lock!, create!])],
       ['plain create', wire([open!, plain, lock!])],

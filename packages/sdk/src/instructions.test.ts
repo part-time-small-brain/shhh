@@ -8,10 +8,12 @@ import {
   bps,
   claimFees,
   closeInsurancePosition,
+  createAta,
   deposit,
   fundInsurance,
   initPool,
   liquidate,
+  lockCloseAuthority,
   openUser,
   type PhoenixAccounts,
   placeMarketOrder,
@@ -186,6 +188,28 @@ describe('user instructions', () => {
       ['11111111111111111111111111111111', READONLY],
     ])
     expect(hex(ix.data)).toBe(vectors.discriminators.open_user)
+  })
+
+  it("creates only the alias's own classic-Token USDC account, idempotently, and locks it to the pool against closing", async () => {
+    const aliasUsdc = await ata(alias.address, USDC_MINT)
+    const create = await createAta(sponsor, alias.address, USDC_MINT)
+    expect(create.programAddress).toBe('ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL')
+    expect(metas(create)).toEqual([
+      [sponsor.address, WRITABLE_SIGNER],
+      [aliasUsdc, WRITABLE],
+      [alias.address, READONLY],
+      [USDC_MINT, READONLY],
+      ['11111111111111111111111111111111', READONLY],
+      ['TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA', READONLY],
+    ])
+    expect(hex(create.data)).toBe('01')
+    const lock = lockCloseAuthority(alias, aliasUsdc, address(vectors.pdas.pool.address))
+    expect(lock.programAddress).toBe('TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA')
+    expect(metas(lock)).toEqual([
+      [aliasUsdc, WRITABLE],
+      [alias.address, READONLY_SIGNER],
+    ])
+    expect(hex(lock.data)).toBe(`060301${hex(getAddressEncoder().encode(address(vectors.pdas.pool.address)))}`)
   })
 
   it('deposits from the alias USDC account into its own user account', async () => {
