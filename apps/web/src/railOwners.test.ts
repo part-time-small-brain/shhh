@@ -1,5 +1,21 @@
-import { deriveAlias } from '@nameless/core'
-import { type Address, generateKeyPairSigner, getPublicKeyFromAddress, signBytes, verifySignature } from '@solana/kit'
+import { deriveAlias, walletLinks } from '@nameless/core'
+import {
+  AccountRole,
+  type Address,
+  appendTransactionMessageInstruction,
+  type Blockhash,
+  compileTransaction,
+  createTransactionMessage,
+  generateKeyPairSigner,
+  getPublicKeyFromAddress,
+  getTransactionDecoder,
+  getTransactionEncoder,
+  pipe,
+  setTransactionMessageFeePayer,
+  setTransactionMessageLifetimeUsingBlockhash,
+  signBytes,
+  verifySignature,
+} from '@solana/kit'
 import {
   AddressLookupTableAccount,
   Keypair,
@@ -50,6 +66,66 @@ describe('aliasRailOwner', () => {
     const { main, alias, transaction } = await setup((mainAddress) => mainAddress)
     await expect(aliasRailOwner(alias).signTransaction(transaction)).rejects.toThrow(main.address)
     expect(transaction.signatures[0]!.every((byte) => byte === 0)).toBe(true)
+  })
+})
+
+describe('aliasRailOwner signing raw version 1 transactions for Nimbus', () => {
+  const NIMBUS_POOL = 'nimBUs55CbjkNfy8UvK48DqFTY7L2mdkmZMQC9mk6LK' as Address
+  const key = () => Keypair.generate().publicKey.toBase58() as Address
+  const nimbusTx = (payer: Address, signers: Address[], touches: Address[] = []) =>
+    new Uint8Array(
+      getTransactionEncoder().encode(
+        compileTransaction(
+          pipe(
+            createTransactionMessage({ version: 1 }),
+            (m) => setTransactionMessageFeePayer(payer, m),
+            (m) => setTransactionMessageLifetimeUsingBlockhash({ blockhash: key() as unknown as Blockhash, lastValidBlockHeight: 0n }, m),
+            (m) =>
+              appendTransactionMessageInstruction(
+                {
+                  programAddress: NIMBUS_POOL,
+                  accounts: [
+                    ...signers.map((address) => ({ address, role: AccountRole.READONLY_SIGNER })),
+                    ...touches.map((address) => ({ address, role: AccountRole.WRITABLE })),
+                  ],
+                  data: new Uint8Array([24, 0, 0]),
+                },
+                m,
+              ),
+          ),
+        ),
+      ),
+    )
+
+  it("signs only its own slot, leaving the platform wallet's for Nimbus, verifiable over the message", async () => {
+    const { alias } = await setup(key)
+    const platform = key()
+    const signed = getTransactionDecoder().decode(await aliasRailOwner(alias).signWireTransaction!(nimbusTx(alias.address, [alias.address, platform])))
+    expect(signed.signatures[platform]).toBeNull()
+    expect(await verifySignature(await getPublicKeyFromAddress(alias.address), signed.signatures[alias.address]!, signed.messageBytes)).toBe(true)
+  })
+
+  it('refuses a transaction naming the main wallet or its USDC account', async () => {
+    const { main, alias } = await setup(key)
+    for (const linked of await walletLinks(main.address)) {
+      await expect(aliasRailOwner(alias).signWireTransaction!(nimbusTx(alias.address, [alias.address, key()], [linked]))).rejects.toThrow(linked)
+    }
+  })
+
+  it('refuses when the co-signing platform wallet is the main wallet', async () => {
+    const { main, alias } = await setup(key)
+    await expect(aliasRailOwner(alias).signWireTransaction!(nimbusTx(alias.address, [alias.address, main.address]))).rejects.toThrow(main.address)
+  })
+
+  it('refuses a transaction someone else pays for', async () => {
+    const { alias } = await setup(key)
+    const payer = key()
+    await expect(aliasRailOwner(alias).signWireTransaction!(nimbusTx(payer, [alias.address]))).rejects.toThrow('pays for')
+  })
+
+  it('refuses a transaction that loads a lookup table, even one holding no linked account', async () => {
+    const { alias, transaction } = await setup(key)
+    await expect(aliasRailOwner(alias).signWireTransaction!(transaction.serialize())).rejects.toThrow('lookup table')
   })
 })
 
