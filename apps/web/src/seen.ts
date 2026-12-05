@@ -30,8 +30,8 @@ export type History = { txs: SeenTx[]; complete: boolean; unreadable: number }
 const size = (value: bigint) => (value < 0n ? -value : value)
 
 export function summarize(tx: SeenTx): string {
-  if (tx.failed) return tx.touchesPoolAccount ? 'Failed transaction by another account touching its nameless pool account' : 'Failed transaction: only its fee was paid'
-  if (tx.liquidation) return 'Liquidated: another account closed its nameless pool position'
+  if (tx.failed) return tx.touchesPoolAccount ? 'Failed transaction touching its nameless pool account' : 'Failed transaction: only its fee was paid'
+  if (tx.liquidation) return 'Liquidated: another account reduced or closed its nameless pool position'
   if (tx.touchesPoolAccount) return 'Other transaction touching its nameless pool account'
   const moved = tx.usdc !== 0n ? usd(size(tx.usdc)) : tx.lamports !== 0n ? sol(size(tx.lamports)) : undefined
   const out = tx.usdc !== 0n ? tx.usdc < 0n : tx.lamports < 0n

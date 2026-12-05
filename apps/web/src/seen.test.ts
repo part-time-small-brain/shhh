@@ -174,8 +174,8 @@ describe('what the chain sees', () => {
     const poolAccount = await history(rpcWith(POOL_ACCOUNT, [byMain, liquidated, deposit]), POOL_ACCOUNT)
     const account = withLiquidations(own, poolAccount, POOL_ACCOUNT)
     expect(account.txs.map((tx) => summarize(tx))).toEqual([
-      'Liquidated: another account closed its nameless pool position',
-      'Liquidated: another account closed its nameless pool position',
+      'Liquidated: another account reduced or closed its nameless pool position',
+      'Liquidated: another account reduced or closed its nameless pool position',
       'Traded or updated its nameless pool account',
     ])
     expect(touching(account.txs, [MAIN])).toHaveLength(1)
@@ -188,10 +188,13 @@ describe('what the chain sees', () => {
     const dust: Fake = { sig: 'dust', keys: [RELAYER, POOL_ACCOUNT, SYSTEM], program: SYSTEM, at: 3_000 }
     const failed: Fake = { sig: 'failed', keys: [RELAYER, POOL_ACCOUNT, POOL_PROGRAM], program: POOL_PROGRAM, at: 2_000, failed: true, instruction: { tag: 'liquidate', liquidated: POOL_ACCOUNT } }
     const spoof: Fake = { sig: 'spoof', keys: [RELAYER, POOL_ACCOUNT, POOL_PROGRAM], program: POOL_PROGRAM, at: 1_000, instruction: { tag: 'reconcile' } }
-    const account = withLiquidations(clean, await history(rpcWith(POOL_ACCOUNT, [dust, failed, spoof]), POOL_ACCOUNT), POOL_ACCOUNT)
+    const OTHER_ACCOUNT = address('SysvarRent111111111111111111111111111111111')
+    const someoneElse: Fake = { sig: 'someoneElse', keys: [RELAYER, POOL_ACCOUNT, OTHER_ACCOUNT, POOL_PROGRAM], program: POOL_PROGRAM, at: 500, instruction: { tag: 'liquidate', liquidated: OTHER_ACCOUNT } }
+    const account = withLiquidations(clean, await history(rpcWith(POOL_ACCOUNT, [dust, failed, spoof, someoneElse]), POOL_ACCOUNT), POOL_ACCOUNT)
     expect(account.txs.map((tx) => summarize(tx))).toEqual([
       'Other transaction touching its nameless pool account',
-      'Failed transaction by another account touching its nameless pool account',
+      'Failed transaction touching its nameless pool account',
+      'Other transaction touching its nameless pool account',
       'Other transaction touching its nameless pool account',
     ])
   })
