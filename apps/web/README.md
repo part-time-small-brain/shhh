@@ -4,6 +4,7 @@ The trading app: connect wallet, derive the private account (alias), fund it thr
 
 Run: `VITE_ALIAS_RPC_URL=<alias rpc> VITE_OWNER_RPC_URL=<main wallet rpc> VITE_SERVER_URL=<apps/server url> pnpm dev` (or put them in `apps/web/.env.local`). The alias RPC and the owner RPC must be different providers (the rail refuses the same host). Optional `VITE_EXIT_RPC_URL`, a third provider, turns on the exit through Privacy Cash. The server must run the sponsor (`/sponsor`) and serves `/phoenix`; set its `WEB_ORIGIN` to this app's origin.
 
+- Before connecting, the user attests they are not a resident or citizen of, or located in, the blocked countries and regions (including Crimea, Donetsk and Luhansk, which the server's geofence can't tell from UA), and not hiding their location with a VPN; declining stops the app. The same card says blocked regions get no withdrawals through nameless until the user is back in an allowed region.
 - On connect the screening server (`VITE_SCREEN_URL`, required, a different host from `VITE_SERVER_URL`) screens the main wallet (`/screen`); anything but `clear` stops the app before an alias is created, and 451 means the region is blocked.
 - The main wallet signs, through Wallet Standard, only the alias message (twice), each funding or exit-gas plan's note-key message (twice) and its own deposits into the rail; it never appears in a trade.
 - Every alias transaction is built with the sdk's `poolTransaction`, signed by the alias in the tab and paid by the sponsor.
