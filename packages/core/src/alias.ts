@@ -51,13 +51,15 @@ export async function deriveAlias(
   return {
     ...guardSigner(alias, await walletLinks(wallet.address), resolve),
     async signMessage(message) {
-      if (!isSignInFor(alias.address, message)) throw new Error('the private account only signs sign-in messages that name it')
+      if (!isSignInFor(alias.address, new URL(origin).host, message)) {
+        throw new Error('the private account only signs our sign-in messages that name it')
+      }
       return signBytes(alias.keyPair.privateKey, message)
     },
   }
 }
 
-function isSignInFor(account: Address, message: Uint8Array): boolean {
+function isSignInFor(account: Address, host: string, message: Uint8Array): boolean {
   let text: string
   try {
     text = new TextDecoder('utf-8', { fatal: true }).decode(message)
@@ -65,5 +67,5 @@ function isSignInFor(account: Address, message: Uint8Array): boolean {
     return false
   }
   const [intro, named] = text.split('\n')
-  return /^\S+ wants you to sign in with your Solana account:$/.test(intro ?? '') && named === account
+  return intro === `${host} wants you to sign in with your Solana account:` && named === account
 }

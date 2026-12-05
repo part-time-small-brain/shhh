@@ -22,7 +22,6 @@ import {
   address,
   createNoopSigner,
   createSolanaRpc,
-  getAddressDecoder,
   getAddressEncoder,
   getBase64EncodedWireTransaction,
   type Instruction,
@@ -35,8 +34,7 @@ const rpc = createSolanaRpc(ALIAS_RPC_URL)
 export { rpc as aliasRpc }
 const TOKEN_PROGRAM = address('TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA')
 const LOOKUP_TABLE_PROGRAM = address('AddressLookupTab1e1111111111111111111111111')
-// LOOKUP_TABLE_META_SIZE in the address lookup table program
-const LOOKUP_TABLE_HEADER = 56
+const RAIL_LOOKUP_TABLE = address('HEN49U2ySJ85Vc78qprSW9y6mFDhs1NczRxyppNHjofe')
 const USDC_BYTES = getAddressEncoder().encode(USDC_MINT)
 const CONFIRM_POLL_MS = 1_000
 
@@ -123,22 +121,13 @@ export function snapshotReader(alias: Address, phoenix: PhoenixAccounts) {
   }
 }
 
-export function lookupTableAddresses(data: Uint8Array): Address[] {
-  const decoder = getAddressDecoder()
-  const addresses: Address[] = []
-  for (let at = LOOKUP_TABLE_HEADER; at + 32 <= data.length; at += 32) addresses.push(decoder.decode(data.subarray(at, at + 32)))
-  return addresses
-}
-
 export async function lookupTables(tables: Address[]): Promise<Record<Address, Address[]>> {
-  const entries = await Promise.all(
-    tables.map(async (table) => {
-      const { value } = await rpc.getAccountInfo(table, { encoding: 'base64' }).send()
-      if (value?.owner !== LOOKUP_TABLE_PROGRAM) throw new Error(`lookup table ${table} not found`)
-      return [table, lookupTableAddresses(bytes(value.data))] as const
-    }),
-  )
-  return Object.fromEntries(entries) as Record<Address, Address[]>
+  if (tables.some((table) => table !== RAIL_LOOKUP_TABLE)) throw new Error("the private account only loads accounts through the rail's lookup table")
+  const { AddressLookupTableAccount } = await import('@solana/web3.js')
+  const { value } = await rpc.getAccountInfo(RAIL_LOOKUP_TABLE, { encoding: 'base64' }).send()
+  if (value?.owner !== LOOKUP_TABLE_PROGRAM) throw new Error(`lookup table ${RAIL_LOOKUP_TABLE} not found`)
+  const { addresses } = AddressLookupTableAccount.deserialize(bytes(value.data))
+  return { [RAIL_LOOKUP_TABLE]: addresses.map((key) => address(key.toBase58())) }
 }
 
 export async function aliasBalances(alias: Address): Promise<{ lamports: bigint; usdc: bigint }> {
