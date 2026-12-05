@@ -190,7 +190,7 @@ function ExitFlow({ main, funder, alias, exitRpc }: Props & { exitRpc: Connectio
               )}
             </>
           )}
-          <PlanList flow={gas} from="your wallet" to="your private account" />
+          <PlanList flow={gas} from="your wallet" to="your private account" sweep={false} />
         </>
       )}
 

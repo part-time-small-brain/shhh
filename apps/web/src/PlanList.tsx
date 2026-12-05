@@ -5,11 +5,13 @@ export function PlanList({
   from,
   to,
   needs,
+  sweep = true,
 }: {
   flow: ReturnType<typeof usePlans>
   from: string
   to: string
   needs?: string | undefined
+  sweep?: boolean
 }) {
   const { busy, format } = flow
   return flow.plans.map(({ id, ops, next }) => {
@@ -62,7 +64,7 @@ export function PlanList({
                 : 'Plan finished.'}{' '}
               What's left stays in Privacy Cash under this plan.
             </p>
-            {flow.idle && (
+            {sweep && flow.idle && (
               <button disabled={busy || needs !== undefined} onClick={() => flow.sweep(id, ops)}>
                 Withdraw what's left
               </button>
