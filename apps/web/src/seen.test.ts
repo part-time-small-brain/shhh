@@ -1,0 +1,193 @@
+import { POOL_PROGRAM, USDC_MINT } from '@nameless/sdk'
+import { type Address, address } from '@solana/kit'
+import { describe, expect, it } from 'vitest'
+import { type History, history, linkedSignatures, type SeenTx, summarize, touching, verdict, walletSince } from './seen.ts'
+
+const PRIVACY_CASH = address('9fhQBbumKEFuXtMBDw8AaQyAjCorLGJQiS3skWZdQyQD')
+const WSOL = address('So11111111111111111111111111111111111111112')
+const MAIN = address('97rSMQUukMDjA7PYErccyx7ZxbHvSDaeXp2ig5BwSrTf')
+const ALIAS = address('9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM')
+const RELAYER = address('CFupopDymBDnia6zh8vRxY6oKJp8WPaKahv4ooFebyEw')
+const FRESH = address('4Nd1mBQtrMJVYVfKf2PJy9NZUZdTAsp7D4xWLs4gDB4T')
+
+type Fake = {
+  keys: Address[]
+  loaded?: Address[]
+  program: Address
+  balances?: [Address, Address, string, string][]
+  lamports?: [number, number]
+  missing?: boolean
+  throws?: boolean
+  failed?: boolean
+  tablesWithoutAddresses?: boolean
+  at?: number
+}
+
+function rpcWith(owner: Address, txs: Fake[], fetched: string[] = []) {
+  const send = <T>(value: T) => ({ send: async () => value })
+  const entries = txs.map((tx, i) => ({ signature: `sig${i}`, blockTime: BigInt(tx.at ?? 1_700_000_000 - i) }))
+  return {
+    getSignaturesForAddress: (asked: Address, { limit }: { limit: number }) => {
+      expect(asked).toBe(owner)
+      return send(entries.slice(0, limit))
+    },
+    getTransaction: (signature: string) => {
+      fetched.push(signature)
+      const tx = txs[Number(signature.slice(3))]!
+      if (tx.throws) return { send: async () => Promise.reject(new Error('unsupported transaction version')) }
+      if (tx.missing) return send(null)
+      const balances = (pick: 0 | 1) =>
+        (tx.balances ?? []).map(([balanceOwner, mint, ...amounts]) => ({ owner: balanceOwner, mint, uiTokenAmount: { amount: amounts[pick] } }))
+      const at = tx.keys.indexOf(owner)
+      const pre = tx.keys.map(() => 0)
+      const post = tx.keys.map(() => 0)
+      if (at >= 0 && tx.lamports) [pre[at], post[at]] = tx.lamports
+      return send({
+        blockTime: BigInt(tx.at ?? 1_700_000_000),
+        transaction: {
+          message: {
+            accountKeys: tx.keys,
+            addressTableLookups: tx.loaded || tx.tablesWithoutAddresses ? [{ accountKey: RELAYER }] : undefined,
+            instructions: [{ programIdIndex: [...tx.keys, ...(tx.loaded ?? [])].indexOf(tx.program) }],
+          },
+        },
+        meta: { err: tx.failed ? { InstructionError: [0, { Custom: 1 }] } : null, loadedAddresses: tx.tablesWithoutAddresses ? undefined : { writable: tx.loaded ?? [], readonly: [] }, preTokenBalances: balances(0), postTokenBalances: balances(1), preBalances: pre, postBalances: post },
+      })
+    },
+  } as never
+}
+
+const clean: History = { txs: [], complete: true, unreadable: 0 }
+
+describe('what the chain sees', () => {
+  it('finds the main wallet loaded only through a lookup table, or only as the owner of another token account', async () => {
+    const { txs } = await history(
+      rpcWith(ALIAS, [
+        { keys: [RELAYER, ALIAS, PRIVACY_CASH], loaded: [MAIN], program: PRIVACY_CASH },
+        { keys: [RELAYER, ALIAS, PRIVACY_CASH], program: PRIVACY_CASH, balances: [[MAIN, WSOL, '0', '5']] },
+        { keys: [RELAYER, ALIAS, PRIVACY_CASH], program: PRIVACY_CASH },
+      ]),
+      ALIAS,
+    )
+    expect(touching(txs, [MAIN]).map((tx) => tx.signature)).toEqual(['sig0', 'sig1'])
+  })
+
+  it('reads up to the cap and calls anything longer incomplete', async () => {
+    const many = Array.from({ length: 301 }, (): Fake => ({ keys: [ALIAS, POOL_PROGRAM], program: POOL_PROGRAM }))
+    const capped = await history(rpcWith(ALIAS, many), ALIAS)
+    expect(capped.txs).toHaveLength(300)
+    expect(capped.complete).toBe(false)
+    expect(verdict(clean, capped, []).level).toBe('yellow')
+  })
+
+  it("asks the wallet RPC for the same transactions whatever the private account's start, and still lists the funding deposit", async () => {
+    const txs: Fake[] = [
+      { keys: [MAIN, PRIVACY_CASH], program: PRIVACY_CASH, at: 2_000 },
+      { keys: [MAIN, PRIVACY_CASH], program: PRIVACY_CASH, at: 1_000 },
+    ]
+    const plain: string[] = []
+    const bounded: string[] = []
+    await history(rpcWith(MAIN, txs, plain), MAIN)
+    const wallet = await history(rpcWith(MAIN, txs, bounded), MAIN, 1_500_000)
+    expect(bounded).toEqual(plain)
+    expect(wallet.txs.map((tx) => tx.signature)).toEqual(['sig0', 'sig1'])
+    expect(wallet.complete).toBe(true)
+  })
+
+  it('counts a lookup-table transaction whose loaded accounts the RPC left out as unreadable', async () => {
+    const account = await history(rpcWith(ALIAS, [{ keys: [ALIAS, POOL_PROGRAM], program: POOL_PROGRAM, tablesWithoutAddresses: true }]), ALIAS)
+    expect(account.unreadable).toBe(1)
+    expect(verdict(clean, account, []).level).toBe('yellow')
+  })
+
+  it('lists a transaction in both histories as one link', async () => {
+    const both: Fake = { keys: [MAIN, ALIAS, PRIVACY_CASH], program: PRIVACY_CASH }
+    const wallet = await history(rpcWith(MAIN, [both]), MAIN)
+    const account = await history(rpcWith(ALIAS, [both]), ALIAS)
+    expect(linkedSignatures(wallet, account, [MAIN], [ALIAS])).toEqual(['sig0'])
+  })
+
+  it('keeps reading when the RPC rejects one transaction, and counts it as unreadable', async () => {
+    const account = await history(rpcWith(ALIAS, [{ keys: [ALIAS, POOL_PROGRAM], program: POOL_PROGRAM, throws: true }, { keys: [ALIAS, POOL_PROGRAM], program: POOL_PROGRAM }]), ALIAS)
+    expect(account).toMatchObject({ unreadable: 1 })
+    expect(account.txs).toHaveLength(1)
+  })
+
+  it("turns yellow when the wallet's Privacy Cash deposit and the private account's receipt are under an hour apart", async () => {
+    const wallet = await history(rpcWith(MAIN, [{ keys: [MAIN, PRIVACY_CASH], program: PRIVACY_CASH, lamports: [40_000_000, 0], at: 1_000 }]), MAIN)
+    const soon = await history(rpcWith(ALIAS, [{ keys: [RELAYER, ALIAS, PRIVACY_CASH], program: PRIVACY_CASH, lamports: [0, 10_000_000], at: 1_060 }]), ALIAS)
+    const later = await history(rpcWith(ALIAS, [{ keys: [RELAYER, ALIAS, PRIVACY_CASH], program: PRIVACY_CASH, lamports: [0, 10_000_000], at: 1_000 + 7_200 }]), ALIAS)
+    expect(verdict(wallet, soon, [])).toMatchObject({ level: 'yellow', text: expect.stringContaining('less than an hour apart') })
+    expect(verdict(wallet, later, []).level).toBe('green')
+  })
+
+  it("reads the wallet back to an hour before the private account began, so a funding deposit just past the cap is not missed", async () => {
+    const receipt: Fake = { keys: [RELAYER, ALIAS, PRIVACY_CASH], program: PRIVACY_CASH, lamports: [0, 10_000_000], at: 100_000 + 1_800 }
+    const account = await history(rpcWith(ALIAS, [receipt]), ALIAS)
+    const recent = Array.from({ length: 300 }, (_, i): Fake => ({ keys: [MAIN, POOL_PROGRAM], program: POOL_PROGRAM, at: 100_000 + 600 + 300 - i }))
+    const deposit: Fake = { keys: [MAIN, PRIVACY_CASH], program: PRIVACY_CASH, lamports: [40_000_000, 0], at: 100_000 }
+    const wallet = await history(rpcWith(MAIN, [...recent, deposit]), MAIN, walletSince(account))
+    expect(wallet.complete).toBe(false)
+    expect(verdict(wallet, account, []).level).toBe('yellow')
+  })
+
+  it('flags the timing hop in either direction, and treats a missing time as a gap', async () => {
+    const account = await history(rpcWith(ALIAS, [{ keys: [ALIAS, PRIVACY_CASH], program: PRIVACY_CASH, lamports: [40_000_000, 0], at: 1_000 }]), ALIAS)
+    const wallet = await history(rpcWith(MAIN, [{ keys: [RELAYER, MAIN, PRIVACY_CASH], program: PRIVACY_CASH, lamports: [0, 10_000_000], at: 1_100 }]), MAIN)
+    expect(verdict(wallet, account, []).text).toContain('less than an hour apart')
+    const undated: History = { txs: [{ ...wallet.txs[0]!, at: undefined }], complete: true, unreadable: 0 }
+    expect(verdict(undated, clean, [])).toMatchObject({ level: 'yellow', text: expect.stringContaining('no time') })
+  })
+
+  it.each([
+    [1_000, true, 'green'],
+    [1_001, false, 'yellow'],
+  ])('calls a capped wallet history complete only when it reaches back past the start (oldest checked at %i)', async (oldest, complete, level) => {
+    const txs = Array.from({ length: 301 }, (_, i): Fake => ({ keys: [MAIN, POOL_PROGRAM], program: POOL_PROGRAM, at: i === 299 ? oldest : 5_000 - i }))
+    const wallet = await history(rpcWith(MAIN, txs), MAIN, 1_000_500)
+    expect(wallet.complete).toBe(complete)
+    expect(verdict(wallet, clean, []).level).toBe(level)
+  })
+
+  it('says a failed transaction only paid its fee and keeps it out of the timing check', async () => {
+    const wallet = await history(rpcWith(MAIN, [{ keys: [MAIN, PRIVACY_CASH], program: PRIVACY_CASH, lamports: [40_000_000, 39_995_000], at: 1_000, failed: true }]), MAIN)
+    const account = await history(rpcWith(ALIAS, [{ keys: [RELAYER, ALIAS, PRIVACY_CASH], program: PRIVACY_CASH, lamports: [0, 10_000_000], at: 1_060 }]), ALIAS)
+    expect(summarize(wallet.txs[0]!)).toBe('Failed transaction: only its fee was paid')
+    expect(verdict(wallet, account, []).level).toBe('green')
+  })
+
+  it('never shows green when a transaction could not be read', async () => {
+    const account = await history(rpcWith(ALIAS, [{ keys: [ALIAS], program: POOL_PROGRAM, missing: true }]), ALIAS)
+    expect(account.unreadable).toBe(1)
+    expect(verdict(clean, account, [])).toMatchObject({ level: 'yellow', text: expect.stringContaining('1 transaction could not be read') })
+  })
+
+  it('shows red for a link even when the rest of the check was incomplete, and green only for a full clean check', () => {
+    expect(verdict({ ...clean, complete: false }, clean, ['sigLinking1234'])).toMatchObject({ level: 'red', text: expect.stringContaining('1 transaction contains both') })
+    expect(verdict(clean, clean, []).level).toBe('green')
+  })
+
+  it("counts every USDC account the owner holds and no one else's, and names a pool withdrawal paid straight to another wallet", async () => {
+    const { txs } = await history(
+      rpcWith(ALIAS, [
+        { keys: [RELAYER, ALIAS, PRIVACY_CASH], program: PRIVACY_CASH, balances: [[RELAYER, USDC_MINT, '900000000', '0'], [ALIAS, USDC_MINT, '0', '300000000'], [ALIAS, USDC_MINT, '0', '100000000']] },
+        { keys: [RELAYER, ALIAS, POOL_PROGRAM], program: POOL_PROGRAM, balances: [[FRESH, USDC_MINT, '0', '250000000'], [RELAYER, USDC_MINT, '250000000', '0']] },
+      ]),
+      ALIAS,
+    )
+    expect(summarize(txs[0]!)).toBe('Received $400.00 from Privacy Cash')
+    expect(summarize(txs[1]!)).toBe(`Withdrew $250.00 from the nameless pool straight to 4Nd1…DB4T, linking the two`)
+  })
+
+  it.each<[string, Partial<SeenTx>, string]>([
+    ['the wallet deposit', { programs: [PRIVACY_CASH], usdc: -1_000_000_000n }, 'Deposited $1,000.00 into Privacy Cash'],
+    ['SOL gas arriving', { programs: [PRIVACY_CASH], lamports: 10_000_000n }, 'Received 0.01 SOL from Privacy Cash'],
+    ['the wallet SOL deposit', { programs: [PRIVACY_CASH], lamports: -30_005_000n }, 'Deposited 0.030005 SOL into Privacy Cash'],
+    ['a rail call that moved nothing for this side', { programs: [PRIVACY_CASH] }, 'Used Privacy Cash'],
+    ['a pool deposit', { programs: [POOL_PROGRAM], usdc: -400_000_000n }, 'Deposited $400.00 into the nameless pool'],
+    ['a pool withdrawal', { programs: [POOL_PROGRAM], usdc: 380_000_000n }, 'Withdrew $380.00 from the nameless pool'],
+    ['a trade', { programs: [POOL_PROGRAM] }, 'Traded or updated its nameless pool account'],
+  ])('describes %s in the direction the chain shows', (_, fields, line) => {
+    expect(summarize({ signature: 's', at: 0, keys: [], owners: [], programs: [], usdc: 0n, lamports: 0n, paidOut: undefined, failed: false, ...fields })).toBe(line)
+  })
+})

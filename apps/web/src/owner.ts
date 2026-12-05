@@ -7,7 +7,7 @@ export async function earliestFunder(rpc: Rpc<GetSignaturesForAddressApi & GetTr
   const signatures = await rpc.getSignaturesForAddress(main, { limit: 1000 }).send()
   const oldest = signatures.at(-1)
   if (!oldest) return undefined
-  const transaction = await rpc.getTransaction(oldest.signature, { encoding: 'json', maxSupportedTransactionVersion: 0 }).send()
+  const transaction = await rpc.getTransaction(oldest.signature, { encoding: 'json', maxSupportedTransactionVersion: 1 }).send()
   if (!transaction) throw new Error(`the owner RPC has no transaction ${oldest.signature}`)
   const payer = transaction.transaction.message.accountKeys[0]
   return payer !== main ? payer : undefined

@@ -32,7 +32,7 @@ import { ALIAS_RPC_URL, SERVER_URL } from './config.ts'
 import type { Funder } from './owner.ts'
 import type { MainWallet } from './wallet.ts'
 
-const rpc = createSolanaRpc(ALIAS_RPC_URL)
+export const aliasRpc = createSolanaRpc(ALIAS_RPC_URL)
 const LOOKUP_TABLE_PROGRAM = address('AddressLookupTab1e1111111111111111111111111')
 const RAIL_LOOKUP_TABLE = address('HEN49U2ySJ85Vc78qprSW9y6mFDhs1NczRxyppNHjofe')
 const CONFIRM_POLL_MS = 1_000
@@ -72,14 +72,14 @@ export async function phoenixAccounts(): Promise<PhoenixAccounts> {
 export function snapshotReader(alias: Address, phoenix: PhoenixAccounts) {
   let entries: Promise<Map<Address, number>> | undefined
   const scan = async (orderbooks: Address[]) => {
-    const { value } = await rpc.getAccountInfo(phoenix.perpAssetMap, { encoding: 'base64' }).send()
+    const { value } = await aliasRpc.getAccountInfo(phoenix.perpAssetMap, { encoding: 'base64' }).send()
     if (value?.owner !== PHOENIX_PROGRAM) throw new Error('Phoenix perp asset map not found')
     return findMarketEntries(bytes(value.data), orderbooks)
   }
   return async (): Promise<Snapshot> => {
     const keys = await poolKeys()
     const [poolInfo, userInfo, usdcInfo] = (
-      await rpc
+      await aliasRpc
         .getMultipleAccounts([keys.pool, await userAccount(alias), await ata(alias, USDC_MINT)], {
           encoding: 'base64',
           commitment: 'confirmed',
@@ -98,7 +98,7 @@ export function snapshotReader(alias: Address, phoenix: PhoenixAccounts) {
     for (const market of pool.markets) {
       const offset = offsets.get(market.phoenixMarket)
       if (offset === undefined) continue
-      const { context, value } = await rpc
+      const { context, value } = await aliasRpc
         .getAccountInfo(phoenix.perpAssetMap, {
           encoding: 'base64',
           dataSlice: { offset, length: PERP_ASSET_MAP_ENTRY },
@@ -123,7 +123,7 @@ export function snapshotReader(alias: Address, phoenix: PhoenixAccounts) {
 export async function lookupTables(tables: Address[]): Promise<Record<Address, Address[]>> {
   if (tables.some((table) => table !== RAIL_LOOKUP_TABLE)) throw new Error("the private account only loads accounts through the rail's lookup table")
   const { AddressLookupTableAccount } = await import('@solana/web3.js')
-  const { value } = await rpc.getAccountInfo(RAIL_LOOKUP_TABLE, { encoding: 'base64' }).send()
+  const { value } = await aliasRpc.getAccountInfo(RAIL_LOOKUP_TABLE, { encoding: 'base64' }).send()
   if (value?.owner !== LOOKUP_TABLE_PROGRAM) throw new Error(`lookup table ${RAIL_LOOKUP_TABLE} not found`)
   const { addresses } = AddressLookupTableAccount.deserialize(bytes(value.data))
   return { [RAIL_LOOKUP_TABLE]: addresses.map((key) => address(key.toBase58())) }
@@ -142,7 +142,7 @@ export async function assertFreshExit(wallet: Address, main: MainWallet, funder:
 
 export async function exitUsdcAccount(wallet: Address): Promise<Address> {
   const account = await ata(wallet, USDC_MINT)
-  const { value } = await rpc.getMultipleAccounts([wallet, account], { encoding: 'base64', commitment: 'confirmed' }).send()
+  const { value } = await aliasRpc.getMultipleAccounts([wallet, account], { encoding: 'base64', commitment: 'confirmed' }).send()
   const [walletInfo, usdcInfo] = value.map((info) => info && { owner: info.owner, data: bytes(info.data) })
   const refusal = usdcAccountRefusal(wallet, { wallet: walletInfo ?? null, usdc: usdcInfo ?? null })
   if (refusal) throw new Error(refusal)
@@ -171,10 +171,10 @@ export async function sponsorSigner() {
 
 async function confirmed(signature: Signature, lastValidBlockHeight: bigint) {
   for (;;) {
-    const [status] = (await rpc.getSignatureStatuses([signature]).send()).value
+    const [status] = (await aliasRpc.getSignatureStatuses([signature]).send()).value
     if (status?.err) throw new Error(explain(JSON.stringify(status.err, (_, v) => (typeof v === 'bigint' ? Number(v) : v))))
     if (status?.confirmationStatus === 'confirmed' || status?.confirmationStatus === 'finalized') return
-    if ((await rpc.getBlockHeight({ commitment: 'confirmed' }).send()) > lastValidBlockHeight) {
+    if ((await aliasRpc.getBlockHeight({ commitment: 'confirmed' }).send()) > lastValidBlockHeight) {
       throw new Error(`transaction ${signature} expired without landing`)
     }
     await new Promise((resolve) => setTimeout(resolve, CONFIRM_POLL_MS))
@@ -182,7 +182,7 @@ async function confirmed(signature: Signature, lastValidBlockHeight: bigint) {
 }
 
 export async function sendSponsored(instructions: Instruction[]): Promise<string> {
-  const { value: blockhash } = await rpc.getLatestBlockhash({ commitment: 'confirmed' }).send()
+  const { value: blockhash } = await aliasRpc.getLatestBlockhash({ commitment: 'confirmed' }).send()
   const message = poolTransaction(createNoopSigner(await sponsor()), blockhash, instructions)
   const transaction = await partiallySignTransactionMessageWithSigners(message)
   const response = await fetch(`${SERVER_URL}/sponsor`, {

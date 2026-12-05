@@ -62,7 +62,7 @@ Crowd size in the app comes from Shielded Sol's free API (`GET https://www.shiel
 | LaserStream: Phoenix mark and pool UserAccount updates for the liquidation bot | server |
 | Sender: landing alias and liquidation txs | server |
 | Priority fee API: the one app-wide fee policy | server |
-| Enhanced Transactions: "what the chain sees" panel | web via server |
+| "What the chain sees" panel: not Helius Enhanced via our server (that server would see both addresses); plain `getTransaction` per side on each side's own RPC (decided 2026-12-05) | web |
 | Webhooks: Privacy Cash withdrawals landing on an alias, to start the deposit step | server |
 | Privacy Rings: v2 encrypted ledger candidate (check H1) | later |
 

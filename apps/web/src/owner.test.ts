@@ -70,7 +70,7 @@ describe('earliestFunder', () => {
     const rpc = fakeRpc(['newest', 'oldest'], { newest: later, oldest: funder })
     expect(await earliestFunder(rpc, MAIN)).toBe(funder)
     expect(rpc.getSignaturesForAddress).toHaveBeenCalledWith(MAIN, { limit: 1000 })
-    expect(rpc.getTransaction).toHaveBeenCalledWith('oldest', { encoding: 'json', maxSupportedTransactionVersion: 0 })
+    expect(rpc.getTransaction).toHaveBeenCalledWith('oldest', { encoding: 'json', maxSupportedTransactionVersion: 1 })
   })
 
   it('finds no funder when the wallet paid its own oldest transaction or has no history', async () => {

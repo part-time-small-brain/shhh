@@ -6,6 +6,7 @@ import { lookupTables } from './chain.ts'
 import { ORIGIN, OWNER_RPC_URL } from './config.ts'
 import { short } from './format.ts'
 import { earliestFunder, type Funder, screenWallet } from './owner.ts'
+import { Seen } from './Seen.tsx'
 import { Trade } from './Trade.tsx'
 import { connect, type MainWallet, watchWallets } from './wallet.ts'
 
@@ -119,6 +120,7 @@ export function App() {
           <Suspense fallback={<section>Loading the privacy rail…</section>}>
             <Exit main={main} funder={funder} alias={alias} />
           </Suspense>
+          <Seen main={main.address} alias={alias.address} ownerRpc={ownerRpc} />
         </>
       )}
       {error && <p className="error">{error}</p>}
