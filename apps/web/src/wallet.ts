@@ -43,7 +43,7 @@ export async function connect(wallet: Wallet): Promise<MainWallet> {
   return {
     address: address(account.address),
     accounts: accounts.map((shared) => address(shared.address)),
-    signsV1Transactions: features[SolanaSignTransaction].supportedTransactionVersions.includes(1),
+    signsV1Transactions: features[SolanaSignTransaction].supportedTransactionVersions?.includes(1) === true,
     async signMessage(message) {
       const [output] = await features[SolanaSignMessage].signMessage({ account, message })
       if (!output) throw new Error('wallet returned no signature')

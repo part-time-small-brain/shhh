@@ -26,8 +26,8 @@ describe('connect', () => {
     expect(signMessage).toHaveBeenCalledWith({ account: account(first), message: new Uint8Array([2]) })
   })
 
-  it('says whether the wallet signs version 1 transactions, as it declares them', async () => {
-    const declaring = (versions: unknown[]) =>
+  it('says whether the wallet signs version 1 transactions, as it declares them, and still connects one that declares none', async () => {
+    const declaring = (versions?: unknown[]) =>
       ({
         name: 'Fake',
         features: {
@@ -38,5 +38,6 @@ describe('connect', () => {
       }) as unknown as Wallet
     expect((await connect(declaring(['legacy', 0]))).signsV1Transactions).toBe(false)
     expect((await connect(declaring(['legacy', 0, 1]))).signsV1Transactions).toBe(true)
+    expect((await connect(declaring())).signsV1Transactions).toBe(false)
   })
 })
