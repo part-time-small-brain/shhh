@@ -1,6 +1,7 @@
-import type { Op } from '@nameless/rails'
+import type { Op, RailId } from '@nameless/rails'
+import { address } from '@solana/kit'
 import { describe, expect, it } from 'vitest'
-import { byPlan, depositShortfall, expectedLeft, fundingRefusal, nextStep, ownerHash, railOf, recordedRail, relayerCreatesAccount, usdcAccountSetup } from './plans.ts'
+import { byPlan, type Checked, checkedFor, depositShortfall, expectedLeft, fundingRefusal, nextStep, ownerHash, railOf, recordedRail, relayerCreatesAccount, usdcAccountSetup } from './plans.ts'
 
 const MINUTE = 60_000
 const T = 1_765_000_000_000
@@ -86,19 +87,13 @@ describe('railOf', () => {
     expect(railOf([deposit('planned'), chunk(0, 5, 'planned')])).toBe('privacy-cash')
     expect(railOf([chunk(0, 5, 'planned')])).toBeUndefined()
   })
-
-  it('reads a deposit op saved before rails were recorded as Privacy Cash, the only rail then', () => {
-    expect(railOf([deposit('done', { action: { kind: 'deposit', amount: 100n * USDC, plan: 'p', ownerHash: 'h' } })])).toBe('privacy-cash')
-  })
 })
 
 describe('recordedRail', () => {
   const cloakDeposit = deposit('done', { action: { kind: 'deposit', amount: 100n * USDC, plan: 'p', rail: 'cloak', ownerHash: 'h' } })
-  const unrecorded = deposit('done', { action: { kind: 'deposit', amount: 100n * USDC, plan: 'p', ownerHash: 'h' } })
 
-  it('reopens the rail the deposit recorded, and Privacy Cash for a plan saved before rails were recorded', () => {
+  it('reopens the rail the deposit recorded', () => {
     expect(recordedRail([chunk(0, 5, 'planned'), cloakDeposit], 'h')).toBe('cloak')
-    expect(recordedRail([unrecorded, chunk(0, 5, 'planned')], 'h')).toBe('privacy-cash')
   })
 
   it('refuses a plan started from another wallet, or one with no deposit op', () => {
@@ -107,20 +102,19 @@ describe('recordedRail', () => {
   })
 })
 
-describe('usdcAccountSetup', () => {
-  it('lets the sponsor create the account only for a fresh private account on a rail whose relayer does not', () => {
-    expect(usdcAccountSetup('cloak', false, false)).toBe('sponsor')
-    expect(usdcAccountSetup('cloak', false, true)).toBe('fund-through-privacy-cash')
-    expect(usdcAccountSetup('cloak', true, true)).toBe('ready')
-    expect(usdcAccountSetup('privacy-cash', false, false)).toBe('ready')
-  })
-})
+describe('usdcAccountSetup and fundingRefusal', () => {
+  const unasked = () => Promise.reject(new Error('looked up the alias'))
 
-describe('fundingRefusal', () => {
-  it('refuses Cloak funding until the private account has a USDC account, never Privacy Cash, whose relayer creates it', () => {
-    expect(fundingRefusal('cloak', false)).toContain('set it up below first')
-    expect(fundingRefusal('cloak', true)).toBeUndefined()
-    expect(fundingRefusal('privacy-cash', false)).toBeUndefined()
+  it('offers the sponsor only on a rail whose relayer does not create the account, and never asks the alias RPC for Privacy Cash', async () => {
+    expect(await usdcAccountSetup('cloak', async () => false)).toBe('sponsor')
+    expect(await usdcAccountSetup('cloak', async () => true)).toBe('ready')
+    expect(await usdcAccountSetup('privacy-cash', unasked)).toBe('ready')
+  })
+
+  it('refuses Cloak funding until the private account has a USDC account, pointing at the set-up, never Privacy Cash', async () => {
+    expect(await fundingRefusal('cloak', async () => false)).toContain('use Set up for Cloak first')
+    expect(await fundingRefusal('cloak', async () => true)).toBeUndefined()
+    expect(await fundingRefusal('privacy-cash', unasked)).toBeUndefined()
   })
 })
 
@@ -130,6 +124,25 @@ describe('relayerCreatesAccount', () => {
     expect(relayerCreatesAccount('privacy-cash', ['privacy-cash', undefined])).toBe(true)
     expect(relayerCreatesAccount('cloak', [])).toBe(false)
     expect(relayerCreatesAccount('privacy-cash', ['privacy-cash', 'cloak'])).toBe(false)
+  })
+})
+
+describe('checkedFor', () => {
+  it('drops a destination checked while the user switched rails, so a Privacy Cash check never passes a Cloak exit', async () => {
+    const fresh = address('4Nd1mBQtrMJVYVfKf2PJy9NZUZdTAsp7D4xWLs4gDB4T')
+    let rail: RailId = 'privacy-cash'
+    let answer!: () => void
+    const lookup = new Promise<void>((resolve) => (answer = resolve))
+    const check = async (): Promise<Checked> => {
+      const startedOn = rail
+      await lookup
+      return { wallet: fresh, rail: startedOn }
+    }
+    const running = check()
+    rail = 'cloak'
+    answer()
+    expect(checkedFor(await running, rail)).toBeUndefined()
+    expect(checkedFor(await running, 'privacy-cash')).toBe(fresh)
   })
 })
 

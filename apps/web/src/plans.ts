@@ -1,5 +1,5 @@
 import type { Op, RailId, RailToken } from '@nameless/rails'
-import { getBase16Decoder } from '@solana/kit'
+import { type Address, getBase16Decoder } from '@solana/kit'
 import { sol, usd } from './format.ts'
 
 export type Step =
@@ -42,28 +42,28 @@ function depositOf(plan: readonly Op[]) {
 }
 
 export function railOf(plan: readonly Op[]): RailId | undefined {
-  const deposit = depositOf(plan)
-  return deposit && (deposit.rail ?? 'privacy-cash')
+  return depositOf(plan)?.rail
 }
 
 export function recordedRail(plan: readonly Op[], ownerHash: string): RailId {
   const deposit = depositOf(plan)
   if (deposit?.ownerHash !== ownerHash) throw new Error('this plan was started from a different wallet: connect that wallet to continue it')
-  return deposit.rail ?? 'privacy-cash'
+  return deposit.rail
 }
 
-export function fundingRefusal(rail: RailId, aliasHasUsdcAccount: boolean): string | undefined {
-  if (CREATES_USDC_ACCOUNT[rail] || aliasHasUsdcAccount) return undefined
-  return "Cloak does not create your private account's USDC account and your wallet must not: set it up below first"
+export async function usdcAccountSetup(rail: RailId, aliasHasUsdcAccount: () => Promise<boolean>): Promise<'ready' | 'sponsor'> {
+  return CREATES_USDC_ACCOUNT[rail] || (await aliasHasUsdcAccount()) ? 'ready' : 'sponsor'
 }
 
-export function usdcAccountSetup(
-  rail: RailId,
-  aliasHasUsdcAccount: boolean,
-  aliasHasPoolAccount: boolean,
-): 'ready' | 'sponsor' | 'fund-through-privacy-cash' {
-  if (CREATES_USDC_ACCOUNT[rail] || aliasHasUsdcAccount) return 'ready'
-  return aliasHasPoolAccount ? 'fund-through-privacy-cash' : 'sponsor'
+export async function fundingRefusal(rail: RailId, aliasHasUsdcAccount: () => Promise<boolean>): Promise<string | undefined> {
+  if ((await usdcAccountSetup(rail, aliasHasUsdcAccount)) === 'ready') return undefined
+  return "Cloak does not create your private account's USDC account and your wallet must not: use Set up for Cloak first"
+}
+
+export type Checked = { wallet: Address; rail: RailId }
+
+export function checkedFor(checked: Checked | undefined, rail: RailId): Address | undefined {
+  return checked?.rail === rail ? checked.wallet : undefined
 }
 
 export function relayerCreatesAccount(picked: RailId, openPlans: readonly (RailId | undefined)[]): boolean {

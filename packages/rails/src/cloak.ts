@@ -28,7 +28,7 @@ const LOOKUP_TABLES = ['329p1x7iBASenvrerfEcBML4irzJph7dCbCR6yRemAxz', 'DJMC2S5Q
 const MIN_WITHDRAWAL = 1_000_000n
 const INDEXING_MS = 60_000
 const POLL_MS = 10_000
-const NOTHING_SUBMITTED = 'NOTHING WAS SUBMITTED and no funds moved'
+const APPROVAL_TOO_SLOW = /^The wallet approval took \d+ seconds, and Cloak requests stay valid for \d+ seconds /
 
 type Latest = { blockhash: string; lastValidBlockHeight: bigint }
 
@@ -172,10 +172,10 @@ export const cloak: RailAdapter = {
           const { utxos } = await notes(recipientRpc)
           const inputs = utxos.slice(0, 2)
           if (total(inputs) < gross) throw new RailError('failed', 'the two largest rail notes do not cover this withdrawal')
-          let requested = false
+          let requests = 0
           const signMessage = async (message: Uint8Array) => {
             const signature = await owner.signMessage(message)
-            requested = true
+            requests++
             return signature
           }
           let tx: string
@@ -191,7 +191,8 @@ export const cloak: RailAdapter = {
               })
             ).signature
           } catch (error) {
-            throw outcome(error, requested && !messageOf(error).includes(NOTHING_SUBMITTED))
+            const posted = requests - (APPROVAL_TOO_SLOW.test(messageOf(error)) ? 1 : 0)
+            throw outcome(error, posted > 0)
           }
           await indexed(total(utxos) - gross, tx)
           return tx

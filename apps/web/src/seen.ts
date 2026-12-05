@@ -122,7 +122,13 @@ async function signatures(rpc: Rpc, account: Address, since: number | undefined)
 }
 
 export async function history(rpc: Rpc, owner: Address, since?: number): Promise<History> {
-  const lists = await Promise.all([owner, await ata(owner, USDC_MINT)].map((account) => signatures(rpc, account, since)))
+  return historyOf(rpc, owner, [owner, await ata(owner, USDC_MINT)], since)
+}
+
+export const poolAccountHistory = (rpc: Rpc, account: Address) => historyOf(rpc, account, [account])
+
+async function historyOf(rpc: Rpc, owner: Address, accounts: Address[], since?: number): Promise<History> {
+  const lists = await Promise.all(accounts.map((account) => signatures(rpc, account, since)))
   const merged = new Map(lists.flatMap((list) => list.checked).map((entry) => [entry.signature, entry]))
   const checked = [...merged.values()].sort((a, b) => Number(b.blockTime ?? 0n) - Number(a.blockTime ?? 0n))
   const txs: SeenTx[] = []

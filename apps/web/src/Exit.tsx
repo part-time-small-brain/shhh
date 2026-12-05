@@ -1,7 +1,7 @@
 import { type AliasSigner, grossFor, planFunding, type PrivacyLevel, usdcAccountRefusal } from '@nameless/core'
 import { openJournal, privacyCash, type RailId } from '@nameless/rails'
 import { ata, USDC_MINT } from '@nameless/sdk'
-import { type Address, address, isAddress } from '@solana/kit'
+import { address, isAddress } from '@solana/kit'
 import { Connection, PublicKey } from '@solana/web3.js'
 import { useEffect, useState } from 'react'
 import { assertFreshExit } from './chain.ts'
@@ -11,10 +11,10 @@ import { GAS, gasChunks, gasDeposit } from './gas.ts'
 import type { Funder } from './owner.ts'
 import { PlanList } from './PlanList.tsx'
 import { PlanPreview } from './PlanPreview.tsx'
-import { relayerCreatesAccount } from './plans.ts'
+import { type Checked, checkedFor, relayerCreatesAccount } from './plans.ts'
 import { aliasRailOwner, mainRailOwner } from './railOwners.ts'
 import { RAILS } from './rails.ts'
-import { LEVELS, usePlans, walletBalances } from './usePlans.ts'
+import { LEVELS, message, usePlans, walletBalances } from './usePlans.ts'
 import type { MainWallet } from './wallet.ts'
 
 const GAS_NEEDED = 5_000_000n
@@ -42,7 +42,6 @@ const owner = new Connection(OWNER_RPC_URL, 'confirmed')
 const aliasRpc = new Connection(ALIAS_RPC_URL, 'confirmed')
 const gasJournal = openJournal('nameless-exit-gas')
 const exitJournal = openJournal('nameless-exit')
-const message = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
 type Props = { main: MainWallet; funder: Funder; alias: AliasSigner }
 
@@ -67,12 +66,13 @@ function ExitUnavailable({ reason }: { reason: string }) {
 function ExitFlow({ main, funder, alias, exitRpc }: Props & { exitRpc: Connection }) {
   const [balances, setBalances] = useState<{ lamports: bigint; usdc: bigint }>()
   const [destination, setDestination] = useState('')
-  const [checked, setChecked] = useState<Address>()
+  const [checked, setChecked] = useState<Checked>()
   const [refusal, setRefusal] = useState<string>()
   const [amount, setAmount] = useState('')
   const [level, setLevel] = useState<PrivacyLevel>('balanced')
   const [rail, setRail] = useState<RailId>('privacy-cash')
   const [gasLater, setGasLater] = useState(true)
+  const checkedWallet = checkedFor(checked, rail)
 
   const gas = usePlans(gasJournal, {
     token: 'SOL',
@@ -93,7 +93,7 @@ function ExitFlow({ main, funder, alias, exitRpc }: Props & { exitRpc: Connectio
     token: 'USDC',
     owner: { address: alias.address, rpc: aliasRpc },
     recipient: exitRpc,
-    to: checked,
+    to: checkedWallet,
     open: (plan, planRail) =>
       RAILS[planRail].open(aliasRailOwner(alias), {
         connections: { owner: aliasRpc, recipient: exitRpc },
@@ -119,7 +119,7 @@ function ExitFlow({ main, funder, alias, exitRpc }: Props & { exitRpc: Connectio
     const relayerCreates = relayerCreatesAccount(rail, exit.plans.map((plan) => plan.rail))
     const refused = usdcAccountRefusal(wallet, { wallet: walletInfo, usdc: usdcInfo }, relayerCreates)
     if (refused) throw new Error(refused)
-    setChecked(wallet)
+    setChecked({ wallet, rail })
   }
 
   const needsGas =
@@ -260,12 +260,12 @@ function ExitFlow({ main, funder, alias, exitRpc }: Props & { exitRpc: Connectio
             Check this wallet
           </button>
           {refusal && <p className="error">{refusal}</p>}
-          {checked && (
+          {checkedWallet && (
             <p>
-              Withdrawals go to <code>{checked}</code>.
+              Withdrawals go to <code>{checkedWallet}</code>.
             </p>
           )}
-          <PlanList flow={exit} from="your private account" to="the fresh wallet" keyOwner="your private account" needs={checked ? undefined : 'Check the destination wallet to continue.'} />
+          <PlanList flow={exit} from="your private account" to="the fresh wallet" keyOwner="your private account" needs={checkedWallet ? undefined : 'Check the destination wallet to continue.'} />
           {!needsGas && exit.idle && (
             <>
               <input
@@ -295,7 +295,7 @@ function ExitFlow({ main, funder, alias, exitRpc }: Props & { exitRpc: Connectio
               <p>{LEVELS.find((option) => option.level === level)?.spacing}</p>
               {!exit.draft && (
                 <button
-                  disabled={busy || !exit.ready || !checked || !deposit || !balances || deposit > balances.usdc}
+                  disabled={busy || !exit.ready || !checkedWallet || !deposit || !balances || deposit > balances.usdc}
                   onClick={() => exit.preview(rail, deposit!, (terms) => planFunding(deposit!, level, terms))}
                 >
                   Preview fees and timing
@@ -304,7 +304,7 @@ function ExitFlow({ main, funder, alias, exitRpc }: Props & { exitRpc: Connectio
               {exit.draft && (
                 <>
                   <PlanPreview plan={exit.draft} checklist={CHECKLISTS[exit.draft.rail]} />
-                  <button disabled={busy || !exit.ready || !checked} onClick={() => exit.start(exit.draft!)}>
+                  <button disabled={busy || !exit.ready || !checkedWallet} onClick={() => exit.start(exit.draft!)}>
                     Deposit {usd(exit.draft.deposit)} from your private account into {RAILS[exit.draft.rail].name} and start
                   </button>
                 </>

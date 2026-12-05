@@ -29,7 +29,7 @@ type PlanRail = {
 }
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
-const message = (error: unknown) => (error instanceof Error ? error.message : String(error))
+export const message = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
 async function crowd(rail: RailId): Promise<{ windowMs: number; deposits: Deposit[] }> {
   const response = await fetch(`${SERVER_URL}/crowd?rail=${rail}`)
