@@ -37,6 +37,7 @@ export function vaultDeposit(transaction: ParsedTransaction, vault: Address): bi
 
 export function crowdTracker({ rpc }: Clients, vault: Address) {
   const seen = new Map<Signature, { amount: bigint | undefined; at: number }>()
+  let loaded = false
 
   async function refresh(now = Date.now()) {
     const fresh: { signature: Signature; at: number }[] = []
@@ -80,11 +81,12 @@ export function crowdTracker({ rpc }: Clients, vault: Address) {
     for (const [signature, entry] of seen) {
       if (entry.at < now - CROWD_WINDOW_MS) seen.delete(signature)
     }
+    loaded = true
   }
 
   return {
     refresh,
     deposits: () =>
-      [...seen.values()].flatMap(({ amount, at }) => (amount === undefined ? [] : [{ amount, at }])),
+      loaded ? [...seen.values()].flatMap(({ amount, at }) => (amount === undefined ? [] : [{ amount, at }])) : undefined,
   }
 }

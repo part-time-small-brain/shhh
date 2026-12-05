@@ -62,6 +62,12 @@ describe('handler', () => {
     expect((await request(path, 'DE', { method, body })).status).toBe(200)
   })
 
+  it('answers 503 while a crowd has never loaded, and an empty list once it loaded with no deposits', async () => {
+    const request = await serve(GEOFENCED, { ...deps(), crowds: { 'privacy-cash': { deposits: () => undefined }, cloak: { deposits: () => [] } } })
+    expect((await request('/crowd?rail=privacy-cash', 'DE')).status).toBe(503)
+    expect(await (await request('/crowd?rail=cloak', 'DE')).json()).toMatchObject({ deposits: [] })
+  })
+
   it("serves each rail's crowd, Privacy Cash's when no rail is named, and 404 for a rail it does not follow", async () => {
     const request = await serve(GEOFENCED)
     expect(await (await request('/crowd', 'DE')).json()).toMatchObject({ deposits: [['5', 1]] })

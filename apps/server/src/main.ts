@@ -71,7 +71,7 @@ async function followCrowd(rail: string, crowd: ReturnType<typeof crowdTracker>)
   for (;;) {
     try {
       await crowd.refresh()
-      log('crowd-refreshed', { rail, deposits: crowd.deposits().length })
+      log('crowd-refreshed', { rail, deposits: crowd.deposits()?.length })
     } catch (error) {
       log('crowd-failed', { rail, error: error instanceof Error ? error.message : String(error) })
     }
