@@ -1,14 +1,13 @@
 import { type AliasSigner, grossFor, type PrivacyLevel, usdcAccountRefusal } from '@nameless/core'
 import { openJournal, privacyCash, type RailId } from '@nameless/rails'
 import { ata, USDC_MINT } from '@nameless/sdk'
-import { address, isAddress } from '@solana/kit'
+import { type Address, address, isAddress } from '@solana/kit'
 import { Connection, PublicKey } from '@solana/web3.js'
 import { useEffect, useState } from 'react'
 import { assertFreshExit } from './chain.ts'
 import { ALIAS_RPC_URL, EXIT_RPC_URL, KEY_BASE_PATH, NIMBUS_GATEWAY_TOKEN, ORIGIN, OWNER_RPC_URL, sameProvider } from './config.ts'
 import { parseAmount, sol, usd } from './format.ts'
 import { GAS, gasChunks, gasDeposit } from './gas.ts'
-import type { Funder } from './owner.ts'
 import { PlanList } from './PlanList.tsx'
 import { PlanPreview, planLevel } from './PlanPreview.tsx'
 import { answerWithin, type Checked, checkedFor, exitNeedsGas, offeredRails, refreshEvery, relayerCreatesAccount } from './plans.ts'
@@ -66,7 +65,7 @@ const aliasRpc = new Connection(ALIAS_RPC_URL, 'confirmed')
 const gasJournal = openJournal('nameless-exit-gas')
 const exitJournal = openJournal('nameless-exit')
 
-type Props = { main: MainWallet; funder: Funder; alias: AliasSigner }
+type Props = { main: MainWallet; funder: Address | undefined; alias: AliasSigner }
 
 export function Exit(props: Props) {
   const exitUrl = EXIT_RPC_URL
@@ -261,11 +260,6 @@ function ExitFlow({ main, funder, alias, exitRpc }: Props & { exitRpc: Connectio
       {(!gasShort([]) || exit.plans.length > 0) && (
         <>
           <h3>Exit</h3>
-          {'error' in funder && (
-            <p className="warn">
-              Exit is off: we couldn't look up who funded your main wallet ({funder.error}). Reload and reconnect to retry.
-            </p>
-          )}
           {exit.idle && (
             <RailPicker
               offered={EXIT_RAILS}
@@ -294,7 +288,7 @@ function ExitFlow({ main, funder, alias, exitRpc }: Props & { exitRpc: Connectio
               }}
             />
             <button
-              disabled={busy || checking || 'error' in funder || !isAddress(destination.trim())}
+              disabled={busy || checking || !isAddress(destination.trim())}
               onClick={() => {
                 setChecking(true)
                 void check()

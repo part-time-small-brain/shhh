@@ -16,25 +16,25 @@ describe('assertFreshExit', () => {
 
   it('still refuses the main wallet and allows a fresh one when the server says it runs no sponsor', async () => {
     sponsorAnswers(200, { feePayer: null })
-    await expect(assertFreshExit(MAIN, main, { found: undefined }, ALIAS)).rejects.toThrow('main wallet')
-    await expect(assertFreshExit(FRESH, main, { found: undefined }, ALIAS)).resolves.toBeUndefined()
+    await expect(assertFreshExit(MAIN, main, undefined, ALIAS)).rejects.toThrow('main wallet')
+    await expect(assertFreshExit(FRESH, main, undefined, ALIAS)).resolves.toBeUndefined()
   })
 
   it('refuses the sponsor when one runs, and refuses to judge while the sponsor cannot be read', async () => {
     sponsorAnswers(503, { error: 'sponsor starting' })
-    await expect(assertFreshExit(FRESH, main, { found: undefined }, ALIAS)).rejects.toThrow('sponsor starting')
+    await expect(assertFreshExit(FRESH, main, undefined, ALIAS)).rejects.toThrow('sponsor starting')
     vi.restoreAllMocks()
     sponsorAnswers(404, { error: 'not found' })
-    await expect(assertFreshExit(FRESH, main, { found: undefined }, ALIAS)).rejects.toThrow('not found')
+    await expect(assertFreshExit(FRESH, main, undefined, ALIAS)).rejects.toThrow('not found')
     vi.restoreAllMocks()
     sponsorAnswers(200, { feePayer: SPONSOR })
-    await expect(assertFreshExit(SPONSOR, main, { found: undefined }, ALIAS)).rejects.toThrow('this session')
+    await expect(assertFreshExit(SPONSOR, main, undefined, ALIAS)).rejects.toThrow('this session')
   })
 
   it('gives up on a server that never answers instead of leaving the check hanging', async () => {
     vi.useFakeTimers()
     vi.spyOn(globalThis, 'fetch').mockImplementation(() => new Promise<Response>(() => {}))
-    const outcome = assertFreshExit(FRESH, main, { found: undefined }, ALIAS).then(() => 'fresh', (error: Error) => error.message)
+    const outcome = assertFreshExit(FRESH, main, undefined, ALIAS).then(() => 'fresh', (error: Error) => error.message)
     await vi.advanceTimersByTimeAsync(10_000)
     vi.useRealTimers()
     expect(await outcome).toMatch(/^our server did not answer/)

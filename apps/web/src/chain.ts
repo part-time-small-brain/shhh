@@ -29,7 +29,6 @@ import {
   type Signature,
 } from '@solana/kit'
 import { ALIAS_RPC_URL, SERVER_URL } from './config.ts'
-import type { Funder } from './owner.ts'
 import { answerWithin } from './plans.ts'
 import type { MainWallet } from './wallet.ts'
 
@@ -140,12 +139,11 @@ export async function lookupTables(tables: Address[]): Promise<Record<Address, A
   )
 }
 
-export async function assertFreshExit(wallet: Address, main: MainWallet, funder: Funder, alias: Address): Promise<void> {
-  if ('error' in funder) throw new Error(funder.error)
+export async function assertFreshExit(wallet: Address, main: MainWallet, funder: Address | undefined, alias: Address): Promise<void> {
   const refusal = await exitRefusal(wallet, {
     main: main.address,
     alias,
-    mainFunder: funder.found,
+    mainFunder: funder,
     seen: [...main.accounts, ...(await sponsorIfRunning())],
   })
   if (refusal) throw new Error(`refused: ${refusal}. Exit to a fresh wallet that never touched your main wallet.`)

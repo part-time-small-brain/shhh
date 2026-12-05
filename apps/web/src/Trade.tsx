@@ -17,10 +17,9 @@ import {
   unrealizedPnl,
   withdraw,
 } from '@nameless/sdk'
-import { address, type Instruction, isAddress, type TransactionPartialSigner } from '@solana/kit'
+import { type Address, address, type Instruction, isAddress, type TransactionPartialSigner } from '@solana/kit'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { assertFreshExit, exitUsdcAccount, phoenixAccounts, sendSponsored, type Snapshot, snapshotReader, sponsorSigner } from './chain.ts'
-import type { Funder } from './owner.ts'
 import { SLIPPAGE_BPS } from './config.ts'
 import { parseAmount, price, size, usd } from './format.ts'
 import type { MainWallet } from './wallet.ts'
@@ -37,7 +36,7 @@ function attempt<T>(compute: () => T): T | undefined {
   }
 }
 
-export function Trade({ main, funder, alias }: { main: MainWallet; funder: Funder; alias: TransactionPartialSigner }) {
+export function Trade({ main, funder, alias }: { main: MainWallet; funder: Address | undefined; alias: TransactionPartialSigner }) {
   const [phoenix, setPhoenix] = useState<PhoenixAccounts>()
   const [snapshot, setSnapshot] = useState<Snapshot>()
   const [updatedAt, setUpdatedAt] = useState(0)
@@ -321,18 +320,12 @@ export function Trade({ main, funder, alias }: { main: MainWallet; funder: Funde
           amounts and timing can still narrow it, especially with Fast. Use a wallet that never touched your main wallet, let
           funds rest first, and don't exit exactly what you deposited.
         </p>
-        {'error' in funder && (
-          <p className="warn">
-            Exit is off: we couldn't look up who funded your main wallet ({funder.error}). Reload and reconnect to retry.
-          </p>
-        )}
         <div className="field">
           <input className="wide" placeholder="fresh wallet address" value={destination} onChange={(event) => setDestination(event.target.value)} />
           <input placeholder="USDC amount" value={exitAmount} onChange={(event) => setExitAmount(event.target.value)} />
           <button
             disabled={
               busy ||
-              'error' in funder ||
               !isAddress(destination.trim()) ||
               !exitUsdc ||
               !health ||
