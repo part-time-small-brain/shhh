@@ -1,8 +1,8 @@
 import { type Address, getAddressEncoder, isOffCurveAddress } from '@solana/kit'
-import { TOKEN_PROGRAM, USDC_MINT, walletLinks } from './guard.ts'
+import { sameBytes, TOKEN_PROGRAM, USDC_MINT, walletLinks } from './guard.ts'
 import { sanctionsRefusal } from './sanctioned.ts'
 
-export type ExitLinks = { main: Address; alias: Address; mainFunder?: Address | undefined; seen: readonly Address[] }
+type ExitLinks = { main: Address; alias: Address; mainFunder?: Address | undefined; seen: readonly Address[] }
 type AccountBytes = { owner: Address; data: Uint8Array }
 
 export async function exitRefusal(destination: Address, links: ExitLinks): Promise<string | undefined> {
@@ -32,8 +32,4 @@ export function usdcAccountRefusal(
   const usable =
     usdc.data[108] === 1 && sameBytes(usdc.data.subarray(0, 32), encode(USDC_MINT)) && sameBytes(usdc.data.subarray(32, 64), encode(wallet))
   return usable ? undefined : "that wallet's USDC account is frozen or not its own: exit to another wallet"
-}
-
-function sameBytes(a: ArrayLike<number>, b: ArrayLike<number>): boolean {
-  return a.length === b.length && Array.from(a).every((byte, i) => byte === b[i])
 }

@@ -183,12 +183,13 @@ describe('cloak adapter', () => {
   })
 
   it.each([
-    ['one RPC provider for both sides', { connections: { owner: ownerRpc, recipient: { rpcEndpoint: `${ownerRpc.rpcEndpoint}/?api-key=other` } } }],
-    ['nothing to keep out', { keepOut: [] }],
-    ['a SOL plan', { token: 'SOL' }],
-    ['a plan id that injects a line', { plan: 'p1\nURI: https://evil.example' }],
-  ])('refuses %s before asking the owner to sign or telling Cloak anything', async (_, overrides) => {
-    await expect(cloak.open(owner, options(overrides) as Parameters<typeof cloak.open>[1])).rejects.toThrow()
+    ['one RPC provider for both sides', { connections: { owner: ownerRpc, recipient: { rpcEndpoint: `${ownerRpc.rpcEndpoint}/?api-key=other` } } }, 'different RPC providers'],
+    ['two hosts of one RPC provider', { connections: { owner: ownerRpc, recipient: { rpcEndpoint: 'https://staked.owner.example' } } }, 'different RPC providers'],
+    ['nothing to keep out', { keepOut: [] }, 'keepOut is empty'],
+    ['a SOL plan', { token: 'SOL' }, 'USDC only'],
+    ['a plan id that injects a line', { plan: 'p1\nURI: https://evil.example' }, 'bad plan id'],
+  ])('refuses %s before asking the owner to sign or telling Cloak anything', async (_, overrides, error) => {
+    await expect(cloak.open(owner, options(overrides) as Parameters<typeof cloak.open>[1])).rejects.toThrow(error)
     expect(messages).toHaveLength(0)
     expect(sdk.registered).toHaveLength(0)
   })

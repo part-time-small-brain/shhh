@@ -7,7 +7,7 @@ import {
   type TransactionPartialSigner,
   verifySignature,
 } from '@solana/kit'
-import { guardSigner, type LookupResolver, walletLinks } from './guard.ts'
+import { guardSigner, type LookupResolver, sameBytes, walletLinks } from './guard.ts'
 
 export interface WalletMessageSigner {
   address: Address
@@ -36,7 +36,7 @@ export async function signDeterministic(wallet: WalletMessageSigner, message: Ui
   if (!isSignatureBytes(first) || !(await verifySignature(await getPublicKeyFromAddress(wallet.address), first, message))) {
     throw new Error('wallet returned an invalid signature')
   }
-  if (second.length !== first.length || !first.every((byte, i) => byte === second[i])) {
+  if (!sameBytes(first, second)) {
     throw new Error('wallet signs non-deterministically; it cannot hold keys derived from its signature')
   }
   return first
@@ -76,7 +76,7 @@ export function noteKeyMessage(origin: string, owner: Address, plan: string): Ui
 function isCloakRequest(owner: Address, message: Uint8Array): boolean {
   const text = new TextDecoder().decode(message)
   const exact = new TextEncoder().encode(text)
-  if (exact.length !== message.length || !exact.every((byte, i) => byte === message[i])) return false
+  if (!sameBytes(exact, message)) return false
   return (
     new RegExp(`^CLOAK_VIEWING_KEY_REGISTER\n${owner}\n${UUID}\n[0-9a-f]{64}$`).test(text) ||
     new RegExp(`^CLOAK_RELAY_REQUEST_AUTH_V1\n/transact\n${CLOAK_PROGRAM}\n${UUID}\n\\d{10}\n[0-9a-f]{64}$`).test(text)
@@ -87,5 +87,5 @@ function isNoteKeyMessage(origin: string, owner: Address, message: Uint8Array): 
   const plan = /Unlock the private notes for plan ([\w-]+)\./.exec(new TextDecoder().decode(message))?.[1]
   if (!plan) return false
   const expected = noteKeyMessage(origin, owner, plan)
-  return expected.length === message.length && expected.every((byte, i) => byte === message[i])
+  return sameBytes(expected, message)
 }

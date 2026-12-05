@@ -1,5 +1,6 @@
 import type { Connection, SignatureStatus } from '@solana/web3.js'
-import { RailError, type RailId, type Signed } from './rail.ts'
+import type { RailId } from './meta.ts'
+import { RailError, type Signed } from './rail.ts'
 
 type OpState = 'planned' | 'submitting' | 'done' | 'refused' | 'failed' | 'unknown'
 
