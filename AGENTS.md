@@ -4,13 +4,13 @@ Rules for every human and AI agent working in this repo. Short on purpose. Read 
 
 ## What this is
 
-Private perps on Solana. The user keeps their own wallet, funds a browser-derived alias through a privacy rail (Privacy Cash first) so no direct on-chain link ties the two (amounts and timing can still narrow it), deposits into our pool program, and trades Phoenix perps through the pool's single Phoenix account. The program holds the funds; no admin or keeper action can move them. The upgrade authority could, and the app says so.
+Private perps on Solana. The user keeps their own wallet, funds a browser-derived alias through a privacy rail (Privacy Cash, Cloak, Umbra or MagicBlock) so no direct on-chain link ties the two (amounts and timing can still narrow it), deposits into our pool program, and trades Phoenix perps through the pool's single Phoenix account. The program holds the funds; no admin or keeper action can move them. The upgrade authority could, and the app says so.
 
 Design, build plan, research and open checks live in `.research/` (start with `BRIEF.md`, then `design.md`, then `plan.md`). It is tracked while the repo is private. Before the repo goes public, remove it from history (`git filter-repo --path .research --invert-paths`) or republish with fresh history; `git rm` alone leaves it in old commits.
 
 ## Layout
 
-Each folder has a README saying what goes there. Pool instructions return `InvalidInstructionData` until implemented.
+Each folder has a README saying what goes there.
 
 | Path | What | Lang |
 |---|---|---|
@@ -19,7 +19,7 @@ Each folder has a README saying what goes there. Pool instructions return `Inval
 | `packages/sdk` | Pool PDAs, instruction builders, account decoders, error codes, Phoenix account snapshot, v1 transaction policy | TypeScript |
 | `packages/core` | Alias derivation, tx guard, privacy level planner, privacy score, OFAC address check | TypeScript |
 | `packages/rails` | One adapter per privacy rail behind `RailAdapter` | TypeScript |
-| `apps/server` | Kora sponsor, liquidation bot, cached crowd sizes, geofence, Helius integrations | TypeScript, Node |
+| `apps/server` | Kora sponsor, liquidation bot, cached crowd sizes, geofence | TypeScript, Node |
 | `apps/web` | Trading app | TypeScript, React, Vite |
 | `deploy` | Docker Compose stack: Caddy behind a Cloudflare tunnel, server, Kora on a private network, secrets from Infisical | Docker |
 | `scripts` | Ops CLIs: admin (init incl. SOL/BTC markets, fee, caps, pause, insurance, fee claims) and one-alias user flow for smoke tests | TypeScript, Node |
