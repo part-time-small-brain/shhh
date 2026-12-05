@@ -16,11 +16,11 @@ Every perp trade on Solana is tied to a wallet, and wallets are easy to follow. 
 
 nameless keeps your trades away from your wallet:
 
-- **Your wallet stays out of trading.** It signs one message, twice, and the signature becomes a private account that lives only in your browser tab. Your wallet never signs, pays for or appears in a trade.
+- **Your wallet stays out of trading.** It signs one message, twice, and the signature becomes a private account that lives only in your browser tab. Beyond that it only signs its own Privacy Cash deposits and their plans' key messages. It never signs, pays for or appears in a trade.
 - **Funding goes through Privacy Cash.** Your wallet deposits USDC into Privacy Cash, and Privacy Cash pays round amounts to the private account at the privacy level you pick (Fast, Balanced or Max). Before you confirm, you see every payment, its fee, when it arrives and a privacy score: how many comparable Privacy Cash deposits from the last 7 days each payment blends in with, read live from chain, minus penalties for short waits and for using the same token in and out. A fast plan scores red and we say so.
 - **One pool, one Phoenix trader.** Our pool program holds everyone's collateral in a single Phoenix account. Each private account has its own collateral and positions in the program, with margin, funding, liquidation and insurance computed from Phoenix's on-chain mark. Phoenix's order book sees one trader: the pool.
-- **No SOL on the private account.** A sponsor (self-hosted Kora) pays fees and rent for pool transactions, with an allowlist, per-account and per-IP limits and an hourly budget, so the private account never needs SOL from your wallet.
-- **Exit through Privacy Cash too.** The private account deposits back into Privacy Cash and the rail pays a fresh wallet you name, with checks that block your wallet, its funder and anything used in the session.
+- **No SOL needed for trading.** A sponsor (self-hosted Kora) pays fees and rent for pool transactions, with an allowlist, per-account and per-IP limits and an hourly budget, so the private account trades without SOL.
+- **Exit through Privacy Cash too.** The private account deposits back into Privacy Cash and the rail pays a fresh wallet you name, with checks that block your wallet, its funder and anything used in the session. Privacy Cash makes a depositor pay its own fee, so first your wallet sends 0.01 SOL to the private account through the rail. The app says plainly that this step can link the two by timing, and lets you wait 30 to 90 minutes to weaken that.
 
 Non-custodial: only the private account that owns a position can withdraw it, withdrawals can't be paused, and no admin or keeper action moves user funds. Anyone can liquidate an unhealthy account; we run a bot that does.
 
@@ -30,6 +30,12 @@ Non-custodial: only the private account that owns a position can withdraw it, wi
 - Each private account's collateral and positions in our program. We hide who, not what.
 - The pool's total position on Phoenix.
 - Amounts and timing can still narrow the link between your deposit and your private account; the score shows by how much.
+
+## Who else sees what (also said in the app)
+
+- Range, which runs the sanctions check, learns that your wallet uses nameless.
+- Our screening server sees your wallet and our sponsor sees your private account. They are separate servers that keep no logs, but we run both, and a proxy in front of both could see both.
+- Privacy Cash's relayer sees your IP and both sides of a funding or exit.
 
 ## Why Solana
 
@@ -61,8 +67,8 @@ Unaudited, small caps, one disclosed upgrade key (Squads after the hackathon). N
 
 1. **The problem, 15 s.** An explorer page of a known trader's perp history next to their wallet. "Every trade you make is tied to this."
 2. **Connect, 15 s.** Connect a wallet, sign the message twice, the private account appears. Point out it lives in the tab and the wallet never trades.
-3. **Fund, 40 s.** Enter an amount, flip Fast / Balanced / Max: the table, fees, timing and score change. Show Fast red and Max yellow, read the honest copy. Confirm Balanced, show the wallet deposit and the first payment landing on the private account.
+3. **Fund, 40 s.** Enter an amount, flip Fast / Balanced / Max: the table, fees, timing and score change. Show the score moving with the level, read the honest copy. Confirm Balanced, show the wallet deposit and the first payment landing on the private account.
 4. **Trade, 40 s.** Deposit to the pool (no SOL on the private account, sponsor pays). Long SOL, show the position with entry, mark, PnL and liquidation price. Show Phoenix's order book: the fill is from the pool's single trader.
-5. **What the chain sees, 20 s.** The panel: the wallet's side and the private account's side, read on separate RPCs, and that nothing connects them directly.
+5. **What the chain sees, 20 s.** The panel: the wallet's side and the private account's side, read on separate RPCs, and its verdict on whether anything links them, including timing. Read it as it comes out, even if it is yellow.
 6. **Exit, 30 s.** Close, withdraw, exit through Privacy Cash to a fresh wallet. Try the main wallet first: refused.
 7. **Close, 20 s.** Non-custodial, liquidations by anyone, insurance, what stays public, what's next (encrypted ledger, more rails, more markets).
