@@ -1,10 +1,13 @@
 import { type Address, getAddressEncoder, isOffCurveAddress } from '@solana/kit'
 import { TOKEN_PROGRAM, USDC_MINT, walletLinks } from './guard.ts'
+import { sanctionsRefusal } from './sanctioned.ts'
 
 export type ExitLinks = { main: Address; alias: Address; mainFunder?: Address | undefined; seen: readonly Address[] }
 type AccountBytes = { owner: Address; data: Uint8Array }
 
 export async function exitRefusal(destination: Address, links: ExitLinks): Promise<string | undefined> {
+  const sanctioned = sanctionsRefusal([destination])
+  if (sanctioned) return sanctioned
   const reach = async (owner: Address | undefined): Promise<Address[]> => (owner ? walletLinks(owner) : [])
   if ((await reach(links.main)).includes(destination)) return 'that is your main wallet'
   if ((await reach(links.mainFunder)).includes(destination)) return 'that wallet funded your main wallet'

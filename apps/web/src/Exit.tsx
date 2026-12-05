@@ -17,23 +17,22 @@ import { LEVELS, usePlans, walletBalances } from './usePlans.ts'
 import type { MainWallet } from './wallet.ts'
 
 const GAS_NEEDED = 5_000_000n
-const SHARED = [
-  'Range, which runs our sanctions check, knows your wallet uses nameless',
-  "Our screening server saw your wallet and our sponsor your private account; we run both, keep no logs, and a proxy in front of both could see both",
+const SPONSOR = [
+  'Our sponsor sees your private account and your IP, never your wallet, and logs neither (IPs held in memory for rate limits only)',
 ]
 const CHECKLISTS: Record<RailId, string[]> = {
   'privacy-cash': [
     'Proof made in this browser: yes',
     "Exit withdrawals use a third RPC host, apart from your wallet's and private account's: yes",
     'The Privacy Cash relayer sees your IP and both sides: a VPN hides your IP from it, but our region rule applies to where you are, not where a VPN exits',
-    ...SHARED,
+    ...SPONSOR,
   ],
   cloak: [
     'Proof made in this browser: yes, with proving files from storage.googleapis.com that the Cloak SDK checks against pinned hashes',
     "Exit withdrawals use a third RPC host, apart from your wallet's and private account's: yes",
     "Private from the public, not from Cloak: your private account registers this plan's viewing key with Cloak and signs every withdrawal request naming the fresh wallet, so Cloak knows the link. Its relay sees your IP and both sides",
     "Cloak's crowd is tiny (about $1,400 USDC in the pool on 2026-12-05): timing and amounts narrow you down much more than on Privacy Cash",
-    ...SHARED,
+    ...SPONSOR,
   ],
 }
 

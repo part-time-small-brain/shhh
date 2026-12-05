@@ -13,23 +13,22 @@ import { RAILS } from './rails.ts'
 import { LEVELS, usePlans } from './usePlans.ts'
 import type { MainWallet } from './wallet.ts'
 
-const SCREENING_AND_SERVERS = [
-  'Range, which runs our sanctions check, knows your wallet uses nameless: against Range your crowd is nameless users, not every depositor of the rail',
-  "Our screening server saw your wallet and our sponsor sees your private account's trades, each with your IP. They are separate servers that keep no logs, but we run both and a proxy in front of both could see both: you trust us not to join them",
+const SPONSOR = [
+  "Our sponsor sees your private account's trades and your IP, never your wallet, and logs neither (IPs held in memory for rate limits only)",
 ]
 const CHECKLISTS: Record<RailId, string[]> = {
   'privacy-cash': [
     'Proof made in this browser: yes',
     'Wallet and private account use different RPC hosts: yes',
     'The Privacy Cash relayer sees your IP and both sides: a VPN hides your IP from it, but our region rule applies to where you are, not where a VPN exits',
-    ...SCREENING_AND_SERVERS,
+    ...SPONSOR,
   ],
   cloak: [
     'Proof made in this browser: yes, with proving files from storage.googleapis.com that the Cloak SDK checks against pinned hashes; Google sees your IP when they load',
     'Wallet and private account use different RPC hosts: yes',
     "Private from the public, not from Cloak: your wallet registers this plan's viewing key with Cloak and signs every withdrawal request naming your private account, so Cloak knows your wallet funds it. Its relay screens each withdrawal and sees your IP and both sides",
     "Cloak's crowd is tiny (about $1,400 USDC in the pool on 2026-12-05): timing and amounts narrow you down much more than on Privacy Cash",
-    ...SCREENING_AND_SERVERS,
+    ...SPONSOR,
   ],
 }
 const COPY: Record<RailId, string> = {

@@ -5,7 +5,6 @@ import { type Clients, rpcChain, watchUsers } from './chain.ts'
 import { CLOAK_USDC_VAULT, crowdTracker, PRIVACY_CASH_USDC_VAULT } from './crowd.ts'
 import { handler, sponsoring } from './http.ts'
 import { tick } from './liquidator.ts'
-import { screen } from './screen.ts'
 import { koraClient, sponsorService } from './sponsor.ts'
 
 const port = Number(process.env.PORT ?? 8787)
@@ -83,9 +82,9 @@ async function followCrowd(rail: string, crowd: ReturnType<typeof crowdTracker>)
 function startServer() {
   let sponsor: Awaited<ReturnType<typeof connectSponsor>> | undefined
   const env = process.env
-  createServer(handler(env, { sponsor: () => sponsor, crowds, phoenix, screen })).listen(port)
+  createServer(handler(env, { sponsor: () => sponsor, crowds, phoenix })).listen(port)
   if (sponsoring(env)) void connectSponsor().then((ready) => (sponsor = ready))
-  log('server-started', { port, sponsor: sponsoring(env), geofence: env.COUNTRY_HEADER ?? 'off', screening: Boolean(env.RANGE_API_KEY) })
+  log('server-started', { port, sponsor: sponsoring(env), geofence: env.COUNTRY_HEADER ?? 'off' })
 }
 
 async function startLiquidator(clients: Clients, secret: string) {
