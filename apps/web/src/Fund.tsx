@@ -13,7 +13,7 @@ import type { MainWallet } from './wallet.ts'
 const JOURNAL = 'nameless-funding'
 const CHECKLIST = [
   'Proof made in this browser: yes',
-  'Wallet and private account use different RPC providers: yes',
+  'Wallet and private account use different RPC hosts: yes',
   'The Privacy Cash relayer sees your IP and both sides: use a VPN',
   "Our sponsor sees your private account's trades and your IP; it never sees your wallet",
   'Our server keeps no logs of IPs or accounts',
@@ -102,6 +102,12 @@ export function Fund({ main, alias }: { main: MainWallet; alias: Address }) {
             <button disabled={busy} onClick={funding.resume}>
               Continue
             </button>
+          )}
+          {funding.refused && (
+            <p className="warn">
+              Privacy Cash refused a withdrawal in this plan. The funds stay in Privacy Cash under this plan; this app cannot
+              send them elsewhere yet.
+            </p>
           )}
           {stalled && (
             <>

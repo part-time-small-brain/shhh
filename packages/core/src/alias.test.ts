@@ -82,7 +82,7 @@ describe('deriveAlias', () => {
     await expect(deriveAlias(short, ORIGIN, 0)).rejects.toThrow('invalid signature')
   })
 
-  it('returns only a guarded signer that refuses txs the deriving wallet pays for', async () => {
+  it('returns a guarded signer that refuses txs the deriving wallet pays for, and nothing else', async () => {
     const alias = await deriveAlias(walletOf(main), ORIGIN, 0)
     expect(Object.keys(alias).sort()).toEqual(['address', 'signMessage', 'signTransactions'])
     const paidByMain = compileTransaction(

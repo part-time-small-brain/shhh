@@ -17,7 +17,7 @@ const GAS_NEEDED = 5_000_000n
 const KEYS = `${ORIGIN}/circuit2/transaction2`
 const CHECKLIST = [
   'Proof made in this browser: yes',
-  'Exit withdrawals use a third RPC provider, apart from your wallet and private account: yes',
+  "Exit withdrawals use a third RPC host, apart from your wallet's and private account's: yes",
   'The Privacy Cash relayer sees your IP and both sides: use a VPN',
   'Our server keeps no logs of IPs or accounts',
 ]
@@ -117,7 +117,7 @@ function ExitFlow({ main, alias, exitRpc }: { main: MainWallet; alias: AliasSign
         </p>
       )}
 
-      {(needsGas || gas.ops.length > 0) && !gas.finished && (
+      {(needsGas || (gas.ops.length > 0 && !gas.finished)) && (
         <>
           <h3>1. SOL for the deposit fee</h3>
           <p>
@@ -127,7 +127,8 @@ function ExitFlow({ main, alias, exitRpc }: { main: MainWallet; alias: AliasSign
           </p>
           <p className="warn">
             This step can itself link your wallet to your private account: both transfers are public, and every nameless exit
-            receives exactly {sol(GAS)}. Privacy score: not measured, since we only track Privacy Cash's USDC deposits. Right
+            receives exactly {sol(GAS)}. Privacy Cash's relayer sees both your wallet and your private account in this step,
+            whatever the wait. Privacy score: not measured, since we only track Privacy Cash's USDC deposits. Right
             away is red: anyone can match the two by timing. A 30 to 90 minute wait makes the match weaker, not safe.
           </p>
           {gas.ops.length === 0 && (
@@ -255,6 +256,12 @@ function Ops({
         <button disabled={plan.busy} onClick={plan.settle}>
           Check what happened
         </button>
+      )}
+      {plan.refused && (
+        <p className="warn">
+          Privacy Cash refused a withdrawal in this plan. The funds stay in Privacy Cash under this plan; this app cannot
+          send them elsewhere yet.
+        </p>
       )}
       {plan.stalled && (
         <>
