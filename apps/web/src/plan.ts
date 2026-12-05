@@ -41,6 +41,14 @@ export type PlanRail = {
   recipient: Connection
 }
 
+export function planStatus(ops: readonly Op[]) {
+  const deposit = ops.find((op) => op.id === DEPOSIT_OP)
+  const stalled = deposit?.state === 'failed' || deposit?.state === 'refused'
+  const unknown = ops.some((op) => op.state === 'unknown')
+  const pending = !stalled && ops.some((op) => op.action.kind === 'withdraw' && (op.state === 'planned' || op.state === 'failed'))
+  return { stalled, unknown, pending, finished: ops.length > 0 && !stalled && !pending && !unknown }
+}
+
 export function usePlan(journalName: string, rail: PlanRail) {
   const [plan, setPlan] = useState<Plan>()
   const [ops, setOps] = useState<Op[]>([])
@@ -67,8 +75,6 @@ export function usePlan(journalName: string, rail: PlanRail) {
 
   const depositOp = ops.find((op) => op.id === DEPOSIT_OP)
   const planId = depositOp?.action.kind === 'deposit' ? depositOp.action.plan : plan?.id
-  const unknown = ops.some((op) => op.state === 'unknown')
-  const pending = ops.some((op) => op.action.kind === 'withdraw' && (op.state === 'planned' || op.state === 'failed'))
 
   async function step(label: string, work: () => Promise<void>) {
     setBusy(true)
@@ -145,20 +151,25 @@ export function usePlan(journalName: string, rail: PlanRail) {
     }
   }
 
+  async function discard() {
+    if (!planStatus(ops).stalled) throw new Error('only a plan whose deposit never went through can be discarded')
+    await journal.current!.clear()
+    session.current = undefined
+    setPlan(undefined)
+  }
+
   return {
+    ...planStatus(ops),
     plan,
     clearPlan: () => setPlan(undefined),
     ops,
     status,
     busy,
-    unknown,
-    pending,
-    finished: ops.length > 0 && !pending && !unknown,
-    // only USDC plans are scored: the server tracks the Privacy Cash USDC vault
     preview: (deposit: bigint, chunksFor: (terms: RailTerms) => Chunk[], scored = true) =>
       step('Preparing', () => preview(deposit, chunksFor, scored)),
     start: () => step('Starting', start),
     resume: () => step('Continuing', withdrawals),
     settle: () => step('Checking', settle),
+    discard: () => step('Starting over', discard),
   }
 }

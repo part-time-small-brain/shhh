@@ -6,15 +6,13 @@ import { useEffect, useState } from 'react'
 import { aliasBalances, sponsorSigner } from './chain.ts'
 import { ALIAS_RPC_URL, EXIT_RPC_URL, ORIGIN, OWNER_RPC_URL } from './config.ts'
 import { parseAmount, usd } from './format.ts'
+import { GAS, gasChunks, gasDeposit, sol } from './gas.ts'
 import { earliestFunder } from './owner.ts'
 import { LEVELS, usePlan } from './plan.ts'
 import { PlanPreview } from './PlanPreview.tsx'
 import { aliasRailOwner, mainRailOwner } from './railOwners.ts'
 import type { MainWallet } from './wallet.ts'
 
-const GAS_DEPOSIT = 30_000_000n
-const GAS = 10_000_000n
-// the SDK refuses a USDC deposit unless its signer holds 0.002 SOL; the rest pays the fee and the deposit's new accounts
 const GAS_NEEDED = 5_000_000n
 const KEYS = `${ORIGIN}/circuit2/transaction2`
 const CHECKLIST = [
@@ -27,8 +25,6 @@ const CHECKLIST = [
 const owner = new Connection(OWNER_RPC_URL, 'confirmed')
 const aliasRpc = new Connection(ALIAS_RPC_URL, 'confirmed')
 const host = (url: string) => new URL(url).host
-const sol = (lamports: bigint) => `${Number(lamports) / 1e9} SOL`
-
 export function Exit({ main, alias }: { main: MainWallet; alias: AliasSigner }) {
   const exitUrl = EXIT_RPC_URL
   if (!exitUrl) return <ExitUnavailable reason="Set VITE_EXIT_RPC_URL to a third RPC provider to exit through Privacy Cash." />
@@ -54,6 +50,7 @@ function ExitFlow({ main, alias, exitRpc }: { main: MainWallet; alias: AliasSign
   const [refusal, setRefusal] = useState<string>()
   const [amount, setAmount] = useState('')
   const [level, setLevel] = useState<PrivacyLevel>('balanced')
+  const [gasLater, setGasLater] = useState(true)
 
   const gas = usePlan('nameless-exit-gas', {
     open: (plan) =>
@@ -124,21 +121,50 @@ function ExitFlow({ main, alias, exitRpc }: { main: MainWallet; alias: AliasSign
         <>
           <h3>1. SOL for the deposit fee</h3>
           <p>
-            Privacy Cash makes the depositor pay its own fee, so your private account needs a little SOL. Your wallet deposits{' '}
-            {sol(GAS_DEPOSIT)} into Privacy Cash and {sol(GAS)} arrives at your private account; the rest stays in Privacy Cash
-            under this plan. Your wallet's SOL deposit is public, and doing it right before an exit lets timing narrow things
-            down in a small crowd.
+            Privacy Cash makes the depositor pay its own fee, so your private account needs a little SOL. Your wallet deposits
+            0.03 to 0.05 SOL into Privacy Cash and {sol(GAS)} arrives at your private account; the rest stays in Privacy Cash
+            under this plan.
           </p>
+          <p className="warn">
+            This step can itself link your wallet to your private account: both transfers are public, and every nameless exit
+            receives exactly {sol(GAS)}. Privacy score: not measured, since we only track Privacy Cash's USDC deposits. Right
+            away is red: anyone can match the two by timing. A 30 to 90 minute wait makes the match weaker, not safe.
+          </p>
+          {gas.ops.length === 0 && (
+            <div className="row">
+              <button className={gasLater ? '' : 'selected'} onClick={() => {
+                  setGasLater(false)
+                  gas.clearPlan()
+                }}>
+                Right away
+              </button>
+              <button className={gasLater ? 'selected' : ''} onClick={() => {
+                  setGasLater(true)
+                  gas.clearPlan()
+                }}>
+                After 30 to 90 minutes, keep this tab open
+              </button>
+            </div>
+          )}
           {gas.ops.length === 0 && !gas.plan && (
-            <button disabled={busy} onClick={() => gas.preview(GAS_DEPOSIT, () => [{ amount: GAS, atMs: 0 }], false)}>
+            <button
+              disabled={busy}
+              onClick={() => {
+                const deposit = gasDeposit()
+                gas.preview(deposit, (terms) => gasChunks(terms, deposit, gasLater), false)
+              }}
+            >
               Preview the SOL fee
             </button>
           )}
           {gas.ops.length === 0 && gas.plan && (
             <>
-              <p>Rail fee: {sol(grossFor(GAS, gas.plan.terms.fee) - GAS)}.</p>
+              <p>
+                Rail fee: {sol(grossFor(GAS, gas.plan.terms.fee) - GAS)}. Arrives{' '}
+                {gas.plan.chunks[0]!.atMs === 0 ? 'right away' : `after ${Math.round(gas.plan.chunks[0]!.atMs / 60_000)} min`}.
+              </p>
               <button disabled={busy} onClick={gas.start}>
-                Deposit {sol(GAS_DEPOSIT)} from your wallet and start
+                Deposit {sol(gas.plan.deposit)} from your wallet and start
               </button>
             </>
           )}
@@ -229,6 +255,14 @@ function Ops({
         <button disabled={plan.busy} onClick={plan.settle}>
           Check what happened
         </button>
+      )}
+      {plan.stalled && (
+        <>
+          <p>The deposit did not go through, so nothing moved.</p>
+          <button disabled={plan.busy} onClick={plan.discard}>
+            Start over
+          </button>
+        </>
       )}
       {!plan.unknown && plan.pending && (
         <>
