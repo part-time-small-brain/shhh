@@ -42,6 +42,10 @@ export function touching(txs: readonly SeenTx[], others: readonly Address[]): Se
   return txs.filter((tx) => [...tx.keys, ...tx.owners].some((key) => others.includes(key)))
 }
 
+export function linkedSignatures(wallet: History, account: History, mainLinks: readonly Address[], aliasLinks: readonly Address[]): string[] {
+  return [...new Set([...touching(wallet.txs, aliasLinks), ...touching(account.txs, mainLinks)].map((tx) => tx.signature))]
+}
+
 export function verdict(wallet: History, account: History, shared: readonly string[]): { level: 'green' | 'yellow' | 'red'; text: string } {
   if (shared.length > 0) {
     return {
@@ -77,7 +81,9 @@ export async function history(rpc: Rpc, owner: Address, since?: number): Promise
     const batch = checked.slice(at, at + BATCH)
     const loaded = await Promise.all(batch.map(({ signature }) => fetchTx(rpc, signature)))
     loaded.forEach((tx, i) => {
-      if (!tx?.meta) unreadable++
+      const message = tx?.transaction.message
+      const tablesUnresolved = message !== undefined && 'addressTableLookups' in message && Boolean(message.addressTableLookups?.length) && !tx?.meta?.loadedAddresses
+      if (!tx?.meta || tablesUnresolved) unreadable++
       else txs.push(read(batch[i]!.signature, owner, tx))
     })
   }

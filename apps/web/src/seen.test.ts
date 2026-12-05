@@ -1,7 +1,7 @@
 import { POOL_PROGRAM, USDC_MINT } from '@nameless/sdk'
 import { type Address, address } from '@solana/kit'
 import { describe, expect, it } from 'vitest'
-import { type History, history, type SeenTx, summarize, touching, verdict } from './seen.ts'
+import { type History, history, linkedSignatures, type SeenTx, summarize, touching, verdict } from './seen.ts'
 
 const PRIVACY_CASH = address('9fhQBbumKEFuXtMBDw8AaQyAjCorLGJQiS3skWZdQyQD')
 const WSOL = address('So11111111111111111111111111111111111111112')
@@ -17,6 +17,7 @@ type Fake = {
   balances?: [Address, Address, string, string][]
   lamports?: [number, number]
   missing?: boolean
+  tablesWithoutAddresses?: boolean
   at?: number
 }
 
@@ -40,8 +41,14 @@ function rpcWith(owner: Address, txs: Fake[], fetched: string[] = []) {
       if (at >= 0 && tx.lamports) [pre[at], post[at]] = tx.lamports
       return send({
         blockTime: BigInt(tx.at ?? 1_700_000_000),
-        transaction: { message: { accountKeys: tx.keys, instructions: [{ programIdIndex: [...tx.keys, ...(tx.loaded ?? [])].indexOf(tx.program) }] } },
-        meta: { loadedAddresses: { writable: tx.loaded ?? [], readonly: [] }, preTokenBalances: balances(0), postTokenBalances: balances(1), preBalances: pre, postBalances: post },
+        transaction: {
+          message: {
+            accountKeys: tx.keys,
+            addressTableLookups: tx.loaded || tx.tablesWithoutAddresses ? [{ accountKey: RELAYER }] : undefined,
+            instructions: [{ programIdIndex: [...tx.keys, ...(tx.loaded ?? [])].indexOf(tx.program) }],
+          },
+        },
+        meta: { loadedAddresses: tx.tablesWithoutAddresses ? undefined : { writable: tx.loaded ?? [], readonly: [] }, preTokenBalances: balances(0), postTokenBalances: balances(1), preBalances: pre, postBalances: post },
       })
     },
   } as never
@@ -82,6 +89,19 @@ describe('what the chain sees', () => {
     expect(bounded).toEqual(plain)
     expect(wallet.txs.map((tx) => tx.signature)).toEqual(['sig0', 'sig1'])
     expect(wallet.complete).toBe(true)
+  })
+
+  it('counts a lookup-table transaction whose loaded accounts the RPC left out as unreadable', async () => {
+    const account = await history(rpcWith(ALIAS, [{ keys: [ALIAS, POOL_PROGRAM], program: POOL_PROGRAM, tablesWithoutAddresses: true }]), ALIAS)
+    expect(account.unreadable).toBe(1)
+    expect(verdict(clean, account, []).level).toBe('yellow')
+  })
+
+  it('lists a transaction in both histories as one link', async () => {
+    const both: Fake = { keys: [MAIN, ALIAS, PRIVACY_CASH], program: PRIVACY_CASH }
+    const wallet = await history(rpcWith(MAIN, [both]), MAIN)
+    const account = await history(rpcWith(ALIAS, [both]), ALIAS)
+    expect(linkedSignatures(wallet, account, [MAIN], [ALIAS])).toEqual(['sig0'])
   })
 
   it('never shows green when a transaction could not be read', async () => {
