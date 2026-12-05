@@ -11,51 +11,15 @@ import { GAS, gasChunks, gasDeposit } from './gas.ts'
 import { PlanList } from './PlanList.tsx'
 import { PlanPreview, planLevel } from './PlanPreview.tsx'
 import { answerWithin, type Checked, checkedFor, exitNeedsGas, offeredRails, refreshEvery, relayerCreatesAccount } from './plans.ts'
+import { EXIT_CHECKLISTS, LEVELS, spacing } from './railCopy.ts'
 import { RailPicker } from './RailPicker.tsx'
 import { aliasRailOwner, mainRailOwner } from './railOwners.ts'
 import { openRail, RAILS } from './rails.ts'
-import { LEVELS, planChunks, spacing, usePlans, walletBalances } from './usePlans.ts'
+import { planChunks, usePlans, walletBalances } from './usePlans.ts'
 import type { MainWallet } from './wallet.ts'
 
 const EXIT_RPC_WAIT_MS = 10_000
 const BALANCE_REFRESH_MS = 30_000
-const SPONSOR = [
-  'Our sponsor sees your private account and your IP, never your wallet, and logs neither (IPs held in memory for rate limits only)',
-]
-const CHECKLISTS: Record<RailId, string[]> = {
-  'privacy-cash': [
-    'Proof made in this browser: yes',
-    "Exit withdrawals use a third RPC host, apart from your wallet's and private account's: yes",
-    'The Privacy Cash relayer sees your IP and both sides: a VPN hides your IP from it, but our region rule applies to where you are, not where a VPN exits',
-    ...SPONSOR,
-  ],
-  cloak: [
-    'Proof made in this browser: yes, with proving files from storage.googleapis.com that the Cloak SDK checks against pinned hashes; Google sees your IP when they load',
-    "Exit withdrawals use a third RPC host, apart from your wallet's and private account's: yes",
-    "Private from the public, not from Cloak: your private account registers this plan's viewing key with Cloak and signs every withdrawal request naming the fresh wallet, so Cloak knows the link. Its relay sees your IP and both sides",
-    "Cloak's crowd is tiny (about $1,400 USDC in the pool on 2026-12-05): timing and amounts narrow you down much more than on Privacy Cash",
-    "Each withdrawal asks Cloak for a screening quote naming your private account and the fresh wallet, so Cloak's screening provider (likely Range, an analytics firm) gets both. The quote goes on-chain with a field we couldn't decode: whether it reveals your private account is unchecked until our first mainnet run",
-    ...SPONSOR,
-  ],
-  nimbus: [
-    "Proof made in this browser: yes, with Nimbus's prover served from this site and its proving keys from assets.api-v2.umbraprivacy.com, all checked against hashes pinned in the Nimbus SDK; Umbra's asset host sees your IP when they load",
-    "Exit withdrawals use a third RPC host, apart from your wallet's and private account's: yes",
-    "Registering is public: your private account's first Nimbus exit registers it with Nimbus, which marks it on-chain as a Nimbus user and ties it to its Nimbus platform wallet for good. One Nimbus account per private account: every Nimbus exit plan shares its balance",
-    "Private from the public, not from Nimbus: its context service gets your private account's Nimbus identity and, with each withdrawal, the fresh wallet's USDC account and amount; its three guardian nodes each get a share of every transaction's viewing key; its screener (CipherOwl and OFAC) checks your private account and the fresh wallet; its relayer sees every withdrawal. So Nimbus knows private account → fresh wallet, and its services see your IP",
-    "Your private account pays its own Nimbus fees and must hold about 0.003 SOL for its first exit (registration, deposit, rent for its platform wallet's USDC account, and a minimum the Nimbus SDK keeps back). That SOL comes from your wallet through Privacy Cash in the SOL step, which can itself link the two",
-    "Nimbus's crowd is small (about 96,000 USDC in its pool on 2026-12-05): timing and amounts narrow you down more than on Privacy Cash",
-    ...SPONSOR,
-  ],
-  magicblock: [
-    "No proof: MagicBlock's API encrypts where the money goes, so this app can't check it, and its enclave (an Intel TDX TEE) decrypts it and schedules the payouts: you trust MagicBlock's API, hardware and operator",
-    "Exit arrivals are checked on a third RPC host, apart from your wallet's and private account's: yes",
-    "Private from the public, not from MagicBlock: this browser asks MagicBlock's API (payments.magicblock.app) to build the transfer, naming your private account, the fresh wallet and the amount, from your IP, so MagicBlock and its enclave operator know private account → fresh wallet. MagicBlock says it screens with Range (an analytics firm) and blocks regions by IP",
-    'Amounts are public: the parts that reach the fresh wallet add up to exactly your exit deposit minus 0.1%, so anyone can match the two by amount. That is why every MagicBlock exit scores red, whatever the level',
-    "MagicBlock's crowd is tiny (about $2,750 in its USDC vault and some 20 deposits a day in early December 2026)",
-    "Your private account pays MagicBlock's setup charge of 0.00453928 SOL plus the fee again on every MagicBlock exit, and needs at least 0.0055 SOL to start one. The SOL step's 0.01 SOL covers one MagicBlock exit, so expect a SOL step from your wallet through Privacy Cash before each, which can itself link the two",
-    ...SPONSOR,
-  ],
-}
 const EXIT_RAILS = offeredRails(NIMBUS_GATEWAY_TOKEN)
 const NEEDS_DESTINATION =
   'Check the destination wallet to continue. A MagicBlock plan already told MagicBlock where to pay: check that same wallet, or its arrivals count as missing and the plan ends as unpaid.'
@@ -331,7 +295,7 @@ function ExitFlow({ main, funder, alias, exitRpc }: Props & { exitRpc: Connectio
               )}
               {exit.draft && (
                 <>
-                  <PlanPreview plan={exit.draft} checklist={CHECKLISTS[exit.draft.rail]} />
+                  <PlanPreview plan={exit.draft} checklist={EXIT_CHECKLISTS[exit.draft.rail]} />
                   <button disabled={busy || !exit.ready || !checkedWallet} onClick={() => exit.start(exit.draft!)}>
                     Deposit {usd(exit.draft.deposit)} from your private account into {RAILS[exit.draft.rail].name} and start
                   </button>

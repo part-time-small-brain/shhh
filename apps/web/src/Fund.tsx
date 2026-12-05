@@ -9,67 +9,13 @@ import { ALIAS_RPC_URL, NIMBUS_GATEWAY_TOKEN, OWNER_RPC_URL } from './config.ts'
 import { errorText, parseAmount, usd } from './format.ts'
 import { PlanList } from './PlanList.tsx'
 import { PlanPreview, planLevel } from './PlanPreview.tsx'
-import { fundingRefusal, offeredRails, usdcAccountSetup } from './plans.ts'
+import { FUND_LEVELS, fundingRefusal, offeredRails, usdcAccountSetup } from './plans.ts'
+import { FUND_CHECKLISTS, FUND_COPY, FUND_NOTES, LEVELS, spacing } from './railCopy.ts'
 import { RailPicker } from './RailPicker.tsx'
 import { mainRailOwner } from './railOwners.ts'
 import { openRail, RAILS } from './rails.ts'
-import { LEVELS, planChunks, spacing, usePlans } from './usePlans.ts'
+import { planChunks, usePlans } from './usePlans.ts'
 import type { MainWallet } from './wallet.ts'
-
-const SPONSOR = [
-  "Our sponsor sees your private account's trades and your IP, never your wallet, and logs neither (IPs held in memory for rate limits only)",
-]
-const CHECKLISTS: Record<RailId, string[]> = {
-  'privacy-cash': [
-    'Proof made in this browser: yes',
-    'Wallet and private account use different RPC hosts: yes',
-    'The Privacy Cash relayer sees your IP and both sides: a VPN hides your IP from it, but our region rule applies to where you are, not where a VPN exits',
-    ...SPONSOR,
-  ],
-  cloak: [
-    'Proof made in this browser: yes, with proving files from storage.googleapis.com that the Cloak SDK checks against pinned hashes; Google sees your IP when they load',
-    'Wallet and private account use different RPC hosts: yes',
-    "Private from the public, not from Cloak: your wallet registers this plan's viewing key with Cloak and signs every withdrawal request naming your private account, so Cloak knows your wallet funds it. Its relay screens each withdrawal and sees your IP and both sides",
-    "Cloak's crowd is tiny (about $1,400 USDC in the pool on 2026-12-05): timing and amounts narrow you down much more than on Privacy Cash",
-    "Each withdrawal asks Cloak for a screening quote naming your wallet and your private account, so Cloak's screening provider (likely Range, an analytics firm) gets both. The quote goes on-chain with a field we couldn't decode: whether it reveals your wallet is unchecked until our first mainnet run",
-    ...SPONSOR,
-  ],
-  nimbus: [
-    "Proof made in this browser: yes, with Nimbus's prover served from this site and its proving keys from assets.api-v2.umbraprivacy.com, all checked against hashes pinned in the Nimbus SDK; Umbra's asset host sees your IP when they load",
-    'Wallet and private account use different RPC hosts: yes',
-    "Private from the public, not from Nimbus: each withdrawal asks Nimbus's context service for its proof data naming your Nimbus account and your private account's USDC account, so Nimbus can link your wallet to it. Its three guardian nodes each get a share of every transaction's viewing key, and its screener (CipherOwl and OFAC) checks your wallet and your private account. Its services see your IP",
-    "Registering publicly ties your wallet to its Nimbus platform wallet, once per wallet. Every Nimbus plan from this wallet shares one Nimbus balance: what one plan leaves behind, a later plan can spend",
-    "Nimbus's crowd is small (about 96,000 USDC in its pool on 2026-12-05): timing and amounts narrow you down more than on Privacy Cash",
-    ...SPONSOR,
-  ],
-  magicblock: [
-    "No proof: MagicBlock's API encrypts where the money goes, so this app can't check it, and its enclave (an Intel TDX TEE) decrypts it and schedules the payouts: you trust MagicBlock's API, hardware and operator",
-    'Wallet and private account use different RPC hosts: yes',
-    "Private from the public, not from MagicBlock: this browser asks MagicBlock's API (payments.magicblock.app) to build the transfer, naming your wallet, your private account and the amount, from your IP. MagicBlock says it screens with Range (an analytics firm) and blocks regions by IP",
-    'Amounts are public: the parts that reach your private account add up to exactly your deposit minus 0.1%, so anyone can match the two by amount. That is why every MagicBlock plan scores red, whatever the level',
-    "MagicBlock's crowd is tiny (about $2,750 in its USDC vault and some 20 deposits a day in early December 2026)",
-    "Your wallet pays MagicBlock's setup charge of 0.00453928 SOL per transfer (its API reports 0.00203928)",
-    ...SPONSOR,
-  ],
-}
-const COPY: Record<RailId, string> = {
-  'privacy-cash':
-    'Your wallet deposits USDC into Privacy Cash. Privacy Cash then pays round amounts that differ from your deposit to your private account: no direct on-chain link; amounts and timing can still narrow it, especially with Fast.',
-  cloak:
-    "Your wallet deposits USDC into Cloak. Cloak's relay then pays round amounts that differ from your deposit to your private account: no direct on-chain link; amounts and timing can still narrow it, and Cloak itself learns the link. Your wallet signs each withdrawal request, so keep the tab open and approve each one when it comes. Fast and Balanced only.",
-  nimbus:
-    "Your wallet registers with Nimbus once, a public transaction tying it to a Nimbus platform wallet, then deposits USDC. Nimbus's relayer then pays round amounts that differ from your deposit to your private account: no direct on-chain link; amounts and timing can still narrow it, and Nimbus itself learns the link. Needs a wallet that signs version 1 transactions.",
-  magicblock:
-    "Your wallet sends USDC through MagicBlock's private payments: MagicBlock's enclave pays your private account in equal round parts at random times from its shared vault. No transaction names both, but amounts are public, the parts add up to your deposit minus 0.1% and the crowd is tiny, so this hides the link from a casual look only. MagicBlock itself learns the link.",
-}
-const CLOAK_LEVELS: PrivacyLevel[] = ['fast', 'balanced']
-
-const NOTES: Record<RailId, string> = {
-  'privacy-cash': 'Fast, Balanced or Max',
-  cloak: 'Fast or Balanced, your wallet signs each withdrawal',
-  nimbus: 'Fast, Balanced or Max, public registration',
-  magicblock: 'Pays out with this tab closed',
-}
 
 const owner = new Connection(OWNER_RPC_URL, 'confirmed')
 const recipient = new Connection(ALIAS_RPC_URL, 'confirmed')
@@ -110,7 +56,7 @@ export function Fund({ main, aliasSigner }: { main: MainWallet; aliasSigner: Ali
   })
   const { draft, busy, ready, idle, status } = funding
   const deposit = parseAmount(amount, 6)
-  const levels = LEVELS.filter((option) => rail !== 'cloak' || CLOAK_LEVELS.includes(option.level))
+  const levels = LEVELS.filter((option) => FUND_LEVELS[rail].includes(option.level))
 
   useEffect(() => {
     let live = true
@@ -151,14 +97,14 @@ export function Fund({ main, aliasSigner }: { main: MainWallet; aliasSigner: Ali
             disabled={busy}
             onPick={(id) => {
               setRail(id)
-              if (id === 'cloak' && !CLOAK_LEVELS.includes(privacyLevel)) setLevel('balanced')
+              if (!FUND_LEVELS[id].includes(privacyLevel)) setLevel('balanced')
               funding.clearDraft()
             }}
-            notes={(id) => NOTES[id]}
+            notes={(id) => FUND_NOTES[id]}
             score={draft && { rail: draft.rail, level: planLevel(draft) }}
           />
           <p>
-            {COPY[rail]} Your deposit itself is public and analytics firms label it as a privacy-pool deposit.
+            {FUND_COPY[rail]} Your deposit itself is public and analytics firms label it as a privacy-pool deposit.
           </p>
           {setup === 'sponsor' && (
             <>
@@ -212,7 +158,7 @@ export function Fund({ main, aliasSigner }: { main: MainWallet; aliasSigner: Ali
           )}
           {draft && (
             <>
-              <PlanPreview plan={draft} checklist={CHECKLISTS[draft.rail]} />
+              <PlanPreview plan={draft} checklist={FUND_CHECKLISTS[draft.rail]} />
               <button disabled={busy || !ready} onClick={() => funding.start(draft)}>
                 Deposit {usd(draft.deposit)} into {RAILS[draft.rail].name} and start
               </button>
