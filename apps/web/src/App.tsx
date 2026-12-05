@@ -112,7 +112,7 @@ export function App() {
       {main && funder && alias && (
         <>
           <Suspense fallback={<section>Loading the privacy rail…</section>}>
-            <Fund main={main} alias={alias.address} />
+            <Fund main={main} aliasSigner={alias} />
           </Suspense>
           <Trade main={main} funder={funder} alias={alias} />
           <Suspense fallback={<section>Loading the privacy rail…</section>}>

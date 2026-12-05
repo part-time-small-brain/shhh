@@ -1,14 +1,15 @@
-import { planFunding, type PrivacyLevel } from '@nameless/core'
+import { type AliasSigner, planFunding, type PrivacyLevel } from '@nameless/core'
 import { openJournal, type RailId } from '@nameless/rails'
-import { ata, USDC_MINT } from '@nameless/sdk'
+import { ata, createAta, lockCloseAuthority, openUser, poolKeys, USDC_MINT, userAccount } from '@nameless/sdk'
 import type { Address } from '@solana/kit'
 import { Connection, PublicKey } from '@solana/web3.js'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { sendSponsored, sponsorSigner } from './chain.ts'
 import { ALIAS_RPC_URL, KEY_BASE_PATH, ORIGIN, OWNER_RPC_URL } from './config.ts'
 import { parseAmount, usd } from './format.ts'
 import { PlanList } from './PlanList.tsx'
 import { PlanPreview } from './PlanPreview.tsx'
-import { fundingRefusal } from './plans.ts'
+import { fundingRefusal, usdcAccountSetup } from './plans.ts'
 import { mainRailOwner } from './railOwners.ts'
 import { RAILS } from './rails.ts'
 import { LEVELS, usePlans } from './usePlans.ts'
@@ -58,7 +59,25 @@ const openSession = async (main: MainWallet, alias: Address, plan: string, rail:
   })
 }
 
-export function Fund({ main, alias }: { main: MainWallet; alias: Address }) {
+const exists = async (account: Address) => Boolean(await recipient.getAccountInfo(new PublicKey(account)))
+
+async function setupFor(rail: RailId, alias: Address) {
+  return usdcAccountSetup(rail, await exists(await ata(alias, USDC_MINT)), await exists(await userAccount(alias)))
+}
+
+async function sponsorUsdcAccount(alias: AliasSigner) {
+  const sponsor = await sponsorSigner()
+  await sendSponsored([
+    await openUser(alias, sponsor),
+    await createAta(sponsor, alias.address, USDC_MINT),
+    lockCloseAuthority(alias, await ata(alias.address, USDC_MINT), (await poolKeys()).pool),
+  ])
+}
+
+export function Fund({ main, aliasSigner }: { main: MainWallet; aliasSigner: AliasSigner }) {
+  const alias = aliasSigner.address
+  const [setup, setSetup] = useState<Awaited<ReturnType<typeof setupFor>>>()
+  const [setupError, setSetupError] = useState<string>()
   const [amount, setAmount] = useState('')
   const [rail, setRail] = useState<RailId>('privacy-cash')
   const [privacyLevel, setLevel] = useState<PrivacyLevel>('balanced')
@@ -72,6 +91,11 @@ export function Fund({ main, alias }: { main: MainWallet; alias: Address }) {
   const { draft, busy, ready, idle, status } = funding
   const deposit = parseAmount(amount, 6)
   const levels = LEVELS.filter((option) => rail !== 'cloak' || CLOAK_LEVELS.includes(option.level))
+
+  useEffect(() => {
+    setSetup(undefined)
+    void setupFor(rail, alias).then(setSetup, (error: unknown) => setSetupError(String(error)))
+  }, [rail, alias])
 
   return (
     <section>
@@ -98,6 +122,29 @@ export function Fund({ main, alias }: { main: MainWallet; alias: Address }) {
           <p>
             {COPY[rail]} Your deposit itself is public and analytics firms label it as a privacy-pool deposit.
           </p>
+          {setup === 'sponsor' && (
+            <p>
+              Cloak needs your private account to have a USDC account already. Our sponsor can create it together with
+              your pool account and lock it so it can never be closed: no SOL from you, and your wallet stays out of it.{' '}
+              <button
+                disabled={busy}
+                onClick={() =>
+                  void sponsorUsdcAccount(aliasSigner)
+                    .then(() => setupFor(rail, alias))
+                    .then(setSetup, (error: unknown) => setSetupError(error instanceof Error ? error.message : String(error)))
+                }
+              >
+                Set up for Cloak
+              </button>
+            </p>
+          )}
+          {setup === 'fund-through-privacy-cash' && (
+            <p className="warn">
+              Your private account already has a pool account but no USDC account: fund it once through Privacy Cash, whose
+              relayer creates it, then Cloak works.
+            </p>
+          )}
+          {setupError && <p className="error">{setupError}</p>}
           <input
             placeholder="USDC to deposit"
             value={amount}

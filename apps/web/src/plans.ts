@@ -54,7 +54,16 @@ export function recordedRail(plan: readonly Op[], ownerHash: string): RailId {
 
 export function fundingRefusal(rail: RailId, aliasHasUsdcAccount: boolean): string | undefined {
   if (CREATES_USDC_ACCOUNT[rail] || aliasHasUsdcAccount) return undefined
-  return "Cloak does not create your private account's USDC account and your wallet must not: fund it once through Privacy Cash first, which does"
+  return "Cloak does not create your private account's USDC account and your wallet must not: set it up below first"
+}
+
+export function usdcAccountSetup(
+  rail: RailId,
+  aliasHasUsdcAccount: boolean,
+  aliasHasPoolAccount: boolean,
+): 'ready' | 'sponsor' | 'fund-through-privacy-cash' {
+  if (CREATES_USDC_ACCOUNT[rail] || aliasHasUsdcAccount) return 'ready'
+  return aliasHasPoolAccount ? 'fund-through-privacy-cash' : 'sponsor'
 }
 
 export function relayerCreatesAccount(picked: RailId, openPlans: readonly (RailId | undefined)[]): boolean {

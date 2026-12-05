@@ -1,6 +1,6 @@
 import type { Op } from '@nameless/rails'
 import { describe, expect, it } from 'vitest'
-import { byPlan, depositShortfall, expectedLeft, fundingRefusal, nextStep, ownerHash, railOf, recordedRail, relayerCreatesAccount } from './plans.ts'
+import { byPlan, depositShortfall, expectedLeft, fundingRefusal, nextStep, ownerHash, railOf, recordedRail, relayerCreatesAccount, usdcAccountSetup } from './plans.ts'
 
 const MINUTE = 60_000
 const T = 1_765_000_000_000
@@ -107,9 +107,18 @@ describe('recordedRail', () => {
   })
 })
 
+describe('usdcAccountSetup', () => {
+  it('lets the sponsor create the account only for a fresh private account on a rail whose relayer does not', () => {
+    expect(usdcAccountSetup('cloak', false, false)).toBe('sponsor')
+    expect(usdcAccountSetup('cloak', false, true)).toBe('fund-through-privacy-cash')
+    expect(usdcAccountSetup('cloak', true, true)).toBe('ready')
+    expect(usdcAccountSetup('privacy-cash', false, false)).toBe('ready')
+  })
+})
+
 describe('fundingRefusal', () => {
   it('refuses Cloak funding until the private account has a USDC account, never Privacy Cash, whose relayer creates it', () => {
-    expect(fundingRefusal('cloak', false)).toContain('fund it once through Privacy Cash first')
+    expect(fundingRefusal('cloak', false)).toContain('set it up below first')
     expect(fundingRefusal('cloak', true)).toBeUndefined()
     expect(fundingRefusal('privacy-cash', false)).toBeUndefined()
   })
