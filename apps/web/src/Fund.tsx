@@ -8,6 +8,7 @@ import { ALIAS_RPC_URL, KEY_BASE_PATH, ORIGIN, OWNER_RPC_URL } from './config.ts
 import { parseAmount, usd } from './format.ts'
 import { PlanList } from './PlanList.tsx'
 import { PlanPreview } from './PlanPreview.tsx'
+import { fundingRefusal } from './plans.ts'
 import { mainRailOwner } from './railOwners.ts'
 import { RAILS } from './rails.ts'
 import { LEVELS, usePlans } from './usePlans.ts'
@@ -28,6 +29,7 @@ const CHECKLISTS: Record<RailId, string[]> = {
     'Wallet and private account use different RPC hosts: yes',
     "Private from the public, not from Cloak: your wallet registers this plan's viewing key with Cloak and signs every withdrawal request naming your private account, so Cloak knows your wallet funds it. Its relay screens each withdrawal and sees your IP and both sides",
     "Cloak's crowd is tiny (about $1,400 USDC in the pool on 2026-12-05): timing and amounts narrow you down much more than on Privacy Cash",
+    "Each withdrawal asks Cloak for a screening quote naming your wallet and your private account, so Cloak's screening provider (likely Range, an analytics firm) gets both. The quote goes on-chain with a field we couldn't decode: whether it reveals your wallet is unchecked until our first mainnet run",
     ...SPONSOR,
   ],
 }
@@ -43,14 +45,9 @@ const owner = new Connection(OWNER_RPC_URL, 'confirmed')
 const recipient = new Connection(ALIAS_RPC_URL, 'confirmed')
 const journal = openJournal('nameless-funding')
 
-async function assertReceivable(alias: Address) {
-  if (!(await recipient.getAccountInfo(new PublicKey(await ata(alias, USDC_MINT))))) {
-    throw new Error("Cloak does not create your private account's USDC account and your wallet must not: fund it once through Privacy Cash first, which does")
-  }
-}
-
 const openSession = async (main: MainWallet, alias: Address, plan: string, rail: RailId) => {
-  if (rail === 'cloak') await assertReceivable(alias)
+  const refused = fundingRefusal(rail, Boolean(await recipient.getAccountInfo(new PublicKey(await ata(alias, USDC_MINT)))))
+  if (refused) throw new Error(refused)
   return RAILS[rail].open(mainRailOwner(main), {
     connections: { owner, recipient },
     keyBasePath: KEY_BASE_PATH,

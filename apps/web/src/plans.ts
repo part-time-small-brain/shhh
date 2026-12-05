@@ -9,6 +9,7 @@ export type Step =
   | { kind: 'finished'; refused: Op[] }
 
 const LAMPORTS_FOR_DEPOSIT: Record<RailId, bigint> = { 'privacy-cash': 2_000_000n, cloak: 4_000_000n }
+const CREATES_USDC_ACCOUNT: Record<RailId, boolean> = { 'privacy-cash': true, cloak: false }
 
 export function byPlan(ops: readonly Op[]): Map<string, Op[]> {
   const plans = new Map<string, Op[]>()
@@ -35,9 +36,29 @@ export function nextStep(plan: readonly Op[], now: number): Step {
   return { kind: 'finished', refused: withdrawals.filter((op) => op.state === 'refused') }
 }
 
+function depositOf(plan: readonly Op[]) {
+  const action = plan.find((op) => op.action.kind === 'deposit')?.action
+  return action?.kind === 'deposit' ? action : undefined
+}
+
 export function railOf(plan: readonly Op[]): RailId | undefined {
-  const deposit = plan.find((op) => op.action.kind === 'deposit')
-  return deposit?.action.kind === 'deposit' ? deposit.action.rail : undefined
+  const deposit = depositOf(plan)
+  return deposit && (deposit.rail ?? 'privacy-cash')
+}
+
+export function recordedRail(plan: readonly Op[], ownerHash: string): RailId {
+  const deposit = depositOf(plan)
+  if (deposit?.ownerHash !== ownerHash) throw new Error('this plan was started from a different wallet: connect that wallet to continue it')
+  return deposit.rail ?? 'privacy-cash'
+}
+
+export function fundingRefusal(rail: RailId, aliasHasUsdcAccount: boolean): string | undefined {
+  if (CREATES_USDC_ACCOUNT[rail] || aliasHasUsdcAccount) return undefined
+  return "Cloak does not create your private account's USDC account and your wallet must not: fund it once through Privacy Cash first, which does"
+}
+
+export function relayerCreatesAccount(picked: RailId, openPlans: readonly (RailId | undefined)[]): boolean {
+  return [picked, ...openPlans].every((rail) => rail === undefined || CREATES_USDC_ACCOUNT[rail])
 }
 
 export function expectedLeft(plan: readonly Op[]): bigint {

@@ -1,6 +1,6 @@
 import type { Op } from '@nameless/rails'
 import { describe, expect, it } from 'vitest'
-import { byPlan, depositShortfall, expectedLeft, nextStep, ownerHash, railOf } from './plans.ts'
+import { byPlan, depositShortfall, expectedLeft, fundingRefusal, nextStep, ownerHash, railOf, recordedRail, relayerCreatesAccount } from './plans.ts'
 
 const MINUTE = 60_000
 const T = 1_765_000_000_000
@@ -85,6 +85,42 @@ describe('railOf', () => {
     expect(railOf([chunk(0, 5, 'planned'), cloakDeposit])).toBe('cloak')
     expect(railOf([deposit('planned'), chunk(0, 5, 'planned')])).toBe('privacy-cash')
     expect(railOf([chunk(0, 5, 'planned')])).toBeUndefined()
+  })
+
+  it('reads a deposit op saved before rails were recorded as Privacy Cash, the only rail then', () => {
+    expect(railOf([deposit('done', { action: { kind: 'deposit', amount: 100n * USDC, plan: 'p', ownerHash: 'h' } })])).toBe('privacy-cash')
+  })
+})
+
+describe('recordedRail', () => {
+  const cloakDeposit = deposit('done', { action: { kind: 'deposit', amount: 100n * USDC, plan: 'p', rail: 'cloak', ownerHash: 'h' } })
+  const unrecorded = deposit('done', { action: { kind: 'deposit', amount: 100n * USDC, plan: 'p', ownerHash: 'h' } })
+
+  it('reopens the rail the deposit recorded, and Privacy Cash for a plan saved before rails were recorded', () => {
+    expect(recordedRail([chunk(0, 5, 'planned'), cloakDeposit], 'h')).toBe('cloak')
+    expect(recordedRail([unrecorded, chunk(0, 5, 'planned')], 'h')).toBe('privacy-cash')
+  })
+
+  it('refuses a plan started from another wallet, or one with no deposit op', () => {
+    expect(() => recordedRail([cloakDeposit], 'other')).toThrow('different wallet')
+    expect(() => recordedRail([chunk(0, 5, 'planned')], 'h')).toThrow('different wallet')
+  })
+})
+
+describe('fundingRefusal', () => {
+  it('refuses Cloak funding until the private account has a USDC account, never Privacy Cash, whose relayer creates it', () => {
+    expect(fundingRefusal('cloak', false)).toContain('fund it once through Privacy Cash first')
+    expect(fundingRefusal('cloak', true)).toBeUndefined()
+    expect(fundingRefusal('privacy-cash', false)).toBeUndefined()
+  })
+})
+
+describe('relayerCreatesAccount', () => {
+  it('lets the relayer create the destination account only for Privacy Cash, and not while any Cloak exit plan is open', () => {
+    expect(relayerCreatesAccount('privacy-cash', [])).toBe(true)
+    expect(relayerCreatesAccount('privacy-cash', ['privacy-cash', undefined])).toBe(true)
+    expect(relayerCreatesAccount('cloak', [])).toBe(false)
+    expect(relayerCreatesAccount('privacy-cash', ['privacy-cash', 'cloak'])).toBe(false)
   })
 })
 

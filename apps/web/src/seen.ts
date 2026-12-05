@@ -1,4 +1,4 @@
-import { discriminator, POOL_PROGRAM, USDC_MINT } from '@nameless/sdk'
+import { ata, discriminator, POOL_PROGRAM, USDC_MINT } from '@nameless/sdk'
 import { type Address, address, type createSolanaRpc, getBase58Encoder, type Signature } from '@solana/kit'
 import { short, sol, usd } from './format.ts'
 
@@ -114,10 +114,17 @@ type Rpc = ReturnType<typeof createSolanaRpc>
 const fetchTx = (rpc: Rpc, signature: Signature) => rpc.getTransaction(signature, { encoding: 'json', maxSupportedTransactionVersion: 1, commitment: 'confirmed' }).send()
 type Loaded = NonNullable<Awaited<ReturnType<typeof fetchTx>>>
 
-export async function history(rpc: Rpc, owner: Address, since?: number): Promise<History> {
-  const listed = await rpc.getSignaturesForAddress(owner, { limit: CAP + 1, commitment: 'confirmed' }).send()
+async function signatures(rpc: Rpc, account: Address, since: number | undefined) {
+  const listed = await rpc.getSignaturesForAddress(account, { limit: CAP + 1, commitment: 'confirmed' }).send()
   const checked = listed.slice(0, CAP)
   const reachesSince = since !== undefined && checked.some((entry) => entry.blockTime !== null && Number(entry.blockTime) * 1000 < since)
+  return { checked, complete: listed.length <= CAP || reachesSince }
+}
+
+export async function history(rpc: Rpc, owner: Address, since?: number): Promise<History> {
+  const lists = await Promise.all([owner, await ata(owner, USDC_MINT)].map((account) => signatures(rpc, account, since)))
+  const merged = new Map(lists.flatMap((list) => list.checked).map((entry) => [entry.signature, entry]))
+  const checked = [...merged.values()].sort((a, b) => Number(b.blockTime ?? 0n) - Number(a.blockTime ?? 0n))
   const txs: SeenTx[] = []
   let unreadable = 0
   for (let at = 0; at < checked.length; at += BATCH) {
@@ -130,7 +137,7 @@ export async function history(rpc: Rpc, owner: Address, since?: number): Promise
       else txs.push(read(batch[i]!.signature, owner, tx))
     })
   }
-  return { txs, complete: listed.length <= CAP || reachesSince, unreadable }
+  return { txs, complete: lists.every((list) => list.complete), unreadable }
 }
 
 function read(signature: string, owner: Address, tx: Loaded): SeenTx {

@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from 'react'
 import { tokenAmount } from './chain.ts'
 import { SERVER_URL } from './config.ts'
 import { sol, usd } from './format.ts'
-import { byPlan, depositShortfall, expectedLeft, nextStep, ownerHash, railOf } from './plans.ts'
+import { byPlan, depositShortfall, expectedLeft, nextStep, ownerHash, railOf, recordedRail } from './plans.ts'
 import { RAILS } from './rails.ts'
 
 const RETRY_MS = 30_000
@@ -104,11 +104,8 @@ export function usePlans(journalReady: Promise<Journal>, rail: PlanRail) {
   async function sessionFor(plan: string) {
     const open = sessions.current.get(plan)
     if (open) return open
-    const depositOp = ops.find((op) => op.id === `${plan}:deposit`)
-    if (depositOp?.action.kind !== 'deposit' || depositOp.action.ownerHash !== (await ownerHash(plan, rail.owner.address))) {
-      throw new Error('this plan was started from a different wallet: connect that wallet to continue it')
-    }
-    const session = Object.assign(await rail.open(plan, depositOp.action.rail), { rail: depositOp.action.rail })
+    const railId = recordedRail(byPlan(ops).get(plan) ?? [], await ownerHash(plan, rail.owner.address))
+    const session = Object.assign(await rail.open(plan, railId), { rail: railId })
     sessions.current.set(plan, session)
     return session
   }

@@ -3,7 +3,7 @@ import { RailError, type RailId, type Signed } from './rail.ts'
 
 type OpState = 'planned' | 'submitting' | 'done' | 'refused' | 'failed' | 'unknown'
 
-type OpAction = { kind: 'deposit'; amount: bigint; plan: string; rail: RailId; ownerHash: string } | { kind: 'withdraw'; amount: bigint }
+type OpAction = { kind: 'deposit'; amount: bigint; plan: string; rail?: RailId; ownerHash: string } | { kind: 'withdraw'; amount: bigint }
 
 interface Claim {
   railBalance: bigint

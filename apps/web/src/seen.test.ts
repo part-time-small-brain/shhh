@@ -1,4 +1,4 @@
-import { discriminator, POOL_PROGRAM, USDC_MINT } from '@nameless/sdk'
+import { ata, discriminator, POOL_PROGRAM, USDC_MINT } from '@nameless/sdk'
 import { type Address, address, getBase58Decoder } from '@solana/kit'
 import { describe, expect, it } from 'vitest'
 import { type History, history, linkedSignatures, type SeenTx, summarize, touching, verdict, walletSince, withLiquidations } from './seen.ts'
@@ -26,13 +26,13 @@ type Fake = {
   at?: number
 }
 
-function rpcWith(owner: Address, txs: Fake[], fetched: string[] = []) {
+function rpcWith(owner: Address, txs: Fake[], fetched: string[] = [], listed: Address[] = []) {
   const send = <T>(value: T) => ({ send: async () => value })
   const entries = txs.map((tx, i) => ({ signature: tx.sig ?? `sig${i}`, blockTime: BigInt(tx.at ?? 1_700_000_000 - i) }))
   return {
     getSignaturesForAddress: (asked: Address, { limit }: { limit: number }) => {
-      expect(asked).toBe(owner)
-      return send(entries.slice(0, limit))
+      listed.push(asked)
+      return send(entries.filter((_, i) => [...txs[i]!.keys, ...(txs[i]!.loaded ?? [])].includes(asked)).slice(0, limit))
     },
     getTransaction: (signature: string) => {
       fetched.push(signature)
@@ -130,12 +130,30 @@ describe('what the chain sees', () => {
     expect(verdict(wallet, later, []).level).toBe('green')
   })
 
-  it("turns yellow on a Cloak deposit and receipt under an hour apart, but not on deposit and receipt through different rails", async () => {
-    const wallet = await history(rpcWith(MAIN, [{ keys: [MAIN, CLOAK], program: CLOAK, lamports: [40_000_000, 0], at: 1_000 }]), MAIN)
-    const viaCloak = await history(rpcWith(ALIAS, [{ keys: [RELAYER, ALIAS, CLOAK], program: CLOAK, lamports: [0, 10_000_000], at: 1_060 }]), ALIAS)
-    const viaPrivacyCash = await history(rpcWith(ALIAS, [{ keys: [RELAYER, ALIAS, PRIVACY_CASH], program: PRIVACY_CASH, lamports: [0, 10_000_000], at: 1_060 }]), ALIAS)
-    expect(verdict(wallet, viaCloak, [])).toMatchObject({ level: 'yellow', text: expect.stringContaining('a Cloak deposit on one side') })
+  it("finds a Cloak receipt that names only the private account's USDC account, turns yellow on the hop, and lists a tx naming both accounts once", async () => {
+    const VAULT_AUTHORITY = address('Vote111111111111111111111111111111111111111')
+    const mainUsdc = await ata(MAIN, USDC_MINT)
+    const aliasUsdc = await ata(ALIAS, USDC_MINT)
+    const deposit: Fake = { keys: [MAIN, mainUsdc, CLOAK], program: CLOAK, balances: [[MAIN, USDC_MINT, '10000000', '0'], [VAULT_AUTHORITY, USDC_MINT, '0', '10000000']], at: 1_000 }
+    const receipt: Fake = { keys: [RELAYER, aliasUsdc, CLOAK], program: CLOAK, balances: [[VAULT_AUTHORITY, USDC_MINT, '10000000', '4550000'], [ALIAS, USDC_MINT, '0', '5000000']], at: 1_060 }
+    const naming: Fake = { keys: [RELAYER, ALIAS, aliasUsdc, POOL_PROGRAM], program: POOL_PROGRAM, at: 1_200 }
+    const listed: Address[] = []
+    const wallet = await history(rpcWith(MAIN, [deposit]), MAIN)
+    const account = await history(rpcWith(ALIAS, [naming, receipt], [], listed), ALIAS)
+    expect(listed).toEqual([ALIAS, aliasUsdc])
+    expect(account.txs.map((tx) => tx.signature)).toEqual(['sig0', 'sig1'])
+    expect(summarize(account.txs[1]!)).toBe('Received $5.00 from Cloak')
+    expect(verdict(wallet, account, [])).toMatchObject({ level: 'yellow', text: expect.stringContaining('a Cloak deposit on one side') })
+    const viaPrivacyCash = await history(rpcWith(ALIAS, [{ ...receipt, keys: [RELAYER, aliasUsdc, PRIVACY_CASH], program: PRIVACY_CASH }]), ALIAS)
     expect(verdict(wallet, viaPrivacyCash, []).level).toBe('green')
+  })
+
+  it("calls the history incomplete when the private account's USDC account has more transactions than the cap", async () => {
+    const aliasUsdc = await ata(ALIAS, USDC_MINT)
+    const many = Array.from({ length: 301 }, (): Fake => ({ keys: [RELAYER, aliasUsdc, CLOAK], program: CLOAK }))
+    const account = await history(rpcWith(ALIAS, many), ALIAS)
+    expect(account.txs).toHaveLength(300)
+    expect(account.complete).toBe(false)
   })
 
   it("reads the wallet back to an hour before the private account began, so a funding deposit just past the cap is not missed", async () => {

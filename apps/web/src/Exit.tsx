@@ -11,6 +11,7 @@ import { GAS, gasChunks, gasDeposit } from './gas.ts'
 import type { Funder } from './owner.ts'
 import { PlanList } from './PlanList.tsx'
 import { PlanPreview } from './PlanPreview.tsx'
+import { relayerCreatesAccount } from './plans.ts'
 import { aliasRailOwner, mainRailOwner } from './railOwners.ts'
 import { RAILS } from './rails.ts'
 import { LEVELS, usePlans, walletBalances } from './usePlans.ts'
@@ -28,10 +29,11 @@ const CHECKLISTS: Record<RailId, string[]> = {
     ...SPONSOR,
   ],
   cloak: [
-    'Proof made in this browser: yes, with proving files from storage.googleapis.com that the Cloak SDK checks against pinned hashes',
+    'Proof made in this browser: yes, with proving files from storage.googleapis.com that the Cloak SDK checks against pinned hashes; Google sees your IP when they load',
     "Exit withdrawals use a third RPC host, apart from your wallet's and private account's: yes",
     "Private from the public, not from Cloak: your private account registers this plan's viewing key with Cloak and signs every withdrawal request naming the fresh wallet, so Cloak knows the link. Its relay sees your IP and both sides",
     "Cloak's crowd is tiny (about $1,400 USDC in the pool on 2026-12-05): timing and amounts narrow you down much more than on Privacy Cash",
+    "Each withdrawal asks Cloak for a screening quote naming your private account and the fresh wallet, so Cloak's screening provider (likely Range, an analytics firm) gets both. The quote goes on-chain with a field we couldn't decode: whether it reveals your private account is unchecked until our first mainnet run",
     ...SPONSOR,
   ],
 }
@@ -114,7 +116,7 @@ function ExitFlow({ main, funder, alias, exitRpc }: Props & { exitRpc: Connectio
     await assertFreshExit(wallet, main, funder, alias.address)
     const accounts = await exitRpc.getMultipleAccountsInfo([new PublicKey(wallet), new PublicKey(await ata(wallet, USDC_MINT))])
     const [walletInfo = null, usdcInfo = null] = accounts.map((info) => info && { owner: address(info.owner.toBase58()), data: info.data })
-    const relayerCreates = rail === 'privacy-cash' && exit.plans.every((plan) => plan.rail !== 'cloak')
+    const relayerCreates = relayerCreatesAccount(rail, exit.plans.map((plan) => plan.rail))
     const refused = usdcAccountRefusal(wallet, { wallet: walletInfo, usdc: usdcInfo }, relayerCreates)
     if (refused) throw new Error(refused)
     setChecked(wallet)
