@@ -7,3 +7,6 @@ target
 .docs
 **/.env*
 programs
+**/*keypair*.json
+**/id.json
+**/*.key

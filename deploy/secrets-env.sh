@@ -4,6 +4,6 @@ for file in /run/secrets/*; do
   [ -f "$file" ] || continue
   name=$(basename "$file")
   value=$(cat "$file")
-  [ -n "$value" ] && export "$name=$value"
+  if [ -n "$value" ]; then export "$name=$value"; fi
 done
 exec "$@"
