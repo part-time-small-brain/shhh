@@ -327,9 +327,14 @@ describe('cloak adapter', () => {
       await opts.signMessage(RELAY_ASK)
       return { signature: 'slow-sig' }
     })
-    vi.useFakeTimers()
-    const result = session.withdrawTo(aliasAddress, 10n * USDC).catch((e) => e)
-    for (let poll = 0; poll < 10; poll++) await vi.advanceTimersByTimeAsync(10_000)
+    vi.useFakeTimers({ toFake: ['setTimeout', 'Date'] })
+    let settled = false
+    const result = session.withdrawTo(aliasAddress, 10n * USDC).catch((e) => e).finally(() => (settled = true))
+    // Signing is real WebCrypto work, so let it finish between fake polls.
+    while (!settled) {
+      await vi.advanceTimersByTimeAsync(10_000)
+      await new Promise((resolve) => setImmediate(resolve))
+    }
     expect(await result).toMatchObject({ outcome: 'unknown', tx: 'slow-sig' })
     expect(sdk.notes).toBe(index)
   })
