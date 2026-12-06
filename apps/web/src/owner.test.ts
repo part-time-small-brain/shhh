@@ -8,10 +8,11 @@ const later = address('9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM')
 
 function fakeRpc(signatures: string[], payers: Record<string, string | null>, failing = false) {
   const rpc = {
-    getSignaturesForAddress: vi.fn(() => ({
+    getSignaturesForAddress: vi.fn((_: string, { limit, before }: { limit: number; before?: string }) => ({
       send: async () => {
         if (failing) throw new Error('rate limited')
-        return signatures.map((signature) => ({ signature }))
+        const from = before ? signatures.indexOf(before) + 1 : 0
+        return signatures.slice(from, from + limit).map((signature) => ({ signature }))
       },
     })),
     getTransaction: vi.fn((signature: string) => ({
@@ -25,8 +26,8 @@ describe('earliestFunder', () => {
   it('returns the fee payer of the oldest transaction it can see, not the newest', async () => {
     const rpc = fakeRpc(['newest', 'oldest'], { newest: later, oldest: funder })
     expect(await earliestFunder(rpc, MAIN)).toBe(funder)
-    expect(rpc.getSignaturesForAddress).toHaveBeenCalledWith(MAIN, { limit: 1000 })
-    expect(rpc.getTransaction).toHaveBeenCalledWith('oldest', { encoding: 'json', maxSupportedTransactionVersion: 1 })
+    expect(rpc.getSignaturesForAddress).toHaveBeenCalledWith(MAIN, { limit: 1000, commitment: 'confirmed' })
+    expect(rpc.getTransaction).toHaveBeenCalledWith('oldest', { encoding: 'json', commitment: 'confirmed', maxSupportedTransactionVersion: 1 })
   })
 
   it('finds no funder when the wallet paid its own oldest transaction or has no history', async () => {
@@ -37,6 +38,13 @@ describe('earliestFunder', () => {
   it('fails instead of guessing when the RPC errors or lost the transaction', async () => {
     await expect(earliestFunder(fakeRpc(['oldest'], { oldest: funder }, true), MAIN)).rejects.toThrow('rate limited')
     await expect(earliestFunder(fakeRpc(['oldest'], { oldest: null }), MAIN)).rejects.toThrow('no transaction oldest')
+  })
+
+  it('pages past 1000 signatures to the real oldest transaction, and refuses to guess from 10000 on', async () => {
+    const many = [...Array.from({ length: 1000 }, (_, i) => `s${i}`), 'oldest']
+    expect(await earliestFunder(fakeRpc(many, { oldest: funder, s999: later }), MAIN)).toBe(funder)
+    const tooMany = Array.from({ length: 10_000 }, (_, i) => `s${i}`)
+    await expect(earliestFunder(fakeRpc(tooMany, {}), MAIN)).rejects.toThrow('too many to find who funded it')
   })
 })
 
@@ -53,7 +61,11 @@ describe('checkConnect', () => {
 
   it('refuses a wallet funded by a listed address, and refuses when the funder cannot be looked up', async () => {
     await expect(checkConnect(fakeRpc(['oldest'], { oldest: listed }), { address: MAIN, accounts: [] })).rejects.toThrow("OFAC's sanctions list")
-    await expect(checkConnect(fakeRpc(['oldest'], { oldest: funder }, true), { address: MAIN, accounts: [] })).rejects.toThrow("can't finish")
+    await expect(checkConnect(fakeRpc(['oldest'], { oldest: funder }, true), { address: MAIN, accounts: [] })).rejects.toThrow("can't finish. Try again.")
+    const limited = { ...fakeRpc([], {}), getSignaturesForAddress: () => ({ send: async () => Promise.reject(new Error('too many requests')) }) }
+    await expect(checkConnect(limited as never, { address: MAIN, accounts: [] })).rejects.toThrow("can't finish. Try again.")
+    const busy = fakeRpc(Array.from({ length: 10_000 }, (_, i) => `s${i}`), {})
+    await expect(checkConnect(busy, { address: MAIN, accounts: [] })).rejects.toThrow(/too many to find who funded it\), so the sanctions check can't finish\.$/)
   })
 
   it('returns the funder for a clean wallet', async () => {

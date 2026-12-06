@@ -17,7 +17,7 @@ import {
   setTransactionMessageLifetimeUsingBlockhash,
   verifySignature,
 } from '@solana/kit'
-import { beforeAll, describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { assertUnlinked, guardSigner, sameProvider, walletLinks } from './guard.ts'
 
 const SYSTEM_PROGRAM = address('11111111111111111111111111111111')
@@ -110,7 +110,7 @@ describe('tx guard', () => {
       other = (await generateKeyPairSigner()).address
     })
 
-    const loading = (account: Address, role: AccountRole = AccountRole.WRITABLE) =>
+    const loading = (account: Address, role: AccountRole = AccountRole.WRITABLE, at = table) =>
       compileTransaction(
         pipe(
           createTransactionMessage({ version: 0 }),
@@ -121,7 +121,7 @@ describe('tx guard', () => {
               { programAddress: SYSTEM_PROGRAM, accounts: [aliasSigns(), { address: account, role }], data: new Uint8Array(12) },
               m,
             ),
-          (m) => compressTransactionMessageUsingAddressLookupTables(m, { [table]: [other, account] }),
+          (m) => compressTransactionMessageUsingAddressLookupTables(m, { [at]: [other, account] }),
         ),
       )
 
@@ -135,6 +135,14 @@ describe('tx guard', () => {
 
     it('rejects a resolved table that does not cover the loaded index', () => {
       expect(() => assertUnlinked(loading(main.address), mainLinks, { [table]: [other] })).toThrow('no index')
+    })
+
+    it('refuses a linked address named as a lookup table before asking any RPC to resolve it', async () => {
+      const resolve = vi.fn(async () => ({}))
+      const tx = loading((await generateKeyPairSigner()).address, AccountRole.WRITABLE, main.address)
+      assertIsTransactionWithinSizeLimit(tx)
+      await expect(guardSigner(alias, mainLinks, resolve).signTransactions([tx])).rejects.toThrow(main.address)
+      expect(resolve).not.toHaveBeenCalled()
     })
 
     it('passes when the resolved table loads only unrelated accounts', async () => {

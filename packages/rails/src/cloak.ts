@@ -17,7 +17,7 @@ import {
   type Utxo,
   UtxoAlreadySpentError,
 } from '@cloak.dev/sdk'
-import { noteKeyMessage, signDeterministic, USDC_MINT as USDC } from '@nameless/core'
+import { cloakRequest, noteKeyMessage, signDeterministic, USDC_MINT as USDC } from '@nameless/core'
 import { getBase58Decoder, type SignatureDictionary, type TransactionPartialSigner } from '@solana/kit'
 import { VersionedMessage, VersionedTransaction } from '@solana/web3.js'
 import { beforeSending, grossTo, messageOf, openChecks, serializer, signGuarded, untilBalance } from './guarded.ts'
@@ -43,7 +43,19 @@ export const cloak: RailAdapter = {
     const seed = new Uint8Array(await crypto.subtle.digest('SHA-256', new Uint8Array(signature)))
     const ownerUtxoKeypair = await deriveUtxoKeypairFromSpendKey(deriveSpendKey(seed).sk_spend)
     const nk = getNkFromUtxoPrivateKey(ownerUtxoKeypair.privateKey)
-    await beforeSending(() => registerViewingKey(CLOAK_PRODUCTION_RELAY_URL, owner.address, nk, (message) => owner.signMessage(message)))
+    const nkHex = Array.from(nk, (byte) => byte.toString(16).padStart(2, '0')).join('')
+    let registered: Promise<void> | undefined
+    const register = () =>
+      (registered ??= beforeSending(() =>
+        registerViewingKey(CLOAK_PRODUCTION_RELAY_URL, owner.address, nk, async (message) => {
+          const asked = cloakRequest(owner.address, message)
+          if (typeof asked !== 'object' || asked.registers !== nkHex) throw new RailError('failed', 'Cloak asked to register a key other than this plan\'s')
+          return owner.signMessage(message)
+        }),
+      ).catch((error: unknown) => {
+        registered = undefined
+        throw error
+      }))
     const recipientRpc = createCloakRpc(connections.recipient.rpcEndpoint)
     const keys = {
       programId: CLOAK_PROGRAM_ID,
@@ -93,13 +105,14 @@ export const cloak: RailAdapter = {
         let latest: Latest | undefined
         let signed: string | undefined
         let refusal: RailError | undefined
-        const ownerRpc = createCloakRpc(connections.owner.rpcEndpoint)
+        const ownerRpc = refusingLinked(createCloakRpc(connections.owner.rpcEndpoint), linked, (error) => (refusal ??= error))
         const signer: TransactionPartialSigner = {
           address: owner.address,
           async signTransactions(transactions) {
             const signatures: SignatureDictionary[] = []
             for (const wired of transactions) {
               try {
+                if (refusal) throw refusal
                 if (signed) throw new RailError('failed', 'the rail asked the owner to sign a second deposit transaction')
                 const transaction = new VersionedTransaction(VersionedMessage.deserialize(new Uint8Array(wired.messageBytes)))
                 if (!latest || transaction.message.recentBlockhash !== latest.blockhash) {
@@ -107,7 +120,7 @@ export const cloak: RailAdapter = {
                 }
                 if (!invokes(transaction, CLOAK_PROGRAM_ID)) throw new RailError('failed', 'the owner only signs the Cloak deposit itself')
                 const { lastValidBlockHeight } = latest
-                const done = await signGuarded(owner, transaction, { connection: connections.owner, linked, tables: RAIL_META.cloak.lookupTables })
+                const done = await signGuarded(owner, transaction, { connection: connections.owner, linked, tables: RAIL_META.cloak })
                 const signature = getBase58Decoder().decode(done.signatures[0]!)
                 await beforeSending(() => onSigned({ signature, lastValidBlockHeight: Number(lastValidBlockHeight) }))
                 signed = signature
@@ -121,6 +134,7 @@ export const cloak: RailAdapter = {
           },
         }
         return serial(async () => {
+          await register()
           const existing = await notes(ownerRpc)
           if (existing.utxos.length || existing.pending) throw new RailError('failed', 'this plan already has rail notes; deposit under a new plan')
           try {
@@ -147,11 +161,15 @@ export const cloak: RailAdapter = {
       async withdrawTo(to, amount) {
         const gross = await grossTo(to, amount, ownerLinks, terms)
         return serial(async () => {
+          await register()
           const { utxos } = await notes(recipientRpc)
           const inputs = utxos.slice(0, 2)
           if (total(inputs) < gross) throw new RailError('failed', 'the two largest rail notes do not cover this withdrawal')
           let requests = 0
           const signMessage = async (message: Uint8Array) => {
+            if (cloakRequest(owner.address, message) !== 'relay') {
+              throw new RailError('failed', 'a Cloak withdrawal only signs its relay request')
+            }
             const signature = await owner.signMessage(message)
             requests++
             return signature
@@ -191,6 +209,26 @@ function outcome(error: unknown, signed: boolean, tx?: string): RailError {
   const refused = riskQuoteRefusalOf(error)
   if (refused) return new RailError(refused.retryable ? 'failed' : 'refused', `the rail refused this: ${message}`)
   return new RailError('failed', message)
+}
+
+// The SDK fetches the relay-named lookup table itself, before our signer sees the transaction.
+function refusingLinked(rpc: CloakRpc, linked: readonly string[], refused: (error: RailError) => void): CloakRpc {
+  return new Proxy(rpc, {
+    get(target, property, receiver) {
+      const method: unknown = Reflect.get(target, property, receiver)
+      if (typeof method !== 'function') return method
+      return (...args: unknown[]) => {
+        const asked = JSON.stringify(args, (_, value: unknown) => (typeof value === 'bigint' ? String(value) : value))
+        const hit = linked.find((account) => asked.includes(account))
+        if (hit) {
+          const error = new RailError('failed', `the rail asked the owner's RPC about linked address ${hit}`)
+          refused(error)
+          throw error
+        }
+        return method.apply(target, args)
+      }
+    },
+  })
 }
 
 function recordingBlockhash(rpc: CloakRpc, record: (latest: Latest) => void): CloakRpc {

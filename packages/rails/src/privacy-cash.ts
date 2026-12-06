@@ -111,7 +111,7 @@ export const privacyCash: RailAdapter = {
         const transactionSigner = async (transaction: VersionedTransaction) => {
           if (!latest || transaction.message.recentBlockhash !== latest.blockhash) throw new RailError('failed', 'the deposit uses a blockhash the adapter did not fetch')
           const { lastValidBlockHeight } = latest
-          const signed = await signGuarded(owner, transaction, { connection: connections.owner, linked, tables: RAIL_META['privacy-cash'].lookupTables })
+          const signed = await signGuarded(owner, transaction, { connection: connections.owner, linked, tables: RAIL_META['privacy-cash'] })
           await beforeSending(() => onSigned({ signature: getBase58Decoder().decode(signed.signatures[0]!), lastValidBlockHeight }))
           return signed
         }

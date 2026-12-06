@@ -54,7 +54,7 @@ export async function deriveAlias(
   return {
     ...guardSigner(alias, await walletLinks(wallet.address), resolve),
     async signMessage(message) {
-      if (!isNoteKeyMessage(origin, alias.address, message) && !isCloakRequest(alias.address, message)) {
+      if (!isNoteKeyMessage(origin, alias.address, message) && !cloakRequest(alias.address, message)) {
         throw new Error("the private account only signs the note-key message of one of its plans, or Cloak's key registration and relay requests for itself")
       }
       return signBytes(alias.keyPair.privateKey, message)
@@ -73,14 +73,13 @@ export function noteKeyMessage(origin: string, owner: Address, plan: string): Ui
   )
 }
 
-function isCloakRequest(owner: Address, message: Uint8Array): boolean {
+export function cloakRequest(owner: Address, message: Uint8Array): { registers: string } | 'relay' | undefined {
   const text = new TextDecoder().decode(message)
-  const exact = new TextEncoder().encode(text)
-  if (!sameBytes(exact, message)) return false
-  return (
-    new RegExp(`^CLOAK_VIEWING_KEY_REGISTER\n${owner}\n${UUID}\n[0-9a-f]{64}$`).test(text) ||
-    new RegExp(`^CLOAK_RELAY_REQUEST_AUTH_V1\n/transact\n${CLOAK_PROGRAM}\n${UUID}\n\\d{10}\n[0-9a-f]{64}$`).test(text)
-  )
+  if (!sameBytes(new TextEncoder().encode(text), message)) return undefined
+  const registers = new RegExp(`^CLOAK_VIEWING_KEY_REGISTER\n${owner}\n${UUID}\n([0-9a-f]{64})$`).exec(text)?.[1]
+  if (registers) return { registers }
+  if (new RegExp(`^CLOAK_RELAY_REQUEST_AUTH_V1\n/transact\n${CLOAK_PROGRAM}\n${UUID}\n\\d{10}\n[0-9a-f]{64}$`).test(text)) return 'relay'
+  return undefined
 }
 
 function isNoteKeyMessage(origin: string, owner: Address, message: Uint8Array): boolean {

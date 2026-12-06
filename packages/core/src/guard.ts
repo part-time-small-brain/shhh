@@ -58,6 +58,8 @@ export function guardSigner(
       for (const copy of copies) {
         const message = getCompiledTransactionMessageDecoder().decode(copy.messageBytes)
         const tables = message.version === 0 ? (message.addressTableLookups ?? []).map((lookup) => lookup.lookupTableAddress) : []
+        const linkedTable = tables.find((table) => linked.includes(table))
+        if (linkedTable) throw new Error(`transaction touches linked address ${linkedTable}`)
         assertUnlinked(copy, linked, tables.length ? await resolve(tables) : {})
       }
       return signer.signTransactions(copies, config)
