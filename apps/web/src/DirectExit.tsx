@@ -4,7 +4,10 @@ import { useState } from 'react'
 import { aliasRpc, assertFreshExit, exitUsdcAccount } from './chain.ts'
 import { parseAmount } from './format.ts'
 import { earliestFunder } from './owner.ts'
+import { answerWithin } from './plans.ts'
 import type { MainWallet } from './wallet.ts'
+
+const LOOKUP_WAIT_MS = 10_000
 
 type Props = {
   main: MainWallet
@@ -23,8 +26,13 @@ export function DirectExit({ main, funder, alias, phoenix, free, blocked, act }:
 
   async function exit(): Promise<Instruction[]> {
     const wallet = address(destination.trim())
-    const paidBy = await Promise.all([earliestFunder(aliasRpc, wallet), ata(wallet, USDC_MINT).then((account) => earliestFunder(aliasRpc, account))])
-    await assertFreshExit(wallet, main, funder, alias.address, paidBy)
+    await assertFreshExit(wallet, main, funder, alias.address, () =>
+      answerWithin(
+        Promise.all([earliestFunder(aliasRpc, wallet), ata(wallet, USDC_MINT).then((account) => earliestFunder(aliasRpc, account))]),
+        LOOKUP_WAIT_MS,
+        "your private account's RPC",
+      ),
+    )
     return [await withdraw(alias, await poolKeys(), phoenix, await exitUsdcAccount(wallet), usdc!)]
   }
 

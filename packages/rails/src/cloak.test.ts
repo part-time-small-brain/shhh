@@ -86,6 +86,7 @@ const CLOAK_PROGRAM = new PublicKey('zh1eLd6rSphLejbFfJEneUwzHRfMKxgzrgkfwA6qRkW
 const CLOAK_TABLE = new PublicKey('329p1x7iBASenvrerfEcBML4irzJph7dCbCR6yRemAxz')
 const SUPPLEMENTAL_TABLE = new PublicKey('DJMC2S5QoQU7aXMYpFcAtTbw1i2aCKjAdhAhzJdm9b7A')
 const RELAY = new PublicKey('5nNamRwUKNUCK272DkjaMWtghCBLwFSaGiLU5oCdwYJr')
+const RELAY_ASK = new TextEncoder().encode(`CLOAK_RELAY_REQUEST_AUTH_V1\n/transact\n${CLOAK_PROGRAM.toBase58()}\n00000000-0000-4000-8000-000000000000\n1\n${'00'.repeat(32)}`)
 const USDC = 1_000_000n
 const ORIGIN = 'https://nameless.trade'
 const key = () => Keypair.generate().publicKey
@@ -160,7 +161,7 @@ describe('cloak adapter', () => {
     sdk.transact.mockReset()
     sdk.partialWithdraw.mockReset()
     sdk.partialWithdraw.mockImplementation(async (inputs: { amount: bigint }[], _to: string, gross: bigint, opts: { signMessage: (m: Uint8Array) => Promise<Uint8Array> }) => {
-      await opts.signMessage(new TextEncoder().encode('CLOAK_RELAY_REQUEST_AUTH_V1\n/transact'))
+      await opts.signMessage(RELAY_ASK)
       sdk.relayed.push(gross)
       const spent = inputs.reduce((sum, note) => sum + note.amount, 0n)
       sdk.notes = [...sdk.notes.filter((note) => !inputs.some((input) => input.amount === note)), spent - gross].filter((note) => note > 0n)
@@ -196,6 +197,15 @@ describe('cloak adapter', () => {
     await session.withdrawTo(aliasAddress, 10n * USDC)
     await session.withdrawTo(aliasAddress, 10n * USDC)
     expect(sdk.registered).toHaveLength(1)
+  })
+
+  it('signs only relay requests while withdrawing, so the SDK cannot slip a key registration in', async () => {
+    sdk.partialWithdraw.mockImplementationOnce(async (_inputs: unknown, _to: string, _gross: bigint, opts: { signMessage: (m: Uint8Array) => Promise<Uint8Array> }) => {
+      await opts.signMessage(new TextEncoder().encode(`CLOAK_VIEWING_KEY_REGISTER\n${mainKey.address}\n00000000-0000-4000-8000-000000000000\n${'ab'.repeat(32)}`))
+      return { signature: 'sig' }
+    })
+    await expect((await open()).withdrawTo(aliasAddress, 10n * USDC)).rejects.toMatchObject({ outcome: 'failed', message: expect.stringContaining('only signs its relay request') })
+    expect(relayRequests()).toHaveLength(0)
   })
 
   it("refuses to sign a key registration that names any key but this plan's, and sends nothing", async () => {
@@ -243,7 +253,7 @@ describe('cloak adapter', () => {
 
   it('prompts the owner twice at most on stale roots and reports the final stale-root error as unknown, since the SDK can overwrite an unresolved first request', async () => {
     sdk.partialWithdraw.mockImplementationOnce(async (_inputs, _to, _gross, opts) => {
-      for (let attempt = 0; attempt <= opts.maxRootRetries; attempt++) await opts.signMessage(new TextEncoder().encode('CLOAK_RELAY_REQUEST_AUTH_V1\n/transact'))
+      for (let attempt = 0; attempt <= opts.maxRootRetries; attempt++) await opts.signMessage(RELAY_ASK)
       throw new Error(`Transaction failed after ${opts.maxRootRetries + 1} retries: Relay error: {"error":"RootNotFound"}`)
     })
     expect(await (await open()).withdrawTo(aliasAddress, 10n * USDC).catch((e) => e)).toMatchObject({ outcome: 'unknown' })
@@ -289,7 +299,7 @@ describe('cloak adapter', () => {
     const session = await open()
     const index = sdk.notes
     sdk.partialWithdraw.mockImplementationOnce(async (_inputs, _to, _gross, opts) => {
-      await opts.signMessage(new Uint8Array([1]))
+      await opts.signMessage(RELAY_ASK)
       return { signature: 'slow-sig' }
     })
     vi.useFakeTimers()
@@ -302,7 +312,7 @@ describe('cloak adapter', () => {
   describe('withdrawal outcomes', () => {
     const fails = (error: unknown, signs: number) =>
       sdk.partialWithdraw.mockImplementationOnce(async (_inputs, _to, _gross, opts) => {
-        for (let i = 0; i < signs; i++) await opts.signMessage(new Uint8Array([1]))
+        for (let i = 0; i < signs; i++) await opts.signMessage(RELAY_ASK)
         throw error
       })
     const tooSlow =
@@ -341,7 +351,7 @@ describe('cloak adapter', () => {
     let most = 0
     sdk.partialWithdraw.mockImplementation(async (_inputs, _to, gross, opts) => {
       most = Math.max(most, ++inFlight)
-      await opts.signMessage(new Uint8Array([1]))
+      await opts.signMessage(RELAY_ASK)
       await new Promise((resolve) => setTimeout(resolve, 5))
       sdk.notes = [sdk.notes[0]! - gross]
       inFlight--

@@ -68,9 +68,16 @@ describe('assertFreshExit and sponsorSigner', () => {
     sponsorAnswers(200, { feePayer: null })
     const FUNDER = address('So11111111111111111111111111111111111111112')
     for (const payer of [MAIN, FUNDER, ALIAS]) {
-      await expect(assertFreshExit(FRESH, main, FUNDER, ALIAS, [undefined, payer])).rejects.toThrow('paid for by an account linked to you')
+      await expect(assertFreshExit(FRESH, main, FUNDER, ALIAS, async () => [undefined, payer])).rejects.toThrow('paid for by an account the exit refuses')
     }
-    await expect(assertFreshExit(FRESH, main, FUNDER, ALIAS, [SPONSOR, undefined])).resolves.toBeUndefined()
+    await expect(assertFreshExit(FRESH, main, FUNDER, ALIAS, async () => [SPONSOR, undefined])).resolves.toBeUndefined()
+  })
+
+  it('never looks up who paid for a destination it refuses outright, so no RPC learns the main wallet from an exit check', async () => {
+    sponsorAnswers(200, { feePayer: null })
+    const paidBy = vi.fn(async () => [])
+    await expect(assertFreshExit(MAIN, main, undefined, ALIAS, paidBy)).rejects.toThrow('main wallet')
+    expect(paidBy).not.toHaveBeenCalled()
   })
 
   it('gives up on a server that never answers instead of leaving the check hanging', async () => {
@@ -117,7 +124,9 @@ describe('lookupTables', () => {
   })
 
   it("allows exactly the listed rail tables and Cloak's relay authority", () => {
-    expect(new Set(Object.values(RAIL_META).flatMap((rail) => rail.lookupTables))).toEqual(new Set(['HEN49U2ySJ85Vc78qprSW9y6mFDhs1NczRxyppNHjofe', '54M1BrqVSg1UGTmhH44gQPsPVyuMpmcVBkaY2wYNSVZB']))
+    expect(new Set(Object.values(RAIL_META).flatMap((rail) => rail.lookupTables))).toEqual(
+      new Set(['HEN49U2ySJ85Vc78qprSW9y6mFDhs1NczRxyppNHjofe', '329p1x7iBASenvrerfEcBML4irzJph7dCbCR6yRemAxz', 'DJMC2S5QoQU7aXMYpFcAtTbw1i2aCKjAdhAhzJdm9b7A', '54M1BrqVSg1UGTmhH44gQPsPVyuMpmcVBkaY2wYNSVZB']),
+    )
     expect(Object.values(RAIL_META).flatMap((rail) => (rail.lookupTableAuthority ? [rail.lookupTableAuthority] : []))).toEqual([RELAY])
   })
 

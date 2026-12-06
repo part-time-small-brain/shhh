@@ -145,15 +145,15 @@ export async function assertFreshExit(
   main: MainWallet,
   funder: Address | undefined,
   alias: Address,
-  paidBy: readonly (Address | undefined)[] = [],
+  paidBy: () => Promise<readonly (Address | undefined)[]> = async () => [],
 ): Promise<void> {
   await runningSponsor()
   const links = { main: main.address, alias, mainFunder: funder, seen: [...main.accounts, ...sponsorsRead] }
   const refusal = await exitRefusal(wallet, links)
   if (refusal) throw new Error(`refused: ${refusal}. Exit to a fresh wallet that never touched your main wallet.`)
-  for (const payer of paidBy) {
+  for (const payer of await paidBy()) {
     const linked = payer && (await exitRefusal(payer, links))
-    if (linked) throw new Error(`refused: that wallet or its USDC account was paid for by an account linked to you (${linked}). Fund a fresh wallet some other way.`)
+    if (linked) throw new Error(`refused: that wallet or its USDC account was paid for by an account the exit refuses (${linked}). Fund a fresh wallet some other way.`)
   }
 }
 

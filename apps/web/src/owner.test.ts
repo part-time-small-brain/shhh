@@ -8,10 +8,11 @@ const later = address('9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM')
 
 function fakeRpc(signatures: string[], payers: Record<string, string | null>, failing = false) {
   const rpc = {
-    getSignaturesForAddress: vi.fn(() => ({
+    getSignaturesForAddress: vi.fn((_: string, { limit, before }: { limit: number; before?: string }) => ({
       send: async () => {
         if (failing) throw new Error('rate limited')
-        return signatures.map((signature) => ({ signature }))
+        const from = before ? signatures.indexOf(before) + 1 : 0
+        return signatures.slice(from, from + limit).map((signature) => ({ signature }))
       },
     })),
     getTransaction: vi.fn((signature: string) => ({
@@ -37,6 +38,13 @@ describe('earliestFunder', () => {
   it('fails instead of guessing when the RPC errors or lost the transaction', async () => {
     await expect(earliestFunder(fakeRpc(['oldest'], { oldest: funder }, true), MAIN)).rejects.toThrow('rate limited')
     await expect(earliestFunder(fakeRpc(['oldest'], { oldest: null }), MAIN)).rejects.toThrow('no transaction oldest')
+  })
+
+  it('pages past 1000 signatures to the real oldest transaction, and refuses to guess past 10000', async () => {
+    const many = [...Array.from({ length: 1000 }, (_, i) => `s${i}`), 'oldest']
+    expect(await earliestFunder(fakeRpc(many, { oldest: funder, s999: later }), MAIN)).toBe(funder)
+    const tooMany = Array.from({ length: 10_000 }, (_, i) => `s${i}`)
+    await expect(earliestFunder(fakeRpc(tooMany, {}), MAIN)).rejects.toThrow('too many to find who funded it')
   })
 })
 

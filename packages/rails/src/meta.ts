@@ -13,7 +13,7 @@ export const RAIL_META: Record<RailId, { name: string; programs: readonly [Addre
   cloak: {
     name: 'Cloak',
     programs: [address('zh1eLd6rSphLejbFfJEneUwzHRfMKxgzrgkfwA6qRkW')],
-    lookupTables: [],
+    lookupTables: [address('329p1x7iBASenvrerfEcBML4irzJph7dCbCR6yRemAxz'), address('DJMC2S5QoQU7aXMYpFcAtTbw1i2aCKjAdhAhzJdm9b7A')],
     // Cloak's relay owns its lookup tables and moves to a new supplemental one as each fills up
     lookupTableAuthority: address('5nNamRwUKNUCK272DkjaMWtghCBLwFSaGiLU5oCdwYJr'),
   },

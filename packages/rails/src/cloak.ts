@@ -165,6 +165,9 @@ export const cloak: RailAdapter = {
           if (total(inputs) < gross) throw new RailError('failed', 'the two largest rail notes do not cover this withdrawal')
           let requests = 0
           const signMessage = async (message: Uint8Array) => {
+            if (!new TextDecoder().decode(message).startsWith('CLOAK_RELAY_REQUEST_AUTH_V1\n/transact\n')) {
+              throw new RailError('failed', 'a Cloak withdrawal only signs its relay request')
+            }
             const signature = await owner.signMessage(message)
             requests++
             return signature

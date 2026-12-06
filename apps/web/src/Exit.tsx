@@ -89,12 +89,13 @@ function ExitFlow({ main, funder, alias, exitRpc }: Props & { exitRpc: Connectio
     setRefusal(undefined)
     const wallet = address(destination.trim())
     const exitKitRpc = createSolanaRpc(exitRpc.rpcEndpoint)
-    const paidBy = await answerWithin(
-      Promise.all([earliestFunder(exitKitRpc, wallet), ata(wallet, USDC_MINT).then((account) => earliestFunder(exitKitRpc, account))]),
-      EXIT_RPC_WAIT_MS,
-      'the exit RPC',
+    await assertFreshExit(wallet, main, funder, alias.address, () =>
+      answerWithin(
+        Promise.all([earliestFunder(exitKitRpc, wallet), ata(wallet, USDC_MINT).then((account) => earliestFunder(exitKitRpc, account))]),
+        EXIT_RPC_WAIT_MS,
+        'the exit RPC',
+      ),
     )
-    await assertFreshExit(wallet, main, funder, alias.address, paidBy)
     const accounts = await answerWithin(
       exitRpc.getMultipleAccountsInfo([new PublicKey(wallet), new PublicKey(await ata(wallet, USDC_MINT))]),
       EXIT_RPC_WAIT_MS,
