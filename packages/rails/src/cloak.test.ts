@@ -14,7 +14,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { cloak } from './cloak.ts'
 import { RailError, type RailOwner, type Signed } from './rail.ts'
 
-type Rpc = { endpoint: string; getLatestBlockhash: () => { send: () => Promise<{ value: { blockhash: string; lastValidBlockHeight: bigint } }> } }
+type Rpc = { endpoint: string; getAccountInfo: (account: string) => { send: () => Promise<unknown> }; getLatestBlockhash: () => { send: () => Promise<{ value: { blockhash: string; lastValidBlockHeight: bigint } }> } }
 type Signer = { address: string; signTransactions: (txs: { messageBytes: Uint8Array; signatures: object }[]) => Promise<Record<string, Uint8Array>[]> }
 
 const sdk = vi.hoisted(() => {
@@ -42,7 +42,8 @@ const sdk = vi.hoisted(() => {
     pending: 0,
     seeds: [] as Uint8Array[],
     registered: [] as { relay: string; owner: string; nk: Uint8Array }[],
-    registerAsk: undefined as string | undefined,
+    registerMessage: undefined as ((owner: string, nk: string) => string) | undefined,
+    asked: [] as string[],
     scans: [] as string[],
     relayed: [] as bigint[],
     transact: vi.fn(),
@@ -58,6 +59,10 @@ vi.mock('@cloak.dev/sdk', () => ({
   riskQuoteRefusalOf: (error: unknown) => (error instanceof sdk.RiskQuoteRefusedError ? error : undefined),
   createCloakRpc: (endpoint: string) => ({
     endpoint,
+    getAccountInfo: (account: string) => {
+      sdk.asked.push(account)
+      return { send: async () => ({ value: null }) }
+    },
     getLatestBlockhash: () => ({ send: async () => ({ value: { blockhash: BLOCKHASH.blockhash, lastValidBlockHeight: BigInt(BLOCKHASH.lastValidBlockHeight) } }) }),
   }),
   deriveSpendKey: (seed: Uint8Array) => {
@@ -67,8 +72,8 @@ vi.mock('@cloak.dev/sdk', () => ({
   deriveUtxoKeypairFromSpendKey: async (sk: Uint8Array) => ({ privateKey: BigInt(`0x${Buffer.from(sk).toString('hex')}`), publicKey: 1n }),
   getNkFromUtxoPrivateKey: (privateKey: bigint) => Buffer.from(privateKey.toString(16).padStart(64, '0'), 'hex'),
   registerViewingKey: async (relay: string, owner: string, nk: Uint8Array, signMessage: (m: Uint8Array) => Promise<Uint8Array>) => {
-    const asked = sdk.registerAsk ?? Buffer.from(nk).toString('hex')
-    await signMessage(new TextEncoder().encode(`CLOAK_VIEWING_KEY_REGISTER\n${owner}\n00000000-0000-4000-8000-000000000000\n${asked}`))
+    const text = sdk.registerMessage?.(owner, Buffer.from(nk).toString('hex')) ?? `CLOAK_VIEWING_KEY_REGISTER\n${owner}\n00000000-0000-4000-8000-000000000000\n${Buffer.from(nk).toString('hex')}`
+    await signMessage(new TextEncoder().encode(text))
     sdk.registered.push({ relay, owner, nk })
   },
   readPoolFeeConfig: async () => ({ fixedFee: sdk.fixedFee, variableNumerator: 3n, variableDenominator: 1000n }),
@@ -86,7 +91,7 @@ const CLOAK_PROGRAM = new PublicKey('zh1eLd6rSphLejbFfJEneUwzHRfMKxgzrgkfwA6qRkW
 const CLOAK_TABLE = new PublicKey('329p1x7iBASenvrerfEcBML4irzJph7dCbCR6yRemAxz')
 const SUPPLEMENTAL_TABLE = new PublicKey('DJMC2S5QoQU7aXMYpFcAtTbw1i2aCKjAdhAhzJdm9b7A')
 const RELAY = new PublicKey('5nNamRwUKNUCK272DkjaMWtghCBLwFSaGiLU5oCdwYJr')
-const RELAY_ASK = new TextEncoder().encode(`CLOAK_RELAY_REQUEST_AUTH_V1\n/transact\n${CLOAK_PROGRAM.toBase58()}\n00000000-0000-4000-8000-000000000000\n1\n${'00'.repeat(32)}`)
+const RELAY_ASK = new TextEncoder().encode(`CLOAK_RELAY_REQUEST_AUTH_V1\n/transact\n${CLOAK_PROGRAM.toBase58()}\n00000000-0000-4000-8000-000000000000\n1700000000\n${'00'.repeat(32)}`)
 const USDC = 1_000_000n
 const ORIGIN = 'https://nameless.trade'
 const key = () => Keypair.generate().publicKey
@@ -155,7 +160,8 @@ describe('cloak adapter', () => {
     sdk.pending = 0
     sdk.seeds = []
     sdk.registered = []
-    sdk.registerAsk = undefined
+    sdk.registerMessage = undefined
+    sdk.asked = []
     sdk.scans = []
     sdk.relayed = []
     sdk.transact.mockReset()
@@ -208,11 +214,24 @@ describe('cloak adapter', () => {
     expect(messages.map((m) => new TextDecoder().decode(m)).filter((m) => m.includes('ab'.repeat(32)))).toEqual([])
   })
 
-  it("refuses to sign a key registration that names any key but this plan's, and sends nothing", async () => {
-    sdk.registerAsk = 'ab'.repeat(32)
+  it.each([
+    ['another key', (owner: string) => `CLOAK_VIEWING_KEY_REGISTER\n${owner}\n00000000-0000-4000-8000-000000000000\n${'ab'.repeat(32)}`],
+    ['another owner', (_: string, nk: string) => `CLOAK_VIEWING_KEY_REGISTER\n${aliasAddress}\n00000000-0000-4000-8000-000000000000\n${nk}`],
+    ['a nonce that is not a v4 UUID', (owner: string, nk: string) => `CLOAK_VIEWING_KEY_REGISTER\n${owner}\n00000000-0000-1000-8000-000000000000\n${nk}`],
+    ['an extra line', (owner: string, nk: string) => `CLOAK_VIEWING_KEY_REGISTER\n${owner}\n00000000-0000-4000-8000-000000000000\n${nk}\nmore`],
+    ['a leading line', (owner: string, nk: string) => `OTHER\nCLOAK_VIEWING_KEY_REGISTER\n${owner}\n00000000-0000-4000-8000-000000000000\n${nk}`],
+  ])("refuses to sign a key registration with %s, and sends nothing", async (_, registerMessage) => {
+    sdk.registerMessage = registerMessage
     await expect((await open()).withdrawTo(aliasAddress, 10n * USDC)).rejects.toMatchObject({ outcome: 'failed', message: expect.stringContaining("other than this plan's") })
     expect(sdk.registered).toHaveLength(0)
+    expect(messages).toHaveLength(2)
     expect(sdk.partialWithdraw).not.toHaveBeenCalled()
+  })
+
+  it('signs a registration whose relay nonce is in upper case, as the SDK accepts it', async () => {
+    sdk.registerMessage = (owner, nk) => `CLOAK_VIEWING_KEY_REGISTER\n${owner}\nABCDEF00-0000-4000-B000-000000000000\n${nk}`
+    await (await open()).withdrawTo(aliasAddress, 10n * USDC)
+    expect(sdk.registered).toHaveLength(1)
   })
 
   it.each([
@@ -380,6 +399,7 @@ describe('cloak adapter', () => {
         let signature = ''
         for (let i = 0; i < times; i++) {
           const tx = build(value.blockhash)
+          for (const { accountKey } of tx.message.addressTableLookups) await opts.connection.getAccountInfo(accountKey.toBase58()).send()
           const [signatures] = await opts.signer.signTransactions([{ messageBytes: tx.message.serialize(), signatures: {} }])
           signature = getBase58Decoder().decode(signatures![opts.signer.address]!)
           sdk.relayed.push(params.externalAmount)
@@ -459,6 +479,7 @@ describe('cloak adapter', () => {
       authorities[alias.toBase58()] = RELAY
       sdkDeposits((blockhash) => depositTx(tables[alias.toBase58()]![1]!, alias, blockhash))
       await refusedUnsigned((await open()).deposit(10n * USDC, onSigned), alias.toBase58())
+      expect(sdk.asked).not.toContain(alias.toBase58())
       expect(ownerRpc.getAddressLookupTable).not.toHaveBeenCalledWith(alias)
     })
 

@@ -61,9 +61,9 @@ describe('checkConnect', () => {
 
   it('refuses a wallet funded by a listed address, and refuses when the funder cannot be looked up', async () => {
     await expect(checkConnect(fakeRpc(['oldest'], { oldest: listed }), { address: MAIN, accounts: [] })).rejects.toThrow("OFAC's sanctions list")
-    await expect(checkConnect(fakeRpc(['oldest'], { oldest: funder }, true), { address: MAIN, accounts: [] })).rejects.toThrow("can't finish")
+    await expect(checkConnect(fakeRpc(['oldest'], { oldest: funder }, true), { address: MAIN, accounts: [] })).rejects.toThrow("can't finish. Try again.")
     const busy = fakeRpc(Array.from({ length: 10_000 }, (_, i) => `s${i}`), {})
-    await expect(checkConnect(busy, { address: MAIN, accounts: [] })).rejects.toThrow('too many to find who funded it')
+    await expect(checkConnect(busy, { address: MAIN, accounts: [] })).rejects.toThrow(/too many to find who funded it\), so the sanctions check can't finish\.$/)
   })
 
   it('returns the funder for a clean wallet', async () => {

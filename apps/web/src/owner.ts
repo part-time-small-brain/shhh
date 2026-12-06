@@ -33,7 +33,8 @@ export async function checkConnect(
   const own = sanctionsRefusal([wallet.address, ...wallet.accounts])
   if (own) throw new Error(`${own}, so nameless will not continue.`)
   const funder = await earliestFunder(rpc, wallet.address).catch((error: unknown) => {
-    throw new Error(`Couldn't look up who funded your wallet (${error instanceof Error ? error.message : String(error)}), so the sanctions check can't finish.`)
+    const reason = error instanceof Error ? error.message : String(error)
+    throw new Error(`Couldn't look up who funded your wallet (${reason}), so the sanctions check can't finish.${reason.includes('too many') ? '' : ' Try again.'}`)
   })
   const refusal = sanctionsRefusal([funder])
   if (refusal) throw new Error(`${refusal}, so nameless will not continue.`)

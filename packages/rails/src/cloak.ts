@@ -17,7 +17,7 @@ import {
   type Utxo,
   UtxoAlreadySpentError,
 } from '@cloak.dev/sdk'
-import { noteKeyMessage, signDeterministic, USDC_MINT as USDC } from '@nameless/core'
+import { cloakRequest, noteKeyMessage, signDeterministic, USDC_MINT as USDC } from '@nameless/core'
 import { getBase58Decoder, type SignatureDictionary, type TransactionPartialSigner } from '@solana/kit'
 import { VersionedMessage, VersionedTransaction } from '@solana/web3.js'
 import { beforeSending, grossTo, messageOf, openChecks, serializer, signGuarded, untilBalance } from './guarded.ts'
@@ -44,12 +44,12 @@ export const cloak: RailAdapter = {
     const ownerUtxoKeypair = await deriveUtxoKeypairFromSpendKey(deriveSpendKey(seed).sk_spend)
     const nk = getNkFromUtxoPrivateKey(ownerUtxoKeypair.privateKey)
     const nkHex = Array.from(nk, (byte) => byte.toString(16).padStart(2, '0')).join('')
-    const ownRegistration = new RegExp(`^CLOAK_VIEWING_KEY_REGISTER\n${owner.address}\n[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\n${nkHex}$`)
     let registered: Promise<void> | undefined
     const register = () =>
       (registered ??= beforeSending(() =>
         registerViewingKey(CLOAK_PRODUCTION_RELAY_URL, owner.address, nk, async (message) => {
-          if (!ownRegistration.test(new TextDecoder().decode(message))) throw new RailError('failed', 'Cloak asked to register a key other than this plan\'s')
+          const asked = cloakRequest(owner.address, message)
+          if (typeof asked !== 'object' || asked.registers !== nkHex) throw new RailError('failed', 'Cloak asked to register a key other than this plan\'s')
           return owner.signMessage(message)
         }),
       ).catch((error: unknown) => {
@@ -105,7 +105,7 @@ export const cloak: RailAdapter = {
         let latest: Latest | undefined
         let signed: string | undefined
         let refusal: RailError | undefined
-        const ownerRpc = createCloakRpc(connections.owner.rpcEndpoint)
+        const ownerRpc = refusingLinked(createCloakRpc(connections.owner.rpcEndpoint), linked)
         const signer: TransactionPartialSigner = {
           address: owner.address,
           async signTransactions(transactions) {
@@ -166,7 +166,7 @@ export const cloak: RailAdapter = {
           if (total(inputs) < gross) throw new RailError('failed', 'the two largest rail notes do not cover this withdrawal')
           let requests = 0
           const signMessage = async (message: Uint8Array) => {
-            if (!new TextDecoder().decode(message).startsWith('CLOAK_RELAY_REQUEST_AUTH_V1\n/transact\n')) {
+            if (cloakRequest(owner.address, message) !== 'relay') {
               throw new RailError('failed', 'a Cloak withdrawal only signs its relay request')
             }
             const signature = await owner.signMessage(message)
@@ -208,6 +208,21 @@ function outcome(error: unknown, signed: boolean, tx?: string): RailError {
   const refused = riskQuoteRefusalOf(error)
   if (refused) return new RailError(refused.retryable ? 'failed' : 'refused', `the rail refused this: ${message}`)
   return new RailError('failed', message)
+}
+
+// The SDK fetches the relay-named lookup table itself, before our signer sees the transaction.
+function refusingLinked(rpc: CloakRpc, linked: readonly string[]): CloakRpc {
+  return new Proxy(rpc, {
+    get(target, property, receiver) {
+      const method: unknown = Reflect.get(target, property, receiver)
+      if (typeof method !== 'function') return method
+      return (...args: unknown[]) => {
+        const hit = linked.find((account) => args.flat().includes(account))
+        if (hit) throw new RailError('failed', `the rail asked the owner's RPC about linked address ${hit}`)
+        return method.apply(target, args)
+      }
+    },
+  })
 }
 
 function recordingBlockhash(rpc: CloakRpc, record: (latest: Latest) => void): CloakRpc {
