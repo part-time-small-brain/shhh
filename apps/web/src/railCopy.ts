@@ -84,7 +84,7 @@ export const FUND_COPY: Record<RailId, string> = {
   'privacy-cash':
     'Your wallet deposits USDC into Privacy Cash. Privacy Cash then pays round amounts that differ from your deposit to your private account: no direct on-chain link; amounts and timing can still narrow it, especially with Fast.',
   cloak:
-    "Your wallet deposits USDC into Cloak. Cloak's relay then pays round amounts that differ from your deposit to your private account: no direct on-chain link; amounts and timing can still narrow it, and Cloak itself learns the link. Your wallet signs each withdrawal request, so keep the tab open and approve each one when it comes. Fast and Balanced only.",
+    "Your wallet deposits USDC into Cloak. Cloak's relay then pays round amounts that differ from your deposit to your private account. No on-chain link we know of yet: each withdrawal carries a screening-quote field we haven't decoded, so it may name your wallet. Amounts and timing can narrow it, and Cloak itself learns the link. Your wallet signs each withdrawal request, so keep the tab open and approve each one when it comes. Fast and Balanced only.",
   nimbus:
     "Your wallet registers with Nimbus once, a public transaction tying it to a Nimbus platform wallet, then deposits USDC. Nimbus's relayer then pays round amounts that differ from your deposit to your private account: no direct on-chain link; amounts and timing can still narrow it, and Nimbus itself learns the link. Needs a wallet that signs version 1 transactions.",
   magicblock:

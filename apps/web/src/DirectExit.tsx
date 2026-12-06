@@ -1,8 +1,9 @@
-import { type PhoenixAccounts, poolKeys, withdraw } from '@nameless/sdk'
+import { ata, type PhoenixAccounts, poolKeys, USDC_MINT, withdraw } from '@nameless/sdk'
 import { type Address, address, type Instruction, isAddress, type TransactionPartialSigner } from '@solana/kit'
 import { useState } from 'react'
-import { assertFreshExit, exitUsdcAccount } from './chain.ts'
+import { aliasRpc, assertFreshExit, exitUsdcAccount } from './chain.ts'
 import { parseAmount } from './format.ts'
+import { earliestFunder } from './owner.ts'
 import type { MainWallet } from './wallet.ts'
 
 type Props = {
@@ -22,7 +23,8 @@ export function DirectExit({ main, funder, alias, phoenix, free, blocked, act }:
 
   async function exit(): Promise<Instruction[]> {
     const wallet = address(destination.trim())
-    await assertFreshExit(wallet, main, funder, alias.address)
+    const paidBy = await Promise.all([earliestFunder(aliasRpc, wallet), ata(wallet, USDC_MINT).then((account) => earliestFunder(aliasRpc, account))])
+    await assertFreshExit(wallet, main, funder, alias.address, paidBy)
     return [await withdraw(alias, await poolKeys(), phoenix, await exitUsdcAccount(wallet), usdc!)]
   }
 

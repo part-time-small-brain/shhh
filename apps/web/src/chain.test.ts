@@ -1,5 +1,5 @@
 import { RAIL_META } from '@nameless/rails/meta'
-import { address, getAddressEncoder } from '@solana/kit'
+import { type Address, address, getAddressEncoder } from '@solana/kit'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('./config.ts', () => ({ ALIAS_RPC_URL: 'https://alias.example', SERVER_URL: 'https://server.example' }))
@@ -64,6 +64,15 @@ describe('assertFreshExit and sponsorSigner', () => {
     await expect(assertFreshExit(FRESH, main, undefined, ALIAS)).rejects.toThrow('this session')
   })
 
+  it('refuses a fresh wallet whose SOL or USDC account was paid for by the main wallet, its funder or the private account', async () => {
+    sponsorAnswers(200, { feePayer: null })
+    const FUNDER = address('So11111111111111111111111111111111111111112')
+    for (const payer of [MAIN, FUNDER, ALIAS]) {
+      await expect(assertFreshExit(FRESH, main, FUNDER, ALIAS, [undefined, payer])).rejects.toThrow('paid for by an account linked to you')
+    }
+    await expect(assertFreshExit(FRESH, main, FUNDER, ALIAS, [SPONSOR, undefined])).resolves.toBeUndefined()
+  })
+
   it('gives up on a server that never answers instead of leaving the check hanging', async () => {
     vi.useFakeTimers()
     vi.spyOn(globalThis, 'fetch').mockImplementation(() => new Promise<Response>(() => {}))
@@ -75,37 +84,50 @@ describe('assertFreshExit and sponsorSigner', () => {
 })
 
 describe('lookupTables', () => {
-  it("refuses any table but the rails' before asking the RPC, so a lying RPC can't vouch for one", async () => {
-    const fetch = vi.spyOn(globalThis, 'fetch')
+  const RELAY = address('5nNamRwUKNUCK272DkjaMWtghCBLwFSaGiLU5oCdwYJr')
+  const lookupProgram = 'AddressLookupTab1e1111111111111111111111111'
+  const tableData = (entry: string, authority?: Address) => {
+    const data = new Uint8Array(56 + 32)
+    data.set([1, 0, 0, 0], 0)
+    data.fill(0xff, 4, 12)
+    if (authority) {
+      data[21] = 1
+      data.set(getAddressEncoder().encode(authority), 22)
+    }
+    data.set(getAddressEncoder().encode(address(entry)), 56)
+    return { owner: lookupProgram, data: [btoa(String.fromCharCode(...data)), 'base64'], lamports: 1, executable: false, rentEpoch: 0, space: data.length }
+  }
+  const answer = (accounts: object[]) =>
+    vi.spyOn(globalThis, 'fetch').mockImplementationOnce(
+      async () => new Response(JSON.stringify({ jsonrpc: '2.0', id: 0, result: { context: { slot: 1 }, value: accounts } })),
+    )
+
+  it("refuses a table neither listed by a rail nor owned by a rail's lookup-table authority, even when it is a real lookup table", async () => {
     const other = address('So11111111111111111111111111111111111111112')
-    await expect(lookupTables([address('HEN49U2ySJ85Vc78qprSW9y6mFDhs1NczRxyppNHjofe'), other])).rejects.toThrow("rails' lookup tables")
-    expect(fetch).not.toHaveBeenCalled()
+    answer([tableData(MAIN, SPONSOR)])
+    await expect(lookupTables([other])).rejects.toThrow("rails' lookup tables")
+    answer([tableData(MAIN)])
+    await expect(lookupTables([other])).rejects.toThrow("rails' lookup tables")
   })
 
-  it("allows exactly the four tables the rails' adapters load", () => {
-    expect(new Set(Object.values(RAIL_META).flatMap((rail) => rail.lookupTables))).toEqual(
-      new Set(['HEN49U2ySJ85Vc78qprSW9y6mFDhs1NczRxyppNHjofe', '329p1x7iBASenvrerfEcBML4irzJph7dCbCR6yRemAxz', 'DJMC2S5QoQU7aXMYpFcAtTbw1i2aCKjAdhAhzJdm9b7A', '54M1BrqVSg1UGTmhH44gQPsPVyuMpmcVBkaY2wYNSVZB']),
-    )
+  it("resolves a table Cloak's relay owns at any address, so a rotated supplemental table still works", async () => {
+    const rotated = address('So11111111111111111111111111111111111111112')
+    answer([tableData(MAIN, RELAY)])
+    expect(await lookupTables([rotated])).toEqual({ [rotated]: [MAIN] })
+  })
+
+  it("allows exactly the listed rail tables and Cloak's relay authority", () => {
+    expect(new Set(Object.values(RAIL_META).flatMap((rail) => rail.lookupTables))).toEqual(new Set(['HEN49U2ySJ85Vc78qprSW9y6mFDhs1NczRxyppNHjofe', '54M1BrqVSg1UGTmhH44gQPsPVyuMpmcVBkaY2wYNSVZB']))
+    expect(Object.values(RAIL_META).flatMap((rail) => (rail.lookupTableAuthority ? [rail.lookupTableAuthority] : []))).toEqual([RELAY])
   })
 
   it('resolves every rail table together, and refuses one the RPC says is not a lookup table', async () => {
     const tables = ['HEN49U2ySJ85Vc78qprSW9y6mFDhs1NczRxyppNHjofe', '329p1x7iBASenvrerfEcBML4irzJph7dCbCR6yRemAxz', 'DJMC2S5QoQU7aXMYpFcAtTbw1i2aCKjAdhAhzJdm9b7A', '54M1BrqVSg1UGTmhH44gQPsPVyuMpmcVBkaY2wYNSVZB'].map(address)
     const held = [MAIN, FRESH, ALIAS, SPONSOR]
-    const table = (entry: string) => {
-      const data = new Uint8Array(56 + 32)
-      data.set([1, 0, 0, 0], 0)
-      data.fill(0xff, 4, 12)
-      data.set(getAddressEncoder().encode(address(entry)), 56)
-      return { owner: 'AddressLookupTab1e1111111111111111111111111', data: [btoa(String.fromCharCode(...data)), 'base64'], lamports: 1, executable: false, rentEpoch: 0, space: data.length }
-    }
-    const answer = (owners: string[]) =>
-      vi.spyOn(globalThis, 'fetch').mockImplementationOnce(
-        async () => new Response(JSON.stringify({ jsonrpc: '2.0', id: 0, result: { context: { slot: 1 }, value: held.map((entry, i) => ({ ...table(entry), owner: owners[i] })) } })),
-      )
-    const lookupProgram = 'AddressLookupTab1e1111111111111111111111111'
-    answer([lookupProgram, lookupProgram, lookupProgram, lookupProgram])
+    const accounts = held.map((entry, i) => tableData(entry, i === 1 || i === 2 ? RELAY : undefined))
+    answer(accounts)
     expect(await lookupTables(tables)).toEqual({ [tables[0]!]: [MAIN], [tables[1]!]: [FRESH], [tables[2]!]: [ALIAS], [tables[3]!]: [SPONSOR] })
-    answer([lookupProgram, '11111111111111111111111111111111', lookupProgram, lookupProgram])
+    answer(accounts.map((account, i) => (i === 1 ? { ...account, owner: '11111111111111111111111111111111' } : account)))
     await expect(lookupTables(tables)).rejects.toThrow(`lookup table ${tables[1]} not found`)
   })
 })

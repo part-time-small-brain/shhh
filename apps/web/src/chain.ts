@@ -36,6 +36,7 @@ import type { MainWallet } from './wallet.ts'
 export const aliasRpc = createSolanaRpc(ALIAS_RPC_URL)
 const LOOKUP_TABLE_PROGRAM = address('AddressLookupTab1e1111111111111111111111111')
 const RAIL_LOOKUP_TABLES = Object.values(RAIL_META).flatMap((rail) => rail.lookupTables)
+const RAIL_TABLE_AUTHORITIES = Object.values(RAIL_META).flatMap((rail) => (rail.lookupTableAuthority ? [rail.lookupTableAuthority] : []))
 const CONFIRM_POLL_MS = 1_000
 const SERVER_WAIT_MS = 10_000
 
@@ -123,27 +124,37 @@ export function snapshotReader(alias: Address, phoenix: PhoenixAccounts) {
 }
 
 export async function lookupTables(tables: Address[]): Promise<Record<Address, Address[]>> {
-  if (tables.some((table) => !RAIL_LOOKUP_TABLES.includes(table))) throw new Error("the private account only loads accounts through the rails' lookup tables")
   const { AddressLookupTableAccount } = await import('@solana/web3.js')
   const { value } = await aliasRpc.getMultipleAccounts(tables, { encoding: 'base64' }).send()
   return Object.fromEntries(
     tables.map((table, i) => {
       const account = value[i]
       if (account?.owner !== LOOKUP_TABLE_PROGRAM) throw new Error(`lookup table ${table} not found`)
-      return [table, AddressLookupTableAccount.deserialize(bytes(account.data)).addresses.map((key) => address(key.toBase58()))]
+      const state = AddressLookupTableAccount.deserialize(bytes(account.data))
+      const authority = state.authority && address(state.authority.toBase58())
+      if (!RAIL_LOOKUP_TABLES.includes(table) && !(authority && RAIL_TABLE_AUTHORITIES.includes(authority))) {
+        throw new Error("the private account only loads accounts through the rails' lookup tables")
+      }
+      return [table, state.addresses.map((key) => address(key.toBase58()))]
     }),
   )
 }
 
-export async function assertFreshExit(wallet: Address, main: MainWallet, funder: Address | undefined, alias: Address): Promise<void> {
+export async function assertFreshExit(
+  wallet: Address,
+  main: MainWallet,
+  funder: Address | undefined,
+  alias: Address,
+  paidBy: readonly (Address | undefined)[] = [],
+): Promise<void> {
   await runningSponsor()
-  const refusal = await exitRefusal(wallet, {
-    main: main.address,
-    alias,
-    mainFunder: funder,
-    seen: [...main.accounts, ...sponsorsRead],
-  })
+  const links = { main: main.address, alias, mainFunder: funder, seen: [...main.accounts, ...sponsorsRead] }
+  const refusal = await exitRefusal(wallet, links)
   if (refusal) throw new Error(`refused: ${refusal}. Exit to a fresh wallet that never touched your main wallet.`)
+  for (const payer of paidBy) {
+    const linked = payer && (await exitRefusal(payer, links))
+    if (linked) throw new Error(`refused: that wallet or its USDC account was paid for by an account linked to you (${linked}). Fund a fresh wallet some other way.`)
+  }
 }
 
 export async function exitUsdcAccount(wallet: Address): Promise<Address> {

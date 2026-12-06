@@ -1,13 +1,14 @@
 import { type AliasSigner, grossFor, type PrivacyLevel, sameProvider, usdcAccountRefusal } from '@nameless/core'
 import { openJournal, type RailId } from '@nameless/rails'
 import { ata, USDC_MINT } from '@nameless/sdk'
-import { type Address, address, isAddress } from '@solana/kit'
+import { type Address, address, createSolanaRpc, isAddress } from '@solana/kit'
 import { Connection, PublicKey } from '@solana/web3.js'
 import { useEffect, useState } from 'react'
 import { assertFreshExit } from './chain.ts'
 import { ALIAS_RPC_URL, EXIT_RPC_URL, NIMBUS_GATEWAY_TOKEN, OWNER_RPC_URL } from './config.ts'
 import { errorText, sol, usd } from './format.ts'
 import { GAS, gasChunks, gasDeposit } from './gas.ts'
+import { earliestFunder } from './owner.ts'
 import { PlanList } from './PlanList.tsx'
 import { PlanForm } from './PlanForm.tsx'
 import { planLevel } from './PlanPreview.tsx'
@@ -87,7 +88,13 @@ function ExitFlow({ main, funder, alias, exitRpc }: Props & { exitRpc: Connectio
     setChecked(undefined)
     setRefusal(undefined)
     const wallet = address(destination.trim())
-    await assertFreshExit(wallet, main, funder, alias.address)
+    const exitKitRpc = createSolanaRpc(exitRpc.rpcEndpoint)
+    const paidBy = await answerWithin(
+      Promise.all([earliestFunder(exitKitRpc, wallet), ata(wallet, USDC_MINT).then((account) => earliestFunder(exitKitRpc, account))]),
+      EXIT_RPC_WAIT_MS,
+      'the exit RPC',
+    )
+    await assertFreshExit(wallet, main, funder, alias.address, paidBy)
     const accounts = await answerWithin(
       exitRpc.getMultipleAccountsInfo([new PublicKey(wallet), new PublicKey(await ata(wallet, USDC_MINT))]),
       EXIT_RPC_WAIT_MS,
