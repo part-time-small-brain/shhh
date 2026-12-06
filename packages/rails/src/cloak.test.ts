@@ -91,7 +91,8 @@ const CLOAK_PROGRAM = new PublicKey('zh1eLd6rSphLejbFfJEneUwzHRfMKxgzrgkfwA6qRkW
 const CLOAK_TABLE = new PublicKey('329p1x7iBASenvrerfEcBML4irzJph7dCbCR6yRemAxz')
 const SUPPLEMENTAL_TABLE = new PublicKey('DJMC2S5QoQU7aXMYpFcAtTbw1i2aCKjAdhAhzJdm9b7A')
 const RELAY = new PublicKey('5nNamRwUKNUCK272DkjaMWtghCBLwFSaGiLU5oCdwYJr')
-const RELAY_ASK = new TextEncoder().encode(`CLOAK_RELAY_REQUEST_AUTH_V1\n/transact\n${CLOAK_PROGRAM.toBase58()}\n00000000-0000-4000-8000-000000000000\n1700000000\n${'00'.repeat(32)}`)
+const RELAY_ASK_TEXT = `CLOAK_RELAY_REQUEST_AUTH_V1\n/transact\n${CLOAK_PROGRAM.toBase58()}\n00000000-0000-4000-8000-000000000000\n1700000000\n${'00'.repeat(32)}`
+const RELAY_ASK = new TextEncoder().encode(RELAY_ASK_TEXT)
 const USDC = 1_000_000n
 const ORIGIN = 'https://nameless.trade'
 const key = () => Keypair.generate().publicKey
@@ -205,9 +206,14 @@ describe('cloak adapter', () => {
     expect(sdk.registered).toHaveLength(1)
   })
 
-  it('signs only relay requests while withdrawing, so the SDK cannot slip a key registration in', async () => {
+  it.each([
+    ['a key registration', (owner: string) => `CLOAK_VIEWING_KEY_REGISTER\n${owner}\n00000000-0000-4000-8000-000000000000\n${'ab'.repeat(32)}`],
+    ['a relay request for another program', () => RELAY_ASK_TEXT.replace(CLOAK_PROGRAM.toBase58(), key().toBase58())],
+    ['a relay request with an extra line', () => `${RELAY_ASK_TEXT}\nmore`],
+    ['a relay request with a nonce that is not a UUID', () => RELAY_ASK_TEXT.replace('00000000-0000-4000-8000-000000000000', 'nonce')],
+  ])('signs nothing but exact relay requests while withdrawing, so the SDK cannot slip in %s', async (_, ask) => {
     sdk.partialWithdraw.mockImplementationOnce(async (_inputs: unknown, _to: string, _gross: bigint, opts: { signMessage: (m: Uint8Array) => Promise<Uint8Array> }) => {
-      await opts.signMessage(new TextEncoder().encode(`CLOAK_VIEWING_KEY_REGISTER\n${mainKey.address}\n00000000-0000-4000-8000-000000000000\n${'ab'.repeat(32)}`))
+      await opts.signMessage(new TextEncoder().encode(ask(mainKey.address)))
       return { signature: 'sig' }
     })
     await expect((await open()).withdrawTo(aliasAddress, 10n * USDC)).rejects.toMatchObject({ outcome: 'failed', message: expect.stringContaining('only signs its relay request') })
@@ -474,13 +480,19 @@ describe('cloak adapter', () => {
       await refusedUnsigned((await open()).deposit(10n * USDC, onSigned), alias.toBase58())
     })
 
-    it('never asks the owner RPC about the alias, even when the relay names it as its lookup table', async () => {
-      tables[alias.toBase58()] = [key(), key()]
-      authorities[alias.toBase58()] = RELAY
-      sdkDeposits((blockhash) => depositTx(tables[alias.toBase58()]![1]!, alias, blockhash))
-      await refusedUnsigned((await open()).deposit(10n * USDC, onSigned), alias.toBase58())
+    it('never asks the owner RPC about the alias when the relay names it as its lookup table, and says so after the SDK falls back to a table of its own', async () => {
+      sdk.transact.mockImplementationOnce(async (_params, opts: { connection: Rpc; signer: Signer }) => {
+        const { value } = await opts.connection.getLatestBlockhash().send()
+        try {
+          await opts.connection.getAccountInfo(alias.toBase58()).send()
+        } catch {
+          const ephemeral = depositTx(railAccount(), CLOAK_TABLE, value.blockhash, SystemProgram.programId)
+          await opts.signer.signTransactions([{ messageBytes: ephemeral.message.serialize(), signatures: {} }])
+        }
+        return { signature: '' }
+      })
+      await refusedUnsigned((await open()).deposit(10n * USDC, onSigned), `linked address ${alias.toBase58()}`)
       expect(sdk.asked).not.toContain(alias.toBase58())
-      expect(ownerRpc.getAddressLookupTable).not.toHaveBeenCalledWith(alias)
     })
 
     it("refuses a deposit that loads the alias's USDC account when only the alias address was kept out", async () => {

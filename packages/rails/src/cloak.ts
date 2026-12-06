@@ -105,7 +105,7 @@ export const cloak: RailAdapter = {
         let latest: Latest | undefined
         let signed: string | undefined
         let refusal: RailError | undefined
-        const ownerRpc = refusingLinked(createCloakRpc(connections.owner.rpcEndpoint), linked)
+        const ownerRpc = refusingLinked(createCloakRpc(connections.owner.rpcEndpoint), linked, (error) => (refusal ??= error))
         const signer: TransactionPartialSigner = {
           address: owner.address,
           async signTransactions(transactions) {
@@ -211,14 +211,19 @@ function outcome(error: unknown, signed: boolean, tx?: string): RailError {
 }
 
 // The SDK fetches the relay-named lookup table itself, before our signer sees the transaction.
-function refusingLinked(rpc: CloakRpc, linked: readonly string[]): CloakRpc {
+function refusingLinked(rpc: CloakRpc, linked: readonly string[], refused: (error: RailError) => void): CloakRpc {
   return new Proxy(rpc, {
     get(target, property, receiver) {
       const method: unknown = Reflect.get(target, property, receiver)
       if (typeof method !== 'function') return method
       return (...args: unknown[]) => {
-        const hit = linked.find((account) => args.flat().includes(account))
-        if (hit) throw new RailError('failed', `the rail asked the owner's RPC about linked address ${hit}`)
+        const asked = JSON.stringify(args, (_, value: unknown) => (typeof value === 'bigint' ? String(value) : value))
+        const hit = linked.find((account) => asked.includes(account))
+        if (hit) {
+          const error = new RailError('failed', `the rail asked the owner's RPC about linked address ${hit}`)
+          refused(error)
+          throw error
+        }
         return method.apply(target, args)
       }
     },
