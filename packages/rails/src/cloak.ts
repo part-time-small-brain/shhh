@@ -112,6 +112,7 @@ export const cloak: RailAdapter = {
             const signatures: SignatureDictionary[] = []
             for (const wired of transactions) {
               try {
+                if (refusal) throw refusal
                 if (signed) throw new RailError('failed', 'the rail asked the owner to sign a second deposit transaction')
                 const transaction = new VersionedTransaction(VersionedMessage.deserialize(new Uint8Array(wired.messageBytes)))
                 if (!latest || transaction.message.recentBlockhash !== latest.blockhash) {

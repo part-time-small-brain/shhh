@@ -14,7 +14,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { cloak } from './cloak.ts'
 import { RailError, type RailOwner, type Signed } from './rail.ts'
 
-type Rpc = { endpoint: string; getAccountInfo: (account: string) => { send: () => Promise<unknown> }; getLatestBlockhash: () => { send: () => Promise<{ value: { blockhash: string; lastValidBlockHeight: bigint } }> } }
+type Rpc = { endpoint: string; getAccountInfo: (account: string, config?: object) => { send: () => Promise<unknown> }; getLatestBlockhash: () => { send: () => Promise<{ value: { blockhash: string; lastValidBlockHeight: bigint } }> } }
 type Signer = { address: string; signTransactions: (txs: { messageBytes: Uint8Array; signatures: object }[]) => Promise<Record<string, Uint8Array>[]> }
 
 const sdk = vi.hoisted(() => {
@@ -498,6 +498,20 @@ describe('cloak adapter', () => {
       })
       await refusedUnsigned((await open()).deposit(10n * USDC, onSigned), `linked address ${alias.toBase58()}`)
       expect(sdk.asked).not.toContain(alias.toBase58())
+    })
+
+    it('signs no deposit after the SDK named the alias to the owner RPC, even nested in a config it then quietly dropped', async () => {
+      sdk.transact.mockImplementationOnce(async (_params, opts: { connection: Rpc; signer: Signer }) => {
+        const { value } = await opts.connection.getLatestBlockhash().send()
+        await Promise.resolve()
+          .then(() => opts.connection.getAccountInfo(key().toBase58(), { filters: [{ memcmp: { bytes: alias.toBase58() } }] }).send())
+          .catch(() => undefined)
+        const deposit = depositTx(railAccount(), CLOAK_TABLE, value.blockhash)
+        await opts.signer.signTransactions([{ messageBytes: deposit.message.serialize(), signatures: {} }])
+        return { signature: '' }
+      })
+      await refusedUnsigned((await open()).deposit(10n * USDC, onSigned), `linked address ${alias.toBase58()}`)
+      expect(sdk.asked).toEqual([])
     })
 
     it("refuses a deposit that loads the alias's USDC account when only the alias address was kept out", async () => {
