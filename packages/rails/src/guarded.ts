@@ -1,6 +1,7 @@
 import { assertUnlinked, grossFor, type RailTerms, sameBytes, sameProvider, walletLinks } from '@nameless/core'
 import type { Address, Transaction } from '@solana/kit'
 import type { Connection, VersionedTransaction } from '@solana/web3.js'
+import type { RailTables } from './meta.ts'
 import { RailError, type RailOptions, type RailOwner } from './rail.ts'
 
 const INDEXING_MS = 60_000
@@ -44,7 +45,7 @@ export async function untilBalance(read: () => Promise<bigint>, expected: bigint
 export async function signGuarded(
   owner: RailOwner,
   transaction: VersionedTransaction,
-  guard: { connection: Connection; linked: readonly Address[]; tables: readonly string[] },
+  guard: { connection: Connection; linked: readonly Address[]; tables: RailTables },
 ): Promise<VersionedTransaction> {
   const checked = transaction.message.serialize()
   await beforeSending(async () => assertUnlinked(wire(checked), guard.linked, await lookupTables(guard.connection, transaction, guard.tables)))
@@ -67,13 +68,14 @@ function wire(messageBytes: Uint8Array): Transaction {
   return { messageBytes, signatures: {} } as unknown as Transaction
 }
 
-async function lookupTables(connection: Connection, transaction: VersionedTransaction, allowed: readonly string[]) {
+async function lookupTables(connection: Connection, transaction: VersionedTransaction, allowed: RailTables) {
   const entries = await Promise.all(
     transaction.message.addressTableLookups.map(async ({ accountKey }) => {
       const table = accountKey.toBase58()
-      if (!allowed.includes(table)) throw new RailError('failed', `the deposit loads lookup table ${table}, not the rail's`)
       const { value } = await connection.getAddressLookupTable(accountKey)
       if (!value) throw new RailError('failed', `lookup table ${table} not found`)
+      const ownedByRail = allowed.lookupTableAuthority !== undefined && value.state.authority?.toBase58() === allowed.lookupTableAuthority
+      if (!allowed.lookupTables.includes(table as Address) && !ownedByRail) throw new RailError('failed', `the deposit loads lookup table ${table}, not the rail's`)
       return [table, value.state.addresses.map((a) => a.toBase58())]
     }),
   )

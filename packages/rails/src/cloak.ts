@@ -43,7 +43,18 @@ export const cloak: RailAdapter = {
     const seed = new Uint8Array(await crypto.subtle.digest('SHA-256', new Uint8Array(signature)))
     const ownerUtxoKeypair = await deriveUtxoKeypairFromSpendKey(deriveSpendKey(seed).sk_spend)
     const nk = getNkFromUtxoPrivateKey(ownerUtxoKeypair.privateKey)
-    await beforeSending(() => registerViewingKey(CLOAK_PRODUCTION_RELAY_URL, owner.address, nk, (message) => owner.signMessage(message)))
+    const nkHex = Array.from(nk, (byte) => byte.toString(16).padStart(2, '0')).join('')
+    let registered: Promise<void> | undefined
+    const register = () =>
+      (registered ??= beforeSending(() =>
+        registerViewingKey(CLOAK_PRODUCTION_RELAY_URL, owner.address, nk, async (message) => {
+          if (!new TextDecoder().decode(message).endsWith(`\n${nkHex}`)) throw new RailError('failed', 'Cloak asked to register a key other than this plan\'s')
+          return owner.signMessage(message)
+        }),
+      ).catch((error: unknown) => {
+        registered = undefined
+        throw error
+      }))
     const recipientRpc = createCloakRpc(connections.recipient.rpcEndpoint)
     const keys = {
       programId: CLOAK_PROGRAM_ID,
@@ -107,7 +118,7 @@ export const cloak: RailAdapter = {
                 }
                 if (!invokes(transaction, CLOAK_PROGRAM_ID)) throw new RailError('failed', 'the owner only signs the Cloak deposit itself')
                 const { lastValidBlockHeight } = latest
-                const done = await signGuarded(owner, transaction, { connection: connections.owner, linked, tables: RAIL_META.cloak.lookupTables })
+                const done = await signGuarded(owner, transaction, { connection: connections.owner, linked, tables: RAIL_META.cloak })
                 const signature = getBase58Decoder().decode(done.signatures[0]!)
                 await beforeSending(() => onSigned({ signature, lastValidBlockHeight: Number(lastValidBlockHeight) }))
                 signed = signature
@@ -121,6 +132,7 @@ export const cloak: RailAdapter = {
           },
         }
         return serial(async () => {
+          await register()
           const existing = await notes(ownerRpc)
           if (existing.utxos.length || existing.pending) throw new RailError('failed', 'this plan already has rail notes; deposit under a new plan')
           try {
@@ -147,6 +159,7 @@ export const cloak: RailAdapter = {
       async withdrawTo(to, amount) {
         const gross = await grossTo(to, amount, ownerLinks, terms)
         return serial(async () => {
+          await register()
           const { utxos } = await notes(recipientRpc)
           const inputs = utxos.slice(0, 2)
           if (total(inputs) < gross) throw new RailError('failed', 'the two largest rail notes do not cover this withdrawal')

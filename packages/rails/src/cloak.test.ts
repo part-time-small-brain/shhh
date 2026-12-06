@@ -42,6 +42,7 @@ const sdk = vi.hoisted(() => {
     pending: 0,
     seeds: [] as Uint8Array[],
     registered: [] as { relay: string; owner: string; nk: Uint8Array }[],
+    registerAsk: undefined as string | undefined,
     scans: [] as string[],
     relayed: [] as bigint[],
     transact: vi.fn(),
@@ -66,7 +67,8 @@ vi.mock('@cloak.dev/sdk', () => ({
   deriveUtxoKeypairFromSpendKey: async (sk: Uint8Array) => ({ privateKey: BigInt(`0x${Buffer.from(sk).toString('hex')}`), publicKey: 1n }),
   getNkFromUtxoPrivateKey: (privateKey: bigint) => Buffer.from(privateKey.toString(16).padStart(64, '0'), 'hex'),
   registerViewingKey: async (relay: string, owner: string, nk: Uint8Array, signMessage: (m: Uint8Array) => Promise<Uint8Array>) => {
-    await signMessage(new TextEncoder().encode(`CLOAK_VIEWING_KEY_REGISTER\n${owner}`))
+    const asked = sdk.registerAsk ?? Buffer.from(nk).toString('hex')
+    await signMessage(new TextEncoder().encode(`CLOAK_VIEWING_KEY_REGISTER\n${owner}\n00000000-0000-4000-8000-000000000000\n${asked}`))
     sdk.registered.push({ relay, owner, nk })
   },
   readPoolFeeConfig: async () => ({ fixedFee: sdk.fixedFee, variableNumerator: 3n, variableDenominator: 1000n }),
@@ -83,6 +85,7 @@ const USDC_MINT = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v'
 const CLOAK_PROGRAM = new PublicKey('zh1eLd6rSphLejbFfJEneUwzHRfMKxgzrgkfwA6qRkW')
 const CLOAK_TABLE = new PublicKey('329p1x7iBASenvrerfEcBML4irzJph7dCbCR6yRemAxz')
 const SUPPLEMENTAL_TABLE = new PublicKey('DJMC2S5QoQU7aXMYpFcAtTbw1i2aCKjAdhAhzJdm9b7A')
+const RELAY = new PublicKey('5nNamRwUKNUCK272DkjaMWtghCBLwFSaGiLU5oCdwYJr')
 const USDC = 1_000_000n
 const ORIGIN = 'https://nameless.trade'
 const key = () => Keypair.generate().publicKey
@@ -98,6 +101,7 @@ describe('cloak adapter', () => {
   let signed: VersionedTransaction[]
   let messages: Uint8Array[]
   let tables: Record<string, PublicKey[]>
+  let authorities: Record<string, PublicKey>
   let noted: Signed[]
   const onSigned = async (s: Signed) => void noted.push(s)
   const owner: RailOwner = {
@@ -118,7 +122,7 @@ describe('cloak adapter', () => {
     rpcEndpoint: 'https://owner.example',
     getAddressLookupTable: async (k: PublicKey) => {
       const addresses = tables[k.toBase58()]
-      return { value: addresses ? new AddressLookupTableAccount({ key: k, state: lookupState(addresses) }) : null }
+      return { value: addresses ? new AddressLookupTableAccount({ key: k, state: lookupState(addresses, authorities[k.toBase58()]) }) : null }
     },
   }
   const recipientRpc = { rpcEndpoint: 'https://recipient.example' }
@@ -143,12 +147,14 @@ describe('cloak adapter', () => {
     signed = []
     messages = []
     tables = { [CLOAK_TABLE.toBase58()]: [key(), key()], [SUPPLEMENTAL_TABLE.toBase58()]: [key(), key()] }
+    authorities = { [CLOAK_TABLE.toBase58()]: RELAY, [SUPPLEMENTAL_TABLE.toBase58()]: RELAY }
     noted = []
     sdk.fixedFee = 450_000n
     sdk.notes = [1_000_000n * USDC]
     sdk.pending = 0
     sdk.seeds = []
     sdk.registered = []
+    sdk.registerAsk = undefined
     sdk.scans = []
     sdk.relayed = []
     sdk.transact.mockReset()
@@ -167,10 +173,10 @@ describe('cloak adapter', () => {
     vi.restoreAllMocks()
   })
 
-  it('keys each plan from a verified signature over a message bound to our origin, the owner and the plan, and registers that key for the owner', async () => {
-    await open('plan-a')
-    await open('plan-b')
-    const texts = messages.map((m) => new TextDecoder().decode(m))
+  it('keys each plan from a verified signature over a message bound to our origin, the owner and the plan, and registers that key for the owner on first use', async () => {
+    await (await open('plan-a')).withdrawTo(aliasAddress, 10n * USDC)
+    await (await open('plan-b')).withdrawTo(aliasAddress, 10n * USDC)
+    const texts = messages.map((m) => new TextDecoder().decode(m)).filter((t) => !t.startsWith('CLOAK_'))
     expect(texts[0]).toBe(new TextDecoder().decode(noteKeyMessage(ORIGIN, mainKey.address, 'plan-a')))
     expect(texts.filter((t) => t.includes('plan plan-b'))).toHaveLength(2)
     const digest = async (m: Uint8Array) => new Uint8Array(await crypto.subtle.digest('SHA-256', new Uint8Array(await signBytes(mainKey.keyPair.privateKey, m))))
@@ -180,6 +186,23 @@ describe('cloak adapter', () => {
       ['https://api.cloak.ag', mainKey.address],
     ])
     expect(Buffer.from(sdk.registered[0]!.nk).equals(Buffer.from(sdk.registered[1]!.nk))).toBe(false)
+  })
+
+  it('tells Cloak nothing on preview: no key registration until the first deposit or withdrawal, then once per session', async () => {
+    const session = await open()
+    await session.terms()
+    await session.balance()
+    expect(sdk.registered).toHaveLength(0)
+    await session.withdrawTo(aliasAddress, 10n * USDC)
+    await session.withdrawTo(aliasAddress, 10n * USDC)
+    expect(sdk.registered).toHaveLength(1)
+  })
+
+  it("refuses to sign a key registration that names any key but this plan's, and sends nothing", async () => {
+    sdk.registerAsk = 'ab'.repeat(32)
+    await expect((await open()).withdrawTo(aliasAddress, 10n * USDC)).rejects.toMatchObject({ outcome: 'failed', message: expect.stringContaining("other than this plan's") })
+    expect(sdk.registered).toHaveLength(0)
+    expect(sdk.partialWithdraw).not.toHaveBeenCalled()
   })
 
   it.each([
@@ -385,6 +408,14 @@ describe('cloak adapter', () => {
       expect(sdk.scans).toEqual([ownerRpc.rpcEndpoint])
     })
 
+    it("accepts a rotated supplemental table the relay owns, so a full table doesn't stop deposits", async () => {
+      const rotated = key()
+      authorities[rotated.toBase58()] = RELAY
+      const account = railAccount(rotated)
+      sdkDeposits((blockhash) => depositTx(account, rotated, blockhash))
+      await expect((await open()).deposit(10n * USDC, onSigned)).resolves.toBeTruthy()
+    })
+
     it('accepts a deposit loading through the relay supplemental table', async () => {
       const account = railAccount(SUPPLEMENTAL_TABLE)
       sdkDeposits((blockhash) => depositTx(account, SUPPLEMENTAL_TABLE, blockhash))
@@ -477,6 +508,6 @@ describe('cloak adapter', () => {
   })
 })
 
-function lookupState(addresses: PublicKey[]) {
-  return { deactivationSlot: BigInt('18446744073709551615'), lastExtendedSlot: 0, lastExtendedSlotStartIndex: 0, addresses }
+function lookupState(addresses: PublicKey[], authority?: PublicKey) {
+  return { deactivationSlot: BigInt('18446744073709551615'), lastExtendedSlot: 0, lastExtendedSlotStartIndex: 0, addresses, ...(authority ? { authority } : {}) }
 }

@@ -104,7 +104,7 @@ export const magicBlock: RailAdapter = {
         const { transaction, destination } = await beforeSending(() => build(route, amount))
         const latest = await beforeSending(() => connections.owner.getLatestBlockhash())
         transaction.message.recentBlockhash = latest.blockhash
-        const signed = await signGuarded(owner, transaction, { connection: connections.owner, linked: [...linked, ...destination], tables: RAIL_META.magicblock.lookupTables })
+        const signed = await signGuarded(owner, transaction, { connection: connections.owner, linked: [...linked, ...destination], tables: RAIL_META.magicblock })
         const signature = getBase58Decoder().decode(signed.signatures[0]!)
         await beforeSending(() => onSigned({ signature, lastValidBlockHeight: latest.lastValidBlockHeight }))
         let failure: unknown
