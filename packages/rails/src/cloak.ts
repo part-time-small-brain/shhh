@@ -44,11 +44,12 @@ export const cloak: RailAdapter = {
     const ownerUtxoKeypair = await deriveUtxoKeypairFromSpendKey(deriveSpendKey(seed).sk_spend)
     const nk = getNkFromUtxoPrivateKey(ownerUtxoKeypair.privateKey)
     const nkHex = Array.from(nk, (byte) => byte.toString(16).padStart(2, '0')).join('')
+    const ownRegistration = new RegExp(`^CLOAK_VIEWING_KEY_REGISTER\n${owner.address}\n[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\n${nkHex}$`)
     let registered: Promise<void> | undefined
     const register = () =>
       (registered ??= beforeSending(() =>
         registerViewingKey(CLOAK_PRODUCTION_RELAY_URL, owner.address, nk, async (message) => {
-          if (!new TextDecoder().decode(message).endsWith(`\n${nkHex}`)) throw new RailError('failed', 'Cloak asked to register a key other than this plan\'s')
+          if (!ownRegistration.test(new TextDecoder().decode(message))) throw new RailError('failed', 'Cloak asked to register a key other than this plan\'s')
           return owner.signMessage(message)
         }),
       ).catch((error: unknown) => {

@@ -145,7 +145,7 @@ export async function assertFreshExit(
   main: MainWallet,
   funder: Address | undefined,
   alias: Address,
-  paidBy: () => Promise<readonly (Address | undefined)[]> = async () => [],
+  paidBy: () => Promise<readonly (Address | undefined)[]>,
 ): Promise<void> {
   await runningSponsor()
   const links = { main: main.address, alias, mainFunder: funder, seen: [...main.accounts, ...sponsorsRead] }

@@ -121,10 +121,10 @@ describe('cloak adapter', () => {
   }
   const ownerRpc = {
     rpcEndpoint: 'https://owner.example',
-    getAddressLookupTable: async (k: PublicKey) => {
+    getAddressLookupTable: vi.fn(async (k: PublicKey) => {
       const addresses = tables[k.toBase58()]
       return { value: addresses ? new AddressLookupTableAccount({ key: k, state: lookupState(addresses, authorities[k.toBase58()]) }) : null }
-    },
+    }),
   }
   const recipientRpc = { rpcEndpoint: 'https://recipient.example' }
   const options = (overrides = {}) => ({
@@ -205,7 +205,7 @@ describe('cloak adapter', () => {
       return { signature: 'sig' }
     })
     await expect((await open()).withdrawTo(aliasAddress, 10n * USDC)).rejects.toMatchObject({ outcome: 'failed', message: expect.stringContaining('only signs its relay request') })
-    expect(relayRequests()).toHaveLength(0)
+    expect(messages.map((m) => new TextDecoder().decode(m)).filter((m) => m.includes('ab'.repeat(32)))).toEqual([])
   })
 
   it("refuses to sign a key registration that names any key but this plan's, and sends nothing", async () => {
@@ -452,6 +452,14 @@ describe('cloak adapter', () => {
       tables[CLOAK_TABLE.toBase58()] = [key(), alias]
       sdkDeposits((blockhash) => depositTx(alias, CLOAK_TABLE, blockhash))
       await refusedUnsigned((await open()).deposit(10n * USDC, onSigned), alias.toBase58())
+    })
+
+    it('never asks the owner RPC about the alias, even when the relay names it as its lookup table', async () => {
+      tables[alias.toBase58()] = [key(), key()]
+      authorities[alias.toBase58()] = RELAY
+      sdkDeposits((blockhash) => depositTx(tables[alias.toBase58()]![1]!, alias, blockhash))
+      await refusedUnsigned((await open()).deposit(10n * USDC, onSigned), alias.toBase58())
+      expect(ownerRpc.getAddressLookupTable).not.toHaveBeenCalledWith(alias)
     })
 
     it("refuses a deposit that loads the alias's USDC account when only the alias address was kept out", async () => {

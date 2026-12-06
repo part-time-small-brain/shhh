@@ -106,10 +106,10 @@ describe('privacy cash adapter', () => {
     rpcEndpoint: 'https://owner.example',
     getMultipleAccountsInfo: vi.fn(),
     getLatestBlockhash: vi.fn(async () => BLOCKHASH),
-    getAddressLookupTable: async (k: PublicKey) => {
+    getAddressLookupTable: vi.fn(async (k: PublicKey) => {
       const addresses = tables[k.toBase58()]
       return { value: addresses ? new AddressLookupTableAccount({ key: k, state: lookupState(addresses) }) : null }
-    },
+    }),
   }
   const recipientRpc = {
     rpcEndpoint: 'https://recipient.example',
@@ -461,6 +461,7 @@ describe('privacy cash adapter', () => {
       tables[other.toBase58()] = [key(), loaded]
       sdkDeposits((blockhash) => depositTx(loaded, other, blockhash))
       await refusedUnsigned((await open()).deposit(10n * USDC, onSigned), other.toBase58())
+      expect(ownerRpc.getAddressLookupTable).not.toHaveBeenCalledWith(other)
     })
 
     it("refuses when the rail's lookup table cannot be fetched", async () => {

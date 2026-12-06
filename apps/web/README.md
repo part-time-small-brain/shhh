@@ -19,15 +19,15 @@ The alias is derived per origin: localhost and production give different account
 ## Connect
 
 1. The user attests they are not in, or a resident or citizen of, a blocked country or region (including Crimea, Donetsk and Luhansk, which the server's geofence can't tell from UA) and not hiding their location. Declining stops the app.
-2. The browser checks the main wallet, its shared accounts and its earliest funder (fee payer of the oldest of its last 1,000 transactions, owner RPC) against OFAC's list pinned in the bundle (`sanctionsRefusal` in core; refresh it before every deploy). A listed address, or a failed funder lookup, stops connecting.
+2. The browser checks the main wallet, its shared accounts and its earliest funder (fee payer of its oldest transaction, owner RPC; a wallet with 10,000 or more transactions is refused, since its funder can't be found) against OFAC's list pinned in the bundle (`sanctionsRefusal` in core; refresh it before every deploy). A listed address, or a failed funder lookup, stops connecting.
 3. The wallet signs the alias message twice (`deriveAlias` in core). The alias key lives only in the tab.
 
 ## Who signs what
 
 | Signer | Signs |
 |---|---|
-| Main wallet | The alias message; its plans' note-key messages and deposits. Cloak: the viewing-key challenge each time a plan opens, and every withdrawal request. Nimbus: its one-time registration (version 1: refused for wallets that can't sign it). Never a trade |
-| Alias | Pool transactions (`poolTransaction`, sponsor-paid). Rail exits: its note-key message, Cloak's two requests, Nimbus transactions it pays for with no lookup table (`aliasRailOwner`), MagicBlock's transfer. The core guard keeps the main wallet and its USDC account out, resolving only the rails' lookup tables (`lookupTables`, alias RPC) |
+| Main wallet | The alias message; its plans' note-key messages and deposits. Cloak: the viewing-key challenge for its own key on a plan's first deposit or withdrawal in a session, and every withdrawal request (nothing else while withdrawing). Nimbus: its one-time registration (version 1: refused for wallets that can't sign it). Never a trade |
+| Alias | Pool transactions (`poolTransaction`, sponsor-paid). Rail exits: its note-key message, Cloak's two requests, Nimbus transactions it pays for with no lookup table (`aliasRailOwner`), MagicBlock's transfer. The core guard keeps the main wallet and its USDC account out, resolving only the rails' lookup tables and tables Cloak's relay owns (`lookupTables`, alias RPC), and never resolving a table that is itself a linked address |
 
 ## Flows
 
