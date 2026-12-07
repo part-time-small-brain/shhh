@@ -26,6 +26,7 @@ const SIGNATURE = new Uint8Array(64).fill(9)
 const SIGNED = getBase58Decoder().decode(SIGNATURE)
 const OUR_BLOCKHASH = { blockhash: Keypair.generate().publicKey.toBase58(), lastValidBlockHeight: 455_730_400 }
 const key = () => Keypair.generate().publicKey
+const FEE_PAYER = key().toBase58()
 
 const MAIN_REAL = '7NEunwcFff5k4BrgiqSZge56Xqb3yB9CYsXgUpsPW1kg' as Address
 const ALIAS_REAL = 'FQLz7wBe1hMDBRCLvckqpf73RhWZphc4sL4zyeUvdtEo' as Address
@@ -169,7 +170,7 @@ describe('magicblock adapter', () => {
     if (method === 'getTransaction') {
       const payout = payouts.find(({ signature }) => signature === params[0])!
       const toUsdc = (await walletLinks(payout.to as Address))[1]!
-      const keys = [key().toBase58(), toUsdc, payout.source ?? VAULT, DELEGATION.toBase58(), PROGRAM.toBase58()]
+      const keys = [FEE_PAYER, toUsdc, payout.source ?? VAULT, DELEGATION.toBase58(), PROGRAM.toBase58()]
       const balance = (accountIndex: number, owner: string, amount: bigint) => ({ accountIndex, mint: USDC_MINT, owner, uiTokenAmount: { amount: amount.toString(), decimals: 6, uiAmount: null, uiAmountString: '' } })
       const called = { programIdIndex: 4, accounts: [1, 2], data: '' }
       return {
@@ -418,7 +419,8 @@ describe('magicblock adapter', () => {
     })
 
     it('pages back through the USDC account history until it reaches the deposit', async () => {
-      payouts = Array.from({ length: 1_001 }, (_, i) => ({ signature: `p${i}`, slot: 200 + i, to: alias, amount: 1n, source: key().toBase58() }))
+      const source = key().toBase58()
+      payouts = Array.from({ length: 1_001 }, (_, i) => ({ signature: `p${i}`, slot: 200 + i, to: alias, amount: 1n, source }))
       payouts.push({ signature: 'oldest-payout', slot: 150, to: alias, amount: 5n * USDC })
       expect(await (await open()).arrived!(alias, SIGNED)).toEqual({ amount: 5n * USDC, tx: 'oldest-payout' })
       expect(reads.filter(({ method }) => method === 'getSignaturesForAddress')).toHaveLength(2)
