@@ -45,9 +45,7 @@ export function Exit(props: Props) {
 function ExitUnavailable({ reason }: { reason: string }) {
   return (
     <section>
-      <h2>
-        <span className="step">4</span>Exit through a privacy rail
-      </h2>
+      <h2>Exit through a privacy rail</h2>
       <p className="warn">{reason}</p>
     </section>
   )
@@ -111,9 +109,7 @@ function ExitFlow({ main, funder, alias, exitRpc }: Props & { exitRpc: Connectio
 
   return (
     <section>
-      <h2>
-        <span className="step">4</span>Exit through a privacy rail
-      </h2>
+      <h2>Exit through a privacy rail</h2>
       <p>
         Your private account deposits USDC into a privacy rail ({EXIT_RAILS.map((id) => RAILS[id].name).join(', ')}), then it
         pays round amounts to a fresh wallet: no direct on-chain link we know of (Cloak's withdrawals carry a screening-quote field we haven't decoded); amounts and timing can still narrow it, especially with Quickly.

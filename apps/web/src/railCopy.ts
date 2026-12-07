@@ -91,11 +91,41 @@ export const FUND_COPY: Record<RailId, string> = {
     "Your wallet sends USDC through MagicBlock's private payments: MagicBlock's enclave pays your private account in equal round parts at random times from its shared vault. No transaction names both, but amounts are public, the parts add up to your deposit minus 0.1% and the crowd is tiny, so this hides the link from a casual look only. MagicBlock itself learns the link.",
 }
 
-export const FUND_NOTES: Record<RailId, string> = {
-  'privacy-cash': 'Quietly or Quickly',
-  cloak: 'Quickly only, your wallet signs each withdrawal',
-  nimbus: 'Quietly or Quickly, public registration',
-  magicblock: 'Pays out with this tab closed',
+export const FUND_SEES: Record<RailId, { everyone: string; rail: string }> = {
+  'privacy-cash': {
+    everyone: 'Your deposit into Privacy Cash and the payments out. No transaction names both your accounts.',
+    rail: 'Both sides, and your IP address.',
+  },
+  cloak: {
+    everyone: "Your deposit into Cloak and the payment out. We know of no public link, but one field in each payment is undecoded and may name your wallet.",
+    rail: 'Which wallet funds which private account, and your IP address. Its screening provider (likely Range) gets both addresses.',
+  },
+  nimbus: {
+    everyone: 'Your one-time Nimbus registration, your deposit and the payments out. No transaction names both your accounts.',
+    rail: 'Which wallet funds which private account, and your IP address. Its screeners check both.',
+  },
+  magicblock: {
+    everyone: 'Your deposit and the payments out. No transaction names both your accounts, but the amounts match.',
+    rail: 'Your wallet, your private account, the amount and your IP address.',
+  },
+}
+
+export const FUND_APPROVALS: Record<RailId, string> = {
+  'privacy-cash': "Your wallet asks 3 times: twice for this plan's key, once for the deposit. Keep this tab open until the last payment.",
+  cloak: "Your wallet asks at least 5 times: twice for this plan's key, Cloak's registration, the deposit, then the payment a few minutes later. Keep this tab open.",
+  nimbus: 'Your wallet asks 3 or 4 times: twice for your Nimbus key, its registration the first time, then the deposit. Keep this tab open until the last payment.',
+  magicblock: 'Your wallet asks once, and pays a 0.00453928 SOL setup charge. You can close this tab afterwards.',
+}
+
+export const SCORE_WORDS: Record<Level, string> = { green: 'Strong', yellow: 'Fair', red: 'Weak' }
+
+export function railFacts(rail: RailId): { tag: string; text: string } {
+  return {
+    'privacy-cash': { tag: 'Recommended', text: 'The biggest crowd, so the best privacy here. Its relayer sees both sides.' },
+    cloak: { tag: 'Quickly only', text: 'Tiny crowd, and Cloak learns which private account is yours. Needs a one-time set-up first, and your wallet signs each payment.' },
+    nimbus: { tag: 'Small crowd', text: 'Nimbus learns which private account is yours. Your wallet registers with it once, in public.' },
+    magicblock: { tag: 'Always weak', text: 'Pays out with this tab closed, but the payments add up to your deposit, so anyone can match them.' },
+  }[rail]
 }
 
 export const exitNote = (rail: RailId, openPlans: readonly (RailId | undefined)[]) =>
@@ -120,5 +150,5 @@ const span = (ms: number) => (ms < 7_200_000 ? `${ms / 60_000} minutes` : `${ms 
 export function spacing(rail: RailId, level: PrivacyLevel): string | undefined {
   if (rail !== 'magicblock') return LEVELS.find((option) => option.level === level)?.spacing
   const { split, minDelayMs, maxDelayMs } = MAGICBLOCK_LEVELS[level]
-  return `${split} equal parts at random times ${span(minDelayMs)} to ${span(maxDelayMs)} after the deposit lands, paid by MagicBlock whether this tab is open or not`
+  return `${split} equal parts at random times ${span(minDelayMs)} to ${span(maxDelayMs)} after the deposit`
 }

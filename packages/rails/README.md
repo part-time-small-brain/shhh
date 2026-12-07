@@ -1,6 +1,6 @@
 # @shhh/rails
 
-One adapter per privacy rail behind `RailAdapter` (`id`, `name`, `hides`, `open`): `privacyCash`, `cloak`, `nimbus({ gatewayToken, assetsBaseUrl })`, `magicBlock`. All have `hides.link = true`.
+One adapter per privacy rail behind `RailAdapter` (`id`, `name`, `hides`, `terms`, `open`; `terms` quotes fees without a signature): `privacyCash`, `cloak`, `nimbus({ gatewayToken, assetsBaseUrl })`, `magicBlock`. All have `hides.link = true`.
 
 ## Every adapter
 

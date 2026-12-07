@@ -9,9 +9,7 @@ export function Root() {
   return (
     <Suspense
       fallback={
-        <main>
-          <p className="hint">Loading the app…</p>
-        </main>
+        <p>Loading the app…</p>
       }
     >
       <App />

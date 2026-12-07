@@ -1,23 +1,23 @@
-import type { AliasSigner, PrivacyLevel } from '@shhh/core'
-import { openJournal, type RailId } from '@shhh/rails'
+import { type AliasSigner, type Chunk, grossFor, level, planFunding, type PrivacyLevel } from '@shhh/core'
+import { openJournal, planMagicBlock, type RailId } from '@shhh/rails'
 import { ata, createAta, lockCloseAuthority, openUser, poolKeys, USDC_MINT } from '@shhh/sdk'
 import type { Address } from '@solana/kit'
 import { Connection, PublicKey } from '@solana/web3.js'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { sendSponsored, sponsorSigner } from './chain.ts'
 import { ALIAS_RPC_URL, NIMBUS_GATEWAY_TOKEN, OWNER_RPC_URL } from './config.ts'
-import { errorText } from './format.ts'
+import { Crowd } from './Crowd.tsx'
+import { errorText, parseAmount, usd } from './format.ts'
 import { PlanList } from './PlanList.tsx'
-import { PlanForm } from './PlanForm.tsx'
-import { planLevel } from './PlanPreview.tsx'
-import { FUND_LEVELS, fundingRefusal, offeredRails, usdcAccountSetup } from './plans.ts'
-import { FUND_CHECKLISTS, FUND_COPY, FUND_NOTES } from './railCopy.ts'
-import { RailPicker } from './RailPicker.tsx'
+import { FUND_LEVELS, fundingRefusal, offeredRails, PAYS_OUT_ITSELF, usdcAccountSetup } from './plans.ts'
+import { type Plan, type Quote, quotedPlan, readQuote } from './quote.ts'
+import { FUND_APPROVALS, FUND_CHECKLISTS, FUND_COPY, FUND_SEES, LEVELS, railFacts, SCORE_WORDS, spacing } from './railCopy.ts'
 import { mainRailOwner } from './railOwners.ts'
-import { openRail } from './rails.ts'
+import { openRail, RAILS } from './rails.ts'
 import { usePlans } from './usePlans.ts'
 import type { MainWallet } from './wallet.ts'
 
+const QUOTE_RETRY_MS = 20_000
 const owner = new Connection(OWNER_RPC_URL, 'confirmed')
 const recipient = new Connection(ALIAS_RPC_URL, 'confirmed')
 const journal = openJournal('shhh-funding')
@@ -39,15 +39,39 @@ async function sponsorUsdcAccount(alias: AliasSigner) {
   ])
 }
 
+const sum = (amounts: bigint[]) => amounts.reduce((total, amount) => total + amount, 0n)
+const minutes = (chunk: Chunk) => {
+  const total = Math.round(chunk.atMs / 60_000)
+  return total < 60 ? `${total} min` : `${Math.floor(total / 60)} h ${total % 60} min`
+}
+
+function tryPlan(quote: Quote, deposit: bigint, speed: PrivacyLevel): Plan | string {
+  try {
+    return quotedPlan(quote, deposit, quote.rail === 'magicblock' ? planMagicBlock(deposit, speed) : planFunding(deposit, speed, quote.terms))
+  } catch {
+    return 'This amount is too small for this speed'
+  }
+}
+
+function totals(plan: Plan) {
+  const arrives = sum(plan.chunks.map((chunk) => chunk.amount))
+  const gross = sum(plan.chunks.map((chunk) => grossFor(chunk.amount, plan.terms.fee)))
+  const weakest = Math.min(...plan.bits!)
+  return { arrives, fee: gross - arrives, left: plan.deposit - gross, crowd: Math.round(2 ** weakest), word: SCORE_WORDS[level(weakest)] }
+}
+
 export function Fund({ main, aliasSigner }: { main: MainWallet; aliasSigner: AliasSigner }) {
   const alias = aliasSigner.address
-  const [setup, setSetup] = useState<Awaited<ReturnType<typeof usdcAccountSetup>>>()
-  const [setupError, setSetupError] = useState<string>()
-  const [settingUp, setSettingUp] = useState(false)
-  const [sponsored, setSponsored] = useState(0)
-  const [amount, setAmount] = useState('')
+  const [amount, setAmount] = useState('40')
   const [rail, setRail] = useState<RailId>('privacy-cash')
-  const [privacyLevel, setLevel] = useState<PrivacyLevel>('max')
+  const [picked, setSpeed] = useState<PrivacyLevel>('max')
+  const [choosingRail, setChoosingRail] = useState(false)
+  const [review, setReview] = useState<Plan>()
+  const [quote, setQuote] = useState<Quote>()
+  const [quoteError, setQuoteError] = useState<string>()
+  const [quoteRound, setQuoteRound] = useState(0)
+  const [setup, setSetup] = useState<'ready' | 'sponsor'>()
+  const [settingUp, setSettingUp] = useState(false)
   const funding = usePlans(journal, {
     token: 'USDC',
     owner: { address: main.address, rpc: owner },
@@ -55,85 +79,210 @@ export function Fund({ main, aliasSigner }: { main: MainWallet; aliasSigner: Ali
     to: alias,
     open: (plan, planRail) => openSession(main, alias, plan, planRail),
   })
-  const { draft, busy, idle, status } = funding
+  const { busy, idle, ready, status } = funding
 
   useEffect(() => {
     let live = true
+    let retry: ReturnType<typeof setTimeout> | undefined
+    setQuote(undefined)
     setSetup(undefined)
-    setSetupError(undefined)
-    usdcAccountSetup(rail, () => hasUsdcAccount(alias)).then(
-      (value) => {
-        if (live) setSetup(value)
+    setQuoteError(undefined)
+    Promise.all([readQuote(rail, recipient, 'USDC'), usdcAccountSetup(rail, () => hasUsdcAccount(alias))]).then(
+      ([nextQuote, nextSetup]) => {
+        if (!live) return
+        setQuote(nextQuote)
+        setSetup(nextSetup)
       },
       (error: unknown) => {
-        if (live) setSetupError(errorText(error))
+        if (!live) return
+        setQuoteError(errorText(error))
+        retry = setTimeout(() => setQuoteRound((round) => round + 1), QUOTE_RETRY_MS)
       },
     )
     return () => {
       live = false
+      clearTimeout(retry)
     }
-  }, [rail, alias, sponsored])
+  }, [rail, alias, quoteRound])
+
+  const deposit = parseAmount(amount, 6)
+  const speeds = LEVELS.filter((option) => FUND_LEVELS[rail].includes(option.level))
+  const speed = speeds.some((option) => option.level === picked) ? picked : 'fast'
+  const plans = useMemo(
+    () => new Map(quote && deposit ? FUND_LEVELS[quote.rail].map((option) => [option, tryPlan(quote, deposit, option)] as const) : []),
+    [quote, deposit],
+  )
+  const plan = review ?? plans.get(speed)
+  const chosen = typeof plan === 'object' ? plan : undefined
+  const name = RAILS[chosen?.rail ?? rail].name
 
   function setUpForCloak() {
     setSettingUp(true)
-    setSetupError(undefined)
     void sponsorUsdcAccount(aliasSigner)
-      .then(() => setSponsored((count) => count + 1), (error: unknown) => setSetupError(errorText(error)))
+      .then(() => setQuoteRound((round) => round + 1), (error: unknown) => setQuoteError(errorText(error)))
       .finally(() => setSettingUp(false))
   }
 
+  async function send(sending: Plan) {
+    await funding.start(sending)
+    setReview(undefined)
+    setQuoteRound((round) => round + 1)
+  }
+
   return (
-    <section id="fund">
-      <h2>
-        <span className="step">2</span>Fund privately
-      </h2>
-      <PlanList flow={funding} from="your wallet" to="your private account" keyOwner="your wallet" />
-      {idle && (
-        <>
-          <RailPicker
-            offered={offeredRails(NIMBUS_GATEWAY_TOKEN)}
-            picked={rail}
-            disabled={busy}
-            onPick={(id) => {
-              setRail(id)
-              if (!FUND_LEVELS[id].includes(privacyLevel)) setLevel('fast')
-              funding.clearDraft()
-            }}
-            notes={(id) => FUND_NOTES[id]}
-            score={draft && { rail: draft.rail, level: planLevel(draft) }}
-          />
-          <p>
-            {FUND_COPY[rail]} Your deposit itself is public and analytics firms label it as a privacy-pool deposit.
-          </p>
-          {setup === 'sponsor' && (
-            <>
-              <p className="warn">
-                Cloak needs your private account to have a USDC account already. Our sponsor can create it together with
-                your pool account and lock it so only the pool program could close it: no SOL from you, and your wallet
-                stays out of it. The set-up is public and Cloak's crowd is tiny, so its timing can narrow you down: do it
-                well before you deposit.
+    <div className="fund">
+      <main>
+        <PlanList flow={funding} from="your wallet" to="your private account" keyOwner="your wallet" />
+        {idle && choosingRail && (
+          <>
+            <h1>Who should carry it?</h1>
+            <fieldset>
+              <legend>Privacy service</legend>
+              {offeredRails(NIMBUS_GATEWAY_TOKEN).map((id) => (
+                <label key={id} className="choice">
+                  <input type="radio" name="rail" checked={id === rail} onChange={() => setRail(id)} />
+                  <strong>{RAILS[id].name}</strong>
+                  <span className="note">{railFacts(id).tag}</span>
+                  <span className="more">{railFacts(id).text}</span>
+                </label>
+              ))}
+            </fieldset>
+            <button className="wide" onClick={() => setChoosingRail(false)}>
+              Use {RAILS[rail].name}
+            </button>
+          </>
+        )}
+        {idle && !choosingRail && !review && (
+          <>
+            <h1>
+              <label htmlFor="amount">Move</label>{' '}
+              <span className="amount">
+                $<input id="amount" inputMode="decimal" autoComplete="off" value={amount} style={{ width: `${Math.max(1, amount.length) * 0.53 + 0.08}em` }} onChange={(event) => setAmount(event.target.value.replace(/[^\d.]/g, '').slice(0, 9))} />
+              </span>{' '}
+              to your private account.
+            </h1>
+            <fieldset>
+              <legend>How fast</legend>
+              {speeds.map(({ level: option, label }) => {
+                const offer = plans.get(option)
+                return (
+                  <label key={option} className="choice">
+                    <input type="radio" name="speed" checked={option === speed} onChange={() => setSpeed(option)} />
+                    <strong>{label}</strong>
+                    <span className="note">{typeof offer === 'object' && `${usd(totals(offer).fee)} fee`}</span>
+                    <span className="more">{typeof offer === 'string' ? offer : spacing(rail, option)}</span>
+                  </label>
+                )
+              })}
+              <p className="through">
+                Through {name}.{' '}
+                <button className="link" onClick={() => setChoosingRail(true)}>
+                  Change
+                </button>
               </p>
-              <button disabled={busy || settingUp} onClick={setUpForCloak}>
-                {settingUp ? 'Setting up…' : 'Set up for Cloak'}
+            </fieldset>
+            {setup === 'sponsor' && (
+              <div className="warn">
+                <p>
+                  Cloak needs your private account to have a USDC account already. Our sponsor can create it together with your pool
+                  account and lock it so only the pool program could close it: no SOL from you, and your wallet stays out of it. The
+                  set-up is public and Cloak's crowd is tiny, so its timing can narrow you down: do it well before you deposit.
+                </p>
+                <button disabled={settingUp} onClick={setUpForCloak}>
+                  {settingUp ? 'Setting up…' : 'Set up for Cloak'}
+                </button>
+              </div>
+            )}
+            <div className="foot">
+              <p>
+                {quoteError
+                  ? `Can't quote this yet: ${quoteError}. Trying again shortly.`
+                  : !quote
+                    ? 'Reading fees and the crowd…'
+                    : chosen && (PAYS_OUT_ITSELF[rail]
+                      ? `${usd(totals(chosen).arrives)} arrives. ${name} pays equal parts, so you send ${usd(chosen.deposit)}.`
+                      : `${usd(totals(chosen).arrives)} arrives. ${usd(totals(chosen).left)} stays in ${name} so the amounts don't match. Withdraw it later.`)}
+              </p>
+              <button className="wide" disabled={!chosen || !ready || setup !== 'ready'} onClick={() => setReview(chosen)}>
+                Continue
               </button>
-            </>
-          )}
-          {setupError && <p className="error">{setupError}</p>}
-          <h3>Amount and privacy level</h3>
-          <PlanForm
-            flow={funding}
-            busy={busy}
-            rail={rail}
-            levels={FUND_LEVELS[rail]}
-            amount={amount}
-            onAmount={setAmount}
-            level={privacyLevel}
-            onLevel={setLevel}
-            checklists={FUND_CHECKLISTS}
-          />
-        </>
-      )}
-      {status && <p className="status">{status}</p>}
-    </section>
+            </div>
+          </>
+        )}
+        {idle && review && (
+          <>
+            <h1>Here's who sees what.</h1>
+            <dl className="rows">
+              <div>
+                <dt>Everyone</dt>
+                <dd>{FUND_SEES[review.rail].everyone}</dd>
+              </div>
+              <div>
+                <dt>{name}</dt>
+                <dd>{FUND_SEES[review.rail].rail}</dd>
+              </div>
+              <div>
+                <dt>shhh</dt>
+                <dd>Your private account and your IP address, never your wallet. We log neither.</dd>
+              </div>
+              <div>
+                <dt>{totals(review).word} privacy</dt>
+                <dd>
+                  {PAYS_OUT_ITSELF[review.rail]
+                    ? 'The payments add up to your deposit minus 0.1%, so anyone can match them.'
+                    : `Your weakest payment blends in with about ${totals(review).crowd} comparable deposits from the last 7 days. Amounts and timing can still narrow it down.`}
+                </dd>
+              </div>
+            </dl>
+            <p>
+              You send {usd(review.deposit)}. {usd(totals(review).arrives)} arrives, {usd(totals(review).fee)} goes to fees
+              {totals(review).left > 0n && `, and ${usd(totals(review).left)} stays in ${name} for later`}. {spacing(review.rail, speed)}.
+            </p>
+            <details>
+              <summary>Every payment and the fine print</summary>
+              <table>
+                <tbody>
+                  {review.chunks.map((chunk, i) => (
+                    <tr key={i}>
+                      <td>{usd(chunk.amount)}</td>
+                      <td>{PAYS_OUT_ITSELF[review.rail] ? `within ${minutes(chunk)}` : `after ${minutes(chunk)}`}</td>
+                      <td>{usd(grossFor(chunk.amount, review.terms.fee) - chunk.amount)} fee</td>
+                      <td>blends in with ~{Math.round(2 ** review.bits![i]!)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <p>{FUND_COPY[review.rail]} Your deposit itself is public and analytics firms label it as a privacy-pool deposit.</p>
+              <ul>
+                {FUND_CHECKLISTS[review.rail].map((item) => (
+                  <li key={item}>{item}</li>
+                ))}
+              </ul>
+            </details>
+            <div className="foot">
+              <button className="wide hot" disabled={busy || !ready} onClick={() => void send(review)}>
+                Sign and send {usd(review.deposit)}
+              </button>
+              <p>{FUND_APPROVALS[review.rail]}</p>
+              <button className="link" disabled={busy} onClick={() => setReview(undefined)}>
+                Back
+              </button>
+            </div>
+          </>
+        )}
+        {status && <p className="status">{status}</p>}
+      </main>
+      <FundCrowd plan={idle ? chosen : undefined} sending={review !== undefined} waiting={!idle} />
+    </div>
   )
+}
+
+function FundCrowd({ plan, sending, waiting }: { plan: Plan | undefined; sending: boolean; waiting: boolean }) {
+  if (waiting) return <Crowd others={0} payments={[]} title="On its way" text="Each payment goes out on its own time. You can trade with what has landed." />
+  if (!plan) return <Crowd others={0} payments={[]} title="…" text="How many recent deposits look like yours." />
+  const { arrives, crowd, word } = totals(plan)
+  if (PAYS_OUT_ITSELF[plan.rail]) return <Crowd others={0} payments={[]} title="0" text={`${word} privacy. The amounts match your deposit, so there's no crowd to hide in.`} />
+  if (!sending) return <Crowd others={crowd - 1} payments={[]} title={String(crowd)} text={`${word} privacy. That's about how many recent deposits look like yours.`} />
+  const payments = plan.chunks.map((chunk) => ({ label: `${usd(chunk.amount)}, ${minutes(chunk)}`, at: chunk.atMs }))
+  return <Crowd others={0} payments={payments} title={usd(arrives)} text={`Arriving in ${payments.length === 1 ? '1 payment' : `${payments.length} payments`} through ${RAILS[plan.rail].name}.`} />
 }
