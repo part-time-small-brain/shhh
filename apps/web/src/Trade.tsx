@@ -69,7 +69,7 @@ export function Trade({ pool: { live, health, waitsForMark, pollError, blocked, 
 
   const listed = live ? live.pool.markets.filter((candidate) => candidate.enabled && live.markets.has(candidate.index)) : []
   const symbols = live ? listed.map((candidate) => candidate.symbol) : FALLBACK_SYMBOLS
-  const candles = useCandles(blocked ? [] : symbols)
+  const candles = useCandles(symbols)
   const market = listed.find((candidate) => candidate.symbol === picked) ?? listed[0]
   const symbol = market?.symbol ?? picked ?? FALLBACK_SYMBOLS[0]!
   const orderbook = market?.phoenixMarket
@@ -186,7 +186,9 @@ export function Trade({ pool: { live, health, waitsForMark, pollError, blocked, 
     return (
       <div className="trade-page">
         {marketBar}
-        <section className="panel chart-panel">{!blocked && <Chart symbol={symbol} candles={candles[symbol]} lines={[]} />}</section>
+        <section className="panel chart-panel">
+          <Chart symbol={symbol} candles={candles[symbol]} lines={[]} />
+        </section>
         <aside className="panel order-panel">
           <div className="tabs" role="tablist">
             <button role="tab" aria-selected="true">

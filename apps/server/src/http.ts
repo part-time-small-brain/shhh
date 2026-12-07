@@ -26,6 +26,7 @@ export type Deps = {
 }
 
 export const sponsoring = (env: Env) => Boolean(env.KORA_URL && env.KORA_API_KEY)
+const BROWSE = new Set(['/candles', '/predictions/events', '/predictions/candles'])
 export const predicting = (env: Env) => Boolean(env.KORA_WORLD_URL && env.KORA_API_KEY && env.WORLD_API_KEY && env.RPC_URL)
 
 async function readBody(req: IncomingMessage): Promise<string> {
@@ -93,7 +94,8 @@ export function handler(env: Env, deps: Deps) {
     if (req.method === 'OPTIONS') return res.writeHead(204, cors).end()
     const [path = '', query] = (req.url ?? '').split('?')
     const world = path.startsWith('/predictions/')
-    if (countryHeader && blockedRegion(req.headers[countryHeader], world ? WORLD_BLOCKED : undefined)) {
+    const browsing = req.method === 'GET' && BROWSE.has(path)
+    if (countryHeader && !browsing && blockedRegion(req.headers[countryHeader], world ? WORLD_BLOCKED : undefined)) {
       return json(451, { error: 'not available in your region' })
     }
     if (world) {

@@ -64,7 +64,6 @@ describe('handler', () => {
   it.each([
     ['/sponsor', 'GET'],
     ['/phoenix', 'GET'],
-    ['/candles?symbol=SOL', 'GET'],
     ['/crowd?rail=privacy-cash', 'GET'],
     ['/sponsor', 'POST'],
   ])('answers 451 on %s %s from a blocked or missing country, and serves it elsewhere', async (path, method) => {
@@ -95,8 +94,7 @@ describe('handler', () => {
   })
 
   it.each([
-    ['/predictions/events?category=crypto', 'GET'],
-    ['/predictions/candles', 'GET'],
+    ['/predictions/sponsor', 'GET'],
     ['/predictions/positions', 'GET'],
     ['/predictions/order', 'GET'],
     ['/predictions/trade', 'POST'],
@@ -111,6 +109,15 @@ describe('handler', () => {
     expect((await request('/phoenix', 'FR')).status).toBe(200)
     expect((await request(path, 'BR', { method, body })).status).toBe(200)
   })
+
+  it.each(['/candles?symbol=SOL', '/predictions/events?category=crypto', '/predictions/candles?ticker=KXBTC-1'])(
+    'serves the market data at %s to anyone, blocked or not, so the site can be looked at from anywhere',
+    async (path) => {
+      const request = await serve(PREDICTING)
+      for (const country of ['US', 'IN', 'FR', 'XX', undefined]) expect((await request(path, country)).status, String(country)).toBe(200)
+      expect((await request(path, 'US', { method: 'POST', body: '{}' })).status).toBe(451)
+    },
+  )
 
   it('serves predictions only with a World key and its own Kora, telling the app when none runs', async () => {
     const off = await serve(SPONSOR)
