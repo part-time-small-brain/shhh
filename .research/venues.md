@@ -131,7 +131,7 @@ Payer balance delta for maxPositions=32 was 8,381,840 = rent + 10,000 lamports o
 - **KYC:** none found. UNVERIFIED (absence).
 - **Geo / ToS:**
   - Restricted Persons are residents, citizens or located in **USA, Canada, UK**, plus comprehensively sanctioned territories.
-  - "You must not use… VPN, proxy server, the Tor network, remote desktop or **hosted infrastructure**… intended to mask… your true location." Our relayer/proxy must not be framed or used as geo-evasion, and our UI should geofence US/CA/UK.
+  - "You must not use… VPN, proxy server, the Tor network, remote desktop or **hosted infrastructure**… intended to mask… your true location." Our relayer/proxy must not be framed or used as geo-evasion, and our UI should geofence every country its terms restrict (`apps/server/README.md`, Geofence).
   - Annex A (referral/marketing) requires disclaimers if promoting.
   - VERIFIED: https://www.phoenix.trade/terms-of-service (fetched 2026-12-03).
 - API calls worked from our IN egress. VERIFIED.

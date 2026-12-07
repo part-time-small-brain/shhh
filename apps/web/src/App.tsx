@@ -87,7 +87,8 @@ export function App() {
           </h2>
           <p>
             I am not a resident or citizen of, or located in, the United States, Canada, the United Kingdom, Cuba, Iran, North
-            Korea, Syria, Crimea, Donetsk or Luhansk, and I am not using a VPN or anything else to hide where I am.
+            Korea, Syria, Russia, Belarus, Crimea, Donetsk, Luhansk or the occupied parts of Kherson and Zaporizhzhia, and I am not
+            using a VPN or anything else to hide where I am.
           </p>
           <p>
             From a blocked region our servers refuse every request, withdrawals included. Your funds stay in the pool, which

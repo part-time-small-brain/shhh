@@ -58,7 +58,7 @@ No devnet exists for Privacy Cash, Cloak or Umbra, so rail checks use small main
 | A1 | DFlow production key (optional fallback for World) | No separate key needed for the tested World buy/sell path | 2026-12-07 |
 | A2 | World API access | Pass: active BTC market discovery and unsigned USDC ↔ YES v1 order builds, including sponsored builds; no live fills | 2026-12-07 |
 | A3 | Umbra gateway token (dev@umbraprivacy.com) | | |
-| A4 | Demo location outside Phoenix's geoblock (US, CA, UK) | | |
+| A4 | Demo location outside Phoenix's geoblock (US, CA, UK, CU, IR, KP, SY, RU, BY) | | |
 | A5 | Read Phoenix's ToS and builder terms ourselves: is a pooled PDA trader account allowed, and what applies to CPI access | | |
 | A6 | Range API key with the Risk API scope (app.range.org/keys, access by request) | dropped: Range's API is institution-only; the app checks OFAC's sanctioned Solana addresses in the browser instead, so C4 no longer waits on a key | 2026-12-05 |
 | A7 | Aurora / NEAR Confidential Intents partner key (every confidential 1Click quote needs one, `privacy-rails.md` §2.11) | not pursued: a NEAR partner key is backend-only, so our server would see wallet → alias; an Aurora key tags every deposit with a public referral, shrinking the crowd to nameless users. Revisit if a confidential quote takes only a user session | 2026-12-05 |

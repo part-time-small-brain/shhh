@@ -26,7 +26,7 @@ The alias is derived per origin: localhost and production give different account
 
 ## Connect
 
-1. The user attests they are not in, or a resident or citizen of, a blocked country or region (including Crimea, Donetsk and Luhansk, which the server's geofence can't tell from UA) and not hiding their location. Declining stops the app.
+1. The user attests they are not in, or a resident or citizen of, a blocked country or region (including Crimea, Donetsk, Luhansk and the occupied parts of Kherson and Zaporizhzhia, which the server's geofence can't tell from UA) and not hiding their location. Declining stops the app.
 2. The browser checks the main wallet, its shared accounts and its earliest funder (fee payer of its oldest transaction, owner RPC; a wallet with 10,000 or more transactions is refused, since its funder can't be found) against OFAC's list pinned in the bundle (`sanctionsRefusal` in core; refresh it before every deploy). A listed address, or a failed funder lookup, stops connecting.
 3. The wallet signs the alias message twice (`deriveAlias` in core). The alias key lives only in the tab.
 

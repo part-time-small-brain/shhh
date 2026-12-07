@@ -75,9 +75,9 @@ RUST_LOG=warn KORA_API_KEY=... KORA_SPONSOR_PRIVATE_KEY='[..secret bytes..]' \
 
 ## Geofence
 
-With `COUNTRY_HEADER`, every route but `/health` and CORS preflights answers 451 for US, CA, GB (Phoenix's list), CU, IR, KP, SY (OFAC), `XX` (unknown), `T1` (Tor), or a missing header.
+With `COUNTRY_HEADER`, every route but `/health` and CORS preflights answers 451 for US, CA, GB, CU, IR, KP, SY, RU, BY ([Phoenix's terms](https://www.phoenix.trade/terms-of-service), updated 2026-11-23), `XX` (unknown), `T1` (Tor), or a missing header.
 
-- Crimea, Donetsk and Luhansk report as UA and get through: only the web app's attestation covers them.
+- Crimea, Donetsk, Luhansk and the occupied parts of Kherson and Zaporizhzhia can report as UA and get through: only the web app's attestation covers them.
 - Won't start with a Kora var but no `COUNTRY_HEADER` (unless `GEOFENCE=off`), or with `COUNTRY_HEADER` but no `TRUST_PROXY=1`.
 - The header is only trustworthy if the server accepts traffic from the proxy alone (Cloudflare IP ranges or authenticated origin pulls).
 - Withdrawals get the 451 too; funds wait in the pool, which never pauses withdrawals. The app says so before connecting.
