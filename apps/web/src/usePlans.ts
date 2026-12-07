@@ -92,8 +92,8 @@ export function usePlans(journalReady: Promise<Journal>, rail: PlanRail) {
   async function start(plan: Plan) {
     destination()
     await assertFunded(plan.deposit, plan.rail)
+    assertStillQuoted(plan, await RAILS[plan.rail].terms(rail.owner.rpc, rail.token))
     const session = Object.assign(await rail.open(plan.id, plan.rail), { rail: plan.rail })
-    assertStillQuoted(plan, await session.terms())
     sessions.current.set(plan.id, session)
     const journal = await journalReady
     await journal.remove((await foldedInto(plan.rail, await journal.resume(), rail.owner.address)).map((op) => op.id))
