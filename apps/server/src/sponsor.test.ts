@@ -91,9 +91,11 @@ describe('sponsor checks', () => {
     const { send, calls } = service()
     const unsigned = getBase64EncodedWireTransaction(compileTransaction(poolTransaction(sponsor, LIFETIME, [await aliasDeposit()])))
     const forged = Buffer.from(await wire([await aliasDeposit()]), 'base64')
-    forged[1 + 64 + 10]! ^= 1
+    forged[forged.length - 1]! ^= 1
+    const byAnotherKey = Buffer.from(await wire([await aliasDeposit()]), 'base64')
+    byAnotherKey.set(Buffer.from(await wire([await aliasDeposit(other)]), 'base64').subarray(-64), byAnotherKey.length - 64)
     for (let i = 0; i < 12; i++) {
-      for (const transaction of [unsigned, forged.toString('base64')]) {
+      for (const transaction of [unsigned, forged.toString('base64'), byAnotherKey.toString('base64')]) {
         expect(await send(transaction, `10.3.0.${i}`)).toEqual({ status: 400, body: { error: 'the private account has not signed this transaction' } })
       }
     }
@@ -265,14 +267,14 @@ describe('sponsor limits', () => {
     expect((await send(transaction, '10.0.1.1')).status).toBe(429)
   })
 
-  it('counts a whole IPv6 /48 as one address', async () => {
+  it('counts a whole IPv6 /64 as one address', async () => {
     const { send } = service()
     const open = await wire([await openUser(alias, sponsor), await aliasDeposit()])
-    for (const ip of ['2001:db8:1:2::1', '2001:db8:1:ffff::abcd', '2001:0db8:0001:0003:ffff::9']) {
+    for (const ip of ['2001:db8:1:2::1', '2001:db8:1:2::abcd', '2001:0db8:0001:0002:ffff::9']) {
       expect((await send(open, ip)).status).toBe(200)
     }
     expect((await send(open, '2001:db8:1:2:dead:beef:0:1')).status).toBe(429)
-    expect((await send(open, '2001:db8:2::1')).status).toBe(200)
+    expect((await send(open, '2001:db8:1:3::1')).status).toBe(200)
   })
 
   it('caps accounts opened without a deposit across every address, deposits still opening accounts', async () => {
@@ -285,6 +287,11 @@ describe('sponsor limits', () => {
     ])
     for (let i = 0; i < 6; i++) expect((await send(setUp, `10.4.${i}.1`)).status).toBe(200)
     expect(await send(setUp, '10.4.9.1')).toEqual({ status: 503, body: { error: 'too many new accounts right now, try again later' } })
+    const refusing = sponsorService(async () => {
+      throw new Refused('kora refused: simulation failed')
+    }, sponsor.address, () => {})
+    for (let i = 0; i < 6; i++) expect((await refusing.send(setUp, `10.5.${i}.1`)).status).toBe(400)
+    expect((await refusing.send(setUp, '10.5.9.1')).status).toBe(400)
     expect((await send(await wire([await openUser(other, sponsor), await aliasDeposit(other)]), '10.4.9.2')).status).toBe(200)
   })
 
