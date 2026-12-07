@@ -7,7 +7,7 @@ import { handler, predicting, sponsoring } from './http.ts'
 import { tick } from './liquidator.ts'
 import { monitor } from './monitor.ts'
 import { predictionsService } from './predictions.ts'
-import { checkBalance, type Kora, koraClient, sponsorService } from './sponsor.ts'
+import { checkBalance, type Kora, koraClient, lowBalanceLamports, sponsorService } from './sponsor.ts'
 import { jupiterApi, worldApi } from './world.ts'
 
 const port = Number(process.env.PORT ?? 8787)
@@ -17,7 +17,7 @@ const log = (event: string, data: Record<string, unknown>) =>
   console.log(JSON.stringify({ at: new Date().toISOString(), event, ...data }))
 
 const SPONSOR_RETRY_MS = 10_000
-const LOW_BALANCE_LAMPORTS = BigInt(process.env.SPONSOR_LOW_BALANCE_LAMPORTS || 500_000_000)
+const LOW_BALANCE_LAMPORTS = lowBalanceLamports(process.env.SPONSOR_LOW_BALANCE_LAMPORTS)
 const BALANCE_CHECK_MS = 5 * 60_000
 
 async function connectKora(url: string, name: string): Promise<{ kora: Kora; feePayer: Address }> {

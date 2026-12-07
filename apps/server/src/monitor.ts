@@ -3,7 +3,8 @@ import { decodePool } from '@shhh/sdk'
 import type { Address } from '@solana/kit'
 
 const HTTP_TIMEOUT_MS = 5_000
-const brief = (key: string) => key === 'health' || key.startsWith('read ')
+const BRIEF = new Set(['health', 'read rpc'])
+const RECOVERED_PERCENT = 120n
 
 type Alert = { key: string; title: string; text: string }
 type Log = (event: string, data: Record<string, unknown>) => void
@@ -20,25 +21,30 @@ export type MonitorConfig = {
 const errorText = (error: unknown) => (error instanceof Error ? `${error.name}: ${error.message}` : String(error))
 const sol = (lamports: bigint) => `${(Number(lamports) / 1e9).toFixed(3)} SOL`
 
-function loadOpen(file: string | undefined): [string, Opened][] {
+function loadOpen(file: string | undefined, log: Log): [string, Opened][] {
   if (!file) return []
   try {
-    const saved = Object.entries(JSON.parse(readFileSync(file, 'utf8')) as Record<string, Partial<Opened>>)
-    return saved.filter((entry): entry is [string, Opened] => typeof entry[1]?.title === 'string' && typeof entry[1].at === 'number')
-  } catch {
+    const saved: unknown = JSON.parse(readFileSync(file, 'utf8'))
+    if (typeof saved !== 'object' || saved === null || Array.isArray(saved)) throw new Error('not an object')
+    return Object.entries(saved as Record<string, Partial<Opened> | null>).map(([key, opened]) => {
+      if (typeof opened?.title !== 'string' || typeof opened.at !== 'number') throw new Error(`bad entry ${key}`)
+      return [key, { title: opened.title, at: opened.at, messageId: typeof opened.messageId === 'number' ? opened.messageId : undefined }]
+    })
+  } catch (error) {
+    if ((error as { code?: unknown }).code !== 'ENOENT') log('monitor-state-unreadable', { error: errorText(error) })
     return []
   }
 }
 
 export function monitor(reads: Reads, config: MonitorConfig, log: Log) {
   if (config.webhookUrl !== undefined && !URL.canParse(config.webhookUrl)) throw new Error('ALERT_WEBHOOK_URL is not a URL')
-  const open = new Map<string, Opened>(loadOpen(config.stateFile))
-  let seen = new Set<string>()
-  const held = (...keys: string[]) => keys.filter((key) => open.has(key)).map((key) => ({ key, title: '', text: '' }))
+  const open = new Map<string, Opened>(loadOpen(config.stateFile, log))
+  let seen = new Set<string>(open.keys())
+  let failedReads: string[] = []
   const unreadable = (what: string, error: unknown, ...keys: string[]): Alert[] => {
     log('monitor-read-failed', { what, error: errorText(error) })
-    const holding = held(...keys)
-    return holding.length > 0 ? holding : [{ key: `read ${what}`, title: `Can't read ${what}`, text: errorText(error) }]
+    failedReads.push(`${what}: ${errorText(error)}`)
+    return keys.filter((key) => open.has(key)).map((key) => ({ key, title: '', text: '' }))
   }
   const save = () => {
     if (!config.stateFile) return
@@ -53,10 +59,10 @@ export function monitor(reads: Reads, config: MonitorConfig, log: Log) {
   async function balanceAlerts(): Promise<Alert[]> {
     const alerts = await Promise.all(
       config.watched.map(async ({ role, account, lowLamports }) => {
-        const key = `balance ${account}`
+        const key = `balance ${role}`
         try {
           const lamports = await reads.balance(account)
-          if (lamports >= lowLamports) return []
+          if (lamports >= (open.has(key) ? (lowLamports * RECOVERED_PERCENT) / 100n : lowLamports)) return []
           return [{ key, title: `${role} low on SOL`, text: `${account}: ${sol(lamports)}, below ${sol(lowLamports)}. Top it up` }]
         } catch (error) {
           return unreadable(`${role} balance`, error, key)
@@ -98,7 +104,7 @@ export function monitor(reads: Reads, config: MonitorConfig, log: Log) {
       const res = await fetch(config.webhookUrl, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ text, content: text, ...reply }),
+        body: JSON.stringify({ text, content: text, link_preview_options: { is_disabled: true }, ...reply }),
         signal: AbortSignal.timeout(HTTP_TIMEOUT_MS),
       })
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
@@ -112,10 +118,13 @@ export function monitor(reads: Reads, config: MonitorConfig, log: Log) {
   }
 
   return async function tick() {
+    failedReads = []
     const checks = [balanceAlerts(), poolAlerts(), config.healthUrl === undefined ? [] : healthAlerts(config.healthUrl)]
     const alerts = (await Promise.all(checks)).flat()
-    const fresh = alerts.filter((alert) => !open.has(alert.key) && (!brief(alert.key) || seen.has(alert.key)))
+    if (failedReads.length > 0) alerts.push({ key: 'read rpc', title: "Can't read from the RPC", text: failedReads.join('\n') })
+    const previous = seen
     seen = new Set(alerts.map((alert) => alert.key))
+    const fresh = alerts.filter((alert) => !open.has(alert.key) && (!BRIEF.has(alert.key) || previous.has(alert.key)))
     for (const alert of fresh) {
       log('alert', alert)
       const sent = await notify(`🔴 shhh · ${alert.title}\n${alert.text}`)
@@ -124,7 +133,7 @@ export function monitor(reads: Reads, config: MonitorConfig, log: Log) {
       save()
     }
     for (const [key, opened] of open) {
-      if (seen.has(key)) continue
+      if (seen.has(key) || previous.has(key)) continue
       const lasted = duration(Date.now() - opened.at)
       log('alert-resolved', { key, title: opened.title, lasted })
       if (!(await notify(`✅ shhh · Resolved: ${opened.title}\nLasted ${lasted}`, opened.messageId))) continue

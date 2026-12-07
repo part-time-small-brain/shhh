@@ -16,9 +16,9 @@ description: Cloudflare Pages for the app and these docs, the Docker Compose sta
 | `liquidator` | `apps/server` with only the liquidator, so its key stays out of the internet-facing process | outbound only, own network |
 | `kora` | Kora 3.0.0, the pool sponsor | `api` only, on an internal network (plus egress for the RPC) |
 | `kora-world` | Kora 3.0.0 with `kora-world.toml` and its own key, the predictions sponsor | `api` only, like `kora` |
-| `monitor` | `apps/server` with only the monitor: alerts on low sponsor and liquidator SOL, negative insurance, a paused pool, the API down and failing RPC reads | outbound only, own network |
+| `monitor` | `apps/server` with only the monitor: alerts on low sponsor and liquidator SOL, negative insurance, a paused pool, the API down and failing RPC reads. Nothing watches the monitor or the host: add an external uptime check on the API's `/health` | outbound only, own network |
 | `logs` | Dozzle for the logs of containers labelled `shhh.logs=on` | the tunnel only, behind Cloudflare Access |
-| `docker` | Socket proxy allowing only `GET` on ping, version, info, events, the container list and each container's inspect, logs and stats: no exec, attach, file reads or writes | `logs` only |
+| `docker` | Socket proxy allowing only `GET` on ping, version, info, events, the container list and each container's inspect, logs and stats: no exec, attach, file reads or writes. Inspect still shows every container's environment | `logs` only |
 | `tunnel` | cloudflared | outbound only |
 
 ## Run

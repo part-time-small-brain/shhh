@@ -86,6 +86,7 @@ services:
       DOZZLE_REMOTE_HOST: tcp://docker:2375|shhh
       DOZZLE_FILTER: label=shhh.logs=on
       DOZZLE_NO_ANALYTICS: "true"
+      DOZZLE_DISABLE_AVATARS: "true"
       DOZZLE_AUTH_PROVIDER: forward-proxy
       DOZZLE_AUTH_HEADER_USER: Cf-Access-Authenticated-User-Email
       DOZZLE_AUTH_HEADER_EMAIL: Cf-Access-Authenticated-User-Email
@@ -96,6 +97,10 @@ services:
     image: wollomatic/socket-proxy:1.14.0@sha256:fead157c4de4092461267092be49c993c2e6dd296a54c89ed04b8c870016b045
     restart: unless-stopped
     user: "65534:0"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 64m
     environment:
       SP_LISTENIP: 0.0.0.0
       SP_ALLOWFROM: logs

@@ -46,24 +46,29 @@ Deploys wait for green CI: a commit deploys only once both CI jobs (`typescript`
 
 ## Alerts and logs
 
-`monitor` checks every minute and posts `{ text, content }` to `ALERT_WEBHOOK_URL` once per alert, then once when it resolves (with how long it lasted, as a reply on Telegram). A failed post is retried the next minute. A failed RPC read keeps any alert it would resolve open; two failed checks in a row with nothing open raise `Can't read …`. Open alerts survive restarts and deploys (`monitor-data` volume).
+`monitor` checks every minute and posts `{ text, content }` to `ALERT_WEBHOOK_URL` once per alert, then once when it resolves (with how long it lasted, as a reply on Telegram). A failed post is retried the next minute. An alert resolves only after two good checks in a row; a failed RPC read holds its alerts open. Open alerts survive restarts and deploys (`monitor-data` volume).
 
-The monitor runs on the same host, so it can't report the host or Docker going down: add an external uptime check on `https://api.shhh.markets/health`.
+Nothing watches the monitor itself, and it runs on the same host, so it can't report itself, the host or Docker going down: add an external uptime check on `https://api.shhh.markets/health`.
 
 | Alert | When |
 |---|---|
-| `Pool sponsor low on SOL`, `Predictions sponsor low on SOL` | Below `SPONSOR_LOW_BALANCE_LAMPORTS` (0.5 SOL) |
-| `Liquidator low on SOL` | Below 0.05 SOL |
+| `Pool sponsor low on SOL`, `Predictions sponsor low on SOL` | Below `SPONSOR_LOW_BALANCE_LAMPORTS` (0.5 SOL); resolves at 1.2 times that |
+| `Liquidator low on SOL` | Below 0.05 SOL; resolves at 0.06 SOL |
 | `Pool insurance below zero` | The pool paused itself: `pnpm admin fund-insurance`, then `pnpm admin unpause` |
 | `Pool paused` | Paused with insurance at or above zero |
 | `API down` | `https://$API_HOST/health` not `{ ok: true }` within 5 s, two minutes in a row |
-| `Can't read Pool sponsor balance` (and the others), `Can't read the pool` | The RPC read failed or took over 5 s two minutes in a row |
+| `Can't read from the RPC` | Some RPC read failed or took over 5 s two minutes in a row; lists the reads that failed |
 
 Telegram: create a bot with @BotFather `/newbot`, add it to the alerts chat and read the chat id from `https://api.telegram.org/bot<token>/getUpdates`, then set `ALERT_WEBHOOK_URL` in Infisical to `https://api.telegram.org/bot<token>/sendMessage?chat_id=<id>`. A Slack or Discord webhook URL works too.
 
-Logs: in Cloudflare Zero Trust, add a self-hosted Access application on `logs.shhh.markets` with an Allow policy listing the team's emails, and on the tunnel's `logs.shhh.markets` route turn on Protect with Access (validate the Access token). Dozzle takes the user from `Cf-Access-Authenticated-User-Email` and trusts it, so never route it without Access.
+Logs: in Cloudflare Zero Trust, add a self-hosted Access application on `logs.shhh.markets` with an Allow policy listing the team's emails, and on the tunnel's `logs.shhh.markets` route turn on Protect with Access (validate the Access token). Dozzle takes the user from `Cf-Access-Authenticated-User-Email` and trusts it, so never route it without Access. Avatars (Gravatar) and analytics are off. The proxy blocks host disk usage and image details, so Dozzle shows neither and can't check for image updates; actions and shell are off by default and blocked too.
 
-The host runs other stacks with their own Dozzle and socket proxy on the same Docker daemon, and a socket proxy sees every container on it. `DOZZLE_FILTER=label=shhh.logs=on` is what scopes this Dozzle to shhh; the label is shhh's own, so another stack's Dozzle filtering on its own label doesn't list shhh containers. Neither proxy can read container files.
+The host runs other stacks with their own Dozzle and socket proxy on the same Docker daemon, and a socket proxy sees every container on it. `DOZZLE_FILTER=label=shhh.logs=on` is what scopes this Dozzle to shhh; the label is shhh's own, so another stack's Dozzle filtering on its own label doesn't list shhh containers.
+
+| Through | Can read |
+|---|---|
+| shhh's proxy | Logs, stats and inspect of every container on the host. Inspect returns each container's `Config.Env`, so never put secrets in env on this host; files, including `/run/secrets`, can't be read |
+| endline's proxy (tecnativa, `CONTAINERS=1`) | Everything above plus `GET /containers/{id}/archive`, so the files of every container, shhh's `/run/secrets` included, until endline moves to the same allowlist proxy |
 
 ## Cloudflare Pages
 

@@ -30,7 +30,7 @@ import {
   type TransactionSigner,
 } from '@solana/kit'
 import { describe, expect, it } from 'vitest'
-import { addressBucket, checkBalance, clientIp, type Kora, Refused, sponsorService, windowed } from './sponsor.ts'
+import { addressBucket, checkBalance, clientIp, type Kora, lowBalanceLamports, Refused, sponsorService, windowed } from './sponsor.ts'
 
 const LIFETIME = { blockhash: '11111111111111111111111111111111' as Blockhash, lastValidBlockHeight: 0n }
 const sponsor = createNoopSigner(address('4Nd1mBQtrMJVYVfKf2PJy9NZUZdTAsp7D4xWLs4gDB4T'))
@@ -296,5 +296,9 @@ describe('sponsor balance', () => {
       log,
     )
     expect(logs.at(-1)).toEqual(['sponsor-balance-unknown', { error: 'rpc down' }])
+  })
+
+  it('falls back to 0.5 SOL when SPONSOR_LOW_BALANCE_LAMPORTS is unset or empty, never to a floor of zero', () => {
+    expect([undefined, '', '1000'].map(lowBalanceLamports)).toEqual([500_000_000n, 500_000_000n, 1000n])
   })
 })
