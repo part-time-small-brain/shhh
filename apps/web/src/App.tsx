@@ -5,6 +5,7 @@ import { lazy, Suspense, useEffect, useState } from 'react'
 import { lookupTables } from './chain.ts'
 import { ORIGIN, OWNER_RPC_URL } from './config.ts'
 import { errorText, short } from './format.ts'
+import { Logo } from './Logo.tsx'
 import { checkConnect } from './owner.ts'
 import { Seen } from './Seen.tsx'
 import { Trade } from './Trade.tsx'
@@ -42,16 +43,7 @@ export function App() {
     <main>
       <header>
         <div className="brand">
-          <svg width="40" height="40" viewBox="0 0 40 40" aria-hidden="true">
-            <defs>
-              <linearGradient id="brand" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0" stopColor="#7390ff" />
-                <stop offset="1" stopColor="#a36bff" />
-              </linearGradient>
-            </defs>
-            <rect width="40" height="40" rx="11" fill="url(#brand)" />
-            <path d="M13 27V13l14 14V13" stroke="#fff" strokeWidth="3.2" fill="none" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
+          <Logo size={40} />
           <div>
             <h1>nameless</h1>
             <p className="tagline">Trade Phoenix perps from a shared pool. Privacy from the public, not from the law.</p>

@@ -1,6 +1,14 @@
 # @nameless/web
 
-The trading app: connect, derive the private account (alias), fund it through a privacy rail, trade SOL and BTC perps from the pool, exit to a fresh wallet. Loads zero third-party scripts. Rail behaviour, refusals and who sees what: [`packages/rails/README.md`](../../packages/rails/README.md).
+The landing page and the trading app: connect, derive the private account (alias), fund it through a privacy rail, trade SOL and BTC perps from the pool, exit to a fresh wallet. Loads zero third-party scripts. Rail behaviour, refusals and who sees what: [`packages/rails/README.md`](../../packages/rails/README.md).
+
+## Routes
+
+| Path | Shows |
+|---|---|
+| `/` and any unknown path | The landing page (`src/landing/`, all copy in `copy.ts`). It loads no app, rail, wallet or Solana code (`src/landing/bundle.test.ts`) |
+| `/app` | The app, loaded on demand. The host must serve `index.html` for it |
+| `/docs` | A plain link to the docs site served separately on the same host |
 
 ## Run
 
