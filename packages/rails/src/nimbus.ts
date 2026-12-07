@@ -62,10 +62,17 @@ type Step = keyof typeof STEPS
 type Funding = { owner: Address; ownerUsdc: Address; platform: Address; platformUsdc: Address; amount: bigint }
 
 export function nimbus({ gatewayToken, assetsBaseUrl }: { gatewayToken: string | undefined; assetsBaseUrl: string }): RailAdapter {
+  const loadSdk = async (rpc: string, platform: Partial<NimbusPlatform>) => {
+    const sdk = await loadNimbusSdk({ cluster: 'mainnet' }, { assetsBaseUrl, endpoints: { rpc }, proving: { threading: 'workers' }, platform })
+    if (sdk.settings.assetPinning !== 'pinned') throw new Error('this Nimbus SDK build does not check its files')
+    return sdk
+  }
+
   return {
     id: 'nimbus',
     name: RAIL_META.nimbus.name,
     hides: { link: true, amount: false },
+    terms: async (recipient) => readTerms(recipient, await beforeSending(() => loadSdk(recipient.rpcEndpoint, {}))),
 
     async open(owner, options) {
       const { connections, origin, token } = options
@@ -83,8 +90,7 @@ export function nimbus({ gatewayToken, assetsBaseUrl }: { gatewayToken: string |
         return sign(wire)
       })
       const session = async (rpc: string, platform: Partial<NimbusPlatform>) => {
-        const sdk = await loadNimbusSdk({ cluster: 'mainnet' }, { assetsBaseUrl, endpoints: { rpc }, proving: { threading: 'workers' }, platform })
-        if (sdk.settings.assetPinning !== 'pinned') throw new Error('this Nimbus SDK build does not check its files')
+        const sdk = await loadSdk(rpc, platform)
         const opened = await openNimbusSession(sdk, { connectedWallet: wallet }, { gatewayToken, signatureSecretStore: holding(secret) })
         if (opened.kind !== 'opened') throw new Error('Nimbus did not open the session')
         return opened.session
@@ -178,14 +184,7 @@ export function nimbus({ gatewayToken, assetsBaseUrl }: { gatewayToken: string |
         )
       }
 
-      async function terms() {
-        const { withdrawBps } = await feePolicy(connections.recipient)
-        const minimums = await beforeSending(() => fetchRelayMinimumAmounts(recipientSession.sdk))
-        return {
-          minWithdrawal: minimums.find((entry) => entry.mint === USDC)?.withdrawal ?? 0n,
-          fee: (gross: bigint) => gross - (gross * BPS) / (BPS + withdrawBps),
-        }
-      }
+      const terms = () => readTerms(connections.recipient, recipientSession.sdk)
 
       return {
         terms,
@@ -295,6 +294,15 @@ function refusalOf(error: unknown): RailError {
     return new RailError('refused', `the rail refused this: ${message}`)
   }
   return new RailError('failed', message)
+}
+
+async function readTerms(recipient: Connection, sdk: Parameters<typeof fetchRelayMinimumAmounts>[0]) {
+  const { withdrawBps } = await feePolicy(recipient)
+  const minimums = await beforeSending(() => fetchRelayMinimumAmounts(sdk))
+  return {
+    minWithdrawal: minimums.find((entry) => entry.mint === USDC)?.withdrawal ?? 0n,
+    fee: (gross: bigint) => gross - (gross * BPS) / (BPS + withdrawBps),
+  }
 }
 
 function feePolicy(connection: Connection) {

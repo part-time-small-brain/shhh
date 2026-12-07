@@ -1,6 +1,7 @@
 import { address } from '@solana/kit'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { nextStep } from './plans.ts'
 import { SHARED_RPC } from './railCopy.ts'
 
 vi.mock('./rails.ts', async () => ({ RAILS: (await import('@shhh/rails/meta')).RAIL_META }))
@@ -12,6 +13,14 @@ const SEEN_WARNING = 'One RPC provider serves both your wallet and your private 
 const SEEN_SEPARATE = 'so no provider gets both addresses from this panel'
 const EXIT_FLOW = 'Your private account deposits USDC into a privacy rail'
 const escaped = (text: string) => text.replaceAll("'", '&#x27;')
+const USDC = 1_000_000n
+const DAY = 86_400_000
+const BIG_CROWD = { windowMs: 7 * DAY, deposits: Array.from({ length: 10_000 }, () => ({ amount: 500n * USDC, at: Date.now() - DAY })) }
+const QUOTE = { rail: 'privacy-cash' as const, terms: { minWithdrawal: USDC, fee: (gross: bigint) => gross / 1_000n }, crowd: BIG_CROWD }
+const OPEN_PLAN = [
+  { id: 'p1:deposit', atMs: 0, action: { kind: 'deposit', amount: 10n, plan: 'p1', rail: 'privacy-cash', ownerHash: 'h' }, state: 'planned' },
+  { id: 'p1:withdraw-0', atMs: 60_000, action: { kind: 'withdraw', amount: 5n }, state: 'planned' },
+] as const
 
 const ONE_PROVIDER: [string, string, string][] = [
   ['two hosts of one provider', 'https://mainnet.helius-rpc.com/?api-key=a', 'https://staked.helius-rpc.com/?api-key=b'],
@@ -34,27 +43,33 @@ function configure(urls: { owner: string; alias: string; exit?: string }) {
 async function exitPage(urls: { owner: string; alias: string; exit: string }) {
   configure(urls)
   const { Exit } = await import('./Exit.tsx')
-  return renderToStaticMarkup(<Exit main={{ address: MAIN } as never} funder={undefined} alias={{ address: ALIAS } as never} />)
+  return renderToStaticMarkup(<Exit main={{ address: MAIN } as never} funder={undefined} account={{ name: 'trading', signer: { address: ALIAS }, other: MAIN } as never} />)
+}
+
+async function fundModule(urls: { owner: string; alias: string }) {
+  configure(urls)
+  return import('./Fund.tsx')
 }
 
 async function fundPage(urls: { owner: string; alias: string }) {
-  configure(urls)
-  const { Fund } = await import('./Fund.tsx')
-  return renderToStaticMarkup(<Fund main={{ address: MAIN } as never} aliasSigner={{ address: ALIAS } as never} />)
+  const { Fund } = await fundModule(urls)
+  return renderToStaticMarkup(
+    <Fund main={{ address: MAIN } as never} account={{ name: 'trading', signer: { address: ALIAS }, other: MAIN } as never} visible onOpenPlan={() => {}} />,
+  )
 }
 
 async function seenPanel(urls: { owner: string; alias: string }) {
   configure(urls)
   const { Seen } = await import('./Seen.tsx')
-  return renderToStaticMarkup(<Seen main={MAIN} alias={ALIAS} ownerRpc={{} as never} />)
+  return renderToStaticMarkup(<Seen main={MAIN} account={{ name: 'trading', signer: { address: ALIAS } } as never} ownerRpc={{} as never} />)
 }
 
-function previewing() {
+function previewing(ops: readonly object[] = []) {
   vi.doMock('./usePlans.ts', async (original) => ({
     ...(await original<typeof import('./usePlans.ts')>()),
     usePlans: (_: unknown, rail: { token: string; sharedRpc: string | undefined }) => ({
       ready: true,
-      plans: [],
+      plans: ops.length ? [{ id: 'p1', ops, rail: 'privacy-cash', next: nextStep(ops as never, 0) }] : [],
       idle: true,
       busy: false,
       format: String,
@@ -98,11 +113,21 @@ describe('RPC providers', () => {
     expect(html).toMatch(/<button>Look<\/button>/)
   })
 
-  it.each(ONE_PROVIDER)('scores a funding plan red with the reason when the wallet and private account share a provider: %s', async (_, a, b) => {
-    previewing()
+  it.each(ONE_PROVIDER)('marks a funding plan weak with the reason, whatever the crowd, when the wallet and private account share a provider: %s', async (_, a, b) => {
+    const { FundCrowd, privacyNote, tryPlan } = await fundModule({ owner: a, alias: b })
+    const plan = tryPlan(QUOTE, 100n * USDC, 'max')
+    if (typeof plan === 'string') throw new Error(plan)
+    expect(plan.bits!.every((bits) => bits === 0)).toBe(true)
+    expect(privacyNote(plan)).toBe(SHARED_RPC.fund)
+    const crowd = renderToStaticMarkup(<FundCrowd plan={plan} sending={false} open={false} paying={false} />)
+    expect(crowd).toContain(`<strong>Weak</strong><p>${escaped(SHARED_RPC.fund)}</p>`)
+  })
+
+  it.each(ONE_PROVIDER)('warns on the Fund screen before Deposit again that one provider serves both sides: %s', async (_, a, b) => {
+    previewing(OPEN_PLAN)
     const html = await fundPage({ owner: a, alias: b })
-    expect(html).toContain(escaped(`Privacy score: red. ${SHARED_RPC.fund}`))
-    expect(html).not.toContain('badge green')
+    expect(html.indexOf(`<p class="warn">${escaped(SHARED_RPC.fund)}</p>`)).toBeGreaterThan(-1)
+    expect(html.indexOf(escaped(SHARED_RPC.fund))).toBeLessThan(html.indexOf('Deposit again'))
   })
 
   it.each(ONE_PROVIDER)("scores an exit plan red with the reason when the exit RPC shares a provider with the wallet's or private account's: %s", async (_, a, b) => {
@@ -116,13 +141,18 @@ describe('RPC providers', () => {
   })
 
   it.each(TWO_PROVIDERS)('keeps the crowd score for funding and exit plans with %s', async (_, a, b) => {
-    previewing()
-    const fund = await fundPage({ owner: a, alias: b })
+    const { FundCrowd, privacyNote, tryPlan } = await fundModule({ owner: a, alias: b })
+    const plan = tryPlan(QUOTE, 100n * USDC, 'max')
+    if (typeof plan === 'string') throw new Error(plan)
+    expect(plan.sharedRpc).toBeUndefined()
+    expect(privacyNote(plan)).toContain('blends in with about')
+    expect(renderToStaticMarkup(<FundCrowd plan={plan} sending={false} open={false} paying={false} />)).toContain('Strong privacy')
+    vi.resetModules()
+    previewing(OPEN_PLAN)
+    expect(await fundPage({ owner: a, alias: b })).not.toContain(escaped(SHARED_RPC.fund))
     vi.resetModules()
     const exit = await exitPage({ owner: a, alias: b, exit: 'https://exit.example' })
-    for (const html of [fund, exit]) {
-      expect(html).toContain('<span class="badge green">green</span>')
-      expect(html).not.toContain('Privacy score: red')
-    }
+    expect(exit).toContain('<span class="badge green">green</span>')
+    expect(exit).not.toContain('Privacy score: red')
   })
 })

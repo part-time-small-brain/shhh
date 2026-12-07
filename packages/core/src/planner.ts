@@ -1,4 +1,4 @@
-export type PrivacyLevel = 'fast' | 'balanced' | 'max'
+export type PrivacyLevel = 'fast' | 'max'
 
 export interface RailTerms {
   minWithdrawal: bigint
@@ -14,7 +14,6 @@ export interface Chunk {
 const MINUTE = 60_000
 const LEVELS: Record<PrivacyLevel, { chunks: number; gapMs: [number, number] }> = {
   fast: { chunks: 1, gapMs: [MINUTE, 3 * MINUTE] },
-  balanced: { chunks: 3, gapMs: [2 * MINUTE, 8 * MINUTE] },
   max: { chunks: 5, gapMs: [30 * MINUTE, 90 * MINUTE] },
 }
 const SWEEP_DELAY_MS: [number, number] = [10 * MINUTE, 60 * MINUTE]

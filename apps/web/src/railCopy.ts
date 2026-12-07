@@ -18,7 +18,7 @@ const PRIVACY_CASH_RELAYER =
 const FUND_RPC = 'Wallet and private account use different RPC providers: yes'
 const EXIT_RPC = "Exit withdrawals use a third RPC provider, apart from your wallet's and private account's: yes"
 const MAGICBLOCK_EXIT_RPC = "Exit arrivals are checked on a third RPC host, apart from your wallet's and private account's: yes"
-export const RPC_CHECKS = [FUND_RPC, EXIT_RPC, MAGICBLOCK_EXIT_RPC]
+const RPC_CHECKS = [FUND_RPC, EXIT_RPC, MAGICBLOCK_EXIT_RPC]
 export const SHARED_RPC = {
   fund: 'One RPC provider serves both your wallet and your private account in this app: it sees both from the same IP and can link them, whatever the rail hides.',
   exit: "This app's exit RPC shares a provider with your wallet's or your private account's RPC: that provider sees the fresh wallet and your wallet or private account from the same IP and can link them, whatever the rail hides.",
@@ -49,7 +49,7 @@ export const FUND_CHECKLISTS: Record<RailId, string[]> = {
     PROOF.magicblock,
     FUND_RPC,
     "Private from the public, not from MagicBlock: this browser asks MagicBlock's API (payments.magicblock.app) to build the transfer, naming your wallet, your private account and the amount, from your IP. MagicBlock says it screens with Range (an analytics firm) and blocks regions by IP",
-    'Amounts are public: the parts that reach your private account add up to exactly your deposit minus 0.1%, so anyone can match the two by amount. That is why every MagicBlock plan scores red, whatever the level',
+    'Amounts are public: the parts that reach your private account add up to exactly your deposit minus 0.1%, so anyone can match the two by amount. That is why every MagicBlock plan is marked weak (red), whatever the speed',
     CROWD.magicblock,
     "Your wallet pays MagicBlock's setup charge of 0.00453928 SOL per transfer (its API reports 0.00203928)",
     FUND_SPONSOR,
@@ -79,7 +79,7 @@ export const EXIT_CHECKLISTS: Record<RailId, string[]> = {
     PROOF.magicblock,
     MAGICBLOCK_EXIT_RPC,
     "Private from the public, not from MagicBlock: this browser asks MagicBlock's API (payments.magicblock.app) to build the transfer, naming your private account, the fresh wallet and the amount, from your IP, so MagicBlock and its enclave operator know private account → fresh wallet. MagicBlock says it screens with Range (an analytics firm) and blocks regions by IP",
-    'Amounts are public: the parts that reach the fresh wallet add up to exactly your exit deposit minus 0.1%, so anyone can match the two by amount. That is why every MagicBlock exit scores red, whatever the level',
+    'Amounts are public: the parts that reach the fresh wallet add up to exactly your exit deposit minus 0.1%, so anyone can match the two by amount. That is why every MagicBlock exit is marked weak (red), whatever the speed',
     CROWD.magicblock,
     "Your private account pays MagicBlock's setup charge of 0.00453928 SOL plus the fee again on every MagicBlock exit, and needs at least 0.0055 SOL to start one. The SOL step's 0.01 SOL covers one MagicBlock exit, so expect a SOL step from your wallet through Privacy Cash before each, which can itself link the two",
     EXIT_SPONSOR,
@@ -88,21 +88,54 @@ export const EXIT_CHECKLISTS: Record<RailId, string[]> = {
 
 export const FUND_COPY: Record<RailId, string> = {
   'privacy-cash':
-    'Your wallet deposits USDC into Privacy Cash. Privacy Cash then pays round amounts that differ from your deposit to your private account: no direct on-chain link; amounts and timing can still narrow it, especially with Fast.',
+    'Your wallet deposits USDC into Privacy Cash. Privacy Cash then pays round amounts that differ from your deposit to your private account: no direct on-chain link; amounts and timing can still narrow it, especially with Quickly.',
   cloak:
-    "Your wallet deposits USDC into Cloak. Cloak's relay then pays round amounts that differ from your deposit to your private account. No on-chain link we know of yet: each withdrawal carries a screening-quote field we haven't decoded, so it may name your wallet. Amounts and timing can narrow it, and Cloak itself learns the link. Your wallet signs each withdrawal request, so keep the tab open and approve each one when it comes. Fast and Balanced only.",
+    "Your wallet deposits USDC into Cloak. Cloak's relay then pays round amounts that differ from your deposit to your private account. No on-chain link we know of yet: each withdrawal carries a screening-quote field we haven't decoded, so it may name your wallet. Amounts and timing can narrow it, and Cloak itself learns the link. Your wallet signs each withdrawal request, so keep the tab open and approve each one when it comes. Quickly only.",
   nimbus:
     "Your wallet registers with Nimbus once, a public transaction tying it to a Nimbus platform wallet, then deposits USDC. Nimbus's relayer then pays round amounts that differ from your deposit to your private account: no direct on-chain link; amounts and timing can still narrow it, and Nimbus itself learns the link. Needs a wallet that signs version 1 transactions.",
   magicblock:
     "Your wallet sends USDC through MagicBlock's private payments: MagicBlock's enclave pays your private account in equal round parts at random times from its shared vault. No transaction names both, but amounts are public, the parts add up to your deposit minus 0.1% and the crowd is tiny, so this hides the link from a casual look only. MagicBlock itself learns the link.",
 }
 
-export const FUND_NOTES: Record<RailId, string> = {
-  'privacy-cash': 'Fast, Balanced or Max',
-  cloak: 'Fast or Balanced, your wallet signs each withdrawal',
-  nimbus: 'Fast, Balanced or Max, public registration',
-  magicblock: 'Pays out with this tab closed',
+export const FUND_SEES: Record<RailId, { everyone: string; rail: string }> = {
+  'privacy-cash': {
+    everyone: 'Your deposit into Privacy Cash, which analytics firms label, and the payments out. No transaction names both your accounts.',
+    rail: 'Both sides, and your IP address.',
+  },
+  cloak: {
+    everyone: "Your deposit into Cloak, which analytics firms label, and the payment out. We know of no public link, but one field in each payment is undecoded and may name your wallet.",
+    rail: 'Which wallet funds which private account, and your IP address. Its screening provider (likely Range) gets both addresses.',
+  },
+  nimbus: {
+    everyone: 'A one-time registration tying your wallet to a Nimbus wallet, your deposit, which analytics firms label, and the payments out. No transaction names both your accounts.',
+    rail: 'Which wallet funds which private account, and your IP address. Its screeners check both. All your Nimbus plans share one balance, and your wallet must sign version 1 transactions.',
+  },
+  magicblock: {
+    everyone: 'Your deposit, which analytics firms label, and the payments out. No transaction names both your accounts, but the amounts match.',
+    rail: "Your wallet, your private account, the amount and your IP address. We can't check where it sends the money: you trust its service and hardware.",
+  },
 }
+
+export const FUND_APPROVALS: Record<RailId, string> = {
+  'privacy-cash': "Your wallet asks 3 times: twice for this plan's key, once for the deposit. Keep this tab open until the last payment.",
+  cloak: "Your wallet asks at least 5 times: twice for this plan's key, Cloak's registration, the deposit, then the payment a few minutes later. Keep this tab open.",
+  nimbus: 'Your wallet asks 3 or 4 times: twice for your Nimbus key, its registration the first time, then the deposit. Keep this tab open until the last payment.',
+  magicblock: 'Your wallet asks once, and pays a 0.00453928 SOL setup charge. You can close this tab afterwards.',
+}
+
+export const SCORE_WORDS: Record<Level, string> = { green: 'Strong', yellow: 'Fair', red: 'Weak' }
+
+export function railFacts(rail: RailId): { tag: string; text: string } {
+  return {
+    'privacy-cash': { tag: 'Recommended', text: 'The biggest crowd, so the best privacy here. Its relayer sees both sides.' },
+    cloak: { tag: 'Quickly only', text: 'Tiny crowd, and Cloak learns which private account is yours. Needs a one-time set-up first, and your wallet signs each payment.' },
+    nimbus: { tag: 'Small crowd', text: 'Nimbus learns which private account is yours. Your wallet registers with it once, in public.' },
+    magicblock: { tag: 'Always weak', text: 'Pays out with this tab closed, but the payments add up to your deposit, so anyone can match them.' },
+  }[rail]
+}
+
+export const checksFor = (checklist: string[], sharedRpc: string | undefined) =>
+  sharedRpc ? checklist.filter((item) => !RPC_CHECKS.includes(item)) : checklist
 
 export const exitNote = (rail: RailId, openPlans: readonly (RailId | undefined)[]) =>
   relayerCreatesAccount(rail, openPlans) ? "Creates the fresh wallet's USDC account" : 'Fresh wallet needs a USDC account'
@@ -117,9 +150,8 @@ export const TRADE_OFF: Record<RailId, { text: string; tone?: Level }> = {
 export const UNAVAILABLE: Partial<Record<RailId, string>> = { nimbus: "Needs Umbra's gateway token" }
 
 export const LEVELS: { level: PrivacyLevel; label: string; spacing: string }[] = [
-  { level: 'fast', label: 'Fast', spacing: 'one withdrawal 1–3 minutes after the deposit, keep this tab open' },
-  { level: 'balanced', label: 'Balanced', spacing: '3 withdrawals a few minutes apart, keep this tab open' },
-  { level: 'max', label: 'Max', spacing: '5 withdrawals over a few hours, keep this tab open' },
+  { level: 'max', label: 'Quietly', spacing: '5 payments over 2.5 to 7.5 hours' },
+  { level: 'fast', label: 'Quickly', spacing: '1 payment in 1 to 3 minutes' },
 ]
 
 const span = (ms: number) => (ms < 7_200_000 ? `${ms / 60_000} minutes` : `${ms / 3_600_000} hours`)
@@ -127,5 +159,5 @@ const span = (ms: number) => (ms < 7_200_000 ? `${ms / 60_000} minutes` : `${ms 
 export function spacing(rail: RailId, level: PrivacyLevel): string | undefined {
   if (rail !== 'magicblock') return LEVELS.find((option) => option.level === level)?.spacing
   const { split, minDelayMs, maxDelayMs } = MAGICBLOCK_LEVELS[level]
-  return `${split} equal parts at random times ${span(minDelayMs)} to ${span(maxDelayMs)} after the deposit lands, paid by MagicBlock whether this tab is open or not`
+  return `${split} equal parts at random times ${span(minDelayMs)} to ${span(maxDelayMs)} after the deposit`
 }

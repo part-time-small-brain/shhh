@@ -1,0 +1,94 @@
+import { isStale, margin, type PhoenixAccounts } from '@shhh/sdk'
+import type { Address, Instruction } from '@solana/kit'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { phoenixAccounts, sendSponsored, type Snapshot, snapshotReader } from './chain.ts'
+import { attempt, errorText } from './format.ts'
+
+const POLL_MS = 3_000
+const RETRY_MS = 5_000
+
+export type Pool = ReturnType<typeof usePool>
+
+export function usePool(alias: Address) {
+  const [phoenix, setPhoenix] = useState<PhoenixAccounts>()
+  const [snapshot, setSnapshot] = useState<Snapshot>()
+  const [updatedAt, setUpdatedAt] = useState(0)
+  const [pollError, setPollError] = useState<string>()
+  const [status, setStatus] = useState<string>()
+  const [busy, setBusy] = useState(false)
+  const latest = useRef(0)
+
+  useEffect(() => {
+    let live = true
+    let timer: ReturnType<typeof setTimeout>
+    const load = () =>
+      phoenixAccounts().then(
+        (accounts) => live && setPhoenix(accounts),
+        (error: unknown) => {
+          if (!live) return
+          setPollError(`Phoenix accounts unavailable: ${String(error)}`)
+          timer = setTimeout(load, RETRY_MS)
+        },
+      )
+    load()
+    return () => {
+      live = false
+      clearTimeout(timer)
+    }
+  }, [])
+
+  const read = useMemo(() => (phoenix ? snapshotReader(alias, phoenix) : undefined), [alias, phoenix])
+
+  async function refresh() {
+    if (!read) return
+    const ticket = ++latest.current
+    try {
+      const next = await read()
+      if (ticket !== latest.current) return
+      setSnapshot(next)
+      setUpdatedAt(Date.now())
+      setPollError(undefined)
+    } catch (error) {
+      if (ticket === latest.current) setPollError(errorText(error))
+    }
+  }
+
+  useEffect(() => {
+    if (!read) return
+    let live = true
+    let timer: ReturnType<typeof setTimeout>
+    const loop = async () => {
+      if (!document.hidden) await refresh()
+      if (live) timer = setTimeout(loop, POLL_MS)
+    }
+    void loop()
+    return () => {
+      live = false
+      clearTimeout(timer)
+    }
+  }, [read])
+
+  async function act(label: string, build: () => Promise<Instruction[]>) {
+    setBusy(true)
+    setStatus(`${label}…`)
+    try {
+      const signature = await sendSponsored(await build())
+      setStatus(`${label} confirmed: ${signature.slice(0, 16)}…`)
+    } catch (error) {
+      setStatus(`${label} failed: ${errorText(error)}`)
+    } finally {
+      await refresh()
+      setBusy(false)
+    }
+  }
+
+  const user = snapshot?.user ?? undefined
+  const waitsForMark = Boolean(
+    snapshot && user?.positions.some(({ marketIndex }) => {
+      const data = snapshot.markets.get(marketIndex)
+      return !data || isStale(data, snapshot.slot)
+    }),
+  )
+  const health = snapshot && user && attempt(() => margin(user, snapshot.pool, snapshot.markets))
+  return { live: snapshot && phoenix && { ...snapshot, phoenix }, health, waitsForMark, updatedAt, pollError, status, busy, act }
+}

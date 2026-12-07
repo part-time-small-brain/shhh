@@ -11,7 +11,7 @@ const SPONSOR = { ...GEOFENCED, KORA_URL: 'http://kora', KORA_API_KEY: 'key' }
 const WORLD_FEE_PAYER = address('4Nd1mBQtrMJVYVfKf2PJy9NZUZdTAsp7D4xWLs4gDB4T')
 const PREDICTING = { ...SPONSOR, KORA_WORLD_URL: 'http://kora-world', WORLD_API_KEY: 'world', RPC_URL: 'http://rpc' }
 const ok = async () => ({ status: 200, body: { ok: true } })
-const predictions = { events: ok, order: ok, trade: ok, cashOutQuote: ok, cashOut: ok, setup: ok, prune: () => {} }
+const predictions = { events: ok, positions: ok, order: ok, trade: ok, cashOutQuote: ok, cashOut: ok, setup: ok, prune: () => {} }
 
 const servers: Server[] = []
 afterEach(() => servers.splice(0).forEach((server) => server.close()))
@@ -21,6 +21,7 @@ function deps(): Deps {
     sponsor: () => ({ feePayer: FEE_PAYER, send: async () => ({ status: 200, body: { signature: 'sig' } }) }),
     crowds: { 'privacy-cash': { deposits: () => [{ amount: 5n, at: 1 }] }, cloak: { deposits: () => [{ amount: 7n, at: 2 }] } },
     phoenix: async () => ({}) as PhoenixAccounts,
+    candles: (symbol) => (symbol === 'SOL' ? Promise.resolve([]) : undefined),
     predictions: () => ({ feePayer: WORLD_FEE_PAYER, ...predictions }),
   }
 }
@@ -54,6 +55,7 @@ describe('handler', () => {
   it.each([
     ['/sponsor', 'GET'],
     ['/phoenix', 'GET'],
+    ['/candles?symbol=SOL', 'GET'],
     ['/crowd?rail=privacy-cash', 'GET'],
     ['/sponsor', 'POST'],
   ])('answers 451 on %s %s from a blocked or missing country, and serves it elsewhere', async (path, method) => {
@@ -85,6 +87,7 @@ describe('handler', () => {
 
   it.each([
     ['/predictions/events?category=crypto', 'GET'],
+    ['/predictions/positions', 'GET'],
     ['/predictions/order', 'GET'],
     ['/predictions/trade', 'POST'],
     ['/predictions/cash-out', 'POST'],

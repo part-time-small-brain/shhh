@@ -1,6 +1,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { PhoenixAccounts } from '@shhh/sdk'
 import type { Address } from '@solana/kit'
+import type { candleReader } from './candles.ts'
 import { CROWD_WINDOW_MS, type crowdTracker } from './crowd.ts'
 import { blockedRegion, WORLD_BLOCKED } from './geofence.ts'
 import type { predictionsService } from './predictions.ts'
@@ -16,6 +17,7 @@ export type Deps = {
   sponsor: () => (Pick<ReturnType<typeof sponsorService>, 'send'> & { feePayer: Address }) | undefined
   crowds: Record<string, Pick<ReturnType<typeof crowdTracker>, 'deposits'>> | undefined
   phoenix: () => Promise<PhoenixAccounts>
+  candles: ReturnType<typeof candleReader>
   predictions: () => (ReturnType<typeof predictionsService> & { feePayer: Address }) | undefined
 }
 
@@ -64,6 +66,7 @@ export function handler(env: Env, deps: Deps) {
     const routes: Record<string, () => Promise<Reply>> = {
       'GET /predictions/sponsor': async () => ({ status: 200, body: { feePayer: predictions.feePayer } }),
       'GET /predictions/events': () => predictions.events(query, ip),
+      'GET /predictions/positions': () => predictions.positions(query, ip),
       'GET /predictions/order': () => predictions.order(query, ip),
       'POST /predictions/trade': () => posted(predictions.trade),
       'GET /predictions/cash-out': () => predictions.cashOutQuote(query, ip),
@@ -106,6 +109,14 @@ export function handler(env: Env, deps: Deps) {
       } catch {
         return json(502, { error: 'phoenix snapshot unavailable' })
       }
+    }
+    if (path === '/candles' && req.method === 'GET') {
+      const candles = deps.candles(new URLSearchParams(query).get('symbol') ?? '')
+      if (!candles) return json(404, { error: 'not found' })
+      return candles.then(
+        (body) => json(200, body),
+        () => json(502, { error: 'candles unavailable' }),
+      )
     }
     if (req.url === '/sponsor' && req.method === 'GET' && !sponsoring(env)) return json(200, { feePayer: null })
     if (req.url !== '/sponsor' || !sponsoring(env)) return json(404, { error: 'not found' })

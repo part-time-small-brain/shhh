@@ -2,6 +2,7 @@ import { walletLinks } from '@shhh/core'
 import { userAccount } from '@shhh/sdk'
 import type { Address } from '@solana/kit'
 import { useState } from 'react'
+import type { Account } from './accounts.ts'
 import { aliasRpc } from './chain.ts'
 import { SHARED_RPC_PROVIDER } from './config.ts'
 import { errorText } from './format.ts'
@@ -11,7 +12,8 @@ const SHOWN = 20
 
 type View = { wallet: History; account: History; result: ReturnType<typeof verdict> }
 
-export function Seen({ main, alias, ownerRpc }: { main: Address; alias: Address; ownerRpc: Parameters<typeof history>[0] }) {
+export function Seen({ main, account: { name, signer }, ownerRpc }: { main: Address; account: Account; ownerRpc: Parameters<typeof history>[0] }) {
+  const alias = signer.address
   const [view, setView] = useState<View>()
   const [status, setStatus] = useState<string>()
   const [busy, setBusy] = useState(false)
@@ -36,49 +38,39 @@ export function Seen({ main, alias, ownerRpc }: { main: Address; alias: Address;
   }
 
   return (
-    <section>
-      <h2>
-        <span className="step">
-          <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.4">
-            <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z" />
-            <circle cx="12" cy="12" r="3" />
-          </svg>
-        </span>
-        What the chain sees
-      </h2>
-      {SHARED_RPC_PROVIDER && (
-        <p className="warn">
-          {SHARED_PROVIDER_REASON} The rest of the app already sends it both, so this panel reads both histories through it
-          too.
+    <section className="page split">
+      <h2>What the chain sees.</h2>
+      <div>
+        {SHARED_RPC_PROVIDER && (
+          <p className="warn">{SHARED_PROVIDER_REASON} The rest of the app already sends it both, so this panel reads both histories through it too.</p>
+        )}
+        <p>
+          {!SHARED_RPC_PROVIDER &&
+            "Your wallet's history is read on your wallet's RPC and your private account's on its own, so no provider gets both addresses from this panel. "}
+          The check covers your private account's whole history and your wallet's back to an hour before it, up to 300 transactions each for the address and for its USDC
+          account. Both RPCs must keep full history: one that drops old transactions makes this check look more complete than it is.
         </p>
-      )}
-      <p>
-        {!SHARED_RPC_PROVIDER &&
-          "Your wallet's history is read on your wallet's RPC and your private account's on its own, so no provider gets both addresses from this panel. "}
-        The check covers your private account's whole history and your wallet's back to an hour
-        before it, up to 300 transactions each for the address and for its USDC account. Both RPCs must keep full history:
-        one that drops old transactions makes this check look more complete than it is.
-      </p>
-      <button disabled={busy} onClick={() => void look()}>
-        Look
-      </button>
-      {view && (
-        <>
-          <div className={`score ${view.result.level}`}>
-            <span className={`badge ${view.result.level}`}>{view.result.level}</span>
-            <p>{view.result.text}</p>
-          </div>
-          <h3>Anyone looking at your wallet sees</h3>
-          <Lines txs={view.wallet.txs} />
-          <h3>Anyone looking at your private account sees</h3>
-          <Lines txs={view.account.txs} />
-          <p>
-            Your private account's collateral and positions are public in the pool program. Deposits into a privacy
-            rail are labelled by analytics firms, and amounts plus timing can still narrow who you are in a small crowd.
-          </p>
-        </>
-      )}
-      {status && <p className="status">{status}</p>}
+        <button disabled={busy} onClick={() => void look()}>
+          Look
+        </button>
+        {view && (
+          <>
+            <div className={`score ${view.result.level}`}>
+              <span className={`badge ${view.result.level}`}>{view.result.level}</span>
+              <p>{view.result.text}</p>
+            </div>
+            <h3>Anyone looking at your wallet sees</h3>
+            <Lines txs={view.wallet.txs} />
+            <h3>Anyone looking at your private account sees</h3>
+            <Lines txs={view.account.txs} />
+            <p>
+              {name === 'trading' ? "Your private account's collateral and positions are public in the pool program." : 'Every bet this account makes is public.'} Deposits into a
+              privacy rail are labelled by analytics firms, and amounts plus timing can still narrow who you are in a small crowd.
+            </p>
+          </>
+        )}
+        {status && <p className="status">{status}</p>}
+      </div>
     </section>
   )
 }

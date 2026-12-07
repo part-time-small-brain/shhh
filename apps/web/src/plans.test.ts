@@ -105,13 +105,13 @@ describe('recordedRail', () => {
 
 describe('a MagicBlock plan', () => {
   it('reopens as MagicBlock, checks for its one arrival only once the slowest part is due, and clears once it arrived in full', () => {
-    const [arrival] = planMagicBlock(100n * USDC, 'balanced')
+    const [arrival] = planMagicBlock(100n * USDC, 'fast')
     const sent = arrival!.amount + arrival!.amount / 1_000n
     const moved = (delta: bigint) => ({ claim: { railBalance: 0n, delta, at: T } })
     const placed = deposit('done', { doneAt: T, action: { kind: 'deposit', amount: sent, plan: 'p', rail: 'magicblock', ownerHash: 'h' }, ...moved(sent) })
     const due: Op = { id: 'p:withdraw-0', atMs: arrival!.atMs, action: { kind: 'withdraw', amount: arrival!.amount }, state: 'planned' }
     expect(recordedRail([due, placed], 'h')).toBe('magicblock')
-    expect(nextStep([placed, due], T)).toMatchObject({ kind: 'withdraw', waitMs: MAGICBLOCK_LEVELS.balanced.maxDelayMs })
+    expect(nextStep([placed, due], T)).toMatchObject({ kind: 'withdraw', waitMs: MAGICBLOCK_LEVELS.fast.maxDelayMs })
     const arrived = [placed, { ...due, state: 'done' as const, doneAt: T + 1, ...moved(-sent) }]
     expect(nextStep(arrived, T + 1)).toEqual({ kind: 'finished', refused: [] })
     expect(expectedLeft(arrived)).toBe(0n)

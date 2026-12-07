@@ -1,17 +1,15 @@
-import { type Chunk, chunkBits, type Deposit, grossFor, planSweep, type RailTerms } from '@shhh/core'
-import type { Journal, Op, RailId, RailSession, RailToken } from '@shhh/rails'
+import { type Chunk, planSweep, type RailTerms } from '@shhh/core'
+import { assertRecipient, type Journal, type Op, planHash, type RailId, type RailSession, type RailToken } from '@shhh/rails'
 import { ata, USDC_MINT } from '@shhh/sdk'
 import type { Address } from '@solana/kit'
 import { type Connection, PublicKey } from '@solana/web3.js'
 import { useEffect, useRef, useState } from 'react'
 import { tokenAmount } from './chain.ts'
-import { SERVER_URL } from './config.ts'
 import { errorText, sol, usd } from './format.ts'
 import { byPlan, depositShortfall, expectedLeft, foldedInto, nextStep, ownerHash, railOf, recordedRail } from './plans.ts'
+import { assertStillQuoted, type Plan, quotedPlan, readQuote } from './quote.ts'
 import { RAILS } from './rails.ts'
 import { runWithdrawals } from './withdrawals.ts'
-
-export type Plan = { id: string; rail: RailId; deposit: bigint; chunks: Chunk[]; terms: RailTerms; bits?: number[] | undefined; sharedRpc?: string | undefined }
 
 type PlanRail = {
   token: RailToken
@@ -19,42 +17,8 @@ type PlanRail = {
   recipient: Connection
   sharedRpc: string | undefined
   to: Address | undefined
+  paysOneAccount?: boolean
   open(plan: string, rail: RailId): Promise<RailSession>
-}
-
-async function crowd(rail: RailId): Promise<{ windowMs: number; deposits: Deposit[] }> {
-  const response = await fetch(`${SERVER_URL}/crowd?rail=${rail}`)
-  if (response.status === 503) throw new Error('crowd data still loading on the server, try again in a few minutes')
-  if (!response.ok) throw new Error(`crowd data unavailable (${response.status})`)
-  const body = (await response.json()) as { windowMs: number; deposits: [string, number][] }
-  return { windowMs: body.windowMs, deposits: body.deposits.map(([amount, at]) => ({ amount: BigInt(amount), at })) }
-}
-
-export async function draftPlan(
-  id: string,
-  railId: RailId,
-  session: Pick<RailSession, 'terms' | 'arrived'>,
-  deposit: bigint,
-  chunksFor: (terms: RailTerms) => Chunk[],
-  scored: boolean,
-  sharedRpc: string | undefined,
-): Promise<Plan> {
-  const terms = await session.terms()
-  const chunks = chunksFor(terms)
-  const sent = session.arrived ? chunks.reduce((sum, chunk) => sum + grossFor(chunk.amount, terms.fee), 0n) : deposit
-  const bits = scored ? await score(railId, sent, chunks, terms, Boolean(sharedRpc)) : undefined
-  return { id, rail: railId, deposit: sent, chunks, terms, bits, sharedRpc }
-}
-
-async function score(rail: RailId, deposit: bigint, chunks: Chunk[], terms: RailTerms, sharedProvider: boolean): Promise<number[]> {
-  const { windowMs, deposits } = await crowd(rail)
-  const now = Date.now()
-  return chunks.map((chunk) =>
-    chunkBits(
-      { gross: grossFor(chunk.amount, terms.fee), arrivesAt: now + chunk.atMs, depositAt: now, ownDeposit: deposit, sameToken: true, sharedProvider, windowMs, fee: terms.fee },
-      deposits,
-    ),
-  )
 }
 
 export async function walletBalances(rpc: Connection, wallet: Address): Promise<{ lamports: bigint; usdc: bigint }> {
@@ -108,6 +72,14 @@ export function usePlans(journalReady: Promise<Journal>, rail: PlanRail) {
     return rail.to
   }
 
+  async function destinationOf(plan: string): Promise<Address> {
+    const to = destination()
+    const planOps = byPlan(await (await journalReady).resume()).get(plan) ?? []
+    // plans from before predictions recorded no recipient: only the trading account existed then
+    if (planOps.some(({ action }) => action.kind === 'deposit' && action.toHash)) await assertRecipient(planOps, to)
+    return to
+  }
+
   async function sessionFor(plan: string) {
     const open = sessions.current.get(plan)
     if (open) return open
@@ -123,22 +95,29 @@ export function usePlans(journalReady: Promise<Journal>, rail: PlanRail) {
   }
 
   async function preview(railId: RailId, deposit: bigint, chunksFor: (terms: RailTerms) => Chunk[], scored: boolean) {
-    const id = crypto.randomUUID()
-    const session = Object.assign(await rail.open(id, railId), { rail: railId })
-    sessions.current.set(id, session)
-    setDraft(await draftPlan(id, railId, session, deposit, chunksFor, scored, rail.sharedRpc))
+    const quote = await readQuote(railId, rail.recipient, rail.token, scored)
+    setDraft(quotedPlan(quote, deposit, chunksFor(quote.terms), rail.sharedRpc))
   }
 
   async function start(plan: Plan) {
     destination()
     await assertFunded(plan.deposit, plan.rail)
+    const terms = await RAILS[plan.rail].terms(rail.owner.rpc, rail.token)
+    try {
+      assertStillQuoted(plan, terms)
+    } catch (error) {
+      setDraft(undefined)
+      throw error
+    }
+    const session = Object.assign(await rail.open(plan.id, plan.rail), { rail: plan.rail })
+    sessions.current.set(plan.id, session)
     const journal = await journalReady
     await journal.remove((await foldedInto(plan.rail, await journal.resume(), rail.owner.address)).map((op) => op.id))
     await journal.add([
       {
         id: `${plan.id}:deposit`,
         atMs: 0,
-        action: { kind: 'deposit', amount: plan.deposit, plan: plan.id, rail: plan.rail, ownerHash: await ownerHash(plan.id, rail.owner.address) },
+        action: { kind: 'deposit', amount: plan.deposit, plan: plan.id, rail: plan.rail, ownerHash: await ownerHash(plan.id, rail.owner.address), ...(rail.paysOneAccount && { toHash: await planHash(plan.id, destination()) }) },
         state: 'planned',
       },
       ...plan.chunks.map((chunk, i) => ({
@@ -162,13 +141,13 @@ export function usePlans(journalReady: Promise<Journal>, rail: PlanRail) {
 
   async function depositAndRun(plan: string, amount: bigint, chunks: readonly Chunk[]) {
     const session = await sessionFor(plan)
-    const route = { to: destination(), chunks }
+    const route = { to: await destinationOf(plan), chunks }
     await (await journalReady).run(`${plan}:deposit`, { railBalance: 0n, delta: amount }, (onSigned) => session.deposit(amount, onSigned, route))
     await withdrawals(plan)
   }
 
   async function withdrawals(plan: string) {
-    const to = destination()
+    const to = await destinationOf(plan)
     const session = await sessionFor(plan)
     await runWithdrawals(plan, {
       journal: await journalReady,
@@ -196,7 +175,7 @@ export function usePlans(journalReady: Promise<Journal>, rail: PlanRail) {
     const journal = await journalReady
     if (balance === 0n && (session.arrived || expectedLeft(planOps) <= 0n)) return journal.remove(planOps.map((op) => op.id))
     if (balance === 0n) throw new Error(`${RAILS[session.rail].name} shows nothing under this plan but it should hold ${format(expectedLeft(planOps))}: keeping the plan, try again later`)
-    destination()
+    await destinationOf(plan)
     const chunk = planSweep(balance, await session.terms(), Math.max(...planOps.map((op) => op.atMs)))
     if (!chunk) throw new Error(`${format(balance)} is left under this plan, too little to withdraw after the rail fee`)
     await journal.add([

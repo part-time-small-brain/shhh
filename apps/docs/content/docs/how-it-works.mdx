@@ -16,15 +16,14 @@ The key depends on the site's origin: localhost and the production site give dif
 
 Every transaction the private account signs passes a guard that refuses any transaction containing your wallet or its USDC account.
 
-## Rails and privacy levels
+## Rails and speeds
 
 A rail takes your wallet's deposit and pays the private account, so no transaction we know of holds both. On a pool rail (Privacy Cash, Cloak, Nimbus) the app plans the payouts:
 
-| Level | Payouts | Timing | Rails |
+| Speed | Payouts | Timing | Rails |
 |---|---|---|---|
-| Fast | 1 | 1–3 min after the deposit lands | all |
-| Balanced | 3 | each 2–8 min after the previous | all |
-| Max | 5 | each 30–90 min after the previous | all but Cloak funding |
+| Quietly | 5 | each 30–90 min after the previous | all but Cloak funding |
+| Quickly | 1 | 1–3 min after the deposit lands | all |
 
 - Payouts are round amounts that add up to about 80–95% of what the deposit leaves after fees, so they never match the deposit.
 - The tab must stay open until the last payout. Each payout waits its gap after the previous one landed.

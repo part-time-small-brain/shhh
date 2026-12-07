@@ -1,8 +1,8 @@
 import { grossFor, level } from '@shhh/core'
 import { usd } from './format.ts'
-import { RPC_CHECKS } from './railCopy.ts'
+import { checksFor } from './railCopy.ts'
 import { RAILS } from './rails.ts'
-import type { Plan } from './usePlans.ts'
+import type { Plan } from './quote.ts'
 
 const PASSED_CHECK = /: yes$/
 
@@ -16,7 +16,7 @@ export function PlanPreview({ plan, checklist }: { plan: Plan; checklist: string
   const weakest = weakestBits(plan)
   const tone = level(weakest)
   const name = RAILS[plan.rail].name
-  const checks = plan.sharedRpc ? checklist.filter((item) => !RPC_CHECKS.includes(item)) : checklist
+  const checks = checksFor(checklist, plan.sharedRpc)
   const shown = checks.filter((item) => !PASSED_CHECK.test(item))
   const folded = checks.filter((item) => PASSED_CHECK.test(item))
   return (

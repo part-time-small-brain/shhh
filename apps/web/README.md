@@ -1,12 +1,12 @@
 # @shhh/web
 
-The landing page and the trading app: connect, derive the private account (alias), fund it through a privacy rail, trade SOL and BTC perps from the pool, exit to a fresh wallet. World prediction markets run from a second private account through `apps/server`'s predictions routes. Loads zero third-party scripts. Rail behaviour, refusals and who sees what: [`packages/rails/README.md`](../../packages/rails/README.md).
+The landing page and the trading app: connect, derive the private account (alias), fund it through a privacy rail, trade SOL and BTC perps from the pool, exit to a fresh wallet. The Predictions screen trades World markets from a second private account through `apps/server`'s predictions routes. Loads zero third-party scripts. Rail behaviour, refusals and who sees what: [`packages/rails/README.md`](../../packages/rails/README.md).
 
 ## Routes
 
 | Path | Shows |
 |---|---|
-| `/` and any unknown path, except `/` on `VITE_APP_URL` | The landing page (`src/landing/`, all copy in `copy.ts`). It loads no app, rail, wallet or Solana code (`src/landing/bundle.test.ts`) |
+| `/` and any unknown path, except `/` on `VITE_APP_URL` | The landing page (`src/landing/`, all copy in `copy.ts`). It loads no app, rail, wallet or Solana code and names no partner (`src/landing/bundle.test.ts`). `Scene.tsx` draws the portrait (`public/portrait.json`) and the payment lanes on a canvas, driven by scroll |
 | `/app` | Without `VITE_APP_URL`: the app, loaded on demand. The host must serve `index.html` for it |
 | `/` on `VITE_APP_URL` | The app, at `/` on that origin only. On every other origin `/` is the landing and its app links point there; Pages redirects `/app` there (`public/_redirects`) |
 | `/docs` | Redirected to `docs.shhh.markets` on Pages; the landing links there |
@@ -19,10 +19,12 @@ The landing page and the trading app: connect, derive the private account (alias
 |---|---|---|
 | `VITE_ALIAS_RPC_URL` | yes | The alias's RPC. Ships in the bundle: restrict its key to this app's origin |
 | `VITE_OWNER_RPC_URL` | yes | The main wallet's RPC. Another provider than the alias's is recommended: on the same one (core `sameProvider`) every funding plan scores red with the reason, and "What the chain sees" warns |
-| `VITE_SERVER_URL` | no (`http://localhost:8787`) | `apps/server`: `/sponsor`, `/phoenix`, `/crowd`. Set the server's `WEB_ORIGIN` to this app's origin |
+| `VITE_SERVER_URL` | no (`http://localhost:8787`) | `apps/server`: `/sponsor`, `/phoenix`, `/candles`, `/crowd`, `/predictions/*`. Set the server's `WEB_ORIGIN` to this app's origin |
 | `VITE_APP_URL` | for `vite build` | The app's origin, e.g. `https://app.shhh.markets` (`http://localhost:4173` for `vite preview`), no path or trailing slash; `vite build` fails on a missing or bad value. There the app is at `/`; on any other origin `/` is the landing. `public/_redirects` and the docs' Open app link hardcode `app.shhh.markets`: keep them in step |
 | `VITE_EXIT_RPC_URL` | no | Turns on the rail exit. A third provider is recommended: sharing one with either RPC above (core `sameProvider`) scores every exit plan red with the reason |
 | `VITE_NIMBUS_GATEWAY_TOKEN` | no | Umbra's token for this app (dev@umbraprivacy.com), public in the bundle. Adds Nimbus; unset, a saved Nimbus plan can't continue |
+
+Light and dark modes follow the system until the user picks one (`theme.ts`, kept in `localStorage` per origin). Fonts ship with the build.
 
 The alias is derived per origin: localhost and production give different accounts.
 
@@ -30,7 +32,7 @@ The alias is derived per origin: localhost and production give different account
 
 1. The user attests they are not in, or a resident or citizen of, a blocked country or region (including Crimea, Donetsk, Luhansk and the occupied parts of Kherson and Zaporizhzhia, which the server's geofence can't tell from UA) and not hiding their location. Declining stops the app.
 2. The browser checks the main wallet, its shared accounts and its earliest funder (fee payer of its oldest transaction, owner RPC; a wallet with 10,000 or more transactions is refused, since its funder can't be found) against OFAC's list pinned in the bundle (`sanctionsRefusal` in core; refresh it before every deploy). A listed address, or a failed funder lookup, stops connecting.
-3. The wallet signs the alias message twice (`deriveAlias` in core). The alias key lives only in the tab.
+3. The wallet signs the alias message twice (`deriveAliases` in core), which makes the trading and predictions aliases. Their keys live only in the tab. `landing/Welcome.tsx` draws these steps over the landing's portrait, then opens her lips onto the app.
 
 ## Who signs what
 
@@ -57,14 +59,16 @@ SOL a depositing wallet must hold besides the deposit (`depositShortfall`):
 | Nimbus | 0.003 | first deposit registers and pays rent for the platform wallet's USDC account |
 | MagicBlock | 0.0055 | its 0.00453928 SOL setup charge per transfer, the fee and the wallet's rent-exempt minimum |
 
-The rail exit asks for the gas step under 0.005 SOL (0.0055 with MagicBlock picked or an open MagicBlock plan still to deposit), so expect one before each MagicBlock exit. The step can link wallet and alias by amount and timing; the card says so and does not score it.
+The rail exit asks for the gas step under 0.005 SOL (0.0055 with MagicBlock picked or an open MagicBlock plan still to deposit), so expect one before each MagicBlock exit. The step can link wallet and alias by amount and timing; the card says so and does not score it, except red when the wallet's and alias's RPCs share a provider.
 
 ## Plans
 
 Funding, SOL gas and rail exit plans all run through `src/usePlans.ts` (withdrawals in `src/withdrawals.ts`).
 
-- **Levels.** Fast: one chunk 1–3 min after the deposit lands. Balanced: 3 chunks a few minutes apart. Max: 5 over a few hours. The tab must stay open until the last chunk. Cloak funding offers Fast and Balanced only (the wallet signs each withdrawal request, valid 300 s); every other rail and every exit offers all three. No max button.
-- **Preview.** Shows each chunk, its fee, arrival and score before anything is sent. No score, no deposit button.
+- **Speeds.** Quickly (`fast`): one chunk 1–3 min after the deposit lands. Quietly (`max`): 5 over a few hours. The tab must stay open until the last chunk. Cloak funding offers Quickly only (the wallet signs each withdrawal request, valid 300 s); every other rail and every exit offers both. No max button.
+- **Quote.** `quote.ts` reads the rail's fees and crowd without a signature, so each chunk, its fee, arrival and score show before the wallet signs anything. No score, no deposit button. Starting a plan reads the fees again over the depositor's RPC, so this check adds no request on the recipient's RPC just before the deposit, and stops before any signature if one rose (`assertStillQuoted`). Quotes load only while Fund is on screen and expire after 10 minutes.
+- **Accounts.** The predictions alias has its own journals (`shhh-funding-predictions`, `shhh-exit-gas-predictions`, `shhh-exit-predictions`). Funding and gas plans record the alias they pay (`planHash`) and refuse any other. Its Exit loads only when picked, since reading its balance shows the alias RPC both aliases.
+- **Screens.** Fund, Trade, Predictions and Exit stay mounted and only hide: unmounting one stops its withdrawals.
 - **Journal.** IndexedDB, one tab at a time. Ops are keyed `<plan>:deposit`, `<plan>:withdraw-<i>`; the deposit op records the rail and a salted hash of the depositor, never its address. A resumed plan reopens its recorded rail; one from another wallet refuses to run.
 - **Timing.** Each withdrawal waits its own gap after the previous one landed (`nextStep`), so overdue chunks never go back to back. The fee is read when each chunk is sent; a rail balance below its gross means wait and retry.
 - **Stuck deposit.** A `planned` or `failed` deposit offers Deposit again (same plan id) and Discard plan (only while no withdrawal was ever claimed).
@@ -81,11 +85,15 @@ Rail-specific behaviour in the app:
 
 ## Exit checks
 
-Both exits refuse the main wallet, its shared accounts, its earliest funder, the alias and every sponsor the server named this session, asked again on each check (as wallet or USDC account), a destination whose SOL or USDC account any of them paid for (the payer of the oldest transaction of each, read on the exit RPC for rail exits and the alias RPC for the direct exit), OFAC-listed addresses (`exitRefusal`), token accounts, off-curve wallets, and USDC accounts that are frozen, someone else's or missing (`usdcAccountRefusal`). A missing account is allowed for a rail exit through a rail that creates it (not Cloak, nor while a Cloak exit plan is open). Rail-exit lookups and withdrawals run on the exit RPC. The destination is not stored: check it again after a reload. A check counts only for the rail picked when it started. The direct exit links the alias to the destination on-chain; the card says so.
+Both exits refuse the main wallet, its shared accounts, its earliest funder, both aliases, a wallet checked for the other alias this session and every sponsor the server named this session, asked again on each check (as wallet or USDC account), a destination whose SOL or USDC account any of them paid for (the payer of the oldest transaction of each, read on the exit RPC for rail exits and the alias RPC for the direct exit), OFAC-listed addresses (`exitRefusal`), token accounts, off-curve wallets, and USDC accounts that are frozen, someone else's or missing (`usdcAccountRefusal`). A missing account is allowed for a rail exit through a rail that creates it (not Cloak, nor while a Cloak exit plan is open). Rail-exit lookups and withdrawals run on the exit RPC. The destination is not stored: check it again after a reload. A check counts only for the rail picked when it started. The direct exit links the alias to the destination on-chain; the card says so.
 
 ## Trading
 
 Marks come from Phoenix's perp asset map (alias RPC), the account the program reads. Orders fill at most 1% from the mark shown, possibly partly; the program clamps limits to 5% of the on-chain mark. Marks older than 150 slots are labelled stale and block orders and withdrawals with open positions.
+
+## Predictions
+
+The tab shows when `/predictions/sponsor` names a fee payer. The user first attests they are not a resident, citizen or company of World's restricted countries, which geofencing can't see; funding the predictions account waits for that too. `world.ts` checks every World order and Jupiter swap with the sdk's refusals before the alias signs it. A price lasts 40 s on screen. The first one also sets up the alias's USDC account. Open bets come from World, balances from the alias RPC.
 
 ## Privacy score
 
@@ -98,7 +106,7 @@ Each chunk counts comparable USDC deposits into the plan's rail (at least its gr
 | Nimbus | small | Nimbus learns the link |
 | MagicBlock | tiny | always 0 bits: its one arrival is within a fee of the deposit |
 
-Under the score sits the operator checklist (copy in `src/railCopy.ts`); passed checks (lines ending in ": yes") fold under "Operator checklist". When the plan's two sides share an RPC provider, the score says so instead of the crowd size and the different-providers check is left out.
+Under the score sits the operator checklist (copy in `src/railCopy.ts`); passed checks (lines ending in ": yes") fold under "Operator checklist". When the plan's two sides share an RPC provider, the score (on Fund: Weak, in the privacy row and the side panel) gives that reason instead of the crowd size, the different-providers check is left out, and open plans repeat the reason above Deposit again and Continue.
 
 ## What the chain sees
 

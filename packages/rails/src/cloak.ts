@@ -34,6 +34,7 @@ export const cloak: RailAdapter = {
   id: 'cloak',
   name: RAIL_META.cloak.name,
   hides: { link: true, amount: false },
+  terms: (recipient) => poolTerms(createCloakRpc(recipient.rpcEndpoint)),
 
   async open(owner, options) {
     const { connections, origin, plan, token } = options
@@ -86,15 +87,7 @@ export const cloak: RailAdapter = {
       return total((await serial(() => notes(recipientRpc))).utxos)
     }
 
-    function terms() {
-      return beforeSending(async () => {
-        const config = await readPoolFeeConfig(recipientRpc, USDC)
-        return {
-          minWithdrawal: MIN_WITHDRAWAL,
-          fee: (gross: bigint) => config.fixedFee + (gross * config.variableNumerator) / config.variableDenominator,
-        }
-      })
-    }
+    const terms = () => poolTerms(recipientRpc)
 
     return {
       terms,
@@ -196,6 +189,16 @@ export const cloak: RailAdapter = {
       },
     }
   },
+}
+
+function poolTerms(rpc: CloakRpc) {
+  return beforeSending(async () => {
+    const config = await readPoolFeeConfig(rpc, USDC)
+    return {
+      minWithdrawal: MIN_WITHDRAWAL,
+      fee: (gross: bigint) => config.fixedFee + (gross * config.variableNumerator) / config.variableDenominator,
+    }
+  })
 }
 
 function outcome(error: unknown, signed: boolean, tx?: string): RailError {

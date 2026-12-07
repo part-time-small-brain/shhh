@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import { FUND_CHECKLISTS, SHARED_RPC } from './railCopy.ts'
-import type { Plan } from './usePlans.ts'
+import type { Plan } from './quote.ts'
 
 vi.mock('./rails.ts', async () => ({ RAILS: (await import('@shhh/rails/meta')).RAIL_META }))
 const { PlanPreview } = await import('./PlanPreview.tsx')
