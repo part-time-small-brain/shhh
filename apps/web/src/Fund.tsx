@@ -5,11 +5,11 @@ import type { Address } from '@solana/kit'
 import { Connection, PublicKey } from '@solana/web3.js'
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import type { Account, AccountName } from './accounts.ts'
-import { AmountInput, amountProblem } from './AmountInput.tsx'
+import { amountProblem, typedAmount } from './AmountInput.tsx'
 import { runningSponsor, sendSponsored, sponsorSigner } from './chain.ts'
 import { ALIAS_RPC_URL, NIMBUS_GATEWAY_TOKEN, OWNER_RPC_URL, SHARED_RPC_REASON } from './config.ts'
 import { errorText, parseAmount, usd, usdUp } from './format.ts'
-import { arrivalText, FundCosts, FundCrowd, FundReview, type Landing, offerOf, totals } from './FundReview.tsx'
+import { FundCosts, FundCrowd, FundReview, type Landing, offerOf, totals } from './FundReview.tsx'
 import { PlanList } from './PlanList.tsx'
 import { FUND_LEVELS, fundingRefusal, offeredRails, ONE_BALANCE_PER_WALLET, usdcAccountSetup } from './plans.ts'
 import { fundingPlan, type Plan, type Quote, readQuote } from './quote.ts'
@@ -204,11 +204,17 @@ export function Fund({ main, account, visible, locked, closed, room, pool, onOpe
         )}
         {form && !choosingRail && !review && (
           <>
-            <h1>
-              <label htmlFor={`amount-${account.name}`}>Move</label>{' '}
-              <AmountInput id={`amount-${account.name}`} value={amount} onChange={setAmount} />{' '}
-              to your {forPredictions ? 'predictions' : 'private'} account.
-            </h1>
+            <label className="box">
+              <span>USDC to your {forPredictions ? 'predictions' : 'private'} account</span>
+              <input
+                id={`amount-${account.name}`}
+                inputMode="decimal"
+                autoComplete="off"
+                placeholder="0.00"
+                value={amount}
+                onChange={(event) => setAmount(typedAmount(event.target.value, amount))}
+              />
+            </label>
             <fieldset>
               <legend>How fast</legend>
               {speeds.map(({ level: option, label }) => {
@@ -246,7 +252,7 @@ export function Fund({ main, account, visible, locked, closed, room, pool, onOpe
               <p>
                 {quoteError
                   ? `Can't quote this yet: ${quoteError}. Trying again shortly.`
-                  : amountProblem(amount) ?? (quote ? chosen && arrivalText(chosen) : 'Reading fees and the crowd…')}
+                  : amountProblem(amount) ?? (quote ? undefined : 'Reading fees and the crowd…')}
               </p>
               {closed && <p>{closed}</p>}
               {!closed && room !== undefined && chosen && totals(chosen).arrives > room && (
