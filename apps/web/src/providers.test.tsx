@@ -72,7 +72,7 @@ async function funding(urls: { owner: string; alias: string }, quote = QUOTE) {
   return {
     plan,
     reason: SHARED_RPC_REASON && escaped(SHARED_RPC_REASON),
-    review: renderToStaticMarkup(<FundReview review={plan} speed="max" busy={false} ready onSend={() => {}} onBack={() => {}} />),
+    review: renderToStaticMarkup(<FundReview review={plan} speed="max" busy={false} ready landing={undefined} onSend={() => {}} onBack={() => {}} />),
     crowd: renderToStaticMarkup(<FundCrowd plan={plan} unread={false} sending={false} open={false} paying={false} />),
   }
 }
