@@ -1,5 +1,6 @@
 import type { RailTerms } from '@shhh/core'
-import { address } from '@solana/kit'
+import { planHash } from '@shhh/rails'
+import { type Address, address } from '@solana/kit'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -19,10 +20,10 @@ const recipientRpc = {}
 const journal = { resume: async () => [], add: vi.fn(async () => {}), remove: async () => {}, run: vi.fn(async () => {}) }
 const open = vi.fn()
 
-function flow() {
+function flow(to: Address = ALIAS, paysOneAccount = false) {
   let captured: ReturnType<typeof usePlans> | undefined
   function Capture() {
-    captured = usePlans(Promise.resolve(journal) as never, { token: 'USDC', owner: { address: OWNER, rpc: ownerRpc as never }, recipient: recipientRpc as never, to: ALIAS, open })
+    captured = usePlans(Promise.resolve(journal) as never, { token: 'USDC', owner: { address: OWNER, rpc: ownerRpc as never }, recipient: recipientRpc as never, to, paysOneAccount, open })
     return null
   }
   renderToStaticMarkup(<Capture />)
@@ -56,5 +57,16 @@ describe('starting a plan', () => {
     await flow().start(plan)
     expect(terms.mock.calls[0]).toEqual([ownerRpc, 'USDC'])
     expect(journal.add.mock.invocationCallOrder[0]).toBeLessThan(journal.run.mock.invocationCallOrder[0]!)
+  })
+
+  it('deposits into a plan only while it still pays the account it was started for', async () => {
+    const other = address('EXntTHNmsPq6PU24cMxgo4CzcAwxWA9VP4gpdpKbUDVk')
+    const toHash = await planHash('p', ALIAS)
+    const resume = vi.spyOn(journal, 'resume').mockResolvedValue([{ id: 'p:deposit', atMs: 0, action: { kind: 'deposit', plan: 'p', toHash }, state: 'planned' }] as never)
+    await flow(other, true).start(plan)
+    expect(journal.run).not.toHaveBeenCalled()
+    await flow(ALIAS, true).start(plan)
+    expect(journal.run).toHaveBeenCalledOnce()
+    resume.mockRestore()
   })
 })
