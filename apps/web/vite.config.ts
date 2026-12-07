@@ -4,7 +4,7 @@ import { findPackageJSON } from 'node:module'
 import { dirname, extname, join, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import react from '@vitejs/plugin-react'
-import { defineConfig, type Plugin } from 'vite'
+import { defineConfig, loadEnv, type Plugin } from 'vite'
 import { nodePolyfills } from 'vite-plugin-node-polyfills'
 
 const CONTENT_TYPES: Record<string, string> = { '.js': 'text/javascript', '.wasm': 'application/wasm' }
@@ -35,11 +35,15 @@ function packageFiles(route: string, source: string): Plugin {
   }
 }
 
-export default defineConfig({
-  plugins: [
-    react(),
-    nodePolyfills({ include: ['buffer', 'crypto', 'process', 'stream', 'util', 'events'] }),
-    packageFiles('circuit2', join(railsDependency('privacycash'), 'circuit2')),
-    packageFiles('nimbus', join(railsDependency('@umbra-privacy/nimbus-solana-web'), 'assets')),
-  ],
+export default defineConfig(({ mode }) => {
+  const appUrl = loadEnv(mode, import.meta.dirname, 'VITE_').VITE_APP_URL
+  if (appUrl && (!URL.canParse(appUrl) || new URL(appUrl).origin !== appUrl)) throw new Error(`VITE_APP_URL must be an origin, no path or trailing slash: ${appUrl}`)
+  return {
+    plugins: [
+      react(),
+      nodePolyfills({ include: ['buffer', 'crypto', 'process', 'stream', 'util', 'events'] }),
+      packageFiles('circuit2', join(railsDependency('privacycash'), 'circuit2')),
+      packageFiles('nimbus', join(railsDependency('@umbra-privacy/nimbus-solana-web'), 'assets')),
+    ],
+  }
 })

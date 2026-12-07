@@ -12,7 +12,7 @@ const APP_URL = 'https://app.shhh.markets'
 function visit(pathname: string, origin = 'http://localhost:5173') {
   const pushed: string[] = []
   const window = Object.assign(new EventTarget(), {
-    location: { pathname, origin },
+    location: { pathname, origin, href: `${origin}${pathname}` },
     history: {
       pushState: (_state: unknown, _title: string, to: string) => {
         pushed.push(to)
@@ -80,15 +80,6 @@ describe('Root with VITE_APP_URL', () => {
     expect(html).toContain(`href="${APP_URL}/"`)
     expect(html).not.toMatch(/href="\/(app)?\/?"/)
   })
-
-  it.each(['https://app.shhh.markets/', 'https://app.shhh.markets/app', 'app.shhh.markets', 'https://app.shhh.markets:443'])(
-    'refuses VITE_APP_URL %s',
-    (url) => {
-      vi.stubEnv('VITE_APP_URL', url)
-      visit('/', APP_URL)
-      expect(() => renderToStaticMarkup(<Root />)).toThrow('VITE_APP_URL')
-    },
-  )
 })
 
 describe('Link', () => {
@@ -111,9 +102,9 @@ describe('Link', () => {
     },
   )
 
-  it('leaves a link to another origin to the browser', () => {
+  it.each([`${APP_URL}/`, '//app.shhh.markets/'])('leaves a link to another origin, %s, to the browser', (href) => {
     const { pushed } = visit('/', 'https://shhh.markets')
-    expect(click(`${APP_URL}/`)).not.toHaveBeenCalled()
+    expect(click(href)).not.toHaveBeenCalled()
     expect(pushed).toEqual([])
   })
 

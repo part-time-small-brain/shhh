@@ -20,7 +20,7 @@ The landing page and the trading app: connect, derive the private account (alias
 | `VITE_ALIAS_RPC_URL` | yes | The alias's RPC. Ships in the bundle: restrict its key to this app's origin |
 | `VITE_OWNER_RPC_URL` | yes | The main wallet's RPC. Use another provider than the alias's: the rails refuse the same provider (core `sameProvider`) |
 | `VITE_SERVER_URL` | no (`http://localhost:8787`) | `apps/server`: `/sponsor`, `/phoenix`, `/crowd`. Set the server's `WEB_ORIGIN` to this app's origin |
-| `VITE_APP_URL` | no | The app's origin, e.g. `https://app.shhh.markets`, no path or trailing slash. There the app is at `/`; on any other origin `/` is the landing |
+| `VITE_APP_URL` | no | The app's origin, e.g. `https://app.shhh.markets`, no path or trailing slash (else the build fails). There the app is at `/`; on any other origin `/` is the landing. `public/_redirects` and the docs' Open app link hardcode `app.shhh.markets`: keep them in step |
 | `VITE_EXIT_RPC_URL` | no | A third provider: turns on the rail exit, which stays off if it shares a provider (core `sameProvider`) with either RPC above |
 | `VITE_NIMBUS_GATEWAY_TOKEN` | no | Umbra's token for this app (dev@umbraprivacy.com), public in the bundle. Adds Nimbus; unset, a saved Nimbus plan can't continue |
 

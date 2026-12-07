@@ -4,7 +4,7 @@
 
 Private trading on Solana. Fund a private account through a privacy rail, then trade from it without tying the trades to your wallet on-chain. Two venues are built in: perps on Phoenix, through a shared pool, and prediction markets on World. The same private account, rails and guard can carry more.
 
-[Docs](apps/docs/content/docs) (to be served at `docs.shhh.markets`) · [Architecture](apps/docs/content/docs/developers/architecture.mdx) · [Security model](apps/docs/content/docs/developers/security.mdx) · [Privacy model](apps/docs/content/docs/privacy-model.mdx)
+[Docs](apps/docs/content/docs) (served at `docs.shhh.markets`) · [Architecture](apps/docs/content/docs/developers/architecture.mdx) · [Security model](apps/docs/content/docs/developers/security.mdx) · [Privacy model](apps/docs/content/docs/privacy-model.mdx)
 
 The pool program is not audited. Deposits are capped.
 
