@@ -71,8 +71,8 @@ export function handler(env: Env, deps: Deps) {
       'GET /predictions/positions': () => predictions.positions(query, ip),
       'GET /predictions/order': () => predictions.order(query, ip),
       'POST /predictions/trade': () => posted(predictions.trade),
-      'GET /predictions/cash-out': () => predictions.cashOutQuote(query, ip),
-      'POST /predictions/cash-out': () => posted(predictions.cashOut),
+      'GET /predictions/swap': () => predictions.swapQuote(query, ip),
+      'POST /predictions/swap': () => posted(predictions.swap),
       'POST /predictions/setup': () => posted(predictions.setup),
     }
     const handle = Object.hasOwn(routes, route) ? routes[route] : undefined

@@ -1,4 +1,4 @@
-import { ata, CASH_MINT, lockCloseAuthority, poolTransaction, predictionsSetup, USDC_MINT } from '@shhh/sdk'
+import { ata, CASH_MINT, lockCloseAuthority, poolTransaction, predictionsSetup, TOKEN_2022_PROGRAM, USDC_MINT } from '@shhh/sdk'
 import {
   AccountRole,
   type Address,
@@ -82,21 +82,25 @@ function tokenAccount(closeAuthority?: Address) {
 }
 
 const aliasUsdc = await ata(alias, USDC_MINT)
+const aliasCash = await ata(alias, CASH_MINT, TOKEN_2022_PROGRAM)
 
-function setup({ category = 'crypto', initialized = true, order = worldOrder, kora, usdc = tokenAccount(aliasUsdc) }: {
+function setup({ category = 'crypto', initialized = true, order = worldOrder, kora, usdc = tokenAccount(aliasUsdc), cash = tokenAccount(aliasCash), log }: {
   category?: string
   initialized?: boolean
   order?: (params: Record<string, string>) => Record<string, unknown> | Upstream
   kora?: Kora
   usdc?: Uint8Array | null
+  cash?: Uint8Array | null
+  log?: (event: string, data: Record<string, unknown>) => void
 } = {}) {
   const orders: Record<string, string>[] = []
   const landed: string[] = []
   const koraCalls: { method: string; transaction: unknown }[] = []
   const builds: Record<string, string>[] = []
   const logs: string[] = []
+  const listed: Record<string, string>[] = []
   const world: World = {
-    events: async (params) => ({ status: 200, body: { events: [{ ticker: 'A', category: params.category }, { ticker: 'B', category: 'politics' }] } }),
+    events: async (params) => (listed.push(params), { status: 200, body: { events: [{ ticker: 'A', category: params.category }, { ticker: 'B', category: 'politics' }] } }),
     market: async (mint) =>
       mint === YES || mint === NO
         ? { status: 200, body: { status: 'active', eventTicker: 'EV', accounts: { [CASH_MINT]: { yesMint: YES, noMint: NO, isInitialized: initialized } } } }
@@ -116,13 +120,16 @@ function setup({ category = 'crypto', initialized = true, order = worldOrder, ko
     return method === 'signTransaction' ? { signed_transaction: params.transaction } : { signature: 'sent' }
   }
   const accounts: Address[] = []
-  const account = async (address: Address) => (accounts.push(address), address === aliasUsdc ? usdc : null)
-  const service = predictionsService({ world, jupiter, kora: kora ?? fake, sponsor, account, log: (event) => logs.push(event) })
-  return { service, orders, landed, koraCalls, builds, logs }
+  const account = async (address: Address) => (accounts.push(address), address === aliasUsdc ? usdc : address === aliasCash ? cash : null)
+  const service = predictionsService({ world, jupiter, kora: kora ?? fake, sponsor, account, log: (event, data) => {
+    logs.push(event)
+    log?.(event, data)
+  } })
+  return { service, listed, orders, landed, koraCalls, builds, logs }
 }
 
 const buyQuery = (changes: Record<string, string> = {}) =>
-  new URLSearchParams({ alias, inputMint: USDC_MINT, outputMint: YES, amount: '1000000', ...changes })
+  new URLSearchParams({ alias, inputMint: CASH_MINT, outputMint: YES, amount: '1000000', ...changes })
 
 afterEach(() => vi.useRealTimers())
 
@@ -133,7 +140,7 @@ describe('predictions orders', () => {
     expect(quoted.status).toBe(200)
     expect(orders).toEqual([{
       userPublicKey: alias,
-      inputMint: USDC_MINT,
+      inputMint: CASH_MINT,
       outputMint: YES,
       amount: '1000000',
       transactionVersion: 'v1',
@@ -168,15 +175,17 @@ describe('predictions orders', () => {
     expect(koraCalls).toHaveLength(1)
   })
 
-  it.each<[string, Uint8Array | null]>([
+  it.each<[string, Uint8Array | null, (Uint8Array | null)?]>([
+    ['fine but its CASH account is missing', tokenAccount(aliasUsdc), null],
+    ['fine but its CASH account is closable', tokenAccount(aliasUsdc), tokenAccount(alias)],
     ['missing', null],
     ['closable by the alias', tokenAccount()],
     ['closable by someone else', tokenAccount(stranger)],
-  ])("refuses to quote while the alias's USDC account is %s, so sponsored rent can't be taken back", async (_, usdc) => {
-    const { service, orders, builds } = setup({ usdc })
+  ])("refuses to quote while the alias's USDC account is %s, so sponsored rent can't be taken back", async (_, usdc, cash) => {
+    const { service, orders, builds } = setup({ usdc, ...(cash !== undefined && { cash }) })
     expect((await service.order(buyQuery(), IP)).body.error).toContain('/predictions/setup')
-    expect((await service.order(buyQuery({ inputMint: YES, outputMint: USDC_MINT }), IP)).body.error).toContain('/predictions/setup')
-    expect((await service.cashOutQuote(new URLSearchParams({ alias, amount: '50000000' }), IP)).body.error).toContain('/predictions/setup')
+    expect((await service.order(buyQuery({ inputMint: YES, outputMint: CASH_MINT }), IP)).body.error).toContain('/predictions/setup')
+    expect((await service.swapQuote(new URLSearchParams({ alias, inputMint: CASH_MINT, amount: '50000000' }), IP)).body.error).toContain('/predictions/setup')
     expect(orders).toEqual([])
     expect(builds).toEqual([])
   })
@@ -221,7 +230,7 @@ describe('predictions orders', () => {
     }
     vi.advanceTimersByTime(61_000)
     expect((await tradeFrom(buyQuery())).status).toBe(429)
-    expect((await tradeFrom(buyQuery({ inputMint: NO, outputMint: USDC_MINT }))).status).toBe(200)
+    expect((await tradeFrom(buyQuery({ inputMint: NO, outputMint: CASH_MINT }))).status).toBe(200)
   })
 
   it('caps sponsored buys at 100 an hour across every address, so rent for new outcome accounts is bounded', async () => {
@@ -239,8 +248,8 @@ describe('predictions orders', () => {
 
   it.each<[string, Parameters<typeof setup>[0], URLSearchParams, string]>([
     ['a mint World does not know', {}, buyQuery({ outputMint: stranger }), 'not a World outcome'],
-    ['CASH for an outcome', {}, buyQuery({ inputMint: CASH_MINT }), 'USDC for an outcome'],
-    ['an outcome for CASH', {}, buyQuery({ inputMint: YES, outputMint: CASH_MINT }), 'USDC for an outcome'],
+    ['USDC for an outcome', {}, buyQuery({ inputMint: USDC_MINT }), 'CASH for an outcome'],
+    ['an outcome for USDC', {}, buyQuery({ inputMint: YES, outputMint: USDC_MINT }), 'CASH for an outcome'],
     ['a politics market', { category: 'politics' }, buyQuery(), 'not offered here'],
     ['an uninitialized market', { initialized: false }, buyQuery(), 'not open'],
     ['a zero amount', {}, buyQuery({ amount: '0' }), 'whole amount'],
@@ -257,7 +266,7 @@ describe('predictions orders', () => {
 
   it('still lets the alias sell an outcome from a market it would not offer today', async () => {
     const { service } = setup({ category: 'politics', initialized: false })
-    expect((await service.order(buyQuery({ inputMint: NO, outputMint: USDC_MINT }), IP)).status).toBe(200)
+    expect((await service.order(buyQuery({ inputMint: NO, outputMint: CASH_MINT }), IP)).status).toBe(200)
   })
 
   it("refuses World's order when its transaction breaks the sponsor policy, and never co-signs it later", async () => {
@@ -292,7 +301,30 @@ describe('predictions positions', () => {
   })
 })
 
+describe('predictions logs', () => {
+  it('says which program Kora refused without naming any account', async () => {
+    const logged: unknown[] = []
+    const kora: Kora = async () => {
+      throw new Refused(`kora refused: Program ${DFLOW} is not allowed for ${alias}`)
+    }
+    const { service } = setup({ kora, log: (_, data) => logged.push(data) })
+    await service.trade(await signed(String((await service.order(buyQuery(), IP)).body.transaction)), IP)
+    expect(logged).toEqual([{ reason: `kora refused: Program ${DFLOW} is not allowed for …` }])
+  })
+})
+
 describe('predictions events', () => {
+  it('asks World once per 20 s however many visitors look at the same list', async () => {
+    vi.useFakeTimers()
+    const { service, listed } = setup()
+    const look = () => service.events(new URLSearchParams({ category: 'crypto', limit: '40' }), IP)
+    expect(await look()).toEqual(await look())
+    expect(listed).toHaveLength(1)
+    vi.advanceTimersByTime(20_001)
+    await look()
+    expect(listed).toHaveLength(2)
+  })
+
   it('lists only active events of an offered category, dropping anything World sends outside it', async () => {
     const { service } = setup()
     expect((await service.events(new URLSearchParams({ category: 'crypto' }), IP)).body.events).toEqual([{ ticker: 'A', category: 'crypto' }])
@@ -302,20 +334,28 @@ describe('predictions events', () => {
   })
 })
 
-describe('predictions cash-out', () => {
+describe('predictions swap', () => {
   const quote = (service: ReturnType<typeof setup>['service'], amount = '50000000') =>
-    service.cashOutQuote(new URLSearchParams({ alias, amount }), IP)
+    service.swapQuote(new URLSearchParams({ alias, inputMint: CASH_MINT, amount }), IP)
 
   it("builds Jupiter's CASH to USDC route with the alias as taker and the sponsor as payer, then sends that exact swap once", async () => {
     const { service, builds, koraCalls } = setup()
     const quoted = await quote(service)
     expect(quoted.body).toMatchObject({ inAmount: '50000000', outAmount: '49988647', minOutAmount: '49738704', lastValidBlockHeight: 456_521_992 })
-    expect(builds).toEqual([{ inputMint: CASH_MINT, outputMint: USDC_MINT, amount: '50000000', taker: alias, payer: sponsor, slippageBps: '50' }])
+    expect(builds).toEqual([{ inputMint: CASH_MINT, outputMint: USDC_MINT, amount: '50000000', taker: alias, payer: sponsor, slippageBps: '50', dexes: 'Manifest' }])
     const transaction = await signed(String(quoted.body.transaction))
-    expect(await service.cashOut(transaction, IP)).toEqual({ status: 200, body: { signature: 'sent' } })
+    expect(await service.swap(transaction, IP)).toEqual({ status: 200, body: { signature: 'sent' } })
     expect(koraCalls).toEqual([{ method: 'signAndSendTransaction', transaction }])
-    expect((await service.cashOut(transaction, IP)).status).toBe(400)
+    expect((await service.swap(transaction, IP)).status).toBe(400)
     expect((await service.trade(await signed(String((await quote(service)).body.transaction)), IP)).body.error).toContain('not made here')
+  })
+
+  it('asks for USDC to CASH the same way, refuses a route that goes the other way, and any other token', async () => {
+    const { service, builds } = setup()
+    const reply = await service.swapQuote(new URLSearchParams({ alias, inputMint: USDC_MINT, amount: '50000000' }), IP)
+    expect(builds[0]).toMatchObject({ inputMint: USDC_MINT, outputMint: CASH_MINT })
+    expect(String(reply.body.error)).toContain('own USDC and CASH accounts')
+    expect((await service.swapQuote(new URLSearchParams({ alias, inputMint: YES, amount: '1' }), IP)).status).toBe(400)
   })
 
   it('refuses a Jupiter route that does not match the asked amount, and never records it', async () => {

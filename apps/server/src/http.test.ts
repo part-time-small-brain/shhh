@@ -11,7 +11,7 @@ const SPONSOR = { ...GEOFENCED, KORA_URL: 'http://kora', KORA_API_KEY: 'key' }
 const WORLD_FEE_PAYER = address('4Nd1mBQtrMJVYVfKf2PJy9NZUZdTAsp7D4xWLs4gDB4T')
 const PREDICTING = { ...SPONSOR, KORA_WORLD_URL: 'http://kora-world', WORLD_API_KEY: 'world', RPC_URL: 'http://rpc' }
 const ok = async () => ({ status: 200, body: { ok: true } })
-const predictions = { events: ok, positions: ok, order: ok, trade: ok, cashOutQuote: ok, cashOut: ok, setup: ok, prune: () => {} }
+const predictions = { events: ok, positions: ok, order: ok, trade: ok, swapQuote: ok, swap: ok, setup: ok, prune: () => {} }
 
 const servers: Server[] = []
 afterEach(() => servers.splice(0).forEach((server) => server.close()))
@@ -91,7 +91,7 @@ describe('handler', () => {
     ['/predictions/positions', 'GET'],
     ['/predictions/order', 'GET'],
     ['/predictions/trade', 'POST'],
-    ['/predictions/cash-out', 'POST'],
+    ['/predictions/swap', 'POST'],
     ['/predictions/setup', 'POST'],
   ])("answers 451 on %s %s from World's restricted countries that Phoenix allows, which still reach /phoenix", async (path, method) => {
     const request = await serve(PREDICTING)

@@ -3,6 +3,7 @@ const WORLD_ORDER_API = 'https://quote-api.world.xyz'
 const LANDER_URL = 'https://lander.world.xyz'
 const JUPITER_API = 'https://api.jup.ag/swap/v2'
 const TIMEOUT_MS = 15_000
+const REFUSED = [401, 403, 429]
 
 export type Upstream = { status: number; body: Record<string, unknown> }
 type Log = (event: string, data: Record<string, unknown>) => void
@@ -14,7 +15,7 @@ function getter(base: string, apiKey: string | undefined, http: typeof fetch, lo
       headers: apiKey ? { 'x-api-key': apiKey } : {},
       signal: AbortSignal.timeout(TIMEOUT_MS),
     })
-    if ([401, 403, 429].includes(response.status)) log('upstream-refused', { host: new URL(base).host, status: response.status })
+    if (REFUSED.includes(response.status)) log('upstream-refused', { host: new URL(base).host, status: response.status })
     const body = (await response.json().catch(() => ({}))) as Record<string, unknown>
     return { status: response.status, body }
   }
@@ -35,6 +36,7 @@ export function worldApi(apiKey: string, http: typeof fetch = fetch, log?: Log) 
         body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'sendTransaction', params: [transaction, { encoding: 'base64', skipPreflight: true }] }),
         signal: AbortSignal.timeout(TIMEOUT_MS),
       })
+      if (REFUSED.includes(response.status)) log?.('upstream-refused', { host: new URL(LANDER_URL).host, status: response.status })
       const body = (await response.json().catch(() => ({}))) as { result?: unknown; error?: { message?: string } }
       if (typeof body.result !== 'string') throw new Error(`lander: ${body.error?.message ?? `HTTP ${response.status}`}`)
       return body.result
@@ -44,8 +46,8 @@ export function worldApi(apiKey: string, http: typeof fetch = fetch, log?: Log) 
 
 export type World = ReturnType<typeof worldApi>
 
-export function jupiterApi(apiKey: string | undefined, http: typeof fetch = fetch) {
-  return { build: (params: Record<string, string>) => getter(JUPITER_API, apiKey, http)('/build', params) }
+export function jupiterApi(apiKey: string | undefined, http: typeof fetch = fetch, log?: Log) {
+  return { build: (params: Record<string, string>) => getter(JUPITER_API, apiKey, http, log)('/build', params) }
 }
 
 export type Jupiter = ReturnType<typeof jupiterApi>

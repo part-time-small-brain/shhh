@@ -29,8 +29,9 @@ export const TOKEN_2022_PROGRAM = address('TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXE
 const SWAP_PARAMS_TAIL: Record<string, number> = { f8c69e91e17587c8: 12, '414b3f4ceb5b5b88': 13 }
 const CLOSE_EMPTY_TOKEN_ACCOUNT = 'e84b8c88fa4ee0bc'
 const CREATE_USER_SETTINGS_IDEMPOTENT = '8e643ffecb324361'
+const RESET_USER_SETTINGS = '6c0d6429e6e73190'
 const ROUTE_V2 = 'bb64facc31c4af14'
-const MAX_CASH_OUT_LOSS_BPS = 100n
+const MAX_SWAP_LOSS_BPS = 100n
 export const MAX_TRADE_SLIPPAGE_BPS = 500n
 
 export type WorldRequest = { alias: Address; inputMint: Address; outputMint: Address; amount: bigint }
@@ -93,7 +94,7 @@ function configRefusal(read: NonNullable<ReturnType<typeof readV1>>, computeUnit
 
 export function worldOrderRefusal(order: WorldOrder, request: WorldRequest, sponsor: Address): string | undefined {
   if (order.inputMint !== request.inputMint || order.outputMint !== request.outputMint) return 'the order trades other tokens'
-  if ((request.inputMint === USDC_MINT) === (request.outputMint === USDC_MINT)) return 'trade USDC for an outcome or an outcome for USDC'
+  if ((request.inputMint === CASH_MINT) === (request.outputMint === CASH_MINT)) return 'trade CASH for an outcome or an outcome for CASH'
   if (atoms(order.inAmount) !== request.amount) return 'the order spends another amount'
   if (order.executionMode !== 'sync' || order.transactionVersion !== 'v1') return 'only synchronous v1 orders'
   if (order.initPredictionMarketCost !== undefined) return 'the market is not initialized'
@@ -108,7 +109,7 @@ export function worldOrderRefusal(order: WorldOrder, request: WorldRequest, spon
   let swaps = 0
   for (const { program, accounts, data } of read.instructions) {
     const kind = discriminatorOf(data)
-    if (program === PREDICT_PROGRAM && kind === CREATE_USER_SETTINGS_IDEMPOTENT) continue
+    if (program === PREDICT_PROGRAM && (kind === CREATE_USER_SETTINGS_IDEMPOTENT || kind === RESET_USER_SETTINGS)) continue
     if (program !== DFLOW_PROGRAM) return "only World's order router is sponsored"
     if (kind === CLOSE_EMPTY_TOKEN_ACCOUNT) {
       if (accounts[1] !== request.alias || accounts[2] !== sponsor) return "an emptied account's rent must go back to the sponsor"
@@ -125,7 +126,10 @@ export function worldOrderRefusal(order: WorldOrder, request: WorldRequest, spon
   return swaps === 1 ? undefined : 'exactly one swap'
 }
 
-export async function cashOutRefusal(wire: Uint8Array, sponsor: Address, alias: Address, amount: bigint): Promise<string | undefined> {
+type CashSwap = { alias: Address; inputMint: Address; amount: bigint }
+
+export async function cashSwapRefusal(wire: Uint8Array, sponsor: Address, { alias, inputMint, amount }: CashSwap): Promise<string | undefined> {
+  if (inputMint !== USDC_MINT && inputMint !== CASH_MINT) return 'swap USDC for CASH or CASH for USDC'
   const read = readV1(wire)
   if (!read) return 'not a v1 transaction'
   const refusal = signerRefusal(read, sponsor, [alias]) ?? configRefusal(read, false)
@@ -133,15 +137,18 @@ export async function cashOutRefusal(wire: Uint8Array, sponsor: Address, alias: 
   const [swap, ...rest] = read.instructions
   if (!swap || rest.length) return 'only one swap'
   if (swap.program !== JUPITER_PROGRAM || discriminatorOf(swap.data) !== ROUTE_V2) return 'only a Jupiter route is sponsored'
-  const expected = [alias, await ata(alias, CASH_MINT, TOKEN_2022_PROGRAM), await ata(alias, USDC_MINT), CASH_MINT, USDC_MINT]
+  const usdc = { mint: USDC_MINT, account: await ata(alias, USDC_MINT) }
+  const cash = { mint: CASH_MINT, account: await ata(alias, CASH_MINT, TOKEN_2022_PROGRAM) }
+  const [from, to] = inputMint === USDC_MINT ? [usdc, cash] : [cash, usdc]
+  const expected = [alias, from.account, to.account, from.mint, to.mint]
   if (expected.some((account, i) => swap.accounts[i] !== account) || swap.accounts[7] !== JUPITER_PROGRAM) {
-    return "the swap must take the private account's CASH and pay its own USDC account"
+    return "the swap must stay between the private account's own USDC and CASH accounts"
   }
   const { data } = swap
   if (data.length < 30 || u64At(data, 8) !== amount) return 'the swap spends another amount'
   if (u16At(data, 26) !== 0 || u16At(data, 28) !== 0) return 'the swap carries a fee'
-  if (minOut(u64At(data, 16), u16At(data, 24)) < (amount * (10_000n - MAX_CASH_OUT_LOSS_BPS)) / 10_000n) {
-    return `the swap may return less than ${10_000n - MAX_CASH_OUT_LOSS_BPS} USDC per 10,000 CASH`
+  if (minOut(u64At(data, 16), u16At(data, 24)) < (amount * (10_000n - MAX_SWAP_LOSS_BPS)) / 10_000n) {
+    return `the swap may return less than ${10_000n - MAX_SWAP_LOSS_BPS} per 10,000 swapped`
   }
   return undefined
 }
@@ -159,7 +166,7 @@ export type JupiterBuild = {
   blockhashWithMetadata: { blockhash: number[]; lastValidBlockHeight: number }
 }
 
-export function cashOutTransaction(build: JupiterBuild, sponsor: Address) {
+export function cashSwapTransaction(build: JupiterBuild, sponsor: Address) {
   const { swapInstruction, cleanupInstruction, tipInstruction } = build
   const instructions = [swapInstruction, cleanupInstruction, ...build.otherInstructions, tipInstruction]
     .filter((instruction) => instruction !== null)
@@ -179,6 +186,13 @@ export function cashOutTransaction(build: JupiterBuild, sponsor: Address) {
 }
 
 export async function predictionsSetup(alias: TransactionSigner, sponsor: Address): Promise<Instruction[]> {
+  const payer = createNoopSigner(sponsor)
   const usdc = await ata(alias.address, USDC_MINT)
-  return [await createAta(createNoopSigner(sponsor), alias.address, USDC_MINT), lockCloseAuthority(alias, usdc, usdc)]
+  const cash = await ata(alias.address, CASH_MINT, TOKEN_2022_PROGRAM)
+  return [
+    await createAta(payer, alias.address, USDC_MINT),
+    lockCloseAuthority(alias, usdc, usdc),
+    await createAta(payer, alias.address, CASH_MINT, TOKEN_2022_PROGRAM),
+    lockCloseAuthority(alias, cash, cash, TOKEN_2022_PROGRAM),
+  ]
 }

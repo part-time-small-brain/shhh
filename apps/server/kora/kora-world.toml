@@ -28,6 +28,7 @@ allowed_programs = [
   "prediCtPZCttYMvm2W3PtxmMxLmT1dtN7riU6Cxh6tM",
   "JanusXpm3gsW3c9ErNoUgHppL8dGLvZKB7uekkJEYFP",
   "2DNbzPochEcyCcWMbL4d9S3u9QqQEj5bbe6cSZFvKsbh",
+  "Tri3NG4HkZ6DddYPKoX2ehgkqFtDuej9Aspw5BmvSo4",
   "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4",
   "MNFSTqtC93rEfYHB6hF82sKdZpUDFWkViLByLd1k1Ms",
   "11111111111111111111111111111111",
@@ -41,6 +42,7 @@ disallowed_accounts = []
 
 [validation.fee_payer_policy.system]
 allow_create_account = true
+allow_transfer = true
 
 [validation.token_2022]
 transfer_hook_policy = "allow_all"
