@@ -1,4 +1,5 @@
 pub mod claim_fees;
+pub mod close_account;
 pub mod close_insurance_position;
 pub mod deposit;
 pub mod fund_insurance;

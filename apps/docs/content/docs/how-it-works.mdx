@@ -64,7 +64,7 @@ The private account holds no SOL to trade. Our server checks each pool transacti
 | Signers | The sponsor (fee payer) and exactly one private account |
 | Per IP | 30 requests a minute, 3 new pool accounts an hour |
 | Per private account | 10 requests a minute |
-| Cost | Deposits and withdrawals pay a flat fee toward it; rent and orders don't while the setup and order fees are 0 |
+| Cost | Paid back by flat deposit, withdrawal and order fees, and by a one-time setup fee equal to the account's rent; accounts that never deposit are closed after 7 days and their rent comes back |
 
 The sponsor can't move funds: it only pays fees and rent for allowlisted programs.
 

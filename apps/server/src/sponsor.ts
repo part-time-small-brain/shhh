@@ -12,13 +12,16 @@ import {
 import vectors from '../../../testdata/vectors.json' with { type: 'json' }
 
 const OPEN_USER = vectors.discriminators.open_user
+const CLOSE_ACCOUNT = vectors.discriminators.close_account
 const SPONSORED = new Set([
   OPEN_USER,
+  CLOSE_ACCOUNT,
   vectors.discriminators.deposit,
   vectors.discriminators.withdraw,
   vectors.discriminators.place_market_order,
 ])
 const OPEN_USER_PAYER = 1
+const CLOSE_ACCOUNT_DESTINATION = 3
 const LIMITS = {
   perAddressPerMinute: 30,
   perAliasPerMinute: 10,
@@ -82,8 +85,11 @@ async function checkSponsorable(wire: Uint8Array, sponsor: Address): Promise<Che
     const discriminator = Buffer.from(payload.instructionData.subarray(0, 8)).toString('hex')
     if (!SPONSORED.has(discriminator)) throw new Refused('this pool instruction is not sponsored')
     const sponsorAt = payload.instructionAccountIndices.flatMap((account, position) => (account === 0 ? [position] : []))
-    const allowed = discriminator === OPEN_USER ? [OPEN_USER_PAYER] : []
-    if (sponsorAt.join() !== allowed.join()) throw new Refused('the sponsor may only pay rent for open_user')
+    const allowed =
+      discriminator === OPEN_USER ? [[OPEN_USER_PAYER]] : discriminator === CLOSE_ACCOUNT ? [[], [CLOSE_ACCOUNT_DESTINATION]] : [[]]
+    if (!allowed.some((positions) => positions.join() === sponsorAt.join())) {
+      throw new Refused('the sponsor may only pay rent for open_user or take rent back from close_account')
+    }
     opensUser ||= discriminator === OPEN_USER
   }
   if (createsUsdcAccount && !opensUser) throw new Refused("the private account's USDC account is only created with its pool account")

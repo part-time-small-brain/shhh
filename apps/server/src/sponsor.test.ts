@@ -1,5 +1,6 @@
 import {
   ata,
+  closeAccount,
   createAta,
   deposit,
   lockCloseAuthority,
@@ -102,6 +103,27 @@ describe('sponsor checks', () => {
       expect(reply.status, name).toBe(400)
       expect(String(reply.body.error), name).toContain(reason)
       expect(calls, name).toEqual([])
+    }
+  })
+})
+
+describe('closing an account', () => {
+  it('sponsors the owner closing into itself or into the sponsor, and nothing else involving the sponsor', async () => {
+    const keys = await poolKeys()
+    for (const destination of [alias.address, sponsor.address]) {
+      const { send, calls } = service()
+      expect((await send(wire([await closeAccount(alias, alias.address, destination, keys)]), '1.1.1.1')).status).toBe(200)
+      expect(calls).toHaveLength(1)
+    }
+    const close = await closeAccount(alias, alias.address, alias.address, keys)
+    for (const at of [0, 4]) {
+      const swapped = {
+        ...close,
+        accounts: (close.accounts ?? []).map((meta, i) => (i === at ? { ...meta, address: sponsor.address } : meta)),
+      }
+      const { send, calls } = service()
+      expect((await send(wire([swapped]), '1.1.1.1')).status, `sponsor at ${at}`).toBe(400)
+      expect(calls).toEqual([])
     }
   })
 })

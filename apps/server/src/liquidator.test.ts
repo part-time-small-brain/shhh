@@ -1,4 +1,4 @@
-import { type PhoenixAccounts, poolKeys, type UserAccount, userAccount } from '@nameless/sdk'
+import { ABANDONED_AFTER_SLOTS, type PhoenixAccounts, poolKeys, type UserAccount, userAccount } from '@nameless/sdk'
 import { type Address, address, createNoopSigner, getAddressEncoder, getBase16Encoder, type Instruction } from '@solana/kit'
 import { describe, expect, it } from 'vitest'
 import vectors from '../../../testdata/vectors.json' with { type: 'json' }
@@ -32,6 +32,9 @@ const position = (marketIndex: number, baseLots: bigint) => ({
 const user = (owner: Address, positions: UserAccount['positions']): UserAccount => ({
   version: 1,
   setupPending: false,
+  rentPaid: false,
+  rentPaidWithUsdcAccount: false,
+  createdSlot: 0n,
   owner,
   collateral: 0n,
   positions,
@@ -40,11 +43,11 @@ const notLiquidatable = { InstructionError: [0, { Custom: 6003n }] }
 
 type Outcome = (instruction: Instruction) => { err: unknown; poolAfter?: Uint8Array }
 
-function fakeChain(outcome: Outcome, failSend: (instruction: Instruction) => boolean) {
+function fakeChain(outcome: Outcome, failSend: (instruction: Instruction) => boolean, pool = poolWithSol(), slot = 0n) {
   const sent: Instruction[][] = []
-  const pool = poolWithSol()
   const chain: Chain = {
     pool: async () => pool,
+    slot: async () => slot,
     simulate: async ([instruction]) => {
       const result = outcome(instruction as Instruction)
       return { err: result.err, poolAfter: result.poolAfter ?? pool }
@@ -165,5 +168,80 @@ describe('liquidator tick', () => {
     expect(absorbed.sent).toHaveLength(1)
     expect(isReconcile(absorbed.sent[0]?.[0] as Instruction)).toBe(true)
 
+  })
+})
+
+describe('abandoned accounts', () => {
+  const receiver = address('4Nd1mBQtrMJVYVfKf2PJy9NZUZdTAsp7D4xWLs4gDB4T')
+  const alice = address('9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM')
+  const isClose = (instruction: Instruction) =>
+    Buffer.from(instruction.data ?? []).toString('hex') === vectors.discriminators.close_account
+  const withReceiver = (key: Address) => {
+    const pool = poolWithSol()
+    pool.set(getAddressEncoder().encode(key), 1128)
+    return pool
+  }
+  const alias = alice
+  const neverDeposited = (createdSlot: bigint): UserAccount => ({ ...user(alice, []), setupPending: true, createdSlot })
+
+  async function keep(users: Map<Address, UserAccount>, pool: Uint8Array, slot: bigint, outcome: Outcome) {
+    const { chain, sent } = fakeChain(outcome, () => false, pool, slot)
+    const logs: string[] = []
+    await tick(chain, { signer: liquidator, keys: await poolKeys(), phoenix, users, log: (event) => logs.push(event) })
+    return { sent: sent.flat().filter(isClose), logs }
+  }
+
+  it('closes an empty account that never deposited, seven days on, into the rent receiver, and forgets it', async () => {
+    const account = await userAccount(alice)
+    const users = new Map([[account, neverDeposited(10n)]])
+    const young = await keep(users, withReceiver(receiver), 9n + ABANDONED_AFTER_SLOTS, () => ({ err: null }))
+    expect(young.sent).toEqual([])
+    const { sent, logs } = await keep(users, withReceiver(receiver), 10n + ABANDONED_AFTER_SLOTS, () => ({ err: null }))
+    expect(sent.map((instruction) => instruction.accounts?.map((meta) => meta.address))).toEqual([
+      [liquidator.address, account, (await poolKeys()).pool, receiver, expect.any(String), expect.any(String)],
+    ])
+    expect(logs).toContain('close-abandoned')
+    expect(users.size).toBe(0)
+  })
+
+  it('does nothing without a rent receiver and forgets accounts the program says are gone', async () => {
+    const account = await userAccount(alice)
+    const users = new Map([[account, neverDeposited(10n)]])
+    const late = 10n + ABANDONED_AFTER_SLOTS
+    const unset = await keep(users, poolWithSol(), late, () => ({ err: null }))
+    expect(unset.sent).toEqual([])
+    const gone = await keep(users, withReceiver(receiver), late, (instruction) =>
+      isClose(instruction) ? { err: { InstructionError: [0, { Custom: 6008n }] } } : { err: null },
+    )
+    expect(gone.sent).toEqual([])
+    expect(users.size).toBe(0)
+  })
+
+  it('keeps an account it failed to close, and never closes its own', async () => {
+    const account = await userAccount(alias)
+    const own = await userAccount(liquidator.address)
+    const users = new Map([
+      [account, neverDeposited(10n)],
+      [own, { ...neverDeposited(10n), owner: liquidator.address }],
+    ])
+    const { chain, sent } = fakeChain(() => ({ err: null }), isClose, withReceiver(receiver), 10n + ABANDONED_AFTER_SLOTS)
+    const logs: string[] = []
+    await tick(chain, { signer: liquidator, keys: await poolKeys(), phoenix, users, log: (event) => logs.push(event) })
+    expect(sent.flat().filter(isClose)).toEqual([])
+    expect(logs).toEqual(['close-abandoned-failed'])
+    expect([...users.keys()]).toEqual([account, own])
+  })
+
+  it('never touches accounts that deposited or still hold collateral', async () => {
+    const users = new Map([
+      [await userAccount(alice), { ...neverDeposited(10n), setupPending: false }],
+      [address('So11111111111111111111111111111111111111112'), { ...neverDeposited(10n), collateral: 5n }],
+    ])
+    const simulated: Instruction[] = []
+    await keep(users, withReceiver(receiver), 10n ** 12n, (instruction) => {
+      simulated.push(instruction)
+      return { err: null }
+    })
+    expect(simulated.filter(isClose)).toEqual([])
   })
 })

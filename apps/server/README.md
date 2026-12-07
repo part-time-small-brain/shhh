@@ -24,6 +24,7 @@ Routes: `/health` (before the geofence), `/phoenix` (Phoenix account snapshot, 1
 - Its key needs SOL for fees and its own user account (`pnpm user open` in `scripts/`), which receives the caller half of liquidation fees.
 - Follows user accounts with `getProgramAccounts` plus `programSubscribe`, reconnecting if the stream drops.
 - Each tick simulates `liquidate` for every open position and sends only what the program accepts; sends `reconcile` only when insurance, pause or an insurance position would change.
+- Once the pool has a rent receiver, it also closes accounts that never deposited and whose rent the sponsor paid, 7 days after they opened (`close-abandoned`, `close-abandoned-failed`, `close-abandoned-skipped`), and never its own. Its own account must be opened with `pnpm user open` paying its own rent, so it is never abandoned.
 - `reconcile-failed` needs a human: every pool instruction is failing.
 
 ## Sponsor
@@ -32,9 +33,9 @@ Checks the alias's partially signed v1 transaction, then forwards it to Kora `si
 
 | Check | Rule |
 |---|---|
-| Instructions | Pool `open_user`, `deposit`, `withdraw`, `place_market_order` |
+| Instructions | Pool `open_user`, `deposit`, `withdraw`, `place_market_order`, `close_account` |
 | USDC account | With `open_user` only: the sdk's `createAta` for the alias's own USDC account plus `lockCloseAuthority` to the pool PDA, so the rent can't be taken back. Rails whose relayer doesn't create it (Cloak) need it |
-| Sponsor | Fee payer, and rent payer only in `open_user` and that USDC account create |
+| Sponsor | Fee payer; rent payer only in `open_user` and that USDC account create; rent receiver only as `close_account`'s destination |
 | Signers | Exactly one alias |
 | Policy | The sdk's transaction policy |
 
@@ -44,7 +45,7 @@ Checks the alias's partially signed v1 transaction, then forwards it to Kora `si
 | Requests per alias | 10 a minute |
 | `open_user` per IP | 3 an hour |
 
-- No lamport budget. Deposit and withdraw fees pay the sponsor back for those transactions; the order fee can be switched on with `pnpm admin fees` if orders start costing too much. `open_user` rent is never paid back (the setup fee is only charged on a first deposit), so new accounts are limited only by the per-IP cap: accepted while usage is small. Watch for `sponsor-balance-low` and top the sponsor up; while it is empty, sponsored withdrawals stop too.
+- No lamport budget. Flat deposit, withdraw and order fees pay the sponsor back for those transactions, and the setup fee charges each account its rent on its first deposit. An account that never deposits doesn't pay it: the liquidator closes it 7 days after it opened (`close-abandoned`) and the rent returns to the pool's rent receiver, which should be the sponsor. Watch for `sponsor-balance-low` and top the sponsor up; while it is empty, sponsored withdrawals stop too.
 - Empty transactions are refused.
 - Limits are reserved before Kora is called and given back only when Kora refuses, so a burst can't overspend them.
 - Retries until Kora is up; refuses to sponsor if Kora answers without the API key.

@@ -2,10 +2,11 @@ use pinocchio::account_info::AccountInfo;
 use pinocchio::instruction::Signer;
 use pinocchio::program_error::ProgramError;
 use pinocchio::pubkey::find_program_address;
+use pinocchio::sysvars::{Sysvar, clock::Clock};
 use pinocchio::{ProgramResult, seeds};
 
 use crate::checks;
-use crate::state::{Account, USER_SEED, UserAccount};
+use crate::state::{Account, RENT_FROM_OWNER, RENT_FROM_SPONSOR, USER_SEED, UserAccount};
 
 #[inline(never)]
 pub fn process(accounts: &[AccountInfo], _args: &[u8]) -> ProgramResult {
@@ -36,6 +37,12 @@ pub fn process(accounts: &[AccountInfo], _args: &[u8]) -> ProgramResult {
     state.owner = *alias.key();
     state.bump = bump;
     state.setup_pending = 1;
+    state.rent_paid = if payer.key() == alias.key() {
+        RENT_FROM_OWNER
+    } else {
+        RENT_FROM_SPONSOR
+    };
+    state.created_slot = Clock::get()?.slot;
     state.version = crate::state::VERSION;
     Ok(())
 }
