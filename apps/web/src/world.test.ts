@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import build from '../../../testdata/jupiter-build.json' with { type: 'json' }
 
 vi.mock('./config.ts', () => ({ ALIAS_RPC_URL: 'https://alias.example', SERVER_URL: 'https://server.example' }))
-const { accept, chance, openEvents, quoteCashOut, quoteTrade } = await import('./world.ts')
+const { accept, chance, openEvents, quoteCashOut, quoteTrade, rulesText } = await import('./world.ts')
 
 const ALIAS = address('9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM')
 const SPONSOR = address('CP3AjcHe7GKcnz3sfepqFDWByUiN8rWN6TC6GvUNT9Gp')
@@ -40,6 +40,14 @@ describe('what the server sends', () => {
     const events = await openEvents('crypto')
     expect(events.map(({ event, markets }) => [event.ticker, markets.length])).toEqual([['b', 1]])
     expect(chance(events[0]!.markets[0]!)).toBeCloseTo(0.42)
+  })
+})
+
+describe('rulesText', () => {
+  it("fills World's rules template and leaves out rules it did not send", () => {
+    const rulesPrimary = { template: 'If {team} wins by {deadline}, Yes. {unknown}', tokens: { team: { type: 'string', value: 'Spain' }, deadline: { type: 'timestamp', value: 1_748_419_500 } } }
+    expect(rulesText(market({ rulesPrimary }) as never)).toMatch(/^If Spain wins by .*2025.*, Yes\. \{unknown\}$/)
+    expect(rulesText(market() as never)).toBe('')
   })
 })
 

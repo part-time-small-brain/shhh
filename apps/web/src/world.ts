@@ -17,6 +17,8 @@ import { errorText } from './format.ts'
 export type Category = 'crypto' | 'sports'
 export type Side = 'yes' | 'no'
 
+type Rules = { template: string; tokens: Record<string, { type: 'string'; value: string } | { type: 'timestamp'; value: number }> }
+
 export type WorldMarket = {
   ticker: string
   title: string
@@ -26,7 +28,8 @@ export type WorldMarket = {
   yesAsk?: string | null
   noBid?: string | null
   noAsk?: string | null
-  rulesPrimary: string
+  rulesPrimary?: Rules
+  rulesSecondary?: Rules
   closeTime: number
   status: string
   accounts: Record<string, { yesMint: Address; noMint: Address; isInitialized: boolean }>
@@ -74,6 +77,17 @@ export const tradable = (market: WorldMarket) => market.status === 'active' && m
 export function chance(market: WorldMarket): number | undefined {
   const quotes = [market.yesBid, market.yesAsk].flatMap((quote) => (quote ? [Number(quote)] : []))
   return quotes.length ? quotes.reduce((total, quote) => total + quote, 0) / quotes.length : undefined
+}
+
+export const localTime = (seconds: number) => new Date(seconds * 1000).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+
+export function rulesText({ rulesPrimary, rulesSecondary }: WorldMarket): string {
+  const filled = ({ template, tokens }: Rules) =>
+    template.replace(/\{(\w+)\}/g, (placeholder, key: string) => {
+      const token = tokens[key]
+      return token ? (token.type === 'timestamp' ? localTime(token.value) : token.value) : placeholder
+    })
+  return [rulesPrimary, rulesSecondary].flatMap((rules) => (rules ? [filled(rules)] : [])).join(' ')
 }
 
 export const percent = (probability: number) => (probability < 0.01 ? '<1%' : probability > 0.99 ? '>99%' : `${Math.round(probability * 100)}%`)

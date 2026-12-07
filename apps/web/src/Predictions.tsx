@@ -12,6 +12,8 @@ import {
   type Category,
   chance,
   holdings,
+  localTime,
+  rulesText,
   type Offer,
   openBets,
   openEvents,
@@ -33,7 +35,7 @@ type Deal = { kind: 'buy' | 'sell' | 'cash-out'; subject: string; offer: Offer }
 type Props = { alias: TransactionPartialSigner; sponsor: Address; visible: boolean; onFund: () => void }
 
 const shares = (atoms: bigint) => (Number(atoms / 10_000n) / 100).toLocaleString('en-US')
-const closes = (market: WorldMarket) => new Date(market.closeTime * 1000).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+const closes = (market: WorldMarket) => localTime(market.closeTime)
 const atomsOf = (value: string) => BigInt(/^\d+/.exec(value)?.[0] ?? '0')
 const SIDES = { yes: 'Yes', no: 'No' }
 const DONE = { buy: 'Bet placed', sell: 'Sold', 'cash-out': 'Now in USDC' }
@@ -115,7 +117,8 @@ export function Predictions({ alias, sponsor, visible, onFund }: Props) {
       setStatus(`${DONE[kind]}: ${subject}.`)
     })
 
-  const market = events?.flatMap((open) => open.markets).find(({ ticker }) => ticker === picked?.market.ticker) ?? picked?.market
+  const listed = events ? events.flatMap((open) => open.markets).find(({ ticker }) => ticker === picked?.market.ticker) : picked?.market
+  const market = listed ?? picked?.market
   const spend = parseAmount(stake, 6)
   const buying = deal?.kind === 'buy' ? deal : undefined
 
@@ -204,7 +207,7 @@ export function Predictions({ alias, sponsor, visible, onFund }: Props) {
                 </p>
                 <details>
                   <summary>How it settles</summary>
-                  <p>{market.rulesPrimary}</p>
+                  <p>{rulesText(market)}</p>
                 </details>
               </div>
               <div className="foot">
@@ -215,7 +218,7 @@ export function Predictions({ alias, sponsor, visible, onFund }: Props) {
                   </p>
                 ) : (
                   <p>
-                    {amountProblem(stake) ??
+                    {(listed ? amountProblem(stake) : "World isn't listing this question right now.") ??
                       (money && spend && spend > money.usdc
                         ? `Your predictions account has ${usd(money.usdc)}.`
                         : `Next you'll see World's price before you bet.${money?.isSetUp === false ? ' The first time, this also sets up your account on-chain, which we pay for.' : ''}`)}
@@ -232,7 +235,7 @@ export function Predictions({ alias, sponsor, visible, onFund }: Props) {
                 ) : (
                   <button
                     className="wide"
-                    disabled={busy || !money || !spend}
+                    disabled={busy || !money || !spend || !listed}
                     onClick={() => {
                       const { yesMint, noMint } = market.accounts[CASH_MINT]!
                       const mint = side === 'yes' ? yesMint : noMint
@@ -251,7 +254,7 @@ export function Predictions({ alias, sponsor, visible, onFund }: Props) {
             </p>
           )}
         </main>
-        <Odds market={market} />
+        <Odds market={listed} />
       </div>
 
       <div className="page">
@@ -285,7 +288,11 @@ export function Predictions({ alias, sponsor, visible, onFund }: Props) {
                           <button
                             className="secondary small"
                             disabled={busy}
-                            onClick={() => void quote('sell', bet.marketTitle, () => quoteTrade(alias.address, sponsor, bet.outcomeMint, USDC_MINT, atomsOf(bet.size)))}
+                            onClick={() =>
+                              void quote('sell', `${bet.outcome === 'yes' ? 'Yes' : 'No'} on ${bet.marketTitle}`, () =>
+                                quoteTrade(alias.address, sponsor, bet.outcomeMint, USDC_MINT, atomsOf(bet.size)),
+                              )
+                            }
                           >
                             Sell
                           </button>
