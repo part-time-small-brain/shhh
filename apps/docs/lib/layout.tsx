@@ -22,7 +22,7 @@ export const baseOptions: BaseLayoutProps = {
     {
       type: "custom",
       children: (
-        <a href="/app/" className="open-app">
+        <a href="https://app.shhh.markets/" className="open-app">
           Open app
         </a>
       ),

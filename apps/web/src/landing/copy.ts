@@ -1,4 +1,4 @@
-export const DOCS_URL = '/docs'
+export const DOCS_URL = 'https://docs.shhh.markets'
 
 export const NAV = [
   { id: 'how', label: 'How it works' },
