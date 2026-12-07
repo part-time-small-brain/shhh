@@ -28,3 +28,11 @@ export function parseAmount(text: string, decimals: number): bigint | undefined 
   if (!match?.[1]) return undefined
   return BigInt(match[1]) * 10n ** BigInt(decimals) + BigInt((match[2] ?? '').padEnd(decimals, '0') || '0')
 }
+
+export function attempt<T>(compute: () => T): T | undefined {
+  try {
+    return compute()
+  } catch {
+    return undefined
+  }
+}

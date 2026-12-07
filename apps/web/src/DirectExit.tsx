@@ -1,10 +1,11 @@
-import { type PhoenixAccounts, poolKeys, withdraw } from '@shhh/sdk'
+import { poolKeys, withdraw } from '@shhh/sdk'
 import { type Address, address, type Instruction, isAddress, type TransactionPartialSigner } from '@solana/kit'
 import { useState } from 'react'
 import { aliasRpc, assertFreshExit, exitUsdcAccount } from './chain.ts'
 import { parseAmount } from './format.ts'
 import { destinationPayers } from './owner.ts'
 import { answerWithin } from './plans.ts'
+import type { Pool } from './usePool.ts'
 import type { MainWallet } from './wallet.ts'
 
 const LOOKUP_WAIT_MS = 10_000
@@ -13,13 +14,10 @@ type Props = {
   main: MainWallet
   funder: Address | undefined
   alias: TransactionPartialSigner
-  phoenix: PhoenixAccounts
-  free: bigint | undefined
-  blocked: boolean
-  act: (label: string, build: () => Promise<Instruction[]>) => void
+  pool: Pool
 }
 
-export function DirectExit({ main, funder, alias, phoenix, free, blocked, act }: Props) {
+export function DirectExit({ main, funder, alias, pool: { live, health, waitsForMark, busy, status, act } }: Props) {
   const [destination, setDestination] = useState('')
   const [amount, setAmount] = useState('')
   const usdc = parseAmount(amount, 6)
@@ -27,7 +25,7 @@ export function DirectExit({ main, funder, alias, phoenix, free, blocked, act }:
   async function exit(): Promise<Instruction[]> {
     const wallet = address(destination.trim())
     await assertFreshExit(wallet, main, funder, alias.address, () => answerWithin(destinationPayers(aliasRpc, wallet), LOOKUP_WAIT_MS, "your private account's RPC"))
-    return [await withdraw(alias, await poolKeys(), phoenix, await exitUsdcAccount(wallet), usdc!)]
+    return [await withdraw(alias, await poolKeys(), live!.phoenix, await exitUsdcAccount(wallet), usdc!)]
   }
 
   return (
@@ -43,12 +41,13 @@ export function DirectExit({ main, funder, alias, phoenix, free, blocked, act }:
         <input className="wide" placeholder="fresh wallet address" value={destination} onChange={(event) => setDestination(event.target.value)} />
         <input placeholder="USDC amount" value={amount} onChange={(event) => setAmount(event.target.value)} />
         <button
-          disabled={blocked || !isAddress(destination.trim()) || !usdc || free === undefined || usdc > free}
+          disabled={busy || waitsForMark || !live || !isAddress(destination.trim()) || !usdc || !health || usdc > health.free}
           onClick={() => act('Exit', exit)}
         >
           Exit
         </button>
       </div>
+      {status && <p className="status">{status}</p>}
     </section>
   )
 }
