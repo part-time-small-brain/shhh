@@ -63,9 +63,9 @@ export async function json<T>(response: Response): Promise<T> {
 }
 
 export async function phoenixAccounts(): Promise<PhoenixAccounts> {
-  const body = await json<Record<keyof PhoenixAccounts, string & string[]> & { error?: string }>(
-    await fetch(`${SERVER_URL}/phoenix`),
-  )
+  const response = await fetch(`${SERVER_URL}/phoenix`)
+  if (response.status === 451) throw new RegionBlocked()
+  const body = await json<Record<keyof PhoenixAccounts, string & string[]> & { error?: string }>(response)
   if (body.error) throw new Error(body.error)
   return {
     globalVault: address(body.globalVault),
@@ -180,12 +180,16 @@ const exitsChecked = new Map<Address, Address>()
 const sponsorsRead = new Set<Address>()
 let poolSponsor: Address | undefined
 
-export class RegionBlocked extends Error {}
+export class RegionBlocked extends Error {
+  constructor() {
+    super('not available in your region')
+  }
+}
 
 export async function runningSponsor(route = '/sponsor'): Promise<Address | undefined> {
   const body = await answerWithin(
     fetch(`${SERVER_URL}${route}`).then((response) => {
-      if (response.status === 451) throw new RegionBlocked('not available in your region')
+      if (response.status === 451) throw new RegionBlocked()
       return json<{ feePayer?: string | null; error?: string }>(response)
     }),
     SERVER_WAIT_MS,

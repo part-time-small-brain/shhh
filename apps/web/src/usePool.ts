@@ -1,7 +1,7 @@
 import { isStale, margin, type PhoenixAccounts } from '@shhh/sdk'
 import type { Address, Instruction } from '@solana/kit'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { phoenixAccounts, sendSponsored, type Snapshot, snapshotReader } from './chain.ts'
+import { phoenixAccounts, RegionBlocked, sendSponsored, type Snapshot, snapshotReader } from './chain.ts'
 import { attempt, errorText } from './format.ts'
 
 const POLL_MS = 3_000
@@ -21,6 +21,7 @@ export function usePool(alias: Address | undefined) {
   const [latestRead, setSnapshot] = useState<{ alias: Address | undefined; read: Snapshot }>()
   const [updatedAt, setUpdatedAt] = useState(0)
   const [pollError, setPollError] = useState<string>()
+  const [blocked, setBlocked] = useState(false)
   const [status, setStatus] = useState<string>()
   const [busy, setBusy] = useState(false)
   const latest = useRef(0)
@@ -34,6 +35,7 @@ export function usePool(alias: Address | undefined) {
         (error: unknown) => {
           if (!live) return
           setPollError(`Phoenix accounts unavailable: ${String(error)}`)
+          if (error instanceof RegionBlocked) return setBlocked(true)
           timer = setTimeout(load, RETRY_MS)
         },
       )
@@ -98,5 +100,5 @@ export function usePool(alias: Address | undefined) {
     }),
   )
   const health = snapshot && user && attempt(() => margin(user, snapshot.pool, snapshot.markets))
-  return { live: snapshot && phoenix && { ...snapshot, phoenix }, health, waitsForMark, updatedAt, pollError, status, busy, act }
+  return { live: snapshot && phoenix && { ...snapshot, phoenix }, health, waitsForMark, updatedAt, pollError, blocked, status, busy, act }
 }

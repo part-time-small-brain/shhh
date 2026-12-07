@@ -33,7 +33,7 @@ const SYMBOLS = ['SOL', 'BTC']
 
 type Props = { pool: Pool; alias: TransactionPartialSigner | undefined; onConnect: () => void; onFund: () => void }
 
-export function Trade({ pool: { live, health, waitsForMark, updatedAt, pollError, status, busy, act }, alias, onConnect, onFund }: Props) {
+export function Trade({ pool: { live, health, waitsForMark, updatedAt, pollError, blocked, status, busy, act }, alias, onConnect, onFund }: Props) {
   const [pickedSymbol, setPickedSymbol] = useState('SOL')
   const [side, setSide] = useState<Side>('buy')
   const [spend, setSpend] = useState('')
@@ -60,13 +60,11 @@ export function Trade({ pool: { live, health, waitsForMark, updatedAt, pollError
           </fieldset>
           <OrderSentence side={side} onSide={setSide} spend={spend} onSpend={setSpend} symbol={pickedSymbol} />
           <div className="foot">
-            <p>{!pollError ? 'Loading the pool…' : pollError.includes('not initialized') ? "Trading isn't open yet." : "We can't reach the market right now. Trying again."}</p>
+            <p>{blocked ? "Trading isn't available where you are." : !pollError ? 'Loading the pool…' : pollError.includes('not initialized') ? "Trading isn't open yet." : "We can't reach the market right now. Trying again."}</p>
             {!alias && connectButton}
           </div>
         </main>
-        <aside className="prices">
-          <Chart symbol={pickedSymbol} lines={[]} />
-        </aside>
+        <aside className="prices">{!blocked && <Chart symbol={pickedSymbol} lines={[]} />}</aside>
       </div>
     )
   }

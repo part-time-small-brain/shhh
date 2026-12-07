@@ -158,7 +158,7 @@ function Screens({ screen, onScreen, onConnect, session, predictionsSponsor, pre
 
   const poolClosed = closedReason(pool)
   const lock = !predictionsSponsor ? (
-    <p>Predictions are off right now, so there is nothing to fund.</p>
+    <p>{predictionsBlocked ? "Predictions aren't available where you are, so there is nothing to fund." : 'Predictions are off right now, so there is nothing to fund.'}</p>
   ) : allowed ? undefined : (
     <>
       <p>First confirm on the Predict screen that you may use them.</p>
@@ -244,8 +244,8 @@ function poolRoom({ live }: Pool): bigint | undefined {
   return left > 0n ? left : 0n
 }
 
-function closedReason({ live, pollError }: Pool): string | undefined {
-  if (!live) return pollError ? "Trading isn't open right now, so don't send money yet." : 'Checking that trading is open…'
+function closedReason({ live, pollError, blocked }: Pool): string | undefined {
+  if (!live) return blocked ? "Trading isn't available where you are, so don't send money." : pollError ? "Trading isn't open right now, so don't send money yet." : 'Checking that trading is open…'
   if (live.pool.paused) return 'The pool is paused, so it takes no deposits right now.'
   return depositRoom(live) === 0n ? 'The pool has no room for more from you right now.' : undefined
 }
