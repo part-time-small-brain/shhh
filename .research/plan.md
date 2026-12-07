@@ -19,7 +19,7 @@ In:
 - Web app: connect wallet, derive alias, pick level (crowd sizes shown), fund, trade, see position and liquidation price, withdraw, exit. "What the chain sees" panel.
 - Server: Kora sponsor, liquidation bot, cached crowd sizes, geofence. Helius for RPC, LaserStream, Sender, priority fees and webhooks (see `design.md`).
 
-Out (pitch as next steps): World, encrypted ledger, internal netting, limit orders, TP/SL, more rails.
+Out (pitch as next steps): encrypted ledger, internal netting, limit orders, TP/SL, more rails. [World Predictions](venues.md#decision-and-build-handoff-2026-12-07) is on hold pending clearance for the private funding and exit flow.
 
 Budget: ~3 SOL program rent (refundable on close), ~0.01 SOL Phoenix onboarding, ~$50 test trades and rail fees.
 

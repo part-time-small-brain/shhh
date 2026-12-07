@@ -55,8 +55,8 @@ No devnet exists for Privacy Cash, Cloak or Umbra, so rail checks use small main
 
 | # | Ask | Result | Date |
 |---|---|---|---|
-| A1 | DFlow production key (form needs Google login; else hello@dflow.net). Only needed for World, which is out of hackathon scope | form access denied on work account | 2026-12-04 |
-| A2 | World API access | requested, waiting | 2026-12-04 |
+| A1 | DFlow production key (optional fallback for World) | No separate key needed for the tested World buy/sell path | 2026-12-07 |
+| A2 | World API access | Pass: active BTC market discovery and unsigned USDC ↔ YES v1 order builds, including sponsored builds; no live fills | 2026-12-07 |
 | A3 | Umbra gateway token (dev@umbraprivacy.com) | | |
 | A4 | Demo location outside Phoenix's geoblock (US, CA, UK) | | |
 | A5 | Read Phoenix's ToS and builder terms ourselves: is a pooled PDA trader account allowed, and what applies to CPI access | | |
@@ -72,7 +72,21 @@ No devnet exists for Privacy Cash, Cloak or Umbra, so rail checks use small main
 | H2 | Rings private transfer alias → pool and pool → alias hides the deposit and withdrawal amounts on-chain | amounts hidden in the explorer |
 | C4b | Privacy Cash withdraws straight into a per-user pool deposit address | needs a deposit PDA + sweep ix |
 
-## Later: World in the pool
+## Later: World Predictions launch checks
+
+[Integration decision and verified builds](venues.md#decision-and-build-handoff-2026-12-07). Mainnet execution is maintainer-only, from an eligible jurisdiction.
+
+| # | Check | Pass when |
+|---|---|---|
+| P0 | Confirm World permits the exact proposed funding and exit rails under [Terms §7](https://docs.world.xyz/terms-of-service) | Written clearance under the applicable terms covers both directions. Blocked until then; do not build or test the private flow. |
+| P1 | Fund a fresh prediction alias; land World buy and early sell for YES and NO | Sponsored trades work from a zero-SOL alias; actual fills and fees meet limits. Lander submits and alias RPC confirms. |
+| P2 | Hold a winner to resolution, swap CASH → USDC via Jupiter, then exit via a USDC rail | Payout and rent refund go to their expected accounts. Alias and sponsor co-sign the Jupiter swap; the alias receives USDC at or above min-out and the fresh recipient receives the rail payout. Jupiter quotes and v1 build passed on 2026-12-07; no payout or swap was executed. |
+| P3 | Verify signing, privacy and sponsor limits | Reject unapproved top-level and CPI programs, altered mints, accounts, destinations, amounts, signers, config and unexpected close/refund instructions. Rent and fee caps hold. Reloads and tab switches cannot redirect funding, gas or exit plans. Explorer and network review show no main-wallet or perps-alias link in prediction trades, swaps or exit transactions. |
+| P4 | Verify eligible access and failure handling | Enforce World geofence, screening and allowed markets. Expired quotes, failed trades and missing CASH routes do not move user principal; fees are shown and recovery follows venue rules. |
+
+## Deferred: World in the pool
+
+Not needed for the separate Predictions tab and not a workaround for World Terms §7. No work planned until requirements change.
 
 | # | Check | Pass when |
 |---|---|---|
