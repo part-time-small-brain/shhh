@@ -3,6 +3,7 @@ import { type Address, address, type Instruction, isAddress } from '@solana/kit'
 import { useState } from 'react'
 import type { Account } from './accounts.ts'
 import { aliasRpc, assertFreshExit, exitUsdcAccount } from './chain.ts'
+import { SHARED_RPC_REASON } from './config.ts'
 import { parseAmount, usd } from './format.ts'
 import { destinationPayers } from './owner.ts'
 import { answerWithin } from './plans.ts'
@@ -45,6 +46,12 @@ export function DirectExit({ main, funder, account: { signer: alias, other }, po
           On-chain this links your private account to that wallet. Your main wallet has no direct on-chain link to it; amounts and timing can still narrow it, especially with
           Quickly. Use a wallet that never touched your main wallet, let funds rest first, and don't exit exactly what you deposited.
         </p>
+        {SHARED_RPC_REASON && (
+          <p className="warn">
+            This exit reads the fresh wallet through your private account's RPC, the same provider as your wallet's: it sees all three from the same IP and can link your wallet to
+            your private account and the fresh wallet.
+          </p>
+        )}
         <div className="field">
           <input className="wide" placeholder="fresh wallet address" value={destination} onChange={(event) => setDestination(event.target.value)} />
           <input placeholder="USDC amount" value={amount} onChange={(event) => setAmount(event.target.value)} />

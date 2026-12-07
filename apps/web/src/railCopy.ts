@@ -19,10 +19,8 @@ const FUND_RPC = 'Wallet and private account use different RPC providers: yes'
 const EXIT_RPC = "Exit withdrawals use a third RPC provider, apart from your wallet's and private account's: yes"
 const MAGICBLOCK_EXIT_RPC = "Exit arrivals are checked on a third RPC host, apart from your wallet's and private account's: yes"
 const RPC_CHECKS = [FUND_RPC, EXIT_RPC, MAGICBLOCK_EXIT_RPC]
-export const SHARED_RPC = {
-  fund: 'One RPC provider serves both your wallet and your private account in this app: it sees both from the same IP and can link them, whatever the rail hides.',
-  exit: "This app's exit RPC shares a provider with your wallet's or your private account's RPC: that provider sees the fresh wallet and your wallet or private account from the same IP and can link them, whatever the rail hides.",
-}
+export const SHARED_EXIT_RPC =
+  "This app's exit RPC shares a provider with your wallet's or your private account's RPC: that provider sees the fresh wallet and your wallet or private account from the same IP and can link them, whatever the rail hides."
 const FUND_SPONSOR =
   "Our sponsor sees your private account's trades and your IP, never your wallet, and logs neither (IPs held in memory for rate limits only)"
 const EXIT_SPONSOR = 'Our sponsor sees your private account and your IP, never your wallet, and logs neither (IPs held in memory for rate limits only)'
@@ -136,6 +134,11 @@ export function railFacts(rail: RailId): { tag: string; text: string } {
 
 export const checksFor = (checklist: string[], sharedRpc: string | undefined) =>
   sharedRpc ? checklist.filter((item) => !RPC_CHECKS.includes(item)) : checklist
+
+export const gasScore = (sharedRpc: string | undefined) =>
+  sharedRpc
+    ? `Privacy score: red. ${sharedRpc}`
+    : "Privacy score: not measured, since we only track Privacy Cash's USDC deposits. Right away is red: anyone can match the two by timing. A 30 to 90 minute wait makes the match weaker, not safe."
 
 export const exitNote = (rail: RailId, openPlans: readonly (RailId | undefined)[]) =>
   relayerCreatesAccount(rail, openPlans) ? "Creates the fresh wallet's USDC account" : 'Fresh wallet needs a USDC account'

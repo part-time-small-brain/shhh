@@ -2,7 +2,8 @@ import { address } from '@solana/kit'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { nextStep } from './plans.ts'
-import { SHARED_RPC } from './railCopy.ts'
+import type { Quote } from './quote.ts'
+import { SHARED_EXIT_RPC } from './railCopy.ts'
 
 vi.mock('./rails.ts', async () => ({ RAILS: (await import('@shhh/rails/meta')).RAIL_META }))
 vi.mock('@shhh/rails', async (original) => ({ ...(await original<typeof import('@shhh/rails')>()), openJournal: () => new Promise(() => {}) }))
@@ -16,7 +17,10 @@ const escaped = (text: string) => text.replaceAll("'", '&#x27;')
 const USDC = 1_000_000n
 const DAY = 86_400_000
 const BIG_CROWD = { windowMs: 7 * DAY, deposits: Array.from({ length: 10_000 }, () => ({ amount: 500n * USDC, at: Date.now() - DAY })) }
-const QUOTE = { rail: 'privacy-cash' as const, terms: { minWithdrawal: USDC, fee: (gross: bigint) => gross / 1_000n }, crowd: BIG_CROWD }
+const QUOTE: Quote = { rail: 'privacy-cash', terms: { minWithdrawal: USDC, fee: (gross: bigint) => gross / 1_000n }, crowd: BIG_CROWD }
+const SUM_LINK = 'The payments add up to your deposit minus 0.1%, so anyone can match them.'
+const FUND_RPC = 'Wallet and private account use different RPC providers: yes'
+const DIRECT_EXIT_WARNING = "This exit reads the fresh wallet through your private account&#x27;s RPC"
 const OPEN_PLAN = [
   { id: 'p1:deposit', atMs: 0, action: { kind: 'deposit', amount: 10n, plan: 'p1', rail: 'privacy-cash', ownerHash: 'h' }, state: 'planned' },
   { id: 'p1:withdraw-0', atMs: 60_000, action: { kind: 'withdraw', amount: 5n }, state: 'planned' },
@@ -46,13 +50,9 @@ async function exitPage(urls: { owner: string; alias: string; exit: string }) {
   return renderToStaticMarkup(<Exit main={{ address: MAIN } as never} funder={undefined} account={{ name: 'trading', signer: { address: ALIAS }, other: MAIN } as never} />)
 }
 
-async function fundModule(urls: { owner: string; alias: string }) {
-  configure(urls)
-  return import('./Fund.tsx')
-}
-
 async function fundPage(urls: { owner: string; alias: string }) {
-  const { Fund } = await fundModule(urls)
+  configure(urls)
+  const { Fund } = await import('./Fund.tsx')
   return renderToStaticMarkup(
     <Fund main={{ address: MAIN } as never} account={{ name: 'trading', signer: { address: ALIAS }, other: MAIN } as never} visible onOpenPlan={() => {}} />,
   )
@@ -64,22 +64,42 @@ async function seenPanel(urls: { owner: string; alias: string }) {
   return renderToStaticMarkup(<Seen main={MAIN} account={{ name: 'trading', signer: { address: ALIAS } } as never} ownerRpc={{} as never} />)
 }
 
+async function funding(urls: { owner: string; alias: string }, quote = QUOTE) {
+  configure(urls)
+  const [{ fundingPlan }, { FundCrowd, FundReview }, { SHARED_RPC_REASON }] = await Promise.all([import('./quote.ts'), import('./FundReview.tsx'), import('./config.ts')])
+  const plan = fundingPlan(quote, 100n * USDC, 'max')
+  if (typeof plan === 'string') throw new Error(plan)
+  return {
+    plan,
+    reason: SHARED_RPC_REASON && escaped(SHARED_RPC_REASON),
+    review: renderToStaticMarkup(<FundReview review={plan} speed="max" busy={false} ready onSend={() => {}} onBack={() => {}} />),
+    crowd: renderToStaticMarkup(<FundCrowd plan={plan} sending={false} open={false} paying={false} />),
+  }
+}
+
+async function directExit(urls: { owner: string; alias: string }) {
+  configure(urls)
+  const { DirectExit } = await import('./DirectExit.tsx')
+  const pool = { live: undefined, health: undefined, waitsForMark: false, pollError: undefined, busy: false, status: undefined, act: () => {} }
+  return renderToStaticMarkup(<DirectExit main={{ address: MAIN } as never} funder={undefined} account={{ name: 'trading', signer: { address: ALIAS }, other: MAIN } as never} pool={pool as never} />)
+}
+
 function previewing(ops: readonly object[] = []) {
-  vi.doMock('./usePlans.ts', async (original) => ({
-    ...(await original<typeof import('./usePlans.ts')>()),
-    usePlans: (_: unknown, rail: { token: string; sharedRpc: string | undefined }) => ({
-      ready: true,
-      plans: ops.length ? [{ id: 'p1', ops, rail: 'privacy-cash', next: nextStep(ops as never, 0) }] : [],
-      idle: true,
-      busy: false,
-      format: String,
-      sharedRpc: rail.sharedRpc,
-      draft:
-        rail.token === 'USDC'
-          ? { id: 'p1', rail: 'privacy-cash', deposit: 100_000_000n, chunks: [{ amount: 10_000_000n, atMs: 0 }], terms: { minWithdrawal: 0n, fee: () => 0n }, bits: [8], sharedRpc: rail.sharedRpc }
-          : undefined,
-    }),
-  }))
+  vi.doMock('./usePlans.ts', async (original) => {
+    const { quotedPlan } = await import('./quote.ts')
+    return {
+      ...(await original<typeof import('./usePlans.ts')>()),
+      usePlans: (_: unknown, rail: { token: string; sharedRpc: string | undefined }) => ({
+        ready: true,
+        plans: ops.length ? [{ id: 'p1', ops, rail: 'privacy-cash', next: nextStep(ops as never, 0) }] : [],
+        idle: true,
+        busy: false,
+        format: String,
+        sharedRpc: rail.sharedRpc,
+        draft: rail.token === 'USDC' ? quotedPlan(QUOTE, 100n * USDC, [{ amount: 10n * USDC, atMs: 0 }], rail.sharedRpc) : undefined,
+      }),
+    }
+  })
 }
 
 beforeEach(() => {
@@ -113,46 +133,70 @@ describe('RPC providers', () => {
     expect(html).toMatch(/<button>Look<\/button>/)
   })
 
-  it.each(ONE_PROVIDER)('marks a funding plan weak with the reason, whatever the crowd, when the wallet and private account share a provider: %s', async (_, a, b) => {
-    const { FundCrowd, privacyNote, tryPlan } = await fundModule({ owner: a, alias: b })
-    const plan = tryPlan(QUOTE, 100n * USDC, 'max')
-    if (typeof plan === 'string') throw new Error(plan)
+  it.each(ONE_PROVIDER)('marks a funding plan weak with the reason in the review and the side panel, whatever the crowd, when the wallet and private account share a provider: %s', async (_, a, b) => {
+    const { plan, reason, review, crowd } = await funding({ owner: a, alias: b })
     expect(plan.bits!.every((bits) => bits === 0)).toBe(true)
-    expect(privacyNote(plan)).toBe(SHARED_RPC.fund)
-    const crowd = renderToStaticMarkup(<FundCrowd plan={plan} sending={false} open={false} paying={false} />)
-    expect(crowd).toContain(`<strong>Weak</strong><p>${escaped(SHARED_RPC.fund)}</p>`)
+    expect(review).toContain(`<dt>Weak privacy</dt><dd>${reason}</dd>`)
+    expect(review).not.toContain(FUND_RPC)
+    expect(crowd).toContain(`<strong>Weak</strong><p>${reason}</p>`)
+  })
+
+  it.each(ONE_PROVIDER)('gives both reasons when MagicBlock pays out equal parts and one provider serves both sides: %s', async (_, a, b) => {
+    const { reason, review, crowd } = await funding({ owner: a, alias: b }, { ...QUOTE, rail: 'magicblock' })
+    expect(review).toContain(`<dd>${reason} ${SUM_LINK}</dd>`)
+    expect(crowd).toContain(`<strong>Weak</strong><p>${reason} ${SUM_LINK}</p>`)
+  })
+
+  it.each(ONE_PROVIDER)('warns above Exit that the direct exit reads the fresh wallet through the provider that serves both sides: %s', async (_, a, b) => {
+    const html = await directExit({ owner: a, alias: b })
+    expect(html.indexOf(DIRECT_EXIT_WARNING)).toBeGreaterThan(-1)
+    expect(html.indexOf(DIRECT_EXIT_WARNING)).toBeLessThan(html.indexOf('>Exit</button>'))
+  })
+
+  it.each(ONE_PROVIDER)("warns on the exit's SOL step before Deposit again that one provider serves the wallet and private account: %s", async (_, a, b) => {
+    previewing(OPEN_PLAN)
+    const html = await exitPage({ owner: a, alias: b, exit: 'https://exit.example' })
+    const { SHARED_RPC_REASON } = await import('./config.ts')
+    const warning = html.indexOf(`<p class="warn">${escaped(SHARED_RPC_REASON!)}</p>`)
+    expect(warning).toBeGreaterThan(html.indexOf('First, a little SOL.'))
+    expect(warning).toBeLessThan(html.indexOf('Then, a fresh wallet.'))
   })
 
   it.each(ONE_PROVIDER)('warns on the Fund screen before Deposit again that one provider serves both sides: %s', async (_, a, b) => {
     previewing(OPEN_PLAN)
     const html = await fundPage({ owner: a, alias: b })
-    expect(html.indexOf(`<p class="warn">${escaped(SHARED_RPC.fund)}</p>`)).toBeGreaterThan(-1)
-    expect(html.indexOf(escaped(SHARED_RPC.fund))).toBeLessThan(html.indexOf('Deposit again'))
+    const { SHARED_RPC_REASON } = await import('./config.ts')
+    expect(html.indexOf(`<p class="warn">${escaped(SHARED_RPC_REASON!)}</p>`)).toBeGreaterThan(-1)
+    expect(html.indexOf(escaped(SHARED_RPC_REASON!))).toBeLessThan(html.indexOf('Deposit again'))
   })
 
   it.each(ONE_PROVIDER)("scores an exit plan red with the reason when the exit RPC shares a provider with the wallet's or private account's: %s", async (_, a, b) => {
     previewing()
     for (const urls of [{ owner: a, alias: 'https://alias.example', exit: b }, { owner: 'https://owner.example', alias: a, exit: b }]) {
       const html = await exitPage(urls)
-      expect(html).toContain(escaped(`Privacy score: red. ${SHARED_RPC.exit}`))
+      expect(html).toContain(escaped(`Privacy score: red. ${SHARED_EXIT_RPC}`))
       expect(html).not.toContain('badge green')
       vi.resetModules()
     }
   })
 
   it.each(TWO_PROVIDERS)('keeps the crowd score for funding and exit plans with %s', async (_, a, b) => {
-    const { FundCrowd, privacyNote, tryPlan } = await fundModule({ owner: a, alias: b })
-    const plan = tryPlan(QUOTE, 100n * USDC, 'max')
-    if (typeof plan === 'string') throw new Error(plan)
+    const { plan, review, crowd } = await funding({ owner: a, alias: b })
     expect(plan.sharedRpc).toBeUndefined()
-    expect(privacyNote(plan)).toContain('blends in with about')
-    expect(renderToStaticMarkup(<FundCrowd plan={plan} sending={false} open={false} paying={false} />)).toContain('Strong privacy')
+    expect(review).toContain('<dt>Strong privacy</dt><dd>Your weakest payment blends in with about')
+    expect(review).toContain(FUND_RPC)
+    expect(crowd).toContain('Strong privacy')
+    vi.resetModules()
+    expect((await funding({ owner: a, alias: b }, { ...QUOTE, rail: 'magicblock' })).review).toContain(`<dd>${SUM_LINK}</dd>`)
+    vi.resetModules()
+    expect(await directExit({ owner: a, alias: b })).not.toContain(DIRECT_EXIT_WARNING)
     vi.resetModules()
     previewing(OPEN_PLAN)
-    expect(await fundPage({ owner: a, alias: b })).not.toContain(escaped(SHARED_RPC.fund))
+    expect(await fundPage({ owner: a, alias: b })).not.toContain(SEEN_WARNING)
     vi.resetModules()
     const exit = await exitPage({ owner: a, alias: b, exit: 'https://exit.example' })
     expect(exit).toContain('<span class="badge green">green</span>')
     expect(exit).not.toContain('Privacy score: red')
+    expect(exit).not.toContain(SEEN_WARNING)
   })
 })

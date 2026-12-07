@@ -1,7 +1,7 @@
-import { type Chunk, chunkBits, type Deposit, grossFor, type RailTerms } from '@shhh/core'
-import type { RailId, RailToken } from '@shhh/rails'
+import { type Chunk, chunkBits, type Deposit, grossFor, planFunding, type PrivacyLevel, type RailTerms } from '@shhh/core'
+import { planMagicBlock, type RailId, type RailToken } from '@shhh/rails'
 import type { Connection } from '@solana/web3.js'
-import { SERVER_URL } from './config.ts'
+import { SERVER_URL, SHARED_RPC_REASON } from './config.ts'
 import { PAYS_OUT_ITSELF } from './plans.ts'
 import { RAILS } from './rails.ts'
 
@@ -33,6 +33,14 @@ export function quotedPlan({ rail, terms, crowd }: Quote, amount: bigint, chunks
     ),
   )
   return { id: crypto.randomUUID(), rail, deposit, chunks, terms, bits, sharedRpc }
+}
+
+export function fundingPlan(quote: Quote, deposit: bigint, speed: PrivacyLevel): Plan | string {
+  try {
+    return quotedPlan(quote, deposit, quote.rail === 'magicblock' ? planMagicBlock(deposit, speed) : planFunding(deposit, speed, quote.terms), SHARED_RPC_REASON)
+  } catch {
+    return 'This amount is too small for this speed'
+  }
 }
 
 export function assertStillQuoted(plan: Plan, now: RailTerms) {

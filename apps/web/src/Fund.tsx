@@ -1,5 +1,5 @@
-import { type Chunk, grossFor, level, planFunding, planSweep, type PrivacyLevel } from '@shhh/core'
-import { openJournal, planMagicBlock, type RailId } from '@shhh/rails'
+import type { PrivacyLevel } from '@shhh/core'
+import { openJournal, type RailId } from '@shhh/rails'
 import { ata, createAta, lockCloseAuthority, openUser, poolKeys, USDC_MINT } from '@shhh/sdk'
 import type { Address } from '@solana/kit'
 import { Connection, PublicKey } from '@solana/web3.js'
@@ -7,13 +7,13 @@ import { type ReactNode, useEffect, useMemo, useState } from 'react'
 import type { Account, AccountName } from './accounts.ts'
 import { AmountInput, amountProblem } from './AmountInput.tsx'
 import { runningSponsor, sendSponsored, sponsorSigner } from './chain.ts'
-import { ALIAS_RPC_URL, NIMBUS_GATEWAY_TOKEN, OWNER_RPC_URL, SHARED_RPC_PROVIDER } from './config.ts'
-import { Crowd } from './Crowd.tsx'
+import { ALIAS_RPC_URL, NIMBUS_GATEWAY_TOKEN, OWNER_RPC_URL, SHARED_RPC_REASON } from './config.ts'
 import { errorText, parseAmount, usd } from './format.ts'
+import { arrivalText, FundCrowd, FundReview, totals } from './FundReview.tsx'
 import { PlanList } from './PlanList.tsx'
-import { FUND_LEVELS, fundingRefusal, offeredRails, ONE_BALANCE_PER_WALLET, PAYS_OUT_ITSELF, usdcAccountSetup } from './plans.ts'
-import { type Plan, type Quote, quotedPlan, readQuote } from './quote.ts'
-import { checksFor, FUND_APPROVALS, FUND_CHECKLISTS, FUND_COPY, FUND_SEES, LEVELS, railFacts, SCORE_WORDS, SHARED_RPC, spacing } from './railCopy.ts'
+import { FUND_LEVELS, fundingRefusal, offeredRails, ONE_BALANCE_PER_WALLET, usdcAccountSetup } from './plans.ts'
+import { fundingPlan, type Plan, type Quote, readQuote } from './quote.ts'
+import { LEVELS, railFacts, spacing } from './railCopy.ts'
 import { mainRailOwner } from './railOwners.ts'
 import { openRail, RAILS } from './rails.ts'
 import { StepTitle } from './StepTitle.tsx'
@@ -25,7 +25,6 @@ const QUOTE_RETRY_MS = 20_000
 const QUOTE_AGE_MS = 10 * 60_000
 const owner = new Connection(OWNER_RPC_URL, 'confirmed')
 const recipient = new Connection(ALIAS_RPC_URL, 'confirmed')
-const SHARED_RPC_REASON = SHARED_RPC_PROVIDER ? SHARED_RPC.fund : undefined
 const journals = { trading: openJournal('shhh-funding'), predictions: openJournal('shhh-funding-predictions') }
 
 const knownUsdcAccounts = new Set<Address>()
@@ -53,45 +52,6 @@ async function sponsorUsdcAccount({ name, signer: alias }: Account) {
     await createAta(sponsor, alias.address, USDC_MINT),
     lockCloseAuthority(alias, await ata(alias.address, USDC_MINT), (await poolKeys()).pool),
   ])
-}
-
-const sum = (amounts: bigint[]) => amounts.reduce((total, amount) => total + amount, 0n)
-const minutes = (chunk: Chunk) => {
-  const total = Math.round(chunk.atMs / 60_000)
-  return total < 60 ? `${total} min` : `${Math.floor(total / 60)} h ${total % 60} min`
-}
-
-export function tryPlan(quote: Quote, deposit: bigint, speed: PrivacyLevel): Plan | string {
-  try {
-    return quotedPlan(quote, deposit, quote.rail === 'magicblock' ? planMagicBlock(deposit, speed) : planFunding(deposit, speed, quote.terms), SHARED_RPC_REASON)
-  } catch {
-    return 'This amount is too small for this speed'
-  }
-}
-
-function arrivalText(plan: Plan): string {
-  const { arrives } = totals(plan)
-  if (!PAYS_OUT_ITSELF[plan.rail]) return `${usd(arrives)} arrives. ${leftover(plan)}`
-  return `${usd(arrives)} arrives. ${RAILS[plan.rail].name} pays equal parts, so you send ${usd(plan.deposit)}.`
-}
-
-function leftover(plan: Plan): string {
-  const { left } = totals(plan)
-  const later = planSweep(left, plan.terms, 0) ? 'Withdraw it later.' : 'That is too little to withdraw after the fee.'
-  return `${usd(left)} stays in ${RAILS[plan.rail].name} so the amounts don't match. ${later}`
-}
-
-function totals(plan: Plan) {
-  const arrives = sum(plan.chunks.map((chunk) => chunk.amount))
-  const gross = sum(plan.chunks.map((chunk) => grossFor(chunk.amount, plan.terms.fee)))
-  const weakest = Math.min(...plan.bits!)
-  return { arrives, fee: gross - arrives, left: plan.deposit - gross, crowd: Math.round(2 ** weakest), word: SCORE_WORDS[level(weakest)] }
-}
-
-export function privacyNote(plan: Plan): string {
-  if (plan.sharedRpc) return plan.sharedRpc
-  if (PAYS_OUT_ITSELF[plan.rail]) return 'The payments add up to your deposit minus 0.1%, so anyone can match them.'
-  return `Your weakest payment blends in with about ${totals(plan).crowd} comparable deposits from the last 7 days, after penalties for short waits and using the same token in and out. Amounts and timing can still narrow it down.`
 }
 
 type Props = { main: MainWallet; account: Account; visible: boolean; locked?: ReactNode; onOpenPlan: (account: AccountName, open: boolean) => void }
@@ -155,7 +115,7 @@ export function Fund({ main, account, visible, locked, onOpenPlan }: Props) {
   const speeds = LEVELS.filter((option) => FUND_LEVELS[rail].includes(option.level))
   const speed = speeds.some((option) => option.level === picked) ? picked : 'fast'
   const plans = useMemo(
-    () => new Map(quote && deposit ? FUND_LEVELS[quote.rail].map((option) => [option, tryPlan(quote, deposit, option)] as const) : []),
+    () => new Map(quote && deposit ? FUND_LEVELS[quote.rail].map((option) => [option, fundingPlan(quote, deposit, option)] as const) : []),
     [quote, deposit],
   )
   const plan = review ?? plans.get(speed)
@@ -254,76 +214,11 @@ export function Fund({ main, account, visible, locked, onOpenPlan }: Props) {
           </>
         )}
         {form && review && (
-          <>
-            <StepTitle>Here's who sees what.</StepTitle>
-            <dl className="rows">
-              <div>
-                <dt>Everyone</dt>
-                <dd>{FUND_SEES[review.rail].everyone}</dd>
-              </div>
-              <div>
-                <dt>{name}</dt>
-                <dd>{FUND_SEES[review.rail].rail}</dd>
-              </div>
-              <div>
-                <dt>shhh</dt>
-                <dd>Your private account and your IP address, never your wallet. We log neither.</dd>
-              </div>
-              <div>
-                <dt>{totals(review).word} privacy</dt>
-                <dd>{privacyNote(review)}</dd>
-              </div>
-            </dl>
-            <p>
-              You send {usd(review.deposit)}, {usd(totals(review).fee)} of it in fees. {arrivalText(review)} {spacing(review.rail, speed)}.
-            </p>
-            <details>
-              <summary>Every payment and the fine print</summary>
-              <table>
-                <tbody>
-                  {review.chunks.map((chunk, i) => (
-                    <tr key={i}>
-                      <td>{usd(chunk.amount)}</td>
-                      <td>{PAYS_OUT_ITSELF[review.rail] ? `within ${minutes(chunk)}` : `after ${minutes(chunk)}`}</td>
-                      <td>{usd(grossFor(chunk.amount, review.terms.fee) - chunk.amount)} fee</td>
-                      <td>{PAYS_OUT_ITSELF[review.rail] ? 'no crowd' : `blends in with ~${Math.round(2 ** review.bits![i]!)}`}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              <p>{FUND_COPY[review.rail]} Your deposit itself is public and analytics firms label it as a privacy-pool deposit.</p>
-              <ul>
-                {checksFor(FUND_CHECKLISTS[review.rail], review.sharedRpc).map((item) => (
-                  <li key={item}>{item}</li>
-                ))}
-              </ul>
-            </details>
-            <div className="foot">
-              <button className="wide hot" disabled={busy || !ready} onClick={() => void send(review)}>
-                Sign and send {usd(review.deposit)}
-              </button>
-              <p>{FUND_APPROVALS[review.rail]}</p>
-              <button className="link" disabled={busy} onClick={() => setReview(undefined)}>
-                Back
-              </button>
-            </div>
-          </>
+          <FundReview review={review} speed={speed} busy={busy} ready={ready} onSend={() => void send(review)} onBack={() => setReview(undefined)} />
         )}
         {status && <p className="status">{status}</p>}
       </main>
       <FundCrowd plan={form ? chosen : undefined} sending={review !== undefined} open={!idle} paying={paying} />
     </div>
   )
-}
-
-export function FundCrowd({ plan, sending, open, paying }: { plan: Plan | undefined; sending: boolean; open: boolean; paying: boolean }) {
-  if (open && !paying) return <Crowd others={0} payments={[]} title="Not done yet" text="The plan on this page says what happens next." />
-  if (open) return <Crowd others={0} payments={[]} title="On its way" text="Each payment goes out on its own time. You can trade with what has landed." />
-  if (!plan) return <Crowd others={0} payments={[]} title="…" text="How many recent deposits you blend in with." />
-  const { arrives, crowd, word } = totals(plan)
-  if (plan.sharedRpc && !sending) return <Crowd others={0} payments={[]} title={word} text={plan.sharedRpc} />
-  if (PAYS_OUT_ITSELF[plan.rail]) return <Crowd others={0} payments={[]} title="0" text={`${word} privacy. The amounts match your deposit, so there's no crowd to hide in.`} />
-  if (!sending) return <Crowd others={crowd - 1} payments={[]} title={String(crowd)} text={`${word} privacy. That's about how many recent deposits you blend in with, after penalties for short waits.`} />
-  const payments = plan.chunks.map((chunk) => ({ label: `${usd(chunk.amount)}, ${minutes(chunk)}`, at: chunk.atMs }))
-  return <Crowd others={0} payments={payments} title={usd(arrives)} text={`Arriving in ${payments.length === 1 ? '1 payment' : `${payments.length} payments`} through ${RAILS[plan.rail].name}.`} />
 }

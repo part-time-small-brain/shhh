@@ -6,7 +6,7 @@ import { Connection, PublicKey } from '@solana/web3.js'
 import { useEffect, useState } from 'react'
 import type { Account } from './accounts.ts'
 import { assertFreshExit } from './chain.ts'
-import { ALIAS_RPC_URL, EXIT_RPC_URL, NIMBUS_GATEWAY_TOKEN, OWNER_RPC_URL, SHARED_RPC_PROVIDER } from './config.ts'
+import { ALIAS_RPC_URL, EXIT_RPC_URL, NIMBUS_GATEWAY_TOKEN, OWNER_RPC_URL, SHARED_RPC_REASON } from './config.ts'
 import { Crowd } from './Crowd.tsx'
 import { errorText, sol, usd } from './format.ts'
 import { GAS, gasChunks, gasDeposit } from './gas.ts'
@@ -16,7 +16,7 @@ import { PlanForm } from './PlanForm.tsx'
 import { planLevel } from './PlanPreview.tsx'
 import { answerWithin, type Checked, checkedFor, exitNeedsGas, offeredRails, refreshEvery, relayerCreatesAccount } from './plans.ts'
 import type { Plan } from './quote.ts'
-import { EXIT_CHECKLISTS, exitNote, SHARED_RPC } from './railCopy.ts'
+import { EXIT_CHECKLISTS, exitNote, gasScore, SHARED_EXIT_RPC } from './railCopy.ts'
 import { RailPicker } from './RailPicker.tsx'
 import { aliasRailOwner, mainRailOwner } from './railOwners.ts'
 import { openRail, RAILS } from './rails.ts'
@@ -31,7 +31,6 @@ const NEEDS_DESTINATION =
 
 const owner = new Connection(OWNER_RPC_URL, 'confirmed')
 const aliasRpc = new Connection(ALIAS_RPC_URL, 'confirmed')
-const GAS_SHARED_RPC = SHARED_RPC_PROVIDER ? SHARED_RPC.fund : undefined
 const gasJournals = { trading: openJournal('shhh-exit-gas'), predictions: openJournal('shhh-exit-gas-predictions') }
 const exitJournals = { trading: openJournal('shhh-exit'), predictions: openJournal('shhh-exit-predictions') }
 
@@ -42,7 +41,7 @@ export function Exit(props: Props) {
   const exitUrl = EXIT_RPC_URL
   if (!exitUrl) return <ExitUnavailable reason="Set VITE_EXIT_RPC_URL to exit through a privacy rail." />
   const shared = [OWNER_RPC_URL, ALIAS_RPC_URL].some((url) => sameProvider(url, exitUrl))
-  return <ExitFlow {...props} exitRpc={new Connection(exitUrl, 'confirmed')} sharedRpc={shared ? SHARED_RPC.exit : undefined} />
+  return <ExitFlow {...props} exitRpc={new Connection(exitUrl, 'confirmed')} sharedRpc={shared ? SHARED_EXIT_RPC : undefined} />
 }
 
 function ExitUnavailable({ reason }: { reason: string }) {
@@ -73,7 +72,7 @@ function ExitFlow({ main, funder, account: { name, signer: alias, other }, exitR
     token: 'SOL',
     owner: { address: main.address, rpc: owner },
     recipient: aliasRpc,
-    sharedRpc: GAS_SHARED_RPC,
+    sharedRpc: SHARED_RPC_REASON,
     to: alias.address,
     paysOneAccount: true,
     open: (plan) => openRail('privacy-cash', mainRailOwner(main), { connections: { owner, recipient: aliasRpc }, keepOut: [alias.address, other], plan, token: 'SOL' }),
@@ -148,10 +147,7 @@ function ExitFlow({ main, funder, account: { name, signer: alias, other }, exitR
                 </p>
                 <p className="warn">
                   This step can itself link your wallet to your private account: both transfers are public, and every shhh exit receives exactly {sol(GAS)}. Privacy Cash's relayer
-                  sees both your wallet and your private account in this step, whatever the wait.{' '}
-                  {GAS_SHARED_RPC
-                    ? `Privacy score: red. ${GAS_SHARED_RPC}`
-                    : "Privacy score: not measured, since we only track Privacy Cash's USDC deposits. Right away is red: anyone can match the two by timing. A 30 to 90 minute wait makes the match weaker, not safe."}
+                  sees both your wallet and your private account in this step, whatever the wait. {gasScore(gas.sharedRpc)}
                 </p>
                 <div className="row">
                   <button
