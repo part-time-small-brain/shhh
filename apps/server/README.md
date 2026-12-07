@@ -8,8 +8,7 @@ Kora sponsor, liquidation bot, crowd sizes per rail vault, geofence. Never sees 
 | `LIQUIDATOR_KEYPAIR` | – | Starts the liquidator (secret key as a JSON byte array) |
 | `LIQUIDATOR_INTERVAL_MS` | `5000` | Liquidator tick |
 | `KORA_URL`, `KORA_API_KEY` | – | Both set: starts the sponsor |
-| `SPONSOR_LAMPORTS_PER_HOUR` | 0.1 SOL | Sponsor budget for everything but exits |
-| `SPONSOR_EXIT_LAMPORTS_PER_HOUR` | 0.03 SOL | Separate budget for exits: `withdraw` of at least 1 USDC and reduce-only orders |
+| `SPONSOR_LOW_BALANCE_LAMPORTS` | 0.5 SOL | Logs `sponsor-balance-low` every 5 minutes while the sponsor holds less (needs `RPC_URL`) |
 | `WEB_ORIGIN` | – | CORS origin; starts the crowd |
 | `COUNTRY_HEADER` | off | Turns the geofence on (Cloudflare: `CF-IPCountry`) |
 | `TRUST_PROXY` | – | `1`: client IP from the last `x-forwarded-for` hop |
@@ -42,11 +41,9 @@ Checks the alias's partially signed v1 transaction, then forwards it to Kora `si
 | Requests per IP (IPv6 per /64) | 30 a minute |
 | Requests per alias | 10 a minute |
 | `open_user` per IP | 3 an hour |
-| Exits per alias | 12 an hour |
-| Exits per IP (IPv6 per /64) | 30 an hour |
-| Lamports | `SPONSOR_LAMPORTS_PER_HOUR`, exits `SPONSOR_EXIT_LAMPORTS_PER_HOUR`, then 503 |
 
-- A transaction counts as an exit only if every instruction is a `withdraw` of at least 1 USDC or a reduce-only order, so ordinary traffic that spends the main budget can't stop anyone leaving or cutting a position. Draining the exit budget still takes dozens of funded accounts across many addresses: each needs 1 USDC per withdrawal or an open position to cut, paying Phoenix taker fees on every fill. The sponsor never spends more than the two budgets added together in an hour. Empty transactions are refused.
+- No lamport budget. The pool's flat fees pay the sponsor back: deposit and withdraw fees are on, and order and setup fees can be switched on with `pnpm admin fees` if orders or new accounts start costing too much. Watch for `sponsor-balance-low`.
+- Empty transactions are refused.
 - Limits are reserved before Kora is called and given back only when Kora refuses, so a burst can't overspend them.
 - Retries until Kora is up; refuses to sponsor if Kora answers without the API key.
 - Cost: about 0.0036 SOL rent per `open_user`, 0.002 SOL more with the USDC account, 0.00006 SOL per other transaction.

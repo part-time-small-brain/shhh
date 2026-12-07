@@ -12,10 +12,6 @@ import {
 import vectors from '../../../testdata/vectors.json' with { type: 'json' }
 
 const OPEN_USER = vectors.discriminators.open_user
-const WITHDRAW = vectors.discriminators.withdraw
-const PLACE_MARKET_ORDER = vectors.discriminators.place_market_order
-const REDUCE_ONLY_AT = 26
-const MIN_EXIT_WITHDRAW_ATOMS = 1_000_000n
 const SPONSORED = new Set([
   OPEN_USER,
   vectors.discriminators.deposit,
@@ -23,15 +19,10 @@ const SPONSORED = new Set([
   vectors.discriminators.place_market_order,
 ])
 const OPEN_USER_PAYER = 1
-const FEE_LAMPORTS = 60_000
-const OPEN_USER_RENT_LAMPORTS = 3_507_840
-const TOKEN_ACCOUNT_RENT_LAMPORTS = 2_039_280
 const LIMITS = {
   perAddressPerMinute: 30,
   perAliasPerMinute: 10,
   openUserPerAddressPerHour: 3,
-  exitsPerAliasPerHour: 12,
-  exitsPerAddressPerHour: 30,
 }
 const KORA_TIMEOUT_MS = 90_000
 
@@ -45,7 +36,7 @@ function policyConfig(sponsor: Address) {
   return json([reference.configMask, reference.configValues])
 }
 
-type Checked = { opensUser: boolean; createsUsdcAccount: boolean; exits: boolean; alias: Address }
+type Checked = { opensUser: boolean; alias: Address }
 
 const sameBytes = (a: ArrayLike<number>, b: ArrayLike<number>) =>
   a.length === b.length && Array.from(a).every((byte, i) => byte === b[i])
@@ -66,7 +57,6 @@ async function checkSponsorable(wire: Uint8Array, sponsor: Address): Promise<Che
   }
   if (message.instructionHeaders.length === 0) throw new Refused('nothing to sponsor')
   let opensUser = false
-  let exits = true
   let createsUsdcAccount = false
   let locksUsdcAccount = false
   const create = await createAta(createNoopSigner(sponsor), alias, USDC_MINT)
@@ -78,7 +68,6 @@ async function checkSponsorable(wire: Uint8Array, sponsor: Address): Promise<Che
     const accounts = payload.instructionAccountIndices.map((index) => message.staticAccounts[index]).join()
     const is = (expected: Instruction) =>
       sameBytes(payload.instructionData, expected.data ?? []) && accounts === (expected.accounts ?? []).map((meta) => meta.address).join()
-    if (program !== POOL_PROGRAM) exits = false
     if (program === create.programAddress && !createsUsdcAccount) {
       if (!is(create)) throw new Refused("the sponsor only creates the private account's own USDC account")
       createsUsdcAccount = true
@@ -96,16 +85,12 @@ async function checkSponsorable(wire: Uint8Array, sponsor: Address): Promise<Che
     const allowed = discriminator === OPEN_USER ? [OPEN_USER_PAYER] : []
     if (sponsorAt.join() !== allowed.join()) throw new Refused('the sponsor may only pay rent for open_user')
     opensUser ||= discriminator === OPEN_USER
-    const data = Buffer.from(payload.instructionData)
-    exits &&=
-      (discriminator === WITHDRAW && data.length >= 16 && data.readBigUInt64LE(8) >= MIN_EXIT_WITHDRAW_ATOMS) ||
-      (discriminator === PLACE_MARKET_ORDER && data[REDUCE_ONLY_AT] === 1)
   }
   if (createsUsdcAccount && !opensUser) throw new Refused("the private account's USDC account is only created with its pool account")
   if (createsUsdcAccount !== locksUsdcAccount) {
     throw new Refused("a sponsored USDC account must be locked against closing in the same transaction, so its rent can't be taken back")
   }
-  return { opensUser, createsUsdcAccount, exits, alias }
+  return { opensUser, alias }
 }
 
 export function windowed(limit: number, windowMs: number) {
@@ -167,16 +152,10 @@ export function sponsorService(
   kora: Kora,
   sponsor: Address,
   log: (event: string, data: Record<string, unknown>) => void,
-  lamportsPerHour: number,
-  exitLamportsPerHour: number,
 ) {
   const requests = windowed(LIMITS.perAddressPerMinute, 60_000)
   const aliases = windowed(LIMITS.perAliasPerMinute, 60_000)
   const opens = windowed(LIMITS.openUserPerAddressPerHour, 3_600_000)
-  const exitsByAlias = windowed(LIMITS.exitsPerAliasPerHour, 3_600_000)
-  const exitsByAddress = windowed(LIMITS.exitsPerAddressPerHour, 3_600_000)
-  const budget = windowed(lamportsPerHour, 3_600_000)
-  const exitBudget = windowed(exitLamportsPerHour, 3_600_000)
   const send = async (transaction: string, ip: string): Promise<Reply> => {
     const bucket = addressBucket(ip)
     if (!requests.fits(bucket)) return { status: 429, body: { error: 'too many requests' } }
@@ -187,30 +166,13 @@ export function sponsorService(
     } catch (error) {
       return { status: 400, body: { error: error instanceof Refused ? error.message : 'not a valid transaction' } }
     }
-    const cost =
-      FEE_LAMPORTS +
-      (checked.opensUser ? OPEN_USER_RENT_LAMPORTS : 0) +
-      (checked.createsUsdcAccount ? TOKEN_ACCOUNT_RENT_LAMPORTS : 0)
     if (!aliases.fits(checked.alias)) return { status: 429, body: { error: 'too many requests for this account' } }
     if (checked.opensUser && !opens.fits(bucket)) {
       return { status: 429, body: { error: 'too many new accounts from this address' } }
     }
-    if (checked.exits && !exitsByAlias.fits(checked.alias)) {
-      return { status: 429, body: { error: 'too many exits for this account this hour' } }
-    }
-    if (checked.exits && !exitsByAddress.fits(bucket)) {
-      return { status: 429, body: { error: 'too many exits from this address this hour' } }
-    }
-    const spend = checked.exits ? exitBudget : budget
-    if (!spend.fits('all', cost)) return { status: 503, body: { error: 'sponsor budget used up, try again later' } }
     const reserve = (sign: 1 | -1) => {
-      spend.add('all', sign * cost)
       aliases.add(checked.alias, sign)
       if (checked.opensUser) opens.add(bucket, sign)
-      if (checked.exits) {
-        exitsByAlias.add(checked.alias, sign)
-        exitsByAddress.add(bucket, sign)
-      }
     }
     reserve(1)
     try {
@@ -225,7 +187,20 @@ export function sponsorService(
     }
   }
   const prune = () => {
-    for (const limit of [requests, aliases, opens, exitsByAlias, exitsByAddress, budget, exitBudget]) limit.prune()
+    for (const limit of [requests, aliases, opens]) limit.prune()
   }
   return { send, prune }
+}
+
+export async function checkBalance(
+  balance: () => Promise<bigint>,
+  lowLamports: bigint,
+  log: (event: string, data: Record<string, unknown>) => void,
+) {
+  try {
+    const lamports = await balance()
+    if (lamports < lowLamports) log('sponsor-balance-low', { lamports: lamports.toString(), lowLamports: lowLamports.toString() })
+  } catch (error) {
+    log('sponsor-balance-unknown', { error: error instanceof Error ? error.message : String(error) })
+  }
 }

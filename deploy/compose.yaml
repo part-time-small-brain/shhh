@@ -24,8 +24,7 @@ services:
       - WEB_ORIGIN=https://${APP_HOST:?}
       - COUNTRY_HEADER=CF-IPCountry
       - TRUST_PROXY=1
-      - SPONSOR_LAMPORTS_PER_HOUR
-      - SPONSOR_EXIT_LAMPORTS_PER_HOUR
+      - SPONSOR_LOW_BALANCE_LAMPORTS
     secrets: [RPC_URL, KORA_API_KEY]
     networks: [default, kora]
     depends_on: [kora]

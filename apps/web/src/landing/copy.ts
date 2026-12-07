@@ -138,7 +138,7 @@ export const FAQ = [
   {
     question: 'What if the site goes down?',
     answer:
-      'The funds stay in the pool program, and it never pauses withdrawals. Today the app sends withdrawals through our sponsor, so they wait while it is down or over its hourly budget.',
+      'The funds stay in the pool program, and it never pauses withdrawals. Today the app sends withdrawals through our sponsor, so they wait while it is down or out of SOL.',
   },
   {
     question: 'Which wallets work?',
