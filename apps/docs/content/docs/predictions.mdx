@@ -1,0 +1,44 @@
+---
+title: Predictions
+description: Trade World prediction markets from a second private account, funded and exited through the same rails.
+---
+
+<Callout type="warn">Unaudited and not live. World's terms forbid tools that obscure where funds come from or go; we have asked World in writing to permit these rails. If World says no, Predictions comes down.</Callout>
+
+The Predictions tab trades YES and NO on [World](https://docs.world.xyz) markets on Solana. It never touches the perps pool.
+
+## How it works
+
+1. **A second private account.** The same wallet signature that makes your perps private account also makes a predictions one, with a different key. Neither can sign a transaction that touches the other, and an exit to either is refused.
+2. **Fund it** through a USDC rail, as on the perps side: see [Rails](/rails). A plan pays only the private account it started for, even after a reload or a tab switch.
+3. **Buy or sell.** Pick a market and an amount: World quotes it, you see what you pay, what you should get and the minimum you will get, and your private account signs. Our predictions sponsor pays the fees and rent; World's Lander lands the trade.
+4. **Settlement.** When a market resolves, World redeems winning tokens on its own and pays CASH (World's settlement stablecoin) to your private account. Selling before resolution pays USDC directly.
+5. **Convert to USDC.** Jupiter swaps CASH to USDC into your private account's own USDC account, sponsored like trades. The swap is refused if it could return less than 99% of the CASH.
+6. **Exit** through a USDC rail to a fresh wallet, as on the perps side.
+
+## Markets
+
+Only crypto and sports markets that are open and already set up on-chain can be bought. World's terms rule out markets on death, crime, elections and politics, war, insider information and more. You can always sell what you hold.
+
+## What stays public
+
+| What | Who can see it |
+|---|---|
+| Every trade, amount and position of the predictions private account | everyone; who owns the account is hidden |
+| That our sponsor paid for it | everyone; it marks the account as a nameless user, like on the perps side |
+| The rail deposit and exit | as on the perps side: see [Privacy model](/privacy-model) |
+
+World, its order router (DFlow), its Lander and Jupiter see the private account and each trade, through our server: none of them sees your wallet. CASH's issuer can freeze or claw back CASH, and World can move outcome tokens (permanent delegate).
+
+## Fees
+
+| What | Paid by |
+|---|---|
+| Solana fees and rent | Our predictions sponsor; nothing is charged back |
+| World's spread | You, inside the quote |
+| Jupiter's swap | You, inside the quote (no Jupiter fee on its router path) |
+| Rails | You, as on the perps side: see [Fees](/fees) |
+
+## Where it works
+
+Predictions follows [World's restricted countries](https://docs.world.xyz/countries) on top of the perps list: our servers answer HTTP 451 from the US, the UK, Australia, Belgium, France, Germany, Italy, Japan, the Netherlands, Poland, Singapore, Taiwan, Thailand and the other countries World lists, and every country the perps side blocks. We never help anyone get around a venue's geoblock or screening.

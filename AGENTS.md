@@ -19,7 +19,7 @@ Each folder has a README saying what goes there.
 | `packages/sdk` | Pool PDAs, instruction builders, account decoders, error codes, Phoenix account snapshot, v1 transaction policy | TypeScript |
 | `packages/core` | Alias derivation, tx guard, privacy level planner, privacy score, OFAC address check | TypeScript |
 | `packages/rails` | One adapter per privacy rail behind `RailAdapter` | TypeScript |
-| `apps/server` | Kora sponsor, liquidation bot, cached crowd sizes, geofence | TypeScript, Node |
+| `apps/server` | Kora sponsor, liquidation bot, cached crowd sizes, geofence, World predictions proxy and sponsor | TypeScript, Node |
 | `apps/web` | Trading app | TypeScript, React, Vite |
 | `deploy` | Docker Compose stack: Caddy behind a Cloudflare tunnel, server, Kora on a private network, secrets from Infisical | Docker |
 | `scripts` | Ops CLIs: admin (init incl. SOL/BTC markets, fee, caps, pause, insurance, fee claims) and one-alias user flow for smoke tests | TypeScript, Node |
