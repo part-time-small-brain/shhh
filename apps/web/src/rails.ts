@@ -10,5 +10,8 @@ export const RAILS: Record<RailId, RailAdapter> = {
 
 type Options = Omit<Parameters<RailAdapter['open']>[1], 'keyBasePath' | 'origin'>
 
-export const openRail = (rail: RailId, owner: RailOwner, options: Options) =>
-  RAILS[rail].open(owner, { ...options, keyBasePath: KEY_BASE_PATH, origin: ORIGIN })
+export async function openRail(rail: RailId, owner: RailOwner, options: Options) {
+  const adapter = RAILS[rail]
+  if (!adapter.hides.link) throw new Error(`${adapter.name} doesn't hide who pays whom, so it can't move funds to or from a private account`)
+  return adapter.open(owner, { ...options, keyBasePath: KEY_BASE_PATH, origin: ORIGIN })
+}

@@ -50,9 +50,9 @@ describe('tx guard', () => {
 
   const aliasSigns = (): AccountMeta => ({ address: alias.address, role: AccountRole.WRITABLE_SIGNER })
 
-  it('derives the canonical USDC associated token account', async () => {
+  it('derives the canonical USDC and CASH (Token-2022) associated token accounts', async () => {
     const links = await walletLinks(address('97rSMQUukMDjA7PYErccyx7ZxbHvSDaeXp2ig5BwSrTf'))
-    expect(links[1]).toBe('3kd2wAbVrZsuveMrtH35MLM7HLgiV3yR3HbBwFgRLUdh')
+    expect(links.slice(1)).toEqual(['3kd2wAbVrZsuveMrtH35MLM7HLgiV3yR3HbBwFgRLUdh', 'GfmEGoK699KsYw9uo32dJrhmy6UZwQ64LxSUWW1nCtc4'])
   })
 
   it('signs the bytes it checked even if the caller swaps them while signing', async () => {
@@ -82,10 +82,11 @@ describe('tx guard', () => {
     expect(() => assertUnlinked(tx, mainLinks)).toThrow(main.address)
   })
 
-  it("rejects the main wallet's USDC account as a recipient", () => {
-    const usdc = mainLinks[1]!
-    const tx = compile(sponsor, [aliasSigns(), { address: usdc, role: AccountRole.WRITABLE }])
-    expect(() => assertUnlinked(tx, mainLinks)).toThrow(usdc)
+  it("rejects the main wallet's USDC and CASH accounts as a recipient", () => {
+    for (const account of mainLinks.slice(1)) {
+      const tx = compile(sponsor, [aliasSigns(), { address: account, role: AccountRole.WRITABLE }])
+      expect(() => assertUnlinked(tx, mainLinks)).toThrow(account)
+    }
   })
 
   it('rejects the main wallet passed only inside instruction data', () => {

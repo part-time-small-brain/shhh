@@ -20,10 +20,10 @@ const recipientRpc = {}
 const journal = { resume: async () => [], add: vi.fn(async () => {}), remove: async () => {}, run: vi.fn(async () => {}) }
 const open = vi.fn()
 
-function flow(to: Address = ALIAS, paysOneAccount = false) {
+function flow(to: Address = ALIAS) {
   let captured: ReturnType<typeof usePlans> | undefined
   function Capture() {
-    captured = usePlans(Promise.resolve(journal) as never, { token: 'USDC', owner: { address: OWNER, rpc: ownerRpc as never }, recipient: recipientRpc as never, sharedRpc: undefined, to, paysOneAccount, open })
+    captured = usePlans(Promise.resolve(journal) as never, { token: 'USDC', owner: { address: OWNER, rpc: ownerRpc as never }, recipient: recipientRpc as never, sharedRpc: undefined, to, open })
     return null
   }
   renderToStaticMarkup(<Capture />)
@@ -59,16 +59,22 @@ describe('starting a plan', () => {
     expect(journal.add.mock.invocationCallOrder[0]).toBeLessThan(journal.run.mock.invocationCallOrder[0]!)
   })
 
+  it('records the account every plan pays, exits included, so a reload cannot redirect it', async () => {
+    await flow(address('EXntTHNmsPq6PU24cMxgo4CzcAwxWA9VP4gpdpKbUDVk')).start(plan)
+    const [[ops]] = journal.add.mock.calls as unknown as [[{ action: { toHash?: string } }[]]]
+    expect(ops[0]!.action.toHash).toBe(await planHash('p', 'EXntTHNmsPq6PU24cMxgo4CzcAwxWA9VP4gpdpKbUDVk'))
+  })
+
   it('deposits into a plan only while it still pays the account it was started for, and into older plans that recorded none', async () => {
     const other = address('EXntTHNmsPq6PU24cMxgo4CzcAwxWA9VP4gpdpKbUDVk')
     const toHash = await planHash('p', ALIAS)
     const resume = vi.spyOn(journal, 'resume').mockResolvedValue([{ id: 'p:deposit', atMs: 0, action: { kind: 'deposit', plan: 'p', toHash }, state: 'planned' }] as never)
-    await flow(other, true).start(plan)
+    await flow(other).start(plan)
     expect(journal.run).not.toHaveBeenCalled()
-    await flow(ALIAS, true).start(plan)
+    await flow(ALIAS).start(plan)
     expect(journal.run).toHaveBeenCalledOnce()
     resume.mockResolvedValue([{ id: 'p:deposit', atMs: 0, action: { kind: 'deposit', plan: 'p' }, state: 'planned' }] as never)
-    await flow(ALIAS, true).start(plan)
+    await flow(ALIAS).start(plan)
     expect(journal.run).toHaveBeenCalledTimes(2)
     resume.mockRestore()
   })

@@ -79,7 +79,6 @@ export function Fund({ main, account, visible, locked, closed, room, onOpenPlan 
     recipient,
     sharedRpc: SHARED_RPC_REASON,
     to: alias,
-    paysOneAccount: true,
     open: (plan, planRail) => openSession(main, account, plan, planRail),
   })
   const { busy, idle, ready, status } = funding
