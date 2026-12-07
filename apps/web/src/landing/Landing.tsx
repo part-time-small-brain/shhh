@@ -46,7 +46,7 @@ export function Landing() {
           <ol className="how">
             {STEPS.map(({ title, text }, i) => (
               <li key={title}>
-                <span className="num">{i + 1}</span>
+                <span className="num" aria-hidden="true">{i + 1}</span>
                 <h3>{title}</h3>
                 <p>{text}</p>
               </li>

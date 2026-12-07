@@ -15,17 +15,15 @@
 .landing .lnav nav a:hover, .landing .lfoot a:hover { color: var(--text); }
 .landing .lbrand { display: inline-flex; align-items: center; gap: 10px; font-weight: 700; font-size: 18px; letter-spacing: -0.3px; }
 
-.landing .cta { display: inline-flex; align-items: center; justify-content: center; height: 38px; padding: 0 16px; border-radius: 10px; background: var(--accent-strong); color: #fff; font-weight: 600; font-size: 14px; white-space: nowrap; transition: background 0.15s, border-color 0.15s; }
-.landing .cta:hover { background: #6582ff; }
+.landing .cta { display: inline-flex; align-items: center; justify-content: center; height: 38px; padding: 0 16px; border-radius: 10px; background: #4361ee; color: #fff; font-weight: 600; font-size: 14px; white-space: nowrap; transition: background 0.15s, border-color 0.15s; }
+.landing .cta:hover { background: #3a55d6; }
 .landing .cta.big { height: 48px; padding: 0 22px; font-size: 16px; border-radius: 12px; }
 .landing .cta.ghost { background: transparent; border: 1px solid var(--line-2); color: var(--text); }
 .landing .cta.ghost:hover { border-color: var(--accent); }
 .landing .actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 28px; }
 
-.landing .hero { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 56px; align-items: center; }
-.landing .hero { padding-top: 72px; }
-.landing .pill { display: inline-block; margin: 0; padding: 4px 12px; border: 1px solid rgba(242, 193, 78, 0.45); border-radius: 999px; background: rgba(242, 193, 78, 0.1); font-size: 13px; font-weight: 600; }
-.landing .pill { color: var(--yellow); }
+.landing .hero { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 56px; align-items: center; padding-top: 72px; }
+.landing .pill { display: inline-block; margin: 0; padding: 4px 12px; border: 1px solid rgba(242, 193, 78, 0.45); border-radius: 999px; background: rgba(242, 193, 78, 0.1); font-size: 13px; font-weight: 600; color: var(--yellow); }
 .landing .lede { font-size: 18px; max-width: 560px; }
 .landing .strong { color: var(--text); font-weight: 600; }
 

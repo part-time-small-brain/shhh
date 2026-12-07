@@ -31,4 +31,9 @@ describe('the landing bundle', () => {
       'styles.css',
     ])
   })
+
+  it('names no other host in index.html or any module it loads, so / makes no third-party request', () => {
+    const files = [join(SRC, '../index.html'), ...[...staticImports(join(SRC, 'main.tsx'))].filter((module) => module.startsWith('/'))]
+    for (const file of files) expect(readFileSync(file, 'utf8'), file).not.toMatch(/\/\/[a-z0-9-]+\.[a-z]/i)
+  })
 })
