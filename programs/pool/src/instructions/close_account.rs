@@ -33,7 +33,8 @@ pub fn process(accounts: &[AccountInfo], _args: &[u8]) -> ProgramResult {
     }
     let sponsor_paid = state.rent_paid == RENT_FROM_SPONSOR;
     if closer.key() != &state.owner {
-        let abandoned = sponsor_paid
+        let abandoned = dust == 0
+            && sponsor_paid
             && state.setup_pending != 0
             && state.created_slot != 0
             && Clock::get()?.slot >= state.created_slot.saturating_add(ABANDONED_AFTER_SLOTS);
@@ -69,8 +70,8 @@ pub fn process(accounts: &[AccountInfo], _args: &[u8]) -> ProgramResult {
             .total_collateral
             .checked_sub(dust)
             .ok_or(PoolError::MathOverflow)?;
-        pool_mut.protocol_fees = pool_mut
-            .protocol_fees
+        pool_mut.insurance = pool_mut
+            .insurance
             .checked_add(dust)
             .ok_or(PoolError::MathOverflow)?;
     }

@@ -103,7 +103,7 @@ fn leave(h: &mut Harness, alias: Pubkey, usdc: Pubkey, left: i64) {
 }
 
 #[test]
-fn collateral_too_small_to_withdraw_goes_to_protocol_fees_when_the_owner_closes() {
+fn collateral_too_small_to_withdraw_goes_to_insurance_when_the_owner_closes() {
     let Setup {
         mut h, alias, usdc, ..
     } = setup();
@@ -126,8 +126,35 @@ fn collateral_too_small_to_withdraw_goes_to_protocol_fees_when_the_owner_closes(
     let after = h.pool_state();
     assert!(closed(&h, &user));
     assert_eq!(lamports(&h, &alias), owner + rent);
-    assert_eq!(after.protocol_fees, before.protocol_fees + WITHDRAW_FEE);
+    assert_eq!(after.insurance, before.insurance + WITHDRAW_FEE);
+    assert_eq!(after.protocol_fees, before.protocol_fees);
     assert_eq!(after.total_collateral, before.total_collateral - WITHDRAW_FEE);
+    assert_eq!(h.equity_gap(&[], &["BTC"]), 0);
+}
+
+#[test]
+fn a_stranger_never_closes_an_abandoned_account_that_holds_any_collateral() {
+    let Setup {
+        mut h,
+        alias,
+        usdc,
+        receiver,
+    } = setup();
+    let user = user_pda(&h.program_id, &alias);
+    let mut state = h.context.svm.get_account(&user).unwrap();
+    state.data[48..56].copy_from_slice(&1i64.to_le_bytes());
+    h.context.svm.set_account(user, state).unwrap();
+    assert_eq!(h.user_state(&alias).setup_pending, 1);
+    let created = h.user_state(&alias).created_slot;
+    h.context.svm.warp_to_slot(created + ABANDONED_AFTER_SLOTS);
+    let stranger = h.context.actor_pubkey("taker1");
+    let close = h.close_account(stranger, alias, receiver, usdc);
+    let err = h
+        .context
+        .try_send_instructions_with_metadata(vec![close], "payer")
+        .unwrap_err()
+        .err;
+    assert_eq!(err, custom(PoolError::Unauthorized));
 }
 
 #[test]

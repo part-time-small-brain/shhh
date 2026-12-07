@@ -22,7 +22,7 @@ Discriminator: first 8 bytes of `sha256("global:<name>")`. Arguments are Borsh. 
 | `claim_fees` | `52fbe99c0c34b8ca` | admin | Pays out protocol fees; refused while insurance is below zero |
 | `reconcile` | `3d18c5b4c3a98a69` | none | Absorbs Phoenix's changes into insurance; pauses if insurance is below zero |
 | `close_insurance_position` | `862162dffc3cc122` | anyone | Settles and closes insurance's position in a market within 1% of the mark |
-| `close_account` | `7dff950e6e224818` | the owner, or anyone once abandoned | Closes an empty pool account: no position, and no more collateral than the withdrawal fee (too little to withdraw, so it goes to protocol fees). Rent goes to the owner if the owner paid it (at open, or through the setup fee), else to the rent receiver. The owner's USDC account closes too if it's empty, the pool is its close authority and its rent was in the setup fee or paid by the sponsor. Abandoned: sponsor-paid, never deposited and opened at least 1,512,000 slots (about 7 days) ago |
+| `close_account` | `7dff950e6e224818` | the owner, or anyone once abandoned | Closes an empty pool account: no position, and no more collateral than the withdrawal fee (too little to withdraw; only the owner can close with it, and it goes to insurance). Rent goes to the owner if the owner paid it (at open, or through the setup fee), else to the rent receiver. The owner's USDC account closes too if it's empty, the pool is its close authority and its rent was in the setup fee or paid by the sponsor. Abandoned: sponsor-paid, never deposited and opened at least 1,512,000 slots (about 7 days) ago |
 
 Orders and liquidations need a 1,400,000 compute-unit limit. Mainnet passes 1 `global_trader_index` and 1 `active_trader_buffer` account.
 
