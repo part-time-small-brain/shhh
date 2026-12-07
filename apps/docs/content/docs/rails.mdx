@@ -21,12 +21,12 @@ Every exit offers both speeds. Every rail moves USDC; Privacy Cash also moves th
 | Kind | Pool: notes in a shielded pool, payouts by its relayer |
 | Proof | Made in your browser |
 | Who learns the link | Its relayer sees your IP and both sides, the deposit and every payout |
-| Fee | Its config's withdrawal rate plus a fixed rent fee, read once per page load |
+| Fee | Its config's withdrawal rate plus a rent fee that follows the SOL price, read before every payout |
 | SOL your depositing wallet needs besides the deposit | 0.002 |
 | Creates the recipient's USDC account | Yes |
 | Screening | Its relayer screens deposits |
 
-A fee change after the page loaded fails payouts until you reload.
+If Privacy Cash changes its rate or its SOL fee, payouts stop until you reload.
 
 ## Cloak
 

@@ -1,5 +1,5 @@
 import { WasmFactory } from '@lightprotocol/hasher.rs'
-import { noteKeyMessage, signDeterministic, USDC_MINT } from '@shhh/core'
+import { noteKeyMessage, type RailTerms, signDeterministic, USDC_MINT } from '@shhh/core'
 import { getBase58Decoder } from '@solana/kit'
 import { type BlockhashWithExpiryBlockHeight, type Connection, PublicKey, type VersionedTransaction } from '@solana/web3.js'
 import { deposit, depositSPL, EncryptionService, getConfig, getUtxos, getUtxosSPL, setLogger, withdraw, withdrawSPL } from 'privacycash/utils'
@@ -14,6 +14,9 @@ const POLL_MS = 3_000
 
 setLogger(() => {})
 
+const CONFIG_URL = 'https://api3.privacycash.org/config'
+const CONFIG_WAIT_MS = 10_000
+
 type Sdk = Omit<Parameters<typeof getUtxosSPL>[0], 'mintAddress'> & Pick<Parameters<typeof depositSPL>[0], 'keyBasePath' | 'lightWasm'>
 type Signer = Parameters<typeof depositSPL>[0]['transactionSigner']
 
@@ -21,7 +24,8 @@ const TOKENS: Record<
   RailToken,
   {
     units: number
-    fees(): Promise<{ rent: number | undefined; min: number | undefined }>
+    rent(config: Config): number
+    min(config: Config): number
     notes(sdk: Sdk): ReturnType<typeof getUtxos>
     deposit(sdk: Sdk, units: number, transactionSigner: Signer): Promise<{ tx: string }>
     withdraw(sdk: Sdk, units: number, recipient: PublicKey): Promise<{ isPartial: boolean; tx: string; received: number; indexingPending: boolean }>
@@ -29,7 +33,8 @@ const TOKENS: Record<
 > = {
   USDC: {
     units: 1e6,
-    fees: async () => ({ rent: (await getConfig('rent_fees')).usdc, min: (await getConfig('minimum_withdrawal')).usdc }),
+    rent: (config) => config.rent_fees.usdc,
+    min: (config) => config.minimum_withdrawal.usdc,
     notes: (sdk) => getUtxosSPL({ ...sdk, mintAddress: USDC }),
     deposit: (sdk, units, transactionSigner) => depositSPL({ ...sdk, mintAddress: USDC, base_units: units, transactionSigner }),
     withdraw: async (sdk, units, recipient) => {
@@ -40,7 +45,8 @@ const TOKENS: Record<
   SOL: {
     units: 1e9,
     // the SDK charges SOL withdrawals withdraw_rent_fee, not rent_fees.sol
-    fees: async () => ({ rent: await getConfig('withdraw_rent_fee'), min: (await getConfig('minimum_withdrawal')).sol }),
+    rent: (config) => config.withdraw_rent_fee,
+    min: (config) => config.minimum_withdrawal.sol,
     notes: (sdk) => getUtxos(sdk),
     deposit: (sdk, units, transactionSigner) => deposit({ ...sdk, amount_in_lamports: units, transactionSigner }),
     withdraw: async (sdk, units, recipient) => {
@@ -50,24 +56,38 @@ const TOKENS: Record<
   },
 }
 
-function railTerms(token: RailToken) {
-  return beforeSending(async () => {
-    const asset = TOKENS[token]
-    const rate = await getConfig('withdraw_fee_rate')
-    const { rent, min } = await asset.fees()
-    if (!rent || !min) throw new Error(`rail config has no ${token} fees`)
-    return {
-      minWithdrawal: BigInt(Math.round(min * asset.units)),
-      fee: (gross: bigint) => BigInt(Math.floor(Number(gross) * rate + asset.units * rent)),
-    }
-  })
+type Config = { withdraw_fee_rate: number; withdraw_rent_fee: number; rent_fees: { usdc: number }; minimum_withdrawal: { usdc: number; sol: number } }
+
+async function liveConfig(): Promise<Config> {
+  const response = await fetch(CONFIG_URL, { cache: 'no-store', signal: AbortSignal.timeout(CONFIG_WAIT_MS) })
+  const config = (await response.json()) as Partial<Config>
+  const numbers = [config.withdraw_fee_rate, config.withdraw_rent_fee, config.rent_fees?.usdc, config.minimum_withdrawal?.usdc, config.minimum_withdrawal?.sol]
+  if (!response.ok || !numbers.every((value) => typeof value === 'number' && value > 0)) throw new Error('rail config has no fees')
+  return config as Config
+}
+
+function termsOf(config: Config, token: RailToken): RailTerms {
+  const { units, rent, min } = TOKENS[token]
+  return {
+    minWithdrawal: BigInt(Math.round(min(config) * units)),
+    fee: (gross) => BigInt(Math.floor(Number(gross) * config.withdraw_fee_rate + units * rent(config))),
+  }
+}
+
+// The SDK reads its config once per page load, but the USDC fee follows the SOL price
+async function updateSdkFee(live: Config) {
+  for (const key of ['withdraw_fee_rate', 'withdraw_rent_fee'] as const) {
+    if ((await getConfig(key)) !== live[key]) throw new Error('Privacy Cash changed its fees: reload this page to continue')
+  }
+  const fees = await getConfig('rent_fees')
+  fees.usdc = live.rent_fees.usdc
 }
 
 export const privacyCash: RailAdapter = {
   id: 'privacy-cash',
   name: RAIL_META['privacy-cash'].name,
   hides: { link: true, amount: false },
-  terms: (_, token) => railTerms(token),
+  terms: (_, token) => beforeSending(async () => termsOf(await liveConfig(), token)),
 
   async open(owner, options) {
     const { connections, keyBasePath, origin, plan, token } = options
@@ -97,7 +117,12 @@ export const privacyCash: RailAdapter = {
       return total(await utxoAmounts())
     }
 
-    const terms = () => railTerms(token)
+    const terms = () =>
+      beforeSending(async () => {
+        const live = await liveConfig()
+        await updateSdkFee(live)
+        return termsOf(live, token)
+      })
 
     return {
       terms,
