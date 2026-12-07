@@ -3,7 +3,7 @@ import { type Address, address, getAddressEncoder } from '@solana/kit'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('./config.ts', () => ({ ALIAS_RPC_URL: 'https://alias.example', SERVER_URL: 'https://server.example' }))
-let { assertFreshExit, lookupTables, runningSponsor, sponsorSigner } = await import('./chain.ts')
+let { assertFreshExit, confirmed, lookupTables, runningSponsor, sponsorSigner } = await import('./chain.ts')
 
 const MAIN = address('97rSMQUukMDjA7PYErccyx7ZxbHvSDaeXp2ig5BwSrTf')
 const ALIAS = address('9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM')
@@ -13,6 +13,22 @@ const FRESH = address('CFupopDymBDnia6zh8vRxY6oKJp8WPaKahv4ooFebyEw')
 const main = { address: MAIN, accounts: [MAIN] } as never
 const none = async () => []
 const sponsorAnswers = (status: number, body: unknown) => vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } }))
+
+describe('confirmed', () => {
+  afterEach(() => vi.restoreAllMocks())
+
+  it('finds a transaction that landed while the tab slept past its expiry, instead of inviting a second one', async () => {
+    let landed = true
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (_, init) => {
+      const { id, method, params } = JSON.parse(String(init?.body)) as { id: string; method: string; params: [unknown, { searchTransactionHistory?: boolean }?] }
+      const found = landed && params[1]?.searchTransactionHistory ? { slot: 1, confirmations: null, err: null, confirmationStatus: 'finalized' } : null
+      return Response.json({ jsonrpc: '2.0', id, result: method === 'getBlockHeight' ? 500 : { context: { slot: 1 }, value: [found] } })
+    })
+    await expect(confirmed('5'.repeat(88) as never, 100n)).resolves.toBeUndefined()
+    landed = false
+    await expect(confirmed('5'.repeat(88) as never, 100n)).rejects.toThrow('expired without landing')
+  })
+})
 
 describe('assertFreshExit and sponsorSigner', () => {
   beforeEach(async () => {

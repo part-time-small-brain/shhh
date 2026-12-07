@@ -201,12 +201,11 @@ export async function confirmed(signature: Signature, lastValidBlockHeight: bigi
       throw new Error(`could not confirm ${signature}: ${errorText(error)}. ${MAYBE_SENT}`)
     })
   for (;;) {
-    const [status] = (await read(aliasRpc.getSignatureStatuses([signature]).send())).value
+    const expired = (await read(aliasRpc.getBlockHeight({ commitment: 'confirmed' }).send())) > lastValidBlockHeight
+    const [status] = (await read(aliasRpc.getSignatureStatuses([signature], { searchTransactionHistory: expired }).send())).value
     if (status?.err) throw new Error(describe(JSON.stringify(status.err, (_, v) => (typeof v === 'bigint' ? Number(v) : v))))
     if (status?.confirmationStatus === 'confirmed' || status?.confirmationStatus === 'finalized') return
-    if ((await read(aliasRpc.getBlockHeight({ commitment: 'confirmed' }).send())) > lastValidBlockHeight) {
-      throw new Error(`transaction ${signature} expired without landing`)
-    }
+    if (expired && !status) throw new Error(`transaction ${signature} expired without landing`)
     await new Promise((resolve) => setTimeout(resolve, CONFIRM_POLL_MS))
   }
 }
