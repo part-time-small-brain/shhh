@@ -32,7 +32,7 @@ import {
 } from '@solana/kit'
 import { ALIAS_RPC_URL, SERVER_URL } from './config.ts'
 import { errorText } from './format.ts'
-import { answerWithin } from './plans.ts'
+import { answerWithin, RegionBlocked } from './plans.ts'
 import type { MainWallet } from './wallet.ts'
 
 export const aliasRpc = createSolanaRpc(ALIAS_RPC_URL)
@@ -179,12 +179,6 @@ export async function exitUsdcAccount(wallet: Address): Promise<Address> {
 const exitsChecked = new Map<Address, Address>()
 const sponsorsRead = new Set<Address>()
 let poolSponsor: Address | undefined
-
-export class RegionBlocked extends Error {
-  constructor() {
-    super('not available in your region')
-  }
-}
 
 export async function runningSponsor(route = '/sponsor'): Promise<Address | undefined> {
   const body = await answerWithin(

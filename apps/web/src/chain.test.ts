@@ -3,7 +3,8 @@ import { type Address, address, getAddressEncoder } from '@solana/kit'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('./config.ts', () => ({ ALIAS_RPC_URL: 'https://alias.example', SERVER_URL: 'https://server.example' }))
-let { assertFreshExit, confirmed, lookupTables, phoenixAccounts, RegionBlocked, runningSponsor, sponsorSigner } = await import('./chain.ts')
+let { assertFreshExit, confirmed, lookupTables, phoenixAccounts, runningSponsor, sponsorSigner } = await import('./chain.ts')
+let { RegionBlocked } = await import('./plans.ts')
 
 const MAIN = address('97rSMQUukMDjA7PYErccyx7ZxbHvSDaeXp2ig5BwSrTf')
 const ALIAS = address('9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM')
@@ -33,7 +34,8 @@ describe('confirmed', () => {
 describe('assertFreshExit and sponsorSigner', () => {
   beforeEach(async () => {
     vi.resetModules()
-    ;({ assertFreshExit, phoenixAccounts, RegionBlocked, runningSponsor, sponsorSigner } = await import('./chain.ts'))
+    ;({ assertFreshExit, phoenixAccounts, runningSponsor, sponsorSigner } = await import('./chain.ts'))
+    ;({ RegionBlocked } = await import('./plans.ts'))
   })
   afterEach(() => vi.restoreAllMocks())
 

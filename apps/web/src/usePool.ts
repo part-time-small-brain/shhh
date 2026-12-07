@@ -1,8 +1,9 @@
 import { isStale, margin, type PhoenixAccounts } from '@shhh/sdk'
 import type { Address, Instruction } from '@solana/kit'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { phoenixAccounts, RegionBlocked, sendSponsored, type Snapshot, snapshotReader } from './chain.ts'
+import { phoenixAccounts, sendSponsored, type Snapshot, snapshotReader } from './chain.ts'
 import { attempt, errorText } from './format.ts'
+import { refreshEvery } from './plans.ts'
 
 const POLL_MS = 3_000
 const RETRY_MS = 5_000
@@ -26,25 +27,22 @@ export function usePool(alias: Address | undefined) {
   const [busy, setBusy] = useState(false)
   const latest = useRef(0)
 
-  useEffect(() => {
-    let live = true
-    let timer: ReturnType<typeof setTimeout>
-    const load = () =>
-      phoenixAccounts().then(
-        (accounts) => live && setPhoenix(accounts),
-        (error: unknown) => {
-          if (!live) return
-          setPollError(`Phoenix accounts unavailable: ${String(error)}`)
-          if (error instanceof RegionBlocked) return setBlocked(true)
-          timer = setTimeout(load, RETRY_MS)
-        },
-      )
-    load()
-    return () => {
-      live = false
-      clearTimeout(timer)
-    }
-  }, [])
+  useEffect(
+    () =>
+      phoenix
+        ? undefined
+        : refreshEvery(
+            () =>
+              phoenixAccounts().catch((error: unknown) => {
+                setPollError(`Phoenix accounts unavailable: ${String(error)}`)
+                throw error
+              }),
+            RETRY_MS,
+            setPhoenix,
+            () => setBlocked(true),
+          ),
+    [phoenix],
+  )
 
   const snapshot = latestRead?.alias === alias ? latestRead?.read : undefined
   const read = useMemo(() => (phoenix ? snapshotReader(alias, phoenix) : undefined), [alias, phoenix])

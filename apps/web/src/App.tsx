@@ -2,7 +2,7 @@ import type { Address } from '@solana/kit'
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import { AccountMenu } from './AccountMenu.tsx'
 import { ACCOUNT_NAMES, type AccountName } from './accounts.ts'
-import { RegionBlocked, runningSponsor } from './chain.ts'
+import { runningSponsor } from './chain.ts'
 import { Connect, ownerRpc, type Session } from './Connect.tsx'
 import { Crowd } from './Crowd.tsx'
 import { DirectExit } from './DirectExit.tsx'
@@ -43,18 +43,15 @@ export function App() {
   }, [connecting])
   useEffect(
     () =>
-      predictionsSponsor || predictionsBlocked
+      predictionsSponsor
         ? undefined
         : refreshEvery(
-            () =>
-              runningSponsor('/predictions/sponsor').catch((error: unknown) => {
-                if (error instanceof RegionBlocked) setPredictionsBlocked(true)
-                throw error
-              }),
+            () => runningSponsor('/predictions/sponsor'),
             PREDICTIONS_RETRY_MS,
             (sponsor) => setPredictionsSponsor(sponsor),
+            () => setPredictionsBlocked(true),
           ),
-    [predictionsSponsor, predictionsBlocked],
+    [predictionsSponsor],
   )
 
   function connectFor(wanted: Screen) {
