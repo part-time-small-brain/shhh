@@ -1,6 +1,7 @@
 import { type Chunk, planFunding, type PrivacyLevel, type RailTerms } from '@shhh/core'
 import { planMagicBlock, type RailId } from '@shhh/rails'
 import { parseAmount, usd } from './format.ts'
+import { PAYS_OUT_ITSELF } from './plans.ts'
 import { PlanPreview } from './PlanPreview.tsx'
 import { LEVELS, spacing } from './railCopy.ts'
 import { RAILS } from './rails.ts'
@@ -55,7 +56,9 @@ export function PlanForm({ flow, busy, rail, levels, amount, onAmount, level, on
           ))}
         </div>
       </div>
-      <p className="hint">{spacing(rail, level)}</p>
+      <p className="hint">
+        {spacing(rail, level)}. {PAYS_OUT_ITSELF[rail] ? 'You can close this tab once it starts.' : 'Keep this tab open until the last payment.'}
+      </p>
       {!draft && (
         <button
           disabled={busy || !ready || !deposit || !canPreview(deposit)}

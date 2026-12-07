@@ -27,6 +27,7 @@ export function App() {
   const [busy, setBusy] = useState(false)
   const [screen, setScreen] = useState<(typeof SCREENS)[number]>('Fund')
   const [dark, switchTheme] = useDark()
+  const [fundingOpen, setFundingOpen] = useState(false)
 
   useEffect(() => watchWallets(setWallets), [])
 
@@ -51,6 +52,7 @@ export function App() {
             {SCREENS.map((name) => (
               <button key={name} aria-current={name === screen ? 'page' : undefined} onClick={() => setScreen(name)}>
                 {name}
+                {name === 'Fund' && fundingOpen && ' (in progress)'}
               </button>
             ))}
           </nav>
@@ -145,7 +147,7 @@ export function App() {
         <>
           <div hidden={screen !== 'Fund'}>
             <Suspense fallback={<p className="hint">Loading…</p>}>
-              <Fund main={main} aliasSigner={alias} />
+              <Fund main={main} aliasSigner={alias} visible={screen === 'Fund'} onOpenPlan={setFundingOpen} />
             </Suspense>
           </div>
           <div className="page" hidden={screen !== 'Trade'}>
