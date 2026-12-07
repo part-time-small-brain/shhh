@@ -39,18 +39,20 @@ Checks the alias's partially signed v1 transaction, then forwards it to Kora `si
 | Check | Rule |
 |---|---|
 | Instructions | Pool `open_user`, `deposit`, `withdraw`, `place_market_order`, `close_account` |
+| `open_user` | With a deposit from the same alias (its setup fee pays the rent back), or with the USDC account below |
 | USDC account | With `open_user` only: the sdk's `createAta` for the alias's own USDC account plus `lockCloseAuthority` to the pool PDA, so the rent can't be taken back. Rails whose relayer doesn't create it (Cloak) need it |
 | Sponsor | Fee payer; rent payer only in `open_user` and that USDC account create; rent receiver only as `close_account`'s destination |
-| Signers | Exactly one alias |
+| Signers | Exactly one alias, whose signature must verify |
 | Policy | The sdk's transaction policy |
 
 | Limit | Value |
 |---|---|
-| Requests per IP (IPv6 per /64) | 30 a minute |
+| Requests per IP (IPv6 per /48) | 30 a minute |
 | Requests per alias | 10 a minute |
 | `open_user` per IP | 3 an hour |
+| `open_user` without a deposit | 6 an hour in total |
 
-- No lamport budget. Flat deposit, withdraw and order fees pay the sponsor back for those transactions, and the setup fee charges each account its rent on its first deposit. An account that never deposits doesn't pay it: the liquidator closes it 7 days after it opened (`close-abandoned`) and the rent returns to the pool's rent receiver, which should be the sponsor. Watch for `sponsor-balance-low` and top the sponsor up; while it is empty, sponsored withdrawals stop too.
+- No lamport budget. Flat deposit, withdraw and order fees pay the sponsor back for those transactions, and the setup fee charges each account its rent on its first deposit. Only the Cloak set-up opens an account without a deposit, so its rent waits until the liquidator closes it 7 days after it opened (`close-abandoned`) and returns it to the pool's rent receiver, which should be the sponsor. The total cap bounds that wait at about 6 SOL; once it's reached, Cloak set-ups wait for the next hour and nothing else stops. Watch for `sponsor-balance-low` and top the sponsor up; while it is empty, sponsored withdrawals stop too.
 - Empty transactions are refused.
 - Limits are reserved before Kora is called and given back only when Kora refuses, so a burst can't overspend them.
 - Retries until Kora is up; refuses to sponsor if Kora answers without the API key.
@@ -95,9 +97,9 @@ World prediction markets for a separate private account (core `deriveAliases(...
 
 | Limit | Value |
 |---|---|
-| Requests per IP (IPv6 per /64), every predictions route but `/predictions/sponsor` | 30 a minute |
+| Requests per IP (IPv6 per /48), every predictions route but `/predictions/sponsor` | 30 a minute |
 | Co-signs per alias | 10 a minute |
-| Buys | 20 an hour per IP (an IPv6 /64, like every limit here) and 100 an hour in total. A first buy in a market costs the sponsor about 0.0033 SOL of rent (the outcome account, which World returns to the sponsor when it empties, plus World's user settings, 0.0012 SOL, which the owner can close back to itself), so these bound what an attacker can take. Sells are never capped |
+| Buys | 20 an hour per IP (an IPv6 /48, like every limit here) and 100 an hour in total. A first buy in a market costs the sponsor about 0.0033 SOL of rent (the outcome account, which World returns to the sponsor when it empties, plus World's user settings, 0.0012 SOL, which the owner can close back to itself), so these bound what an attacker can take. Sells are never capped |
 | Swaps | 30 an hour per IP; into CASH also 200 an hour in total |
 | Set-ups | 3 an hour per IP and 20 an hour in total |
 | Slippage | Orders ask World for at most 5% (`slippageBps`, which covers both legs) and any order whose minimum received is more than 5% under its quote is refused |
