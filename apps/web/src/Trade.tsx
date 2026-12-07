@@ -31,9 +31,9 @@ import { depositRoom, type Pool } from './usePool.ts'
 const keys = poolKeys()
 const SYMBOLS = ['SOL', 'BTC']
 
-type Props = { pool: Pool; alias: TransactionPartialSigner | undefined; onConnect: () => void; onFund: () => void }
+type Props = { pool: Pool; alias: TransactionPartialSigner | undefined; onConnect: () => void; onPortfolio: () => void }
 
-export function Trade({ pool: { live, health, waitsForMark, updatedAt, pollError, blocked, status, busy, act }, alias, onConnect, onFund }: Props) {
+export function Trade({ pool: { live, health, waitsForMark, updatedAt, pollError, blocked, status, busy, act }, alias, onConnect, onPortfolio }: Props) {
   const [pickedSymbol, setPickedSymbol] = useState('SOL')
   const [side, setSide] = useState<Side>('buy')
   const [spend, setSpend] = useState('')
@@ -149,7 +149,7 @@ export function Trade({ pool: { live, health, waitsForMark, updatedAt, pollError
             {alias && !user && aliasUsdc > 0n && <p>Move USDC into the pool below first.</p>}
             {!alias && connectButton}
             {alias && !user && aliasUsdc === 0n && (
-              <button className="wide hot" onClick={onFund}>
+              <button className="wide hot" onClick={onPortfolio}>
                 Add money first
               </button>
             )}

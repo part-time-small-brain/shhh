@@ -5,7 +5,7 @@ vi.mock('./config.ts', () => ({ ALIAS_RPC_URL: 'https://alias.example', SERVER_U
 const { Trade } = await import('./Trade.tsx')
 
 const waiting = (pollError: string, blocked: boolean) =>
-  renderToStaticMarkup(<Trade pool={{ live: undefined, pollError, blocked } as never} alias={undefined} onConnect={() => {}} onFund={() => {}} />)
+  renderToStaticMarkup(<Trade pool={{ live: undefined, pollError, blocked } as never} alias={undefined} onConnect={() => {}} onPortfolio={() => {}} />)
 
 describe('Trade before the pool loads', () => {
   it('says trading is not available in a geofenced region instead of promising to retry', () => {

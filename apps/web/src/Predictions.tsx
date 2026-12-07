@@ -33,7 +33,7 @@ const OFFER_MS = 40_000
 const SHOWN_MARKETS = 4
 
 type Deal = { kind: 'buy' | 'sell' | 'cash-out'; subject: string; offer: Offer; mint?: Address }
-type Props = { alias: TransactionPartialSigner | undefined; sponsor: Address; visible: boolean; onConnect: () => void; onFund: () => void }
+type Props = { alias: TransactionPartialSigner | undefined; sponsor: Address; visible: boolean; onConnect: () => void; onPortfolio: () => void }
 
 const shares = (atoms: bigint) => (Number(atoms / 10_000n) / 100).toLocaleString('en-US')
 const closes = (market: WorldMarket) => localTime(market.closeTime)
@@ -41,7 +41,7 @@ const atomsOf = (value: string) => BigInt(/^\d+/.exec(value)?.[0] ?? '0')
 const SIDES = { yes: 'Yes', no: 'No' }
 const DONE = { buy: 'Bet placed', sell: 'Sold', 'cash-out': 'Now in USDC' }
 
-export function Predictions({ alias, sponsor, visible, onConnect, onFund }: Props) {
+export function Predictions({ alias, sponsor, visible, onConnect, onPortfolio }: Props) {
   const [category, setCategory] = useState<Category>('crypto')
   const [events, setEvents] = useState<Awaited<ReturnType<typeof openEvents>>>()
   const [money, setMoney] = useState<Awaited<ReturnType<typeof holdings>>>()
@@ -240,7 +240,7 @@ export function Predictions({ alias, sponsor, visible, onConnect, onFund }: Prop
                     Bet {usd(buying.offer.pays)} on {buying.subject}
                   </button>
                 ) : money && spend && spend > money.usdc + money.cash ? (
-                  <button className="wide" onClick={onFund}>
+                  <button className="wide" onClick={onPortfolio}>
                     Add money
                   </button>
                 ) : (
