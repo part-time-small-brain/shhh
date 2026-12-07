@@ -151,7 +151,7 @@ export function predictionsService({ world, jupiter, kora, sponsor, account, log
     if (!admit(ip)) return TOO_MANY
     const category = query.get('category') ?? ''
     if (!CATEGORIES.has(category)) return refused(`category must be one of ${[...CATEGORIES].join(', ')}`)
-    const params: Record<string, string> = { category, status: 'active', withNestedMarkets: 'true' }
+    const params: Record<string, string> = { category, status: 'active', withNestedMarkets: 'true', sortBy: 'volume24h' }
     for (const key of ['limit', 'cursor', 'seriesTicker']) {
       const value = query.get(key)
       if (value) params[key] = value
@@ -159,6 +159,15 @@ export function predictionsService({ world, jupiter, kora, sponsor, account, log
     const { status, body } = await world.events(params)
     if (status !== 200 || !Array.isArray(body.events)) return { status: 502, body: { error: 'World events unavailable' } }
     return { status: 200, body: { ...body, events: body.events.filter((event: { category?: unknown }) => event?.category === category) } }
+  }
+
+  async function positions(query: URLSearchParams, ip: string): Promise<Reply> {
+    if (!admit(ip)) return TOO_MANY
+    const alias = query.get('alias') ?? ''
+    if (!isAddress(alias)) return refused('send alias')
+    const { status, body } = await world.positions(alias)
+    if (status !== 200 || !Array.isArray(body.positions)) return { status: 502, body: { error: 'World positions unavailable' } }
+    return { status: 200, body: { positions: body.positions } }
   }
 
   async function order(query: URLSearchParams, ip: string): Promise<Reply> {
@@ -305,5 +314,5 @@ export function predictionsService({ world, jupiter, kora, sponsor, account, log
     for (const [key, entry] of built) if (entry.expires <= now) built.delete(key)
   }
 
-  return { events, order, trade, cashOutQuote, cashOut, setup, prune }
+  return { events, positions, order, trade, cashOutQuote, cashOut, setup, prune }
 }

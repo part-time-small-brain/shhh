@@ -24,6 +24,7 @@ export function worldApi(apiKey: string, http: typeof fetch = fetch) {
     events: (params: Record<string, string>) => metadata('/events', params),
     market: (mint: string) => metadata(`/market/by-mint/${encodeURIComponent(mint)}`),
     event: (ticker: string) => metadata(`/event/${encodeURIComponent(ticker)}`),
+    positions: (wallet: string) => metadata('/positions', { wallet }),
     order: (params: Record<string, string>) => getter(WORLD_ORDER_API, apiKey, http)('/order', params),
     async land(transaction: string): Promise<string> {
       const response = await http(LANDER_URL, {
