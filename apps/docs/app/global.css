@@ -72,10 +72,19 @@ html {
   letter-spacing: -0.04em;
 }
 
-#nd-sidebar a[data-active="true"] {
+:is(#nd-sidebar, #nd-sidebar-mobile) a[data-active="true"] {
   background: none;
   color: var(--color-fd-foreground);
   box-shadow: inset 4px 0 #ff4a1c;
+}
+
+.shiki {
+  background: var(--color-fd-popover);
+}
+
+[data-theme-toggle],
+[data-theme-toggle] > * {
+  border-radius: 0;
 }
 
 .wordmark {
