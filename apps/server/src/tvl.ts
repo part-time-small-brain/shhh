@@ -1,5 +1,6 @@
 const URL_PROTOCOLS = 'https://www.shieldedsol.com/api/v1/protocols'
 const REFRESH_MS = 10 * 60_000
+const RETRY_MS = 60_000
 const USDC_POOLS: Record<string, { protocol: string; asset: string }> = {
   'privacy-cash': { protocol: 'privacy-cash', asset: 'USDC' },
   cloak: { protocol: 'cloak', asset: 'USDC' },
@@ -27,7 +28,7 @@ export function tvlReader(request: typeof fetch = fetch, now = Date.now) {
     if (cached && now() - cached.at < REFRESH_MS) return cached.pools
     const pools = load()
     cached = { at: now(), pools }
-    pools.catch(() => (cached = undefined))
+    pools.catch(() => (cached = { at: now() - REFRESH_MS + RETRY_MS, pools }))
     return pools
   }
 }
