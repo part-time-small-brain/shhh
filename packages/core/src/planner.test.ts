@@ -79,7 +79,6 @@ describe('planFunding', () => {
     for (const random of randoms) {
       expect(planFunding(10n * USDC, 'fast', PRIVACY_CASH, random)).toHaveLength(1)
       expect(() => planFunding(10n * USDC, 'max', PRIVACY_CASH, random)).toThrow('too small for max')
-      expect(() => planFunding(10n * USDC, 'max', PRIVACY_CASH, random)).toThrow('too small for max')
       expect(() => planFunding(2n * USDC, 'fast', PRIVACY_CASH, random)).toThrow('too small for fast')
     }
   })
