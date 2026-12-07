@@ -3,10 +3,11 @@ import { type Address, address, getAddressEncoder } from '@solana/kit'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('./config.ts', () => ({ ALIAS_RPC_URL: 'https://alias.example', SERVER_URL: 'https://server.example' }))
-let { assertFreshExit, lookupTables, sponsorSigner } = await import('./chain.ts')
+let { assertFreshExit, lookupTables, runningSponsor, sponsorSigner } = await import('./chain.ts')
 
 const MAIN = address('97rSMQUukMDjA7PYErccyx7ZxbHvSDaeXp2ig5BwSrTf')
 const ALIAS = address('9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM')
+const OTHER = address('EXntTHNmsPq6PU24cMxgo4CzcAwxWA9VP4gpdpKbUDVk')
 const SPONSOR = address('4Nd1mBQtrMJVYVfKf2PJy9NZUZdTAsp7D4xWLs4gDB4T')
 const FRESH = address('CFupopDymBDnia6zh8vRxY6oKJp8WPaKahv4ooFebyEw')
 const main = { address: MAIN, accounts: [MAIN] } as never
@@ -16,25 +17,42 @@ const sponsorAnswers = (status: number, body: unknown) => vi.spyOn(globalThis, '
 describe('assertFreshExit and sponsorSigner', () => {
   beforeEach(async () => {
     vi.resetModules()
-    ;({ assertFreshExit, sponsorSigner } = await import('./chain.ts'))
+    ;({ assertFreshExit, runningSponsor, sponsorSigner } = await import('./chain.ts'))
   })
   afterEach(() => vi.restoreAllMocks())
 
   it('still refuses the main wallet and allows a fresh one when the server says it runs no sponsor', async () => {
     sponsorAnswers(200, { feePayer: null })
-    await expect(assertFreshExit(MAIN, main, undefined, ALIAS, none)).rejects.toThrow('main wallet')
-    await expect(assertFreshExit(FRESH, main, undefined, ALIAS, none)).resolves.toBeUndefined()
+    await expect(assertFreshExit(MAIN, main, undefined, ALIAS, OTHER, none)).rejects.toThrow('main wallet')
+    await expect(assertFreshExit(FRESH, main, undefined, ALIAS, OTHER, none)).resolves.toBeUndefined()
   })
 
   it('refuses the sponsor when one runs, and refuses to judge while the sponsor cannot be read', async () => {
     sponsorAnswers(503, { error: 'sponsor starting' })
-    await expect(assertFreshExit(FRESH, main, undefined, ALIAS, none)).rejects.toThrow('sponsor starting')
+    await expect(assertFreshExit(FRESH, main, undefined, ALIAS, OTHER, none)).rejects.toThrow('sponsor starting')
     vi.restoreAllMocks()
     sponsorAnswers(404, { error: 'not found' })
-    await expect(assertFreshExit(FRESH, main, undefined, ALIAS, none)).rejects.toThrow('not found')
+    await expect(assertFreshExit(FRESH, main, undefined, ALIAS, OTHER, none)).rejects.toThrow('not found')
     vi.restoreAllMocks()
     sponsorAnswers(200, { feePayer: SPONSOR })
-    await expect(assertFreshExit(SPONSOR, main, undefined, ALIAS, none)).rejects.toThrow('this session')
+    await expect(assertFreshExit(SPONSOR, main, undefined, ALIAS, OTHER, none)).rejects.toThrow('this session')
+  })
+
+  it('refuses the other private account, and a wallet the other private account already exits to', async () => {
+    sponsorAnswers(200, { feePayer: null })
+    await expect(assertFreshExit(OTHER, main, undefined, ALIAS, OTHER, none)).rejects.toThrow('other private account')
+    await assertFreshExit(FRESH, main, undefined, ALIAS, OTHER, none)
+    await expect(assertFreshExit(FRESH, main, undefined, ALIAS, OTHER, none)).resolves.toBeUndefined()
+    await expect(assertFreshExit(FRESH, main, undefined, OTHER, ALIAS, none)).rejects.toThrow('would link the two')
+  })
+
+  it('never signs a pool transaction for the predictions sponsor, but refuses exits to it', async () => {
+    sponsorAnswers(200, { feePayer: FRESH })
+    await runningSponsor('/predictions/sponsor')
+    vi.restoreAllMocks()
+    sponsorAnswers(200, { feePayer: SPONSOR })
+    expect((await sponsorSigner()).address).toBe(SPONSOR)
+    await expect(assertFreshExit(FRESH, main, undefined, ALIAS, OTHER, none)).rejects.toThrow('this session')
   })
 
   it('never signs for a sponsor the server says is not running, and keeps the one it signed for', async () => {
@@ -54,40 +72,40 @@ describe('assertFreshExit and sponsorSigner', () => {
     await sponsorSigner()
     vi.restoreAllMocks()
     sponsorAnswers(503, { error: 'sponsor starting' })
-    await expect(assertFreshExit(FRESH, main, undefined, ALIAS, none)).rejects.toThrow('sponsor starting')
+    await expect(assertFreshExit(FRESH, main, undefined, ALIAS, OTHER, none)).rejects.toThrow('sponsor starting')
     vi.restoreAllMocks()
     sponsorAnswers(200, { feePayer: FRESH })
-    await expect(assertFreshExit(FRESH, main, undefined, ALIAS, none)).rejects.toThrow('this session')
-    await expect(assertFreshExit(SPONSOR, main, undefined, ALIAS, none)).rejects.toThrow('this session')
+    await expect(assertFreshExit(FRESH, main, undefined, ALIAS, OTHER, none)).rejects.toThrow('this session')
+    await expect(assertFreshExit(SPONSOR, main, undefined, ALIAS, OTHER, none)).rejects.toThrow('this session')
     vi.restoreAllMocks()
     sponsorAnswers(200, { feePayer: null })
-    await expect(assertFreshExit(SPONSOR, main, undefined, ALIAS, none)).rejects.toThrow('this session')
-    await expect(assertFreshExit(FRESH, main, undefined, ALIAS, none)).rejects.toThrow('this session')
+    await expect(assertFreshExit(SPONSOR, main, undefined, ALIAS, OTHER, none)).rejects.toThrow('this session')
+    await expect(assertFreshExit(FRESH, main, undefined, ALIAS, OTHER, none)).rejects.toThrow('this session')
   })
 
   it('refuses a fresh wallet whose SOL or USDC account was paid for by the main wallet, its funder or the private account', async () => {
     sponsorAnswers(200, { feePayer: null })
     const FUNDER = address('So11111111111111111111111111111111111111112')
     for (const payer of [MAIN, FUNDER, ALIAS]) {
-      await expect(assertFreshExit(FRESH, main, FUNDER, ALIAS, async () => [undefined, payer])).rejects.toThrow('paid for by an account the exit refuses')
+      await expect(assertFreshExit(FRESH, main, FUNDER, ALIAS, OTHER, async () => [undefined, payer])).rejects.toThrow('paid for by an account the exit refuses')
     }
-    await expect(assertFreshExit(FRESH, main, FUNDER, ALIAS, async () => [SPONSOR, undefined])).resolves.toBeUndefined()
+    await expect(assertFreshExit(FRESH, main, FUNDER, ALIAS, OTHER, async () => [SPONSOR, undefined])).resolves.toBeUndefined()
     vi.restoreAllMocks()
     sponsorAnswers(200, { feePayer: SPONSOR })
-    await expect(assertFreshExit(FRESH, main, FUNDER, ALIAS, async () => [SPONSOR])).rejects.toThrow('paid for by an account the exit refuses')
+    await expect(assertFreshExit(FRESH, main, FUNDER, ALIAS, OTHER, async () => [SPONSOR])).rejects.toThrow('paid for by an account the exit refuses')
   })
 
   it('never looks up who paid for a destination it refuses outright, so no RPC learns the main wallet from an exit check', async () => {
     sponsorAnswers(200, { feePayer: null })
     const paidBy = vi.fn(async () => [])
-    await expect(assertFreshExit(MAIN, main, undefined, ALIAS, paidBy)).rejects.toThrow('main wallet')
+    await expect(assertFreshExit(MAIN, main, undefined, ALIAS, OTHER, paidBy)).rejects.toThrow('main wallet')
     expect(paidBy).not.toHaveBeenCalled()
   })
 
   it('gives up on a server that never answers instead of leaving the check hanging', async () => {
     vi.useFakeTimers()
     vi.spyOn(globalThis, 'fetch').mockImplementation(() => new Promise<Response>(() => {}))
-    const outcome = assertFreshExit(FRESH, main, undefined, ALIAS, none).then(() => 'fresh', (error: Error) => error.message)
+    const outcome = assertFreshExit(FRESH, main, undefined, ALIAS, OTHER, none).then(() => 'fresh', (error: Error) => error.message)
     await vi.advanceTimersByTimeAsync(10_000)
     vi.useRealTimers()
     expect(await outcome).toMatch(/^our server did not answer/)

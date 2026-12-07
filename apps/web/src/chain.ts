@@ -40,7 +40,7 @@ const RAIL_TABLE_AUTHORITIES = Object.values(RAIL_META).flatMap((rail) => (rail.
 const CONFIRM_POLL_MS = 1_000
 const SERVER_WAIT_MS = 10_000
 
-const bytes = (data: readonly [string, string]) => Uint8Array.from(atob(data[0]), (char) => char.charCodeAt(0))
+export const bytes = (data: readonly [string, string]) => Uint8Array.from(atob(data[0]), (char) => char.charCodeAt(0))
 export const tokenAmount = (data: Uint8Array) => new DataView(data.buffer, data.byteOffset).getBigUint64(64, true)
 
 export type Snapshot = {
@@ -51,7 +51,7 @@ export type Snapshot = {
   slot: bigint
 }
 
-async function json<T>(response: Response): Promise<T> {
+export async function json<T>(response: Response): Promise<T> {
   if (!(response.headers.get('content-type') ?? '').includes('application/json')) {
     throw new Error(`server answered ${response.status}`)
   }
@@ -145,16 +145,19 @@ export async function assertFreshExit(
   main: MainWallet,
   funder: Address | undefined,
   alias: Address,
+  otherAlias: Address,
   paidBy: () => Promise<readonly (Address | undefined)[]>,
 ): Promise<void> {
   await runningSponsor()
-  const links = { main: main.address, alias, mainFunder: funder, seen: [...main.accounts, ...sponsorsRead] }
+  const links = { main: main.address, alias, otherAlias, mainFunder: funder, seen: [...main.accounts, ...sponsorsRead] }
   const refusal = await exitRefusal(wallet, links)
   if (refusal) throw new Error(`refused: ${refusal}. Exit to a fresh wallet that never touched your main wallet.`)
   for (const payer of await paidBy()) {
     const linked = payer && (await exitRefusal(payer, links))
     if (linked) throw new Error(`refused: that wallet or its USDC account was paid for by an account the exit refuses (${linked}). Fund a fresh wallet some other way.`)
   }
+  if ((exitsChecked.get(wallet) ?? alias) !== alias) throw new Error('refused: you already checked that wallet for your other private account, and using it for both would link the two. Use another fresh wallet.')
+  exitsChecked.set(wallet, alias)
 }
 
 export async function exitUsdcAccount(wallet: Address): Promise<Address> {
@@ -166,31 +169,34 @@ export async function exitUsdcAccount(wallet: Address): Promise<Address> {
   return account
 }
 
-const sponsorsRead: Address[] = []
+const exitsChecked = new Map<Address, Address>()
+const sponsorsRead = new Set<Address>()
+let poolSponsor: Address | undefined
 
-async function runningSponsor(): Promise<Address | undefined> {
+export async function runningSponsor(route = '/sponsor'): Promise<Address | undefined> {
   const body = await answerWithin(
-    fetch(`${SERVER_URL}/sponsor`).then((response) => json<{ feePayer?: string | null; error?: string }>(response)),
+    fetch(`${SERVER_URL}${route}`).then((response) => json<{ feePayer?: string | null; error?: string }>(response)),
     SERVER_WAIT_MS,
     'our server',
   )
   if (body.feePayer === null) return undefined
   if (!body.feePayer) throw new Error(body.error ?? 'sponsor unavailable')
   const sponsor = address(body.feePayer)
-  sponsorsRead.push(sponsor)
+  sponsorsRead.add(sponsor)
+  if (route === '/sponsor') poolSponsor = sponsor
   return sponsor
 }
 
 export async function sponsorSigner() {
-  const sponsor = sponsorsRead.at(-1) ?? (await runningSponsor())
+  const sponsor = poolSponsor ?? (await runningSponsor())
   if (!sponsor) throw new Error('sponsor unavailable')
   return createNoopSigner(sponsor)
 }
 
-async function confirmed(signature: Signature, lastValidBlockHeight: bigint) {
+export async function confirmed(signature: Signature, lastValidBlockHeight: bigint, describe = explain) {
   for (;;) {
     const [status] = (await aliasRpc.getSignatureStatuses([signature]).send()).value
-    if (status?.err) throw new Error(explain(JSON.stringify(status.err, (_, v) => (typeof v === 'bigint' ? Number(v) : v))))
+    if (status?.err) throw new Error(describe(JSON.stringify(status.err, (_, v) => (typeof v === 'bigint' ? Number(v) : v))))
     if (status?.confirmationStatus === 'confirmed' || status?.confirmationStatus === 'finalized') return
     if ((await aliasRpc.getBlockHeight({ commitment: 'confirmed' }).send()) > lastValidBlockHeight) {
       throw new Error(`transaction ${signature} expired without landing`)

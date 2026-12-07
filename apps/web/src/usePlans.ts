@@ -1,5 +1,5 @@
 import { type Chunk, planSweep, type RailTerms } from '@shhh/core'
-import type { Journal, Op, RailId, RailSession, RailToken } from '@shhh/rails'
+import { assertRecipient, type Journal, type Op, planHash, type RailId, type RailSession, type RailToken } from '@shhh/rails'
 import { ata, USDC_MINT } from '@shhh/sdk'
 import type { Address } from '@solana/kit'
 import { type Connection, PublicKey } from '@solana/web3.js'
@@ -16,6 +16,7 @@ type PlanRail = {
   owner: { address: Address; rpc: Connection }
   recipient: Connection
   to: Address | undefined
+  paysOneAccount?: boolean
   open(plan: string, rail: RailId): Promise<RailSession>
 }
 
@@ -70,6 +71,12 @@ export function usePlans(journalReady: Promise<Journal>, rail: PlanRail) {
     return rail.to
   }
 
+  async function destinationOf(plan: string): Promise<Address> {
+    const to = destination()
+    if (rail.paysOneAccount) await assertRecipient(byPlan(await (await journalReady).resume()).get(plan) ?? [], to)
+    return to
+  }
+
   async function sessionFor(plan: string) {
     const open = sessions.current.get(plan)
     if (open) return open
@@ -101,7 +108,7 @@ export function usePlans(journalReady: Promise<Journal>, rail: PlanRail) {
       {
         id: `${plan.id}:deposit`,
         atMs: 0,
-        action: { kind: 'deposit', amount: plan.deposit, plan: plan.id, rail: plan.rail, ownerHash: await ownerHash(plan.id, rail.owner.address) },
+        action: { kind: 'deposit', amount: plan.deposit, plan: plan.id, rail: plan.rail, ownerHash: await ownerHash(plan.id, rail.owner.address), ...(rail.paysOneAccount && { toHash: await planHash(plan.id, destination()) }) },
         state: 'planned',
       },
       ...plan.chunks.map((chunk, i) => ({
@@ -125,13 +132,13 @@ export function usePlans(journalReady: Promise<Journal>, rail: PlanRail) {
 
   async function depositAndRun(plan: string, amount: bigint, chunks: readonly Chunk[]) {
     const session = await sessionFor(plan)
-    const route = { to: destination(), chunks }
+    const route = { to: await destinationOf(plan), chunks }
     await (await journalReady).run(`${plan}:deposit`, { railBalance: 0n, delta: amount }, (onSigned) => session.deposit(amount, onSigned, route))
     await withdrawals(plan)
   }
 
   async function withdrawals(plan: string) {
-    const to = destination()
+    const to = await destinationOf(plan)
     const session = await sessionFor(plan)
     await runWithdrawals(plan, {
       journal: await journalReady,

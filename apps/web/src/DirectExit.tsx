@@ -1,6 +1,7 @@
 import { poolKeys, withdraw } from '@shhh/sdk'
-import { type Address, address, type Instruction, isAddress, type TransactionPartialSigner } from '@solana/kit'
+import { type Address, address, type Instruction, isAddress } from '@solana/kit'
 import { useState } from 'react'
+import type { Account } from './accounts.ts'
 import { aliasRpc, assertFreshExit, exitUsdcAccount } from './chain.ts'
 import { parseAmount } from './format.ts'
 import { destinationPayers } from './owner.ts'
@@ -13,18 +14,18 @@ const LOOKUP_WAIT_MS = 10_000
 type Props = {
   main: MainWallet
   funder: Address | undefined
-  alias: TransactionPartialSigner
+  account: Account
   pool: Pool
 }
 
-export function DirectExit({ main, funder, alias, pool: { live, health, waitsForMark, busy, status, act } }: Props) {
+export function DirectExit({ main, funder, account: { signer: alias, other }, pool: { live, health, waitsForMark, busy, status, act } }: Props) {
   const [destination, setDestination] = useState('')
   const [amount, setAmount] = useState('')
   const usdc = parseAmount(amount, 6)
 
   async function exit(): Promise<Instruction[]> {
     const wallet = address(destination.trim())
-    await assertFreshExit(wallet, main, funder, alias.address, () => answerWithin(destinationPayers(aliasRpc, wallet), LOOKUP_WAIT_MS, "your private account's RPC"))
+    await assertFreshExit(wallet, main, funder, alias.address, other, () => answerWithin(destinationPayers(aliasRpc, wallet), LOOKUP_WAIT_MS, "your private account's RPC"))
     return [await withdraw(alias, await poolKeys(), live!.phoenix, await exitUsdcAccount(wallet), usdc!)]
   }
 

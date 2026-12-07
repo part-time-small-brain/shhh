@@ -126,10 +126,21 @@
 .app .chart .liquidation b { color: #f2c14e; }
 .app .no-chart { padding: var(--gutter); color: #c9cfcd; }
 
+.app .accounts { padding: 0 var(--gutter); border-bottom: 1px solid var(--rule); }
+.app .questions { max-height: min(460px, 60vh); overflow-y: auto; border-top: 1px solid var(--rule); }
+.app .questions section { padding: 16px 0 6px; border-bottom: 1px solid var(--rule); }
+.app .question { display: flex; justify-content: space-between; align-items: center; gap: 16px; width: 100%; padding: 8px 0; background: none; color: var(--text); text-align: left; font-weight: 400; }
+.app .question strong { font-size: 24px; letter-spacing: -0.03em; font-weight: 560; font-variant-numeric: tabular-nums; }
+.app td.wrap { min-width: 220px; white-space: normal; }
+.app .odds { position: relative; flex: 1.35 1 480px; min-width: 0; min-height: 440px; border-left: 1px solid #4c5351; background: var(--ink); color: var(--paper); }
+.app .hundred { display: grid; grid-template-columns: repeat(20, 1fr); gap: clamp(8px, 1.4vw, 20px); padding: clamp(24px, 4vw, 56px) var(--gutter); }
+.app .hundred i { aspect-ratio: 1; border-radius: 50%; background: #3a403e; transition: background 0.4s ease; }
+.app .hundred i.in { background: var(--hot); }
+
 @media (max-width: 759px) {
   .app .tools { margin-left: 0; width: 100%; justify-content: space-between; }
-  .app :is(.crowd, .prices) { flex-basis: 100%; min-height: 300px; border: 0; }
-  .app input:not([type='radio'], #amount, #spend), .app input.wide { width: 100%; }
+  .app :is(.crowd, .prices, .odds) { flex-basis: 100%; min-height: 300px; border: 0; }
+  .app input:not([type='radio'], [inputmode='decimal'][id]), .app input.wide { width: 100%; }
 }
 @media (prefers-reduced-motion: reduce) {
   .app :is(.other, .yours) { transition: none; }

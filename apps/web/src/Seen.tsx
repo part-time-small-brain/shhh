@@ -2,6 +2,7 @@ import { sameProvider, walletLinks } from '@shhh/core'
 import { userAccount } from '@shhh/sdk'
 import type { Address } from '@solana/kit'
 import { useState } from 'react'
+import type { Account } from './accounts.ts'
 import { aliasRpc } from './chain.ts'
 import { ALIAS_RPC_URL, OWNER_RPC_URL } from './config.ts'
 import { errorText } from './format.ts'
@@ -12,7 +13,8 @@ const SHARED_PROVIDER = sameProvider(ALIAS_RPC_URL, OWNER_RPC_URL)
 
 type View = { wallet: History; account: History; result: ReturnType<typeof verdict> }
 
-export function Seen({ main, alias, ownerRpc }: { main: Address; alias: Address; ownerRpc: Parameters<typeof history>[0] }) {
+export function Seen({ main, account: { name, signer }, ownerRpc }: { main: Address; account: Account; ownerRpc: Parameters<typeof history>[0] }) {
+  const alias = signer.address
   const [view, setView] = useState<View>()
   const [status, setStatus] = useState<string>()
   const [busy, setBusy] = useState(false)
@@ -62,7 +64,7 @@ export function Seen({ main, alias, ownerRpc }: { main: Address; alias: Address;
           <h3>Anyone looking at your private account sees</h3>
           <Lines txs={view.account.txs} />
           <p>
-            Your private account's collateral and positions are public in the pool program. Deposits into a privacy
+            {name === 'trading' ? "Your private account's collateral and positions are public in the pool program." : 'Every bet this account makes is public.'} Deposits into a privacy
             rail are labelled by analytics firms, and amounts plus timing can still narrow who you are in a small crowd.
           </p>
         </>

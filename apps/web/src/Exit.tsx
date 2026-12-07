@@ -1,9 +1,10 @@
-import { type AliasSigner, grossFor, type PrivacyLevel, sameProvider, usdcAccountRefusal } from '@shhh/core'
+import { grossFor, type PrivacyLevel, sameProvider, usdcAccountRefusal } from '@shhh/core'
 import { openJournal, type RailId } from '@shhh/rails'
 import { ata, USDC_MINT } from '@shhh/sdk'
 import { type Address, address, createSolanaRpc, isAddress } from '@solana/kit'
 import { Connection, PublicKey } from '@solana/web3.js'
 import { useEffect, useState } from 'react'
+import type { Account } from './accounts.ts'
 import { assertFreshExit } from './chain.ts'
 import { ALIAS_RPC_URL, EXIT_RPC_URL, NIMBUS_GATEWAY_TOKEN, OWNER_RPC_URL } from './config.ts'
 import { errorText, sol, usd } from './format.ts'
@@ -28,10 +29,10 @@ const NEEDS_DESTINATION =
 
 const owner = new Connection(OWNER_RPC_URL, 'confirmed')
 const aliasRpc = new Connection(ALIAS_RPC_URL, 'confirmed')
-const gasJournal = openJournal('shhh-exit-gas')
-const exitJournal = openJournal('shhh-exit')
+const gasJournals = { trading: openJournal('shhh-exit-gas'), predictions: openJournal('shhh-exit-gas-predictions') }
+const exitJournals = { trading: openJournal('shhh-exit'), predictions: openJournal('shhh-exit-predictions') }
 
-type Props = { main: MainWallet; funder: Address | undefined; alias: AliasSigner }
+type Props = { main: MainWallet; funder: Address | undefined; account: Account }
 
 export function Exit(props: Props) {
   const exitUrl = EXIT_RPC_URL
@@ -51,7 +52,7 @@ function ExitUnavailable({ reason }: { reason: string }) {
   )
 }
 
-function ExitFlow({ main, funder, alias, exitRpc }: Props & { exitRpc: Connection }) {
+function ExitFlow({ main, funder, account: { name, signer: alias, other }, exitRpc }: Props & { exitRpc: Connection }) {
   const [balances, setBalances] = useState<{ lamports: bigint; usdc: bigint }>()
   const [destination, setDestination] = useState('')
   const [checked, setChecked] = useState<Checked>()
@@ -63,21 +64,22 @@ function ExitFlow({ main, funder, alias, exitRpc }: Props & { exitRpc: Connectio
   const [gasLater, setGasLater] = useState(true)
   const checkedWallet = checkedFor(checked, rail)
 
-  const gas = usePlans(gasJournal, {
+  const gas = usePlans(gasJournals[name], {
     token: 'SOL',
     owner: { address: main.address, rpc: owner },
     recipient: aliasRpc,
     to: alias.address,
+    paysOneAccount: true,
     open: (plan) =>
-      openRail('privacy-cash', mainRailOwner(main), { connections: { owner, recipient: aliasRpc }, keepOut: [alias.address], plan, token: 'SOL' }),
+      openRail('privacy-cash', mainRailOwner(main), { connections: { owner, recipient: aliasRpc }, keepOut: [alias.address, other], plan, token: 'SOL' }),
   })
-  const exit = usePlans(exitJournal, {
+  const exit = usePlans(exitJournals[name], {
     token: 'USDC',
     owner: { address: alias.address, rpc: aliasRpc },
     recipient: exitRpc,
     to: checkedWallet,
     open: (plan, planRail) =>
-      openRail(planRail, aliasRailOwner(alias), { connections: { owner: aliasRpc, recipient: exitRpc }, keepOut: [main.address], plan, token: 'USDC' }),
+      openRail(planRail, aliasRailOwner(alias), { connections: { owner: aliasRpc, recipient: exitRpc }, keepOut: [main.address, other], plan, token: 'USDC' }),
   })
 
   useEffect(() => refreshEvery(() => walletBalances(aliasRpc, alias.address), BALANCE_REFRESH_MS, setBalances), [alias.address, gas.busy, exit.busy])
@@ -87,7 +89,7 @@ function ExitFlow({ main, funder, alias, exitRpc }: Props & { exitRpc: Connectio
     setRefusal(undefined)
     const wallet = address(destination.trim())
     const exitKitRpc = createSolanaRpc(exitRpc.rpcEndpoint)
-    await assertFreshExit(wallet, main, funder, alias.address, () => answerWithin(destinationPayers(exitKitRpc, wallet), EXIT_RPC_WAIT_MS, 'the exit RPC'))
+    await assertFreshExit(wallet, main, funder, alias.address, other, () => answerWithin(destinationPayers(exitKitRpc, wallet), EXIT_RPC_WAIT_MS, 'the exit RPC'))
     const accounts = await answerWithin(
       exitRpc.getMultipleAccountsInfo([new PublicKey(wallet), new PublicKey(await ata(wallet, USDC_MINT))]),
       EXIT_RPC_WAIT_MS,
@@ -113,7 +115,7 @@ function ExitFlow({ main, funder, alias, exitRpc }: Props & { exitRpc: Connectio
       <p>
         Your private account deposits USDC into a privacy rail ({EXIT_RAILS.map((id) => RAILS[id].name).join(', ')}), then it
         pays round amounts to a fresh wallet: no direct on-chain link we know of (Cloak's withdrawals carry a screening-quote field we haven't decoded); amounts and timing can still narrow it, especially with Quickly.
-        Withdraw from the pool to your private account first.
+        {name === 'trading' ? 'Withdraw from the pool to your private account first.' : 'Sell your bets or turn your winnings into USDC first.'}
       </p>
       <ul className="facts">
         <li>That deposit from your private account is public.</li>

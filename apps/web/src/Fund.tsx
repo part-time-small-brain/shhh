@@ -1,29 +1,31 @@
-import { type AliasSigner, type Chunk, grossFor, level, planFunding, planSweep, type PrivacyLevel } from '@shhh/core'
+import { type Chunk, grossFor, level, planFunding, planSweep, type PrivacyLevel } from '@shhh/core'
 import { openJournal, planMagicBlock, type RailId } from '@shhh/rails'
 import { ata, createAta, lockCloseAuthority, openUser, poolKeys, USDC_MINT } from '@shhh/sdk'
 import type { Address } from '@solana/kit'
 import { Connection, PublicKey } from '@solana/web3.js'
 import { useEffect, useMemo, useState } from 'react'
+import type { Account, AccountName } from './accounts.ts'
 import { AmountInput, amountProblem } from './AmountInput.tsx'
-import { sendSponsored, sponsorSigner } from './chain.ts'
+import { runningSponsor, sendSponsored, sponsorSigner } from './chain.ts'
 import { ALIAS_RPC_URL, NIMBUS_GATEWAY_TOKEN, OWNER_RPC_URL } from './config.ts'
 import { Crowd } from './Crowd.tsx'
 import { errorText, parseAmount, usd } from './format.ts'
 import { PlanList } from './PlanList.tsx'
-import { FUND_LEVELS, fundingRefusal, offeredRails, PAYS_OUT_ITSELF, usdcAccountSetup } from './plans.ts'
+import { FUND_LEVELS, fundingRefusal, offeredRails, ONE_BALANCE_PER_WALLET, PAYS_OUT_ITSELF, usdcAccountSetup } from './plans.ts'
 import { type Plan, type Quote, quotedPlan, readQuote } from './quote.ts'
 import { FUND_APPROVALS, FUND_CHECKLISTS, FUND_COPY, FUND_SEES, LEVELS, railFacts, SCORE_WORDS, spacing } from './railCopy.ts'
 import { mainRailOwner } from './railOwners.ts'
 import { openRail, RAILS } from './rails.ts'
 import { StepTitle } from './StepTitle.tsx'
 import { usePlans } from './usePlans.ts'
+import { setUpPredictions } from './world.ts'
 import type { MainWallet } from './wallet.ts'
 
 const QUOTE_RETRY_MS = 20_000
 const QUOTE_AGE_MS = 10 * 60_000
 const owner = new Connection(OWNER_RPC_URL, 'confirmed')
 const recipient = new Connection(ALIAS_RPC_URL, 'confirmed')
-const journal = openJournal('shhh-funding')
+const journals = { trading: openJournal('shhh-funding'), predictions: openJournal('shhh-funding-predictions') }
 
 const knownUsdcAccounts = new Set<Address>()
 
@@ -32,13 +34,18 @@ async function hasUsdcAccount(alias: Address): Promise<boolean> {
   return knownUsdcAccounts.has(alias)
 }
 
-const openSession = async (main: MainWallet, alias: Address, plan: string, rail: RailId) => {
-  const refused = await fundingRefusal(rail, () => hasUsdcAccount(alias))
+const openSession = async (main: MainWallet, { signer, other }: Account, plan: string, rail: RailId) => {
+  const refused = await fundingRefusal(rail, () => hasUsdcAccount(signer.address))
   if (refused) throw new Error(refused)
-  return openRail(rail, mainRailOwner(main), { connections: { owner, recipient }, keepOut: [alias], plan, token: 'USDC' })
+  return openRail(rail, mainRailOwner(main), { connections: { owner, recipient }, keepOut: [signer.address, other], plan, token: 'USDC' })
 }
 
-async function sponsorUsdcAccount(alias: AliasSigner) {
+async function sponsorUsdcAccount({ name, signer: alias }: Account) {
+  if (name === 'predictions') {
+    const payer = await runningSponsor('/predictions/sponsor')
+    if (!payer) throw new Error('predictions are off')
+    return setUpPredictions(alias, payer)
+  }
   const sponsor = await sponsorSigner()
   await sendSponsored([
     await openUser(alias, sponsor),
@@ -80,10 +87,11 @@ function totals(plan: Plan) {
   return { arrives, fee: gross - arrives, left: plan.deposit - gross, crowd: Math.round(2 ** weakest), word: SCORE_WORDS[level(weakest)] }
 }
 
-type Props = { main: MainWallet; aliasSigner: AliasSigner; visible: boolean; onOpenPlan: (open: boolean) => void }
+type Props = { main: MainWallet; account: Account; visible: boolean; onOpenPlan: (account: AccountName, open: boolean) => void }
 
-export function Fund({ main, aliasSigner, visible, onOpenPlan }: Props) {
-  const alias = aliasSigner.address
+export function Fund({ main, account, visible, onOpenPlan }: Props) {
+  const alias = account.signer.address
+  const forPredictions = account.name === 'predictions'
   const [amount, setAmount] = useState('40')
   const [rail, setRail] = useState<RailId>('privacy-cash')
   const [picked, setSpeed] = useState<PrivacyLevel>('max')
@@ -95,17 +103,18 @@ export function Fund({ main, aliasSigner, visible, onOpenPlan }: Props) {
   const [setup, setSetup] = useState<'ready' | 'sponsor'>()
   const [settingUp, setSettingUp] = useState(false)
   const [setupError, setSetupError] = useState<string>()
-  const funding = usePlans(journal, {
+  const funding = usePlans(journals[account.name], {
     token: 'USDC',
     owner: { address: main.address, rpc: owner },
     recipient,
     to: alias,
-    open: (plan, planRail) => openSession(main, alias, plan, planRail),
+    paysOneAccount: true,
+    open: (plan, planRail) => openSession(main, account, plan, planRail),
   })
   const { busy, idle, ready, status } = funding
   const requote = () => setQuoteRound((round) => round + 1)
 
-  useEffect(() => onOpenPlan(!idle), [idle, onOpenPlan])
+  useEffect(() => onOpenPlan(account.name, !idle), [account.name, idle, onOpenPlan])
 
   useEffect(() => {
     if (!visible) return
@@ -148,7 +157,7 @@ export function Fund({ main, aliasSigner, visible, onOpenPlan }: Props) {
   function setUpForCloak() {
     setSettingUp(true)
     setSetupError(undefined)
-    void sponsorUsdcAccount(aliasSigner)
+    void sponsorUsdcAccount(account)
       .then(requote, (error: unknown) => setSetupError(`Set-up failed: ${errorText(error)}`))
       .finally(() => setSettingUp(false))
   }
@@ -169,9 +178,9 @@ export function Fund({ main, aliasSigner, visible, onOpenPlan }: Props) {
             <StepTitle>Who should carry it?</StepTitle>
             <fieldset>
               <legend>Privacy service</legend>
-              {offeredRails(NIMBUS_GATEWAY_TOKEN).map((id) => (
+              {offeredRails(NIMBUS_GATEWAY_TOKEN).filter((id) => !forPredictions || !ONE_BALANCE_PER_WALLET[id]).map((id) => (
                 <label key={id} className="choice">
-                  <input type="radio" name="rail" checked={id === rail} onChange={() => setRail(id)} />
+                  <input type="radio" name={`rail-${account.name}`} checked={id === rail} onChange={() => setRail(id)} />
                   <strong>{RAILS[id].name}</strong>
                   <span className="note">{railFacts(id).tag}</span>
                   <span className="more">{railFacts(id).text}</span>
@@ -186,9 +195,9 @@ export function Fund({ main, aliasSigner, visible, onOpenPlan }: Props) {
         {idle && !choosingRail && !review && (
           <>
             <h1>
-              <label htmlFor="amount">Move</label>{' '}
-              <AmountInput id="amount" value={amount} onChange={setAmount} />{' '}
-              to your private account.
+              <label htmlFor={`amount-${account.name}`}>Move</label>{' '}
+              <AmountInput id={`amount-${account.name}`} value={amount} onChange={setAmount} />{' '}
+              to your {forPredictions ? 'predictions' : 'private'} account.
             </h1>
             <fieldset>
               <legend>How fast</legend>
@@ -196,7 +205,7 @@ export function Fund({ main, aliasSigner, visible, onOpenPlan }: Props) {
                 const offer = plans.get(option)
                 return (
                   <label key={option} className="choice">
-                    <input type="radio" name="speed" checked={option === speed} onChange={() => setSpeed(option)} />
+                    <input type="radio" name={`speed-${account.name}`} checked={option === speed} onChange={() => setSpeed(option)} />
                     <strong>{label}</strong>
                     <span className="note">{typeof offer === 'object' && `${usd(totals(offer).fee)} fee`}</span>
                     <span className="more">{typeof offer === 'string' ? offer : spacing(rail, option)}</span>
@@ -213,8 +222,7 @@ export function Fund({ main, aliasSigner, visible, onOpenPlan }: Props) {
             {setup === 'sponsor' && (
               <div className="warn">
                 <p>
-                  Cloak needs your private account to have a USDC account already. Our sponsor can create it together with your pool
-                  account and lock it so only the pool program could close it: no SOL from you, and your wallet stays out of it. The
+                  Cloak needs your private account to have a USDC account already. Our sponsor can create it{forPredictions ? ' and lock it for good' : ' together with your pool account and lock it so only the pool program could close it'}: no SOL from you, and your wallet stays out of it. The
                   set-up is public and Cloak's crowd is tiny, so its timing can narrow you down: do it well before you deposit.
                 </p>
                 <button disabled={settingUp} onClick={setUpForCloak}>

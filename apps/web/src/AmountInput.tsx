@@ -7,12 +7,13 @@ export function amountProblem(text: string): string | undefined {
   return parseAmount(text, USDC_DECIMALS) ? undefined : 'Enter an amount in dollars, like 40 or 40.50.'
 }
 
-export function AmountInput({ id, value, onChange }: { id: string; value: string; onChange: (value: string) => void }) {
+export function AmountInput({ id, label, value, onChange }: { id: string; label?: string; value: string; onChange: (value: string) => void }) {
   return (
     <span className="amount">
       $
       <input
         id={id}
+        aria-label={label}
         inputMode="decimal"
         autoComplete="off"
         value={value}
