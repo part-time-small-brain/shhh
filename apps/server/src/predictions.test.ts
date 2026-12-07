@@ -358,6 +358,18 @@ describe('predictions swap', () => {
     expect((await service.swapQuote(new URLSearchParams({ alias, inputMint: YES, amount: '1' }), IP)).status).toBe(400)
   })
 
+  it('sponsors at most 30 swaps an hour per address', async () => {
+    vi.useFakeTimers()
+    const { service } = setup()
+    const swapOnce = async () => service.swap(await signed(String((await quote(service)).body.transaction)), IP)
+    for (let i = 0; i < 30; i++) {
+      if (i % 10 === 0) vi.advanceTimersByTime(61_000)
+      expect((await swapOnce()).status).toBe(200)
+    }
+    vi.advanceTimersByTime(61_000)
+    expect((await swapOnce()).body.error).toContain('too many swaps from this address')
+  })
+
   it('refuses a Jupiter route that does not match the asked amount, and never records it', async () => {
     const { service, koraCalls } = setup()
     const reply = await quote(service, '40000000')

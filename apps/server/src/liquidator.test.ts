@@ -123,6 +123,25 @@ describe('liquidator tick', () => {
     expect(logs).toEqual([['liquidate-skipped', expect.objectContaining({ error: 'StaleMark' })]])
   })
 
+  it('still checks every other user when the RPC fails on one', async () => {
+    const alice = address('9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM')
+    const bob = address('4Nd1mBQtrMJVYVfKf2PJy9NZUZdTAsp7D4xWLs4gDB4T')
+    const aliceAccount = await userAccount(alice)
+    const bobAccount = await userAccount(bob)
+    const { sent, logs } = await run(
+      new Map([
+        [aliceAccount, user(alice, [position(0, 10n)])],
+        [bobAccount, user(bob, [position(0, -3n)])],
+      ]),
+      (instruction) => {
+        if (instruction.accounts?.[2]?.address === aliceAccount) throw new Error('HTTP 429')
+        return { err: null }
+      },
+    )
+    expect(sent.map(([instruction]) => instruction?.accounts?.[2]?.address)).toEqual([bobAccount])
+    expect(logs.map(([event]) => event)).toEqual(['liquidate-unchecked', 'liquidate'])
+  })
+
   it('keeps liquidating other users when one send fails, and logs the failure', async () => {
     const alice = address('9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM')
     const bob = address('4Nd1mBQtrMJVYVfKf2PJy9NZUZdTAsp7D4xWLs4gDB4T')

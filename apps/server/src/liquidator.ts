@@ -65,6 +65,15 @@ async function trySend(chain: Chain, context: Context, event: string, data: Reco
   }
 }
 
+async function trySimulate(chain: Chain, context: Context, event: string, data: Record<string, unknown>, instructions: Instruction[]) {
+  try {
+    return await chain.simulate(instructions)
+  } catch (error) {
+    context.log(`${event}-unchecked`, { ...data, error: error instanceof Error ? error.message : String(error) })
+    return undefined
+  }
+}
+
 export async function tick(chain: Chain, context: Context): Promise<void> {
   const poolBytes = await chain.pool()
   const pool = decodePool(poolBytes)
@@ -85,8 +94,10 @@ export async function tick(chain: Chain, context: Context): Promise<void> {
       const instructions = [
         await liquidate(context.signer, account, context.keys, context.phoenix, market.index, market.phoenixMarket),
       ]
-      const { err } = await chain.simulate(instructions)
       const data = { user: account, market: market.symbol }
+      const simulated = await trySimulate(chain, context, 'liquidate', data, instructions)
+      if (!simulated) continue
+      const { err } = simulated
       if (err === null) {
         await trySend(chain, context, 'liquidate', data, instructions)
       } else if (customError(err) !== NOT_LIQUIDATABLE) {
@@ -100,7 +111,9 @@ export async function tick(chain: Chain, context: Context): Promise<void> {
   for (const [account, user] of context.users) {
     if (user.owner === context.signer.address || !isAbandoned(user, slot)) continue
     const instructions = [await closeAccount(context.signer, user.owner, pool.rentReceiver, context.keys)]
-    const { err } = await chain.simulate(instructions)
+    const simulated = await trySimulate(chain, context, 'close-abandoned', { user: account }, instructions)
+    if (!simulated) continue
+    const { err } = simulated
     if (err === null) {
       if (await trySend(chain, context, 'close-abandoned', { user: account }, instructions)) context.users.delete(account)
     } else if (customError(err) === INVALID_ACCOUNT) {

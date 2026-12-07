@@ -44,15 +44,17 @@ const LIMITS = {
   perAliasPerMinute: 10,
   buysPerAddressPerHour: 20,
   setupsPerAddressPerHour: 3,
+  swapsPerAddressPerHour: 30,
   buysPerHour: 100,
   setupsPerHour: 20,
+  swapsIntoCashPerHour: 200,
 }
 const U64_MAX = 2n ** 64n - 1n
 const CLOSE_AUTHORITY_OFFSET = 129
 const NEEDS_SETUP = 'set up the private account first (POST /predictions/setup)'
 
 type Reply = { status: number; body: Record<string, unknown> }
-type Built = { alias: Address; buying: boolean; expires: number; kind: 'trade' | 'swap' }
+type Built = { alias: Address; buying: boolean; intoCash?: boolean; expires: number; kind: 'trade' | 'swap' }
 type Deps = {
   world: World
   jupiter: Jupiter
@@ -119,6 +121,8 @@ export function predictionsService({ world, jupiter, kora, sponsor, account, log
   const setups = windowed(LIMITS.setupsPerAddressPerHour, 3_600_000)
   const allBuys = windowed(LIMITS.buysPerHour, 3_600_000)
   const allSetups = windowed(LIMITS.setupsPerHour, 3_600_000)
+  const swaps = windowed(LIMITS.swapsPerAddressPerHour, 3_600_000)
+  const allIntoCash = windowed(LIMITS.swapsIntoCashPerHour, 3_600_000)
   const built = new Map<string, Built>()
   const listings = new Map<string, { expires: number; reply: Reply }>()
 
@@ -166,9 +170,13 @@ export function predictionsService({ world, jupiter, kora, sponsor, account, log
     const bucket = addressBucket(ip)
     if (entry.buying && !buys.fits(bucket)) return { status: 429, body: { error: 'too many buys from this address' } }
     if (entry.buying && !allBuys.fits('all')) return { status: 503, body: { error: 'too many buys right now, try again later' } }
+    if (kind === 'swap' && !swaps.fits(bucket)) return { status: 429, body: { error: 'too many swaps from this address' } }
+    if (entry.intoCash && !allIntoCash.fits('all')) return { status: 503, body: { error: 'too many swaps right now, try again later' } }
     return signed(
       entry.alias,
       () => {
+        if (kind === 'swap') swaps.add(bucket)
+        if (entry.intoCash) allIntoCash.add('all')
         if (entry.buying) {
           buys.add(bucket)
           allBuys.add('all')
@@ -177,6 +185,8 @@ export function predictionsService({ world, jupiter, kora, sponsor, account, log
         return send(transaction)
       },
       () => {
+        if (kind === 'swap') swaps.add(bucket, -1)
+        if (entry.intoCash) allIntoCash.add('all', -1)
         if (!entry.buying) return
         buys.add(bucket, -1)
         allBuys.add('all', -1)
@@ -273,7 +283,7 @@ export function predictionsService({ world, jupiter, kora, sponsor, account, log
       log('predictions-swap-refused', { error: refusal })
       return { status: 502, body: { error: `Jupiter built a swap we will not sponsor: ${refusal}` } }
     }
-    built.set(messageKey(transaction), { kind: 'swap', alias, buying: false, expires: Date.now() + BUILT_TTL_MS })
+    built.set(messageKey(transaction), { kind: 'swap', alias, buying: false, intoCash: inputMint === USDC_MINT, expires: Date.now() + BUILT_TTL_MS })
     return {
       status: 200,
       body: {
@@ -333,7 +343,7 @@ export function predictionsService({ world, jupiter, kora, sponsor, account, log
   }
 
   function prune() {
-    for (const limit of [requests, aliases, buys, setups, allBuys, allSetups]) limit.prune()
+    for (const limit of [requests, aliases, buys, setups, swaps, allBuys, allSetups, allIntoCash]) limit.prune()
     const now = Date.now()
     for (const [key, entry] of built) if (entry.expires <= now) built.delete(key)
   }

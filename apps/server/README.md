@@ -18,7 +18,7 @@ Kora sponsor, liquidation bot, crowd sizes per rail vault, geofence, and the Wor
 | `PORT` | `8787` | |
 | `ALERT_WEBHOOK_URL`, `HEALTH_URL`, `SPONSOR_ADDRESS`, `PREDICTIONS_SPONSOR_ADDRESS`, `LIQUIDATOR_ADDRESS`, `MONITOR_STATE_FILE` | – | [Monitor](#monitor) only. Without `ALERT_WEBHOOK_URL` alerts are only logged; without `MONITOR_STATE_FILE` open alerts are kept in memory only; any other unset one skips its check |
 
-Routes: `/health` (before the geofence), `/phoenix` (Phoenix account snapshot, 10-minute cache), `/candles?symbol=` (SOL or BTC, 24 h of 15-minute Phoenix candles, 30-second cache, so Phoenix never sees a visitor's IP), `/tvl` (each rail's USDC pool in dollars from [Shielded Sol](https://www.shieldedsol.com), 10-minute cache, so it never sees a visitor's IP), `/crowd?rail=`, `/sponsor` (GET `{ feePayer }`, `null` when no sponsor runs here; POST `{ transaction }` base64 → `{ signature }`), `/predictions/*` ([Predictions](#predictions)).
+Routes: `/health` (before the geofence; 503 with `down` when Kora or the liquidator has been silent for 3 minutes), `/phoenix` (Phoenix account snapshot, 10-minute cache), `/candles?symbol=` (SOL or BTC, 24 h of 15-minute Phoenix candles, 30-second cache, so Phoenix never sees a visitor's IP), `/tvl` (each rail's USDC pool in dollars from [Shielded Sol](https://www.shieldedsol.com), 10-minute cache, so it never sees a visitor's IP), `/crowd?rail=`, `/sponsor` (GET `{ feePayer }`, `null` when no sponsor runs here; POST `{ transaction }` base64 → `{ signature }`), `/predictions/*` ([Predictions](#predictions)).
 
 ## Monitor
 
@@ -98,6 +98,7 @@ World prediction markets for a separate private account (core `deriveAliases(...
 | Requests per IP (IPv6 per /64), every predictions route but `/predictions/sponsor` | 30 a minute |
 | Co-signs per alias | 10 a minute |
 | Buys | 20 an hour per IP (an IPv6 /64, like every limit here) and 100 an hour in total. A first buy in a market costs the sponsor about 0.0033 SOL of rent (the outcome account, which World returns to the sponsor when it empties, plus World's user settings, 0.0012 SOL, which the owner can close back to itself), so these bound what an attacker can take. Sells are never capped |
+| Swaps | 30 an hour per IP; into CASH also 200 an hour in total |
 | Set-ups | 3 an hour per IP and 20 an hour in total |
 | Slippage | Orders ask World for at most 5% (`slippageBps`, which covers both legs) and any order whose minimum received is more than 5% under its quote is refused |
 | Setups per IP | 3 an hour |

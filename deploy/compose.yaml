@@ -51,6 +51,7 @@ services:
     command: [./node_modules/.bin/tsx, src/main.ts, monitor]
     environment:
       - HEALTH_URL=https://${API_HOST:?}/health
+      - LIQUIDATOR_HEALTH_URL=http://liquidator:8789/health
       - SPONSOR_ADDRESS=${SPONSOR_ADDRESS:?}
       - PREDICTIONS_SPONSOR_ADDRESS
       - LIQUIDATOR_ADDRESS=${LIQUIDATOR_ADDRESS:?}
@@ -58,7 +59,7 @@ services:
       - MONITOR_STATE_FILE=/data/open-alerts.json
     secrets: [RPC_URL, ALERT_WEBHOOK_URL]
     volumes: [monitor-data:/data]
-    networks: [monitor]
+    networks: [monitor, liquidator]
 
   web:
     image: shhh-web

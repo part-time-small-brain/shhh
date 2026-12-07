@@ -22,6 +22,7 @@ function deps(): Deps {
     crowds: { 'privacy-cash': { deposits: () => [{ amount: 5n, at: 1 }] }, cloak: { deposits: () => [{ amount: 7n, at: 2 }] } },
     phoenix: async () => ({}) as PhoenixAccounts,
     tvl: async () => ({}),
+    health: [],
     candles: (symbol) => (symbol === 'SOL' ? Promise.resolve([]) : undefined),
     predictions: () => ({ feePayer: WORLD_FEE_PAYER, ...predictions }),
   }
@@ -37,6 +38,13 @@ async function serve(env: Env, using = deps()) {
 }
 
 describe('handler', () => {
+  it('names the part that stopped in /health, so the monitor alerts', async () => {
+    const part = (name: string, alive: boolean) => ({ name, beat() {}, alive: () => alive })
+    const get = await serve({}, { ...deps(), health: [part('kora pool', true), part('liquidator', false)] })
+    const reply = await get('/health', undefined)
+    expect([reply.status, await reply.json()]).toEqual([503, { ok: false, down: ['liquidator'] }])
+  })
+
   it('answers CORS preflights and /health before the geofence', async () => {
     const request = await serve(SPONSOR)
     const preflight = await request('/sponsor', 'US', { method: 'OPTIONS' })
