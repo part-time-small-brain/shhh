@@ -20,7 +20,7 @@ export type Deps = {
 }
 
 export const sponsoring = (env: Env) => Boolean(env.KORA_URL && env.KORA_API_KEY)
-export const predicting = (env: Env) => Boolean(env.KORA_WORLD_URL && env.KORA_API_KEY && env.WORLD_API_KEY)
+export const predicting = (env: Env) => Boolean(env.KORA_WORLD_URL && env.KORA_API_KEY && env.WORLD_API_KEY && env.RPC_URL)
 
 async function readBody(req: IncomingMessage): Promise<string> {
   let body = ''

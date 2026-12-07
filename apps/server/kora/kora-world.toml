@@ -40,7 +40,6 @@ allowed_spl_paid_tokens = ["EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"]
 disallowed_accounts = []
 
 [validation.fee_payer_policy.system]
-allow_transfer = true
 allow_create_account = true
 
 [validation.token_2022]

@@ -107,7 +107,6 @@ const order = (changes: Changes = {}) => ({
 describe('worldOrderRefusal', () => {
   it('accepts a World-built sponsored buy whose swap holds the quoted minimum, under World’s own compute limit', () => {
     expect(worldOrderRefusal(order(), buy, sponsor)).toBeUndefined()
-    expect(worldOrderRefusal(order({ transaction: worldTransaction([swap2(), closeEmpty(alias)]) }), buy, sponsor)).toBeUndefined()
     expect(worldOrderRefusal(order({ transaction: worldTransaction([swap2(), closeEmpty(sponsor)]) }), buy, sponsor)).toBeUndefined()
     expect(worldOrderRefusal(order({ transaction: worldTransaction([userSettings(CREATE_USER_SETTINGS), swap1()]) }), buy, sponsor)).toBeUndefined()
   })
@@ -133,14 +132,15 @@ describe('worldOrderRefusal', () => {
     ['a payout receiver set on the alias', { transaction: worldTransaction([userSettings(UPDATE_USER_SETTINGS_V2), swap2()]) }, 'order router'],
     ['a swap to another destination', { transaction: worldTransaction([router([168, 172, 24, 77, 197, 156, 135, 101], swap2().accounts!, [...swap2().data!.slice(-13, -1)])]) }, 'not sponsored'],
     ['a transfer to the sponsor', { transaction: worldTransaction([swap2(), router([155, 179, 130, 151, 196, 139, 253, 163], [signer(alias)])]) }, 'not sponsored'],
-    ['a swap the sponsor executes', { transaction: worldTransaction([swap2({ authority: sponsor }), closeEmpty(alias)]) }, 'own the swap'],
-    ['a swap Lander executes', { transaction: worldTransaction([swap2({ authority: WORLD_LANDER }), closeEmpty(alias)]) }, 'own the swap'],
+    ['a swap the sponsor executes', { transaction: worldTransaction([swap2({ authority: sponsor }), closeEmpty(sponsor)]) }, 'own the swap'],
+    ['a swap Lander executes', { transaction: worldTransaction([swap2({ authority: WORLD_LANDER }), closeEmpty(sponsor)]) }, 'own the swap'],
     ['a looser minimum than quoted', { transaction: worldTransaction([swap2({ slippageBps: 501 })]) }, 'less than the quoted minimum'],
     ['a smaller quote than shown', { transaction: worldTransaction([swap2({ quoted: 1_414_800n })]) }, 'less than the quoted minimum'],
     ['a fee inside the swap', { transaction: worldTransaction([swap2({ feeBps: 1 })]) }, 'platform fee'],
     ['two swaps', { transaction: worldTransaction([swap2(), swap2()]) }, 'exactly one swap'],
-    ['no swap', { transaction: worldTransaction([closeEmpty(alias)]) }, 'exactly one swap'],
-    ['rent closed to someone else', { transaction: worldTransaction([swap2(), closeEmpty(main)]) }, 'close to the private account or the sponsor'],
+    ['no swap', { transaction: worldTransaction([closeEmpty(sponsor)]) }, 'exactly one swap'],
+    ['rent closed to the alias', { transaction: worldTransaction([swap2(), closeEmpty(alias)]) }, 'back to the sponsor'],
+    ['rent closed to someone else', { transaction: worldTransaction([swap2(), closeEmpty(main)]) }, 'back to the sponsor'],
   ])('refuses %s', (_, changes, reason) => {
     expect(worldOrderRefusal(order(changes), buy, sponsor)).toContain(reason)
   })
@@ -167,7 +167,7 @@ describe('cashOutRefusal', () => {
     return changed
   }
 
-  it("accepts Jupiter's CASH to USDC build compiled under the app policy, paid by the sponsor", async () => {
+  it("accepts Jupiter's CASH to USDC route compiled under the app policy, paid by the sponsor, without Jupiter's USDC account set-up", async () => {
     expect(await cashOutRefusal(wire(), sponsor, alias, 50_000_000n)).toBeUndefined()
   })
 
@@ -186,13 +186,8 @@ describe('cashOutRefusal', () => {
       changed.swapInstruction.accounts[7]!.pubkey = '2foKAwvuvKfHjuVK6NjFG94cCTPCYWxbKRDjva9CtiJj'
       return changed
     }, 'pay its own USDC account'],
-    ['a tip', () => ({ ...jupiter, tipInstruction: { programId: SYSTEM, accounts: [{ pubkey: sponsor, isSigner: true, isWritable: true }], data: 'AgAAAA==' } }), "USDC account and one swap"],
-    ['a cleanup instruction', () => ({ ...jupiter, cleanupInstruction: jupiter.setupInstructions[0]! }), "USDC account and one swap"],
-    ['a USDC account for someone else', () => {
-      const changed = structuredClone(jupiter)
-      changed.setupInstructions[0]!.accounts[2]!.pubkey = main
-      return changed
-    }, "USDC account and one swap"],
+    ['a tip', () => ({ ...jupiter, tipInstruction: { programId: SYSTEM, accounts: [{ pubkey: sponsor, isSigner: true, isWritable: true }], data: 'AgAAAA==' } }), 'only one swap'],
+    ['a cleanup instruction', () => ({ ...jupiter, cleanupInstruction: { ...jupiter.swapInstruction } }), 'only one swap'],
   ])('refuses %s', async (_, changed, reason) => {
     expect(await cashOutRefusal(wire(changed()), sponsor, alias, 50_000_000n)).toContain(reason)
   })

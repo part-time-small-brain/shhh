@@ -109,9 +109,7 @@ export function worldOrderRefusal(order: WorldOrder, request: WorldRequest, spon
     if (program === PREDICT_PROGRAM && kind === CREATE_USER_SETTINGS_IDEMPOTENT) continue
     if (program !== DFLOW_PROGRAM) return "only World's order router is sponsored"
     if (kind === CLOSE_EMPTY_TOKEN_ACCOUNT) {
-      if (accounts[1] !== request.alias || (accounts[2] !== request.alias && accounts[2] !== sponsor)) {
-        return 'an emptied account must close to the private account or the sponsor'
-      }
+      if (accounts[1] !== request.alias || accounts[2] !== sponsor) return "an emptied account's rent must go back to the sponsor"
       continue
     }
     const tailLength = SWAP_PARAMS_TAIL[kind]
@@ -130,11 +128,8 @@ export async function cashOutRefusal(wire: Uint8Array, sponsor: Address, alias: 
   if (!read) return 'not a v1 transaction'
   const refusal = signerRefusal(read, sponsor, [alias]) ?? configRefusal(read, false)
   if (refusal) return refusal
-  const create = await createAta(createNoopSigner(sponsor), alias, USDC_MINT)
-  const [first, ...rest] = read.instructions
-  const swaps = first && sameInstruction(first, create) ? rest : read.instructions
-  const swap = swaps[0]
-  if (swaps.length !== 1 || !swap) return "only the private account's USDC account and one swap"
+  const [swap, ...rest] = read.instructions
+  if (!swap || rest.length) return 'only one swap'
   if (swap.program !== JUPITER_PROGRAM || discriminatorOf(swap.data) !== ROUTE_V2) return 'only a Jupiter route is sponsored'
   const expected = [alias, await ata(alias, CASH_MINT, TOKEN_2022_PROGRAM), await ata(alias, USDC_MINT), CASH_MINT, USDC_MINT]
   if (expected.some((account, i) => swap.accounts[i] !== account) || swap.accounts[7] !== JUPITER_PROGRAM) {
@@ -155,7 +150,6 @@ export type JupiterBuild = {
   inAmount: string
   outAmount: string
   otherAmountThreshold: string
-  setupInstructions: JupiterInstruction[]
   swapInstruction: JupiterInstruction
   cleanupInstruction: JupiterInstruction | null
   otherInstructions: JupiterInstruction[]
@@ -165,7 +159,7 @@ export type JupiterBuild = {
 
 export function cashOutTransaction(build: JupiterBuild, sponsor: Address) {
   const { swapInstruction, cleanupInstruction, tipInstruction } = build
-  const instructions = [...build.setupInstructions, swapInstruction, cleanupInstruction, ...build.otherInstructions, tipInstruction]
+  const instructions = [swapInstruction, cleanupInstruction, ...build.otherInstructions, tipInstruction]
     .filter((instruction) => instruction !== null)
     .map(({ programId, accounts, data }): Instruction => ({
       programAddress: address(programId),
@@ -185,13 +179,4 @@ export function cashOutTransaction(build: JupiterBuild, sponsor: Address) {
 export async function predictionsSetup(alias: TransactionSigner, sponsor: Address): Promise<Instruction[]> {
   const usdc = await ata(alias.address, USDC_MINT)
   return [await createAta(createNoopSigner(sponsor), alias.address, USDC_MINT), lockCloseAuthority(alias, usdc, usdc)]
-}
-
-function sameInstruction(read: Read, expected: Instruction): boolean {
-  const hex = getBase16Decoder()
-  return (
-    read.program === expected.programAddress &&
-    read.accounts.join() === (expected.accounts ?? []).map((meta) => meta.address).join() &&
-    hex.decode(read.data) === hex.decode(expected.data ?? new Uint8Array())
-  )
 }

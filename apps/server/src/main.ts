@@ -57,8 +57,13 @@ async function connectSponsor() {
 
 async function connectPredictions() {
   const { kora, feePayer } = await connectKora(process.env.KORA_WORLD_URL ?? '', 'predictions')
+  const rpc = createSolanaRpc(process.env.RPC_URL ?? '')
+  const account = async (address: Address) => {
+    const { value } = await rpc.getAccountInfo(address, { encoding: 'base64' }).send()
+    return value ? new Uint8Array(Buffer.from(value.data[0], 'base64')) : null
+  }
   const world = worldApi(process.env.WORLD_API_KEY ?? '')
-  const service = predictionsService({ world, jupiter: jupiterApi(process.env.JUPITER_API_KEY), kora, sponsor: feePayer, log })
+  const service = predictionsService({ world, jupiter: jupiterApi(process.env.JUPITER_API_KEY), kora, sponsor: feePayer, account, log })
   setInterval(service.prune, 60_000).unref()
   return { ...service, feePayer }
 }

@@ -1,16 +1,21 @@
 import { ata, CASH_MINT, lockCloseAuthority, poolTransaction, predictionsSetup, USDC_MINT } from '@nameless/sdk'
 import {
   AccountRole,
+  type Address,
   address,
   appendTransactionMessageInstructions,
   type Blockhash,
   compileTransaction,
+  createKeyPairSignerFromPrivateKeyBytes,
   createNoopSigner,
   createTransactionMessage,
+  getAddressEncoder,
   getBase64EncodedWireTransaction,
+  getTransactionDecoder,
   getU16Encoder,
   getU64Encoder,
   type Instruction,
+  partiallySignTransaction,
   pipe,
   setTransactionMessageConfig,
   setTransactionMessageFeePayerSigner,
@@ -22,8 +27,9 @@ import { predictionsService } from './predictions.ts'
 import { type Kora, Refused } from './sponsor.ts'
 import type { Jupiter, Upstream, World } from './world.ts'
 
+const aliasKey = await createKeyPairSignerFromPrivateKeyBytes(new Uint8Array(32).fill(7))
 const sponsor = address('CP3AjcHe7GKcnz3sfepqFDWByUiN8rWN6TC6GvUNT9Gp')
-const alias = address('GmaDrppBC7P5ARKV8g3djiwP89vz1jLK23V2GBjuAEGB')
+const alias = aliasKey.address
 const stranger = address('9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM')
 const YES = address('EXntTHNmsPq6PU24cMxgo4CzcAwxWA9VP4gpdpKbUDVk')
 const NO = address('1KmckW7aiYqSgpnKNzrkXTR6GyXdYF1DmUurw96ncMs')
@@ -64,11 +70,25 @@ const worldOrder = (params: Record<string, string>, transaction = worldTransacti
   transaction,
 })
 
-function setup({ category = 'crypto', initialized = true, order = worldOrder, kora }: {
+async function signed(transaction: string) {
+  const decoded = getTransactionDecoder().decode(Buffer.from(transaction, 'base64'))
+  return alias in decoded.signatures ? getBase64EncodedWireTransaction(await partiallySignTransaction([aliasKey.keyPair], decoded)) : transaction
+}
+
+function tokenAccount(closeAuthority?: Address) {
+  const data = new Uint8Array(165)
+  if (closeAuthority) data.set([1, 0, 0, 0, ...getAddressEncoder().encode(closeAuthority)], 129)
+  return data
+}
+
+const aliasUsdc = await ata(alias, USDC_MINT)
+
+function setup({ category = 'crypto', initialized = true, order = worldOrder, kora, usdc = tokenAccount(aliasUsdc) }: {
   category?: string
   initialized?: boolean
   order?: (params: Record<string, string>) => Record<string, unknown> | Upstream
   kora?: Kora
+  usdc?: Uint8Array | null
 } = {}) {
   const orders: Record<string, string>[] = []
   const landed: string[] = []
@@ -94,7 +114,9 @@ function setup({ category = 'crypto', initialized = true, order = worldOrder, ko
     koraCalls.push({ method, transaction: params.transaction })
     return method === 'signTransaction' ? { signed_transaction: params.transaction } : { signature: 'sent' }
   }
-  const service = predictionsService({ world, jupiter, kora: kora ?? fake, sponsor, log: (event) => logs.push(event) })
+  const accounts: Address[] = []
+  const account = async (address: Address) => (accounts.push(address), address === aliasUsdc ? usdc : null)
+  const service = predictionsService({ world, jupiter, kora: kora ?? fake, sponsor, account, log: (event) => logs.push(event) })
   return { service, orders, landed, koraCalls, builds, logs }
 }
 
@@ -119,7 +141,7 @@ describe('predictions orders', () => {
       outcomeAccountRentRecipient: sponsor,
       prioritizationFeeLamports: '50000',
     }])
-    const transaction = String(quoted.body.transaction)
+    const transaction = await signed(String(quoted.body.transaction))
     expect(await service.trade(transaction, IP)).toEqual({ status: 200, body: { signature: 'landed' } })
     expect(koraCalls).toEqual([{ method: 'signTransaction', transaction }])
     expect(landed).toEqual([transaction])
@@ -128,13 +150,42 @@ describe('predictions orders', () => {
     expect(koraCalls).toHaveLength(1)
   })
 
+  it("does not spend a quote or the alias's limit on a transaction the alias didn't sign", async () => {
+    const { service, koraCalls } = setup()
+    const transaction = String((await service.order(buyQuery(), IP)).body.transaction)
+    for (let i = 0; i < 11; i++) expect((await service.trade(transaction, IP)).body.error).toContain('has not signed')
+    expect(koraCalls).toEqual([])
+    expect((await service.trade(await signed(transaction), IP)).status).toBe(200)
+  })
+
+  it('co-signs a quote once when the same signed transaction arrives twice at once', async () => {
+    const { service, koraCalls } = setup()
+    const transaction = await signed(String((await service.order(buyQuery(), IP)).body.transaction))
+    const replies = await Promise.all([service.trade(transaction, IP), service.trade(transaction, IP)])
+    expect(replies.map((reply) => reply.status).sort()).toEqual([200, 400])
+    expect(koraCalls).toHaveLength(1)
+  })
+
+  it.each<[string, Uint8Array | null]>([
+    ['missing', null],
+    ['closable by the alias', tokenAccount()],
+    ['closable by someone else', tokenAccount(stranger)],
+  ])("refuses to quote while the alias's USDC account is %s, so sponsored rent can't be taken back", async (_, usdc) => {
+    const { service, orders, builds } = setup({ usdc })
+    expect((await service.order(buyQuery(), IP)).body.error).toContain('/predictions/setup')
+    expect((await service.order(buyQuery({ inputMint: YES, outputMint: USDC_MINT }), IP)).body.error).toContain('/predictions/setup')
+    expect((await service.cashOutQuote(new URLSearchParams({ alias, amount: '50000000' }), IP)).body.error).toContain('/predictions/setup')
+    expect(orders).toEqual([])
+    expect(builds).toEqual([])
+  })
+
   it('refuses to co-sign a World-shaped transaction it never quoted, or one quoted over 90 s ago', async () => {
     vi.useFakeTimers()
     const { service, koraCalls } = setup()
-    expect((await service.trade(worldTransaction({ blockhash: 'GHtXQBsoZHVnNFa9YevAzFr17DJjgHXk3ycTKD5xD3Zi' }), IP)).body.error).toContain('not quoted here')
+    expect((await service.trade(await signed(worldTransaction({ blockhash: 'GHtXQBsoZHVnNFa9YevAzFr17DJjgHXk3ycTKD5xD3Zi' })), IP)).body.error).toContain('not made here')
     const quoted = await service.order(buyQuery(), IP)
     vi.advanceTimersByTime(90_001)
-    expect((await service.trade(String(quoted.body.transaction), IP)).body.error).toContain('expired')
+    expect((await service.trade(await signed(String(quoted.body.transaction)), IP)).body.error).toContain('expired')
     expect(koraCalls).toEqual([])
   })
 
@@ -142,7 +193,7 @@ describe('predictions orders', () => {
     const changing: Kora = async () => ({ signed_transaction: worldTransaction({ blockhash: 'GHtXQBsoZHVnNFa9YevAzFr17DJjgHXk3ycTKD5xD3Zi' }) })
     const { service, landed, logs } = setup({ kora: changing })
     const quoted = await service.order(buyQuery(), IP)
-    expect((await service.trade(String(quoted.body.transaction), IP)).status).toBe(502)
+    expect((await service.trade(await signed(String(quoted.body.transaction)), IP)).status).toBe(502)
     expect(landed).toEqual([])
     expect(logs).toEqual(['predictions-error'])
   })
@@ -154,14 +205,14 @@ describe('predictions orders', () => {
     const { service } = setup({ kora: refusing })
     for (let i = 0; i < 11; i++) {
       const quoted = await service.order(buyQuery(), IP)
-      expect((await service.trade(String(quoted.body.transaction), `198.51.100.${i}`)).body.error).toContain('program not allowed')
+      expect((await service.trade(await signed(String(quoted.body.transaction)), `198.51.100.${i}`)).body.error).toContain('program not allowed')
     }
   })
 
   it('caps sponsored buys at 20 an hour per address, and never caps sells', async () => {
     vi.useFakeTimers()
     const { service } = setup()
-    const tradeFrom = async (query: URLSearchParams) => service.trade(String((await service.order(query, '198.51.100.7')).body.transaction), IP)
+    const tradeFrom = async (query: URLSearchParams) => service.trade(await signed(String((await service.order(query, '198.51.100.7')).body.transaction)), IP)
     for (let i = 0; i < 20; i++) {
       if (i === 10) vi.advanceTimersByTime(61_000)
       expect((await tradeFrom(buyQuery())).status).toBe(200)
@@ -200,7 +251,7 @@ describe('predictions orders', () => {
     expect(reply.status).toBe(502)
     expect(String(reply.body.error)).toContain('platform fee')
     expect(logs).toEqual(['predictions-order-refused'])
-    expect((await service.trade(worldTransaction({ feeBps: 25 }), IP)).status).toBe(400)
+    expect((await service.trade(await signed(worldTransaction({ feeBps: 25 })), IP)).status).toBe(400)
     expect(koraCalls).toEqual([])
   })
 
@@ -236,11 +287,11 @@ describe('predictions cash-out', () => {
     const quoted = await quote(service)
     expect(quoted.body).toMatchObject({ inAmount: '50000000', outAmount: '49988647', minOutAmount: '49738704', lastValidBlockHeight: 456_521_992 })
     expect(builds).toEqual([{ inputMint: CASH_MINT, outputMint: USDC_MINT, amount: '50000000', taker: alias, payer: sponsor, slippageBps: '50' }])
-    const transaction = String(quoted.body.transaction)
+    const transaction = await signed(String(quoted.body.transaction))
     expect(await service.cashOut(transaction, IP)).toEqual({ status: 200, body: { signature: 'sent' } })
     expect(koraCalls).toEqual([{ method: 'signAndSendTransaction', transaction }])
     expect((await service.cashOut(transaction, IP)).status).toBe(400)
-    expect((await service.trade(String((await quote(service)).body.transaction), IP)).body.error).toContain('not quoted here')
+    expect((await service.trade(await signed(String((await quote(service)).body.transaction)), IP)).body.error).toContain('not made here')
   })
 
   it('refuses a Jupiter route that does not match the asked amount, and never records it', async () => {
@@ -254,21 +305,21 @@ describe('predictions cash-out', () => {
 
 describe('predictions setup', () => {
   const setupTransaction = async (instructions?: Instruction[]) =>
-    getBase64EncodedWireTransaction(compileTransaction(poolTransaction(
+    signed(getBase64EncodedWireTransaction(compileTransaction(poolTransaction(
       createNoopSigner(sponsor),
       LIFETIME,
       instructions ?? (await predictionsSetup(createNoopSigner(alias), sponsor)),
-    )))
+    ))))
 
-  it("sponsors the alias's own USDC account locked to the sponsor, three times an hour per address", async () => {
-    const { service, koraCalls } = setup()
+  it("sponsors the alias's own USDC account locked against closing, three times an hour per address", async () => {
+    const { service, koraCalls } = setup({ usdc: null })
     for (let i = 0; i < 3; i++) expect((await service.setup(await setupTransaction(), IP)).status).toBe(200)
     expect(koraCalls.map((call) => call.method)).toEqual(['signAndSendTransaction', 'signAndSendTransaction', 'signAndSendTransaction'])
     expect((await service.setup(await setupTransaction(), IP)).status).toBe(429)
   })
 
-  it('refuses a USDC account the alias could close for the rent, or one for someone else', async () => {
-    const { service, koraCalls } = setup()
+  it('refuses a USDC account the alias could close for the rent, one for someone else, an unsigned one, or one already locked', async () => {
+    const { service, koraCalls } = setup({ usdc: tokenAccount() })
     const [create] = await predictionsSetup(createNoopSigner(alias), sponsor)
     const closable = [create!, lockCloseAuthority(createNoopSigner(alias), await ata(alias, USDC_MINT), alias)]
     const forStranger = await predictionsSetup(createNoopSigner(stranger), sponsor)
@@ -276,6 +327,9 @@ describe('predictions setup', () => {
       expect((await service.setup(await setupTransaction(instructions), IP)).status).toBe(400)
     }
     expect((await service.setup('not a transaction', IP)).status).toBe(400)
+    const unsigned = getBase64EncodedWireTransaction(compileTransaction(poolTransaction(createNoopSigner(sponsor), LIFETIME, await predictionsSetup(createNoopSigner(alias), sponsor))))
+    expect((await service.setup(unsigned, IP)).body.error).toContain('has not signed')
+    expect((await setup().service.setup(await setupTransaction(), IP)).body.error).toContain('already set up')
     expect(koraCalls).toEqual([])
   })
 
@@ -283,7 +337,7 @@ describe('predictions setup', () => {
     const refusing: Kora = async () => {
       throw new Refused('kora refused: insufficient funds')
     }
-    const { service } = setup({ kora: refusing })
+    const { service } = setup({ kora: refusing, usdc: null })
     for (let i = 0; i < 4; i++) expect((await service.setup(await setupTransaction(), IP)).status).toBe(400)
   })
 })

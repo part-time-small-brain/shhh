@@ -21,11 +21,15 @@ describe('blockedRegion for World', () => {
     expect(blockedRegion(country, WORLD_BLOCKED)).toBe(true)
   })
 
+  it.each(['PR', 'GU', 'VI', 'AS', 'MP', 'IN'])('blocks %s, which Cloudflare reports apart from the US, or where World refuses access itself', (country) => {
+    expect(blockedRegion(country, WORLD_BLOCKED)).toBe(true)
+  })
+
   it.each(['CA', 'XX', 'T1', undefined])('keeps blocking what every route blocks: %j', (country) => {
     expect(blockedRegion(country, WORLD_BLOCKED)).toBe(true)
   })
 
-  it.each(['IN', 'BR', 'UA', 'ES'])('allows %s', (country) => {
+  it.each(['BR', 'UA', 'ES', 'KE'])('allows %s', (country) => {
     expect(blockedRegion(country, WORLD_BLOCKED)).toBe(false)
   })
 })

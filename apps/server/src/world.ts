@@ -5,7 +5,7 @@ const JUPITER_API = 'https://api.jup.ag/swap/v2'
 const TIMEOUT_MS = 15_000
 
 export type Upstream = { status: number; body: Record<string, unknown> }
-export type Get = (path: string, params?: Record<string, string>) => Promise<Upstream>
+type Get = (path: string, params?: Record<string, string>) => Promise<Upstream>
 
 function getter(base: string, apiKey: string | undefined, http: typeof fetch): Get {
   return async (path, params = {}) => {
