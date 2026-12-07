@@ -11,10 +11,10 @@
 |---|---|---|
 | `web` | Caddy: the `api` service on `API_HOST` | the tunnel only |
 | `api` | `apps/server` with the sponsor, `/phoenix`, `/crowd` and `/predictions/*` | `web` |
-| `liquidator` | `apps/server` with only the liquidator, so its key stays out of the internet-facing process | outbound only, own network |
+| `liquidator` | `apps/server` with only the liquidator, so its key stays out of the internet-facing process | outbound only but for the monitor, own network |
 | `kora` | Kora 3.0.0 with `apps/server/kora/kora.toml`: the pool sponsor | `api` only (internal network, plus egress for the RPC) |
 | `kora-world` | The same image with `kora-world.toml` and its own key (`KORA_WORLD_SPONSOR_PRIVATE_KEY`): the predictions sponsor | `api` only, like `kora` |
-| `monitor` | `apps/server` with only the [monitor](#alerts-and-logs): public addresses, `RPC_URL` and `ALERT_WEBHOOK_URL`, no keys. Keeps its open alerts on the `monitor-data` volume | outbound only, own network |
+| `monitor` | `apps/server` with only the [monitor](#alerts-and-logs): public addresses, `RPC_URL` and `ALERT_WEBHOOK_URL`, no keys. Keeps its open alerts on the `monitor-data` volume | outbound only, own network and the liquidator's |
 | `logs` | Dozzle: logs of the containers labelled `shhh.logs=on` (all of the above and `tunnel`) | the tunnel only, behind Cloudflare Access |
 | `docker` | wollomatic socket-proxy. Allows only `GET` on `_ping`, `version`, `info`, `events`, the container list and each container's `json`, `logs` and `stats` (plus `HEAD /_ping`); refuses every other path and method (exec, attach, archive, export, any write), so container files and secrets can't be read through it | `logs` only (internal network, `SP_ALLOWFROM=logs`) |
 | `tunnel` | cloudflared | outbound only |

@@ -287,7 +287,7 @@ describe('monitor', () => {
     vi.stubGlobal('fetch', vi.fn(hang))
     await play()
     expect(timeout).toHaveBeenCalledWith(5_000)
-    expect(logs).toContainEqual(['alert', { key: 'health API', title: 'API down', text: `${HEALTH}: TimeoutError: timed out` }])
+    expect(logs).toContainEqual(['alert', { key: 'health', title: 'API down', text: `${HEALTH}: TimeoutError: timed out` }])
   })
 
   it('gives up on a hanging webhook after 5 s and posts the alert again on the next check', async () => {

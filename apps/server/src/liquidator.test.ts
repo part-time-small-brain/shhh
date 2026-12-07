@@ -123,23 +123,27 @@ describe('liquidator tick', () => {
     expect(logs).toEqual([['liquidate-skipped', expect.objectContaining({ error: 'StaleMark' })]])
   })
 
-  it('still checks every other user when the RPC fails on one', async () => {
+  it('still checks every other user when the RPC fails on one, then reports the pass as failed', async () => {
     const alice = address('9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM')
     const bob = address('4Nd1mBQtrMJVYVfKf2PJy9NZUZdTAsp7D4xWLs4gDB4T')
     const aliceAccount = await userAccount(alice)
     const bobAccount = await userAccount(bob)
-    const { sent, logs } = await run(
-      new Map([
-        [aliceAccount, user(alice, [position(0, 10n)])],
-        [bobAccount, user(bob, [position(0, -3n)])],
-      ]),
+    const { chain, sent } = fakeChain(
       (instruction) => {
         if (instruction.accounts?.[2]?.address === aliceAccount) throw new Error('HTTP 429')
         return { err: null }
       },
+      () => false,
     )
+    const logs: string[] = []
+    const users = new Map([
+      [aliceAccount, user(alice, [position(0, 10n)])],
+      [bobAccount, user(bob, [position(0, -3n)])],
+    ])
+    const pass = tick(chain, { signer: liquidator, keys: await poolKeys(), phoenix, users, log: (event) => logs.push(event) })
+    await expect(pass).rejects.toThrow('1 positions could not be checked')
     expect(sent.map(([instruction]) => instruction?.accounts?.[2]?.address)).toEqual([bobAccount])
-    expect(logs.map(([event]) => event)).toEqual(['liquidate-unchecked', 'liquidate'])
+    expect(logs).toEqual(['liquidate-unchecked', 'liquidate'])
   })
 
   it('keeps liquidating other users when one send fails, and logs the failure', async () => {

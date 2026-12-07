@@ -86,6 +86,7 @@ export async function tick(chain: Chain, context: Context): Promise<void> {
     await trySend(chain, context, 'reconcile', {}, sync)
   }
 
+  let unchecked = 0
   for (const [account, user] of context.users) {
     if (user.owner === context.signer.address) continue
     for (const position of user.positions) {
@@ -96,7 +97,10 @@ export async function tick(chain: Chain, context: Context): Promise<void> {
       ]
       const data = { user: account, market: market.symbol }
       const simulated = await trySimulate(chain, context, 'liquidate', data, instructions)
-      if (!simulated) continue
+      if (!simulated) {
+        unchecked++
+        continue
+      }
       const { err } = simulated
       if (err === null) {
         await trySend(chain, context, 'liquidate', data, instructions)
@@ -105,6 +109,9 @@ export async function tick(chain: Chain, context: Context): Promise<void> {
       }
     }
   }
+
+  // ends the pass as failed, so the heartbeat stops
+  if (unchecked > 0) throw new Error(`${unchecked} positions could not be checked`)
 
   if (pool.rentReceiver === NO_RECEIVER) return
   const slot = await chain.slot()

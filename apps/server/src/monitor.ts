@@ -94,7 +94,7 @@ export function monitor(reads: Reads, config: MonitorConfig, log: Log) {
       if (((await res.json()) as { ok?: unknown } | null)?.ok !== true) throw new Error('no ok: true in the body')
       return []
     } catch (error) {
-      return [{ key: `health ${name}`, title: `${name} down`, text: `${url}: ${errorText(error)}` }]
+      return [{ key: name === 'API' ? 'health' : `health ${name}`, title: `${name} down`, text: `${url}: ${errorText(error)}` }]
     }
   }
 
