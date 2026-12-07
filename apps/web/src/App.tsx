@@ -30,6 +30,7 @@ export function App() {
   const [busy, setBusy] = useState(false)
   const [screen, setScreen] = useState<Screen>('Fund')
   const [dark, switchTheme] = useDark()
+  const [fundingOpen, setFundingOpen] = useState(false)
 
   useEffect(() => watchWallets(setWallets), [])
 
@@ -54,6 +55,7 @@ export function App() {
             {SCREENS.map((name) => (
               <button key={name} aria-current={name === screen ? 'page' : undefined} onClick={() => setScreen(name)}>
                 {name}
+                {name === 'Fund' && fundingOpen && ' (in progress)'}
               </button>
             ))}
           </nav>
@@ -144,7 +146,7 @@ export function App() {
         </section>
       )}
 
-      {main && alias && <Screens screen={screen} main={main} funder={funder} alias={alias} />}
+      {main && alias && <Screens screen={screen} main={main} funder={funder} alias={alias} onFundingOpen={setFundingOpen} />}
       {error && (
         <section className="start">
           <p className="error">{error}</p>
@@ -154,13 +156,15 @@ export function App() {
   )
 }
 
-function Screens({ screen, main, funder, alias }: { screen: Screen; main: MainWallet; funder: Address | undefined; alias: AliasSigner }) {
+type ScreensProps = { screen: Screen; main: MainWallet; funder: Address | undefined; alias: AliasSigner; onFundingOpen: (open: boolean) => void }
+
+function Screens({ screen, main, funder, alias, onFundingOpen }: ScreensProps) {
   const pool = usePool(alias.address)
   return (
     <>
       <div hidden={screen !== 'Fund'}>
         <Suspense fallback={<p className="hint">Loading…</p>}>
-          <Fund main={main} aliasSigner={alias} />
+          <Fund main={main} aliasSigner={alias} visible={screen === 'Fund'} onOpenPlan={onFundingOpen} />
         </Suspense>
       </div>
       <div hidden={screen !== 'Trade'}>

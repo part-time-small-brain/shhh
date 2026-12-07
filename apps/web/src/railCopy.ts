@@ -43,7 +43,7 @@ export const FUND_CHECKLISTS: Record<RailId, string[]> = {
     PROOF.magicblock,
     FUND_RPC,
     "Private from the public, not from MagicBlock: this browser asks MagicBlock's API (payments.magicblock.app) to build the transfer, naming your wallet, your private account and the amount, from your IP. MagicBlock says it screens with Range (an analytics firm) and blocks regions by IP",
-    'Amounts are public: the parts that reach your private account add up to exactly your deposit minus 0.1%, so anyone can match the two by amount. That is why every MagicBlock plan scores red, whatever the level',
+    'Amounts are public: the parts that reach your private account add up to exactly your deposit minus 0.1%, so anyone can match the two by amount. That is why every MagicBlock plan is marked weak (red), whatever the speed',
     CROWD.magicblock,
     "Your wallet pays MagicBlock's setup charge of 0.00453928 SOL per transfer (its API reports 0.00203928)",
     FUND_SPONSOR,
@@ -73,7 +73,7 @@ export const EXIT_CHECKLISTS: Record<RailId, string[]> = {
     PROOF.magicblock,
     "Exit arrivals are checked on a third RPC host, apart from your wallet's and private account's: yes",
     "Private from the public, not from MagicBlock: this browser asks MagicBlock's API (payments.magicblock.app) to build the transfer, naming your private account, the fresh wallet and the amount, from your IP, so MagicBlock and its enclave operator know private account → fresh wallet. MagicBlock says it screens with Range (an analytics firm) and blocks regions by IP",
-    'Amounts are public: the parts that reach the fresh wallet add up to exactly your exit deposit minus 0.1%, so anyone can match the two by amount. That is why every MagicBlock exit scores red, whatever the level',
+    'Amounts are public: the parts that reach the fresh wallet add up to exactly your exit deposit minus 0.1%, so anyone can match the two by amount. That is why every MagicBlock exit is marked weak (red), whatever the speed',
     CROWD.magicblock,
     "Your private account pays MagicBlock's setup charge of 0.00453928 SOL plus the fee again on every MagicBlock exit, and needs at least 0.0055 SOL to start one. The SOL step's 0.01 SOL covers one MagicBlock exit, so expect a SOL step from your wallet through Privacy Cash before each, which can itself link the two",
     EXIT_SPONSOR,
@@ -93,20 +93,20 @@ export const FUND_COPY: Record<RailId, string> = {
 
 export const FUND_SEES: Record<RailId, { everyone: string; rail: string }> = {
   'privacy-cash': {
-    everyone: 'Your deposit into Privacy Cash and the payments out. No transaction names both your accounts.',
+    everyone: 'Your deposit into Privacy Cash, which analytics firms label, and the payments out. No transaction names both your accounts.',
     rail: 'Both sides, and your IP address.',
   },
   cloak: {
-    everyone: "Your deposit into Cloak and the payment out. We know of no public link, but one field in each payment is undecoded and may name your wallet.",
+    everyone: "Your deposit into Cloak, which analytics firms label, and the payment out. We know of no public link, but one field in each payment is undecoded and may name your wallet.",
     rail: 'Which wallet funds which private account, and your IP address. Its screening provider (likely Range) gets both addresses.',
   },
   nimbus: {
-    everyone: 'Your one-time Nimbus registration, your deposit and the payments out. No transaction names both your accounts.',
-    rail: 'Which wallet funds which private account, and your IP address. Its screeners check both.',
+    everyone: 'A one-time registration tying your wallet to a Nimbus wallet, your deposit, which analytics firms label, and the payments out. No transaction names both your accounts.',
+    rail: 'Which wallet funds which private account, and your IP address. Its screeners check both. All your Nimbus plans share one balance, and your wallet must sign version 1 transactions.',
   },
   magicblock: {
-    everyone: 'Your deposit and the payments out. No transaction names both your accounts, but the amounts match.',
-    rail: 'Your wallet, your private account, the amount and your IP address.',
+    everyone: 'Your deposit, which analytics firms label, and the payments out. No transaction names both your accounts, but the amounts match.',
+    rail: "Your wallet, your private account, the amount and your IP address. We can't check where it sends the money: you trust its service and hardware.",
   },
 }
 

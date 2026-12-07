@@ -21,6 +21,7 @@ const sdk = vi.hoisted(() => ({
   rent: 0,
   notes: [] as bigint[],
   configDown: false,
+  config: { withdraw_fee_rate: 0, rent_fees: { usdc: 0 }, withdraw_rent_fee: 0.006 } as Record<string, unknown> & { rent_fees: { usdc: number } },
   pending: false,
   keys: [] as Uint8Array[],
   relayed: [] as number[],
@@ -56,8 +57,7 @@ vi.mock('privacycash/utils', () => ({
     }
   },
   getConfig: async (key: string) => {
-    if (sdk.configDown) throw new Error('fetch failed')
-    return { withdraw_fee_rate: sdk.rate, rent_fees: { usdc: sdk.rent }, withdraw_rent_fee: 0.006, minimum_withdrawal: { usdc: 2, sol: 0.01 } }[key]
+    return sdk.config[key]
   },
   getUtxosSPL: (query: NoteQuery) => sdk.unspentNotes(query),
   getUtxos: (query: NoteQuery) => sdk.unspentNotes(query),
@@ -68,7 +68,7 @@ vi.mock('privacycash/utils', () => ({
   withdraw: sdk.withdraw,
 }))
 
-const sdkFee = (gross: bigint) => BigInt(Math.floor(Number(gross) * sdk.rate + 1e6 * sdk.rent))
+const sdkFee = (gross: bigint) => BigInt(Math.floor(Number(gross) * sdk.rate + 1e6 * sdk.config.rent_fees.usdc))
 const sdkSolFee = (gross: bigint) => BigInt(Math.floor(Number(gross) * sdk.rate + 1e9 * 0.006))
 const key = () => Keypair.generate().publicKey
 const USDC = 1_000_000n
@@ -141,6 +141,11 @@ describe('privacy cash adapter', () => {
     sdk.notes = [1_000_000n * USDC]
     sdk.spent = new Set()
     sdk.configDown = false
+    sdk.config = { withdraw_fee_rate: sdk.rate, rent_fees: { usdc: sdk.rent }, withdraw_rent_fee: 0.006 }
+    vi.stubGlobal('fetch', async (url: string) => {
+      if (sdk.configDown || url !== 'https://api3.privacycash.org/config') throw new Error('fetch failed')
+      return Response.json({ withdraw_fee_rate: sdk.rate, rent_fees: { usdc: sdk.rent }, withdraw_rent_fee: 0.006, minimum_withdrawal: { usdc: 2, sol: 0.01 } })
+    })
     sdk.pending = false
     sdk.keys = []
     sdk.relayed = []
@@ -224,14 +229,18 @@ describe('privacy cash adapter', () => {
     expect(ownerRpc.getMultipleAccountsInfo).not.toHaveBeenCalled()
   })
 
-  it('still lands the exact amount when the fixed fee rises between planning and sending', async () => {
+  it('still lands the exact amount when the fixed fee moves mid-plan, though the SDK read it once at page load', async () => {
     sdk.rent = 0.397
     const session = await open()
     const chunks = planFunding(1_000n * USDC, 'max', await session.terms())
-    sdk.rent = 0.409
-    for (const { amount } of chunks) await expect(session.withdrawTo(aliasAddress, amount)).resolves.toBe('sig')
+    for (const { amount } of chunks) {
+      sdk.rent += 0.004
+      await expect(session.withdrawTo(aliasAddress, amount)).resolves.toBe('sig')
+      expect(sdk.config.rent_fees.usdc).toBe(sdk.rent)
+    }
     const sent = sdk.withdrawSPL.mock.calls.map(([call]) => BigInt(call.base_units))
-    expect(sent.map((gross) => gross - sdkFee(gross))).toEqual(chunks.map((c) => c.amount))
+    const fees = chunks.map((_, i) => 0.397 + 0.004 * (i + 1))
+    expect(sent.map((gross, i) => gross - BigInt(Math.floor(Number(gross) * 0.0035 + 1e6 * fees[i]!)))).toEqual(chunks.map((c) => c.amount))
   })
 
   it('lands an exact SOL gas withdrawal under the SOL fee schedule, never through the USDC call', async () => {
@@ -267,12 +276,20 @@ describe('privacy cash adapter', () => {
     expect(sdk.withdrawSPL).not.toHaveBeenCalled()
   })
 
-  it('quotes the fees a session later charges without asking the owner to sign', async () => {
+  it('stops before sending when a fee it cannot update in the SDK changed', async () => {
+    const session = await open()
+    sdk.rate = 0.004
+    await expect(session.withdrawTo(aliasAddress, 20n * USDC)).rejects.toMatchObject({ outcome: 'failed', message: expect.stringContaining('reload') })
+    expect(sdk.withdrawSPL).not.toHaveBeenCalled()
+  })
+
+  it('quotes without asking the owner to sign or moving the fee a withdrawal in flight uses', async () => {
+    sdk.config.rent_fees.usdc = 0.4
+    sdk.rent = 0.5
     const quoted = await privacyCash.terms(recipientRpc as unknown as Connection, 'USDC')
     expect(messages).toHaveLength(0)
-    const charged = await (await open()).terms()
-    expect(quoted.minWithdrawal).toBe(charged.minWithdrawal)
-    expect(quoted.fee(123_456_789n)).toBe(charged.fee(123_456_789n))
+    expect(sdk.config.rent_fees.usdc).toBe(0.4)
+    expect(quoted.fee(0n)).toBe(500_000n)
   })
 
   it('maps a rail config outage before sending to failed', async () => {

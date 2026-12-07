@@ -20,6 +20,7 @@ import {
 } from '@shhh/sdk'
 import type { TransactionPartialSigner } from '@solana/kit'
 import { useState } from 'react'
+import { AmountInput, amountProblem } from './AmountInput.tsx'
 import { Chart, type PriceLine } from './Chart.tsx'
 import { sponsorSigner } from './chain.ts'
 import { SLIPPAGE_BPS } from './config.ts'
@@ -109,17 +110,15 @@ export function Trade({ pool: { live, health, waitsForMark, updatedAt, pollError
               <option value="sell">short</option>
             </select>{' '}
             <label htmlFor="spend">with</label>{' '}
-            <span className="amount">
-              $<input id="spend" inputMode="decimal" autoComplete="off" value={spend} style={{ width: `${Math.max(1, spend.length) * 0.53 + 0.08}em` }} onChange={(event) => setSpend(event.target.value.replace(/[^\d.]/g, '').slice(0, 9))} />
-            </span>{' '}
+            <AmountInput id="spend" value={spend} onChange={setSpend} />{' '}
             of {market?.symbol}.
           </h1>
           <div className="foot">
             {data && market && (
               <p>
-                {baseLots > 0n
+                {amountProblem(spend) ?? (baseLots > 0n
                   ? `Holds ${usd(requirement(notional, market.imBps))} of your collateral as margin, plus fees. Fills at most ${Number(SLIPPAGE_BPS) / 100}% from the price shown, possibly partly.`
-                  : `The smallest ${market.symbol} order is ${usd(markOf(data))}.`}
+                  : `The smallest ${market.symbol} order is ${usd(markOf(data))}.`)}
               </p>
             )}
             {!user && <p>Move USDC into the pool below first.</p>}

@@ -1,9 +1,10 @@
-import { type AliasSigner, type Chunk, grossFor, level, planFunding, type PrivacyLevel } from '@shhh/core'
+import { type AliasSigner, type Chunk, grossFor, level, planFunding, planSweep, type PrivacyLevel } from '@shhh/core'
 import { openJournal, planMagicBlock, type RailId } from '@shhh/rails'
 import { ata, createAta, lockCloseAuthority, openUser, poolKeys, USDC_MINT } from '@shhh/sdk'
 import type { Address } from '@solana/kit'
 import { Connection, PublicKey } from '@solana/web3.js'
 import { useEffect, useMemo, useState } from 'react'
+import { AmountInput, amountProblem } from './AmountInput.tsx'
 import { sendSponsored, sponsorSigner } from './chain.ts'
 import { ALIAS_RPC_URL, NIMBUS_GATEWAY_TOKEN, OWNER_RPC_URL } from './config.ts'
 import { Crowd } from './Crowd.tsx'
@@ -14,15 +15,22 @@ import { type Plan, type Quote, quotedPlan, readQuote } from './quote.ts'
 import { FUND_APPROVALS, FUND_CHECKLISTS, FUND_COPY, FUND_SEES, LEVELS, railFacts, SCORE_WORDS, spacing } from './railCopy.ts'
 import { mainRailOwner } from './railOwners.ts'
 import { openRail, RAILS } from './rails.ts'
+import { StepTitle } from './StepTitle.tsx'
 import { usePlans } from './usePlans.ts'
 import type { MainWallet } from './wallet.ts'
 
 const QUOTE_RETRY_MS = 20_000
+const QUOTE_AGE_MS = 10 * 60_000
 const owner = new Connection(OWNER_RPC_URL, 'confirmed')
 const recipient = new Connection(ALIAS_RPC_URL, 'confirmed')
 const journal = openJournal('shhh-funding')
 
-const hasUsdcAccount = async (alias: Address) => Boolean(await recipient.getAccountInfo(new PublicKey(await ata(alias, USDC_MINT))))
+const knownUsdcAccounts = new Set<Address>()
+
+async function hasUsdcAccount(alias: Address): Promise<boolean> {
+  if (!knownUsdcAccounts.has(alias) && (await recipient.getAccountInfo(new PublicKey(await ata(alias, USDC_MINT))))) knownUsdcAccounts.add(alias)
+  return knownUsdcAccounts.has(alias)
+}
 
 const openSession = async (main: MainWallet, alias: Address, plan: string, rail: RailId) => {
   const refused = await fundingRefusal(rail, () => hasUsdcAccount(alias))
@@ -53,6 +61,18 @@ function tryPlan(quote: Quote, deposit: bigint, speed: PrivacyLevel): Plan | str
   }
 }
 
+function arrivalText(plan: Plan): string {
+  const { arrives } = totals(plan)
+  if (!PAYS_OUT_ITSELF[plan.rail]) return `${usd(arrives)} arrives. ${leftover(plan)}`
+  return `${usd(arrives)} arrives. ${RAILS[plan.rail].name} pays equal parts, so you send ${usd(plan.deposit)}.`
+}
+
+function leftover(plan: Plan): string {
+  const { left } = totals(plan)
+  const later = planSweep(left, plan.terms, 0) ? 'Withdraw it later.' : 'That is too little to withdraw after the fee.'
+  return `${usd(left)} stays in ${RAILS[plan.rail].name} so the amounts don't match. ${later}`
+}
+
 function totals(plan: Plan) {
   const arrives = sum(plan.chunks.map((chunk) => chunk.amount))
   const gross = sum(plan.chunks.map((chunk) => grossFor(chunk.amount, plan.terms.fee)))
@@ -60,7 +80,9 @@ function totals(plan: Plan) {
   return { arrives, fee: gross - arrives, left: plan.deposit - gross, crowd: Math.round(2 ** weakest), word: SCORE_WORDS[level(weakest)] }
 }
 
-export function Fund({ main, aliasSigner }: { main: MainWallet; aliasSigner: AliasSigner }) {
+type Props = { main: MainWallet; aliasSigner: AliasSigner; visible: boolean; onOpenPlan: (open: boolean) => void }
+
+export function Fund({ main, aliasSigner, visible, onOpenPlan }: Props) {
   const alias = aliasSigner.address
   const [amount, setAmount] = useState('40')
   const [rail, setRail] = useState<RailId>('privacy-cash')
@@ -72,6 +94,7 @@ export function Fund({ main, aliasSigner }: { main: MainWallet; aliasSigner: Ali
   const [quoteRound, setQuoteRound] = useState(0)
   const [setup, setSetup] = useState<'ready' | 'sponsor'>()
   const [settingUp, setSettingUp] = useState(false)
+  const [setupError, setSetupError] = useState<string>()
   const funding = usePlans(journal, {
     token: 'USDC',
     owner: { address: main.address, rpc: owner },
@@ -80,10 +103,15 @@ export function Fund({ main, aliasSigner }: { main: MainWallet; aliasSigner: Ali
     open: (plan, planRail) => openSession(main, alias, plan, planRail),
   })
   const { busy, idle, ready, status } = funding
+  const requote = () => setQuoteRound((round) => round + 1)
+
+  useEffect(() => onOpenPlan(!idle), [idle, onOpenPlan])
 
   useEffect(() => {
+    if (!visible) return
     let live = true
-    let retry: ReturnType<typeof setTimeout> | undefined
+    let again: ReturnType<typeof setTimeout> | undefined
+    setReview(undefined)
     setQuote(undefined)
     setSetup(undefined)
     setQuoteError(undefined)
@@ -92,18 +120,19 @@ export function Fund({ main, aliasSigner }: { main: MainWallet; aliasSigner: Ali
         if (!live) return
         setQuote(nextQuote)
         setSetup(nextSetup)
+        again = setTimeout(requote, QUOTE_AGE_MS)
       },
       (error: unknown) => {
         if (!live) return
         setQuoteError(errorText(error))
-        retry = setTimeout(() => setQuoteRound((round) => round + 1), QUOTE_RETRY_MS)
+        again = setTimeout(requote, QUOTE_RETRY_MS)
       },
     )
     return () => {
       live = false
-      clearTimeout(retry)
+      clearTimeout(again)
     }
-  }, [rail, alias, quoteRound])
+  }, [rail, alias, quoteRound, visible])
 
   const deposit = parseAmount(amount, 6)
   const speeds = LEVELS.filter((option) => FUND_LEVELS[rail].includes(option.level))
@@ -118,16 +147,18 @@ export function Fund({ main, aliasSigner }: { main: MainWallet; aliasSigner: Ali
 
   function setUpForCloak() {
     setSettingUp(true)
+    setSetupError(undefined)
     void sponsorUsdcAccount(aliasSigner)
-      .then(() => setQuoteRound((round) => round + 1), (error: unknown) => setQuoteError(errorText(error)))
+      .then(requote, (error: unknown) => setSetupError(`Set-up failed: ${errorText(error)}`))
       .finally(() => setSettingUp(false))
   }
 
   async function send(sending: Plan) {
     await funding.start(sending)
-    setReview(undefined)
-    setQuoteRound((round) => round + 1)
+    requote()
   }
+
+  const paying = funding.plans.some((plan) => plan.next.kind === 'withdraw')
 
   return (
     <div className="fund">
@@ -135,7 +166,7 @@ export function Fund({ main, aliasSigner }: { main: MainWallet; aliasSigner: Ali
         <PlanList flow={funding} from="your wallet" to="your private account" keyOwner="your wallet" />
         {idle && choosingRail && (
           <>
-            <h1>Who should carry it?</h1>
+            <StepTitle>Who should carry it?</StepTitle>
             <fieldset>
               <legend>Privacy service</legend>
               {offeredRails(NIMBUS_GATEWAY_TOKEN).map((id) => (
@@ -156,9 +187,7 @@ export function Fund({ main, aliasSigner }: { main: MainWallet; aliasSigner: Ali
           <>
             <h1>
               <label htmlFor="amount">Move</label>{' '}
-              <span className="amount">
-                $<input id="amount" inputMode="decimal" autoComplete="off" value={amount} style={{ width: `${Math.max(1, amount.length) * 0.53 + 0.08}em` }} onChange={(event) => setAmount(event.target.value.replace(/[^\d.]/g, '').slice(0, 9))} />
-              </span>{' '}
+              <AmountInput id="amount" value={amount} onChange={setAmount} />{' '}
               to your private account.
             </h1>
             <fieldset>
@@ -191,17 +220,14 @@ export function Fund({ main, aliasSigner }: { main: MainWallet; aliasSigner: Ali
                 <button disabled={settingUp} onClick={setUpForCloak}>
                   {settingUp ? 'Setting up…' : 'Set up for Cloak'}
                 </button>
+                {setupError && <p className="error">{setupError}</p>}
               </div>
             )}
             <div className="foot">
               <p>
                 {quoteError
                   ? `Can't quote this yet: ${quoteError}. Trying again shortly.`
-                  : !quote
-                    ? 'Reading fees and the crowd…'
-                    : chosen && (PAYS_OUT_ITSELF[rail]
-                      ? `${usd(totals(chosen).arrives)} arrives. ${name} pays equal parts, so you send ${usd(chosen.deposit)}.`
-                      : `${usd(totals(chosen).arrives)} arrives. ${usd(totals(chosen).left)} stays in ${name} so the amounts don't match. Withdraw it later.`)}
+                  : amountProblem(amount) ?? (quote ? chosen && arrivalText(chosen) : 'Reading fees and the crowd…')}
               </p>
               <button className="wide" disabled={!chosen || !ready || setup !== 'ready'} onClick={() => setReview(chosen)}>
                 Continue
@@ -211,7 +237,7 @@ export function Fund({ main, aliasSigner }: { main: MainWallet; aliasSigner: Ali
         )}
         {idle && review && (
           <>
-            <h1>Here's who sees what.</h1>
+            <StepTitle>Here's who sees what.</StepTitle>
             <dl className="rows">
               <div>
                 <dt>Everyone</dt>
@@ -230,13 +256,12 @@ export function Fund({ main, aliasSigner }: { main: MainWallet; aliasSigner: Ali
                 <dd>
                   {PAYS_OUT_ITSELF[review.rail]
                     ? 'The payments add up to your deposit minus 0.1%, so anyone can match them.'
-                    : `Your weakest payment blends in with about ${totals(review).crowd} comparable deposits from the last 7 days. Amounts and timing can still narrow it down.`}
+                    : `Your weakest payment blends in with about ${totals(review).crowd} comparable deposits from the last 7 days, after penalties for short waits and using the same token in and out. Amounts and timing can still narrow it down.`}
                 </dd>
               </div>
             </dl>
             <p>
-              You send {usd(review.deposit)}. {usd(totals(review).arrives)} arrives, {usd(totals(review).fee)} goes to fees
-              {totals(review).left > 0n && `, and ${usd(totals(review).left)} stays in ${name} for later`}. {spacing(review.rail, speed)}.
+              You send {usd(review.deposit)}, {usd(totals(review).fee)} of it in fees. {arrivalText(review)} {spacing(review.rail, speed)}.
             </p>
             <details>
               <summary>Every payment and the fine print</summary>
@@ -247,7 +272,7 @@ export function Fund({ main, aliasSigner }: { main: MainWallet; aliasSigner: Ali
                       <td>{usd(chunk.amount)}</td>
                       <td>{PAYS_OUT_ITSELF[review.rail] ? `within ${minutes(chunk)}` : `after ${minutes(chunk)}`}</td>
                       <td>{usd(grossFor(chunk.amount, review.terms.fee) - chunk.amount)} fee</td>
-                      <td>blends in with ~{Math.round(2 ** review.bits![i]!)}</td>
+                      <td>{PAYS_OUT_ITSELF[review.rail] ? 'no crowd' : `blends in with ~${Math.round(2 ** review.bits![i]!)}`}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -272,17 +297,18 @@ export function Fund({ main, aliasSigner }: { main: MainWallet; aliasSigner: Ali
         )}
         {status && <p className="status">{status}</p>}
       </main>
-      <FundCrowd plan={idle ? chosen : undefined} sending={review !== undefined} waiting={!idle} />
+      <FundCrowd plan={idle ? chosen : undefined} sending={review !== undefined} open={!idle} paying={paying} />
     </div>
   )
 }
 
-function FundCrowd({ plan, sending, waiting }: { plan: Plan | undefined; sending: boolean; waiting: boolean }) {
-  if (waiting) return <Crowd others={0} payments={[]} title="On its way" text="Each payment goes out on its own time. You can trade with what has landed." />
-  if (!plan) return <Crowd others={0} payments={[]} title="…" text="How many recent deposits look like yours." />
+function FundCrowd({ plan, sending, open, paying }: { plan: Plan | undefined; sending: boolean; open: boolean; paying: boolean }) {
+  if (open && !paying) return <Crowd others={0} payments={[]} title="Not done yet" text="The plan on this page says what happens next." />
+  if (open) return <Crowd others={0} payments={[]} title="On its way" text="Each payment goes out on its own time. You can trade with what has landed." />
+  if (!plan) return <Crowd others={0} payments={[]} title="…" text="How many recent deposits you blend in with." />
   const { arrives, crowd, word } = totals(plan)
   if (PAYS_OUT_ITSELF[plan.rail]) return <Crowd others={0} payments={[]} title="0" text={`${word} privacy. The amounts match your deposit, so there's no crowd to hide in.`} />
-  if (!sending) return <Crowd others={crowd - 1} payments={[]} title={String(crowd)} text={`${word} privacy. That's about how many recent deposits look like yours.`} />
+  if (!sending) return <Crowd others={crowd - 1} payments={[]} title={String(crowd)} text={`${word} privacy. That's about how many recent deposits you blend in with, after penalties for short waits.`} />
   const payments = plan.chunks.map((chunk) => ({ label: `${usd(chunk.amount)}, ${minutes(chunk)}`, at: chunk.atMs }))
   return <Crowd others={0} payments={payments} title={usd(arrives)} text={`Arriving in ${payments.length === 1 ? '1 payment' : `${payments.length} payments`} through ${RAILS[plan.rail].name}.`} />
 }
