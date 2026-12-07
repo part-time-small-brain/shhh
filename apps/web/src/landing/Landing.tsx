@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { Logo } from '../Logo.tsx'
-import { APP_PATH, Link } from '../router.tsx'
+import { appPath, Link } from '../router.tsx'
 import { DOCS_URL, FAQ, FLOW, HERO, NAV, PUBLIC, RAILS, SAFETY, STEPS, WATCHERS } from './copy.ts'
 import './landing.css'
 
@@ -20,7 +20,7 @@ export function Landing() {
           ))}
           <a href={DOCS_URL}>Docs</a>
         </nav>
-        <Link href={APP_PATH} className="cta">
+        <Link href={appPath()} className="cta">
           Open app
         </Link>
       </header>
@@ -127,7 +127,7 @@ export function Landing() {
 function Actions() {
   return (
     <div className="actions">
-      <Link href={APP_PATH} className="cta big">
+      <Link href={appPath()} className="cta big">
         Open app
       </Link>
       <a href={DOCS_URL} className="cta big ghost">

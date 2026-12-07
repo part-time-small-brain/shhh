@@ -1,0 +1,4 @@
+/docs https://docs.shhh.markets/ 301
+/docs/* https://docs.shhh.markets/:splat 301
+/app https://app.shhh.markets/ 301
+/app/ https://app.shhh.markets/ 301

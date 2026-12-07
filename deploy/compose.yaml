@@ -47,18 +47,9 @@ services:
   web:
     image: shhh-web
     platform: linux/amd64
-    build:
-      context: ..
-      dockerfile: deploy/Dockerfile
-      target: web
-      args:
-        VITE_ALIAS_RPC_URL: ${VITE_ALIAS_RPC_URL:?}
-        VITE_OWNER_RPC_URL: ${VITE_OWNER_RPC_URL:?}
-        VITE_EXIT_RPC_URL: ${VITE_EXIT_RPC_URL:-}
-        VITE_NIMBUS_GATEWAY_TOKEN: ${VITE_NIMBUS_GATEWAY_TOKEN:-}
-        VITE_SERVER_URL: https://${API_HOST:?}
+    build: { context: .., dockerfile: deploy/Dockerfile, target: web }
     restart: unless-stopped
-    environment: [APP_HOST, API_HOST, "TUNNEL_IP=${SUBNET:?}.86"]
+    environment: ["API_HOST=${API_HOST:?}", "TUNNEL_IP=${SUBNET:?}.86"]
     depends_on: [api]
 
   tunnel:

@@ -20,7 +20,7 @@ COPY testdata testdata
 COPY packages packages
 COPY apps apps
 COPY scripts scripts
-RUN pnpm install --prefer-offline --frozen-lockfile
+RUN pnpm install --prefer-offline --frozen-lockfile --filter @shhh/server...
 
 FROM deps AS server
 RUN pnpm --filter @shhh/server deploy --prod --prefer-offline /out
@@ -36,19 +36,5 @@ USER node
 ENTRYPOINT ["secrets-env"]
 CMD ["./node_modules/.bin/tsx", "src/main.ts"]
 
-FROM deps AS web-build
-ARG VITE_ALIAS_RPC_URL
-ARG VITE_OWNER_RPC_URL
-ARG VITE_EXIT_RPC_URL
-ARG VITE_NIMBUS_GATEWAY_TOKEN
-ARG VITE_SERVER_URL
-RUN pnpm --filter @shhh/web build
-
-FROM deps AS docs-build
-ENV NEXT_TELEMETRY_DISABLED=1
-RUN pnpm --filter @shhh/docs build
-
 FROM caddy:2.11.7-alpine AS web
 COPY deploy/Caddyfile /etc/caddy/Caddyfile
-COPY --from=web-build /app/apps/web/dist /srv
-COPY --from=docs-build /app/apps/docs/out /srv/docs

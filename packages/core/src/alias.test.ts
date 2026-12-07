@@ -44,8 +44,8 @@ describe('deriveAlias', () => {
     const fixed = await createKeyPairSignerFromPrivateKeyBytes(new Uint8Array(32).fill(7))
     expect(fixed.address).toBe('GmaDrppBC7P5ARKV8g3djiwP89vz1jLK23V2GBjuAEGB')
     expect((await deriveAlias(walletOf(fixed), ORIGIN, 0)).address).toBe('CP3AjcHe7GKcnz3sfepqFDWByUiN8rWN6TC6GvUNT9Gp')
-    expect((await deriveAlias(walletOf(fixed), 'https://shhh.markets', 1)).address).toBe(
-      'ep6kuiEHpN3CohrKSqhoLDGbBCu3U8PMqnmxLRaXsBu',
+    expect((await deriveAlias(walletOf(fixed), 'https://app.shhh.markets', 1)).address).toBe(
+      '9xcQpyt6H1UvUVdVv77ExJEJuZatkqdSryY8U2kY7X5d',
     )
   })
 

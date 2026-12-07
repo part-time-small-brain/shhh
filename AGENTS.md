@@ -26,7 +26,7 @@ Each folder has a README saying what goes there.
 | `packages/rails` | One adapter per privacy rail behind `RailAdapter` | TypeScript |
 | `apps/server` | Kora sponsor, liquidation bot, cached crowd sizes, geofence, World predictions proxy and sponsor | TypeScript, Node |
 | `apps/web` | Trading app | TypeScript, React, Vite |
-| `deploy` | Docker Compose stack: Caddy behind a Cloudflare tunnel, server, Kora on a private network, secrets from Infisical | Docker |
+| `deploy` | API: Docker Compose stack on a Windows host (Caddy behind a Cloudflare tunnel, server, Kora on a private network, secrets from Infisical), redeployed by `autodeploy.ps1`. Web and docs: Cloudflare Pages settings | Docker |
 | `scripts` | Ops CLIs: admin (init incl. SOL/BTC markets, fee, caps, pause, insurance, fee claims) and one-alias user flow for smoke tests | TypeScript, Node |
 
 ## Commands

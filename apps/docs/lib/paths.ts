@@ -1,11 +1,7 @@
-export const basePath = "/docs";
-
-export function docsUrl(path: string): string {
-  return `${basePath}${path}`;
-}
+export const docsOrigin = "https://docs.shhh.markets";
 
 export function pageUrl(path: string): string {
-  return docsUrl(path.replace(/\/?(?=#|$)/, "/"));
+  return `${docsOrigin}${path.replace(/\/?(?=#|$)/, "/")}`;
 }
 
 export function markdownSlug(slugs: string[]): string[] {
@@ -13,5 +9,5 @@ export function markdownSlug(slugs: string[]): string[] {
 }
 
 export function markdownUrl(slugs: string[]): string {
-  return docsUrl(`/llms.mdx/${markdownSlug(slugs).join("/")}`);
+  return `/llms.mdx/${markdownSlug(slugs).join("/")}`;
 }
