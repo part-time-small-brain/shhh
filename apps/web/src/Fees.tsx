@@ -4,6 +4,7 @@ import { MAX_TRADE_SLIPPAGE_BPS, setupFee } from '@shhh/sdk'
 import { Connection } from '@solana/web3.js'
 import { useEffect, useState } from 'react'
 import type { AccountName } from './accounts.ts'
+import { phoenixTakerFeeMicro } from './chain.ts'
 import { ALIAS_RPC_URL, NIMBUS_GATEWAY_TOKEN } from './config.ts'
 import { sol, usd, usdExact } from './format.ts'
 import { GAS } from './gas.ts'
@@ -42,6 +43,9 @@ function railRows(terms: Terms, into: string): Row[] {
 
 export function Fees({ account, pool: { live }, visible }: { account: AccountName; pool: Pool; visible: boolean }) {
   const [terms, setTerms] = useState<Terms>({})
+  const [takers, setTakers] = useState<Record<string, number>>({})
+  const markets = live?.pool.markets.filter((market) => market.enabled)
+  const books = markets?.map((market) => `${market.symbol}:${market.phoenixMarket}`).join()
 
   useEffect(() => {
     if (!visible) return
@@ -53,6 +57,17 @@ export function Fees({ account, pool: { live }, visible }: { account: AccountNam
       current = false
     }
   }, [visible])
+
+  useEffect(() => {
+    if (!visible || !markets) return
+    let current = true
+    for (const { symbol, phoenixMarket } of markets) {
+      phoenixTakerFeeMicro(phoenixMarket).then((micro) => current && setTakers((now) => ({ ...now, [symbol]: micro })), () => {})
+    }
+    return () => {
+      current = false
+    }
+  }, [visible, books])
 
   const pool = live?.pool
   const flat = (value: bigint | undefined) => (value === undefined ? 'reading…' : value === 0n ? 'free' : usdExact(value))
@@ -75,7 +90,7 @@ export function Fees({ account, pool: { live }, visible }: { account: AccountNam
     ['First deposit only: rent for your pool account and its USDC account', 'shhh pool', setup === undefined ? 'reading…' : setup === 0n ? 'already paid' : usdExact(setup)],
     ['Each order', 'shhh pool', flat(pool?.orderFee)],
     ['Each fill', 'shhh pool', pool ? `${bps(pool.feeBps)} of the fill` : 'reading…'],
-    ['Each fill', 'Phoenix', "Phoenix's taker fee, debited from your collateral"],
+    ['Each fill', 'Phoenix', markets?.length ? markets.map(({ symbol }) => `${symbol} ${takers[symbol] === undefined ? '…' : bps(takers[symbol] / 100)}`).join(', ') + ' taker fee, from your collateral' : 'reading…'],
     ['Funding', 'Phoenix', "paid or received at Phoenix's rate on your position"],
     ['Liquidation', 'shhh pool', pool ? pool.markets.filter((market) => market.enabled).map((market) => `${market.symbol} ${bps(market.liqFeeBps)}`).join(', ') + ' of the closed size' : 'reading…'],
     ['Out of the pool', 'shhh pool', pool ? `${flat(pool.withdrawFee)}${pool.insurance < 0n ? `, plus a share of the ${usd(-pool.insurance)} shortfall` : ''}` : 'reading…'],

@@ -124,7 +124,7 @@ export function Portfolio({ session, pool, visible, account, onAccount, predicti
               {name === 'trading' && <DirectExit main={session.main} funder={session.funder} account={session.accounts.trading} pool={pool} />}
             </div>
           ))}
-          {action === 'move' && account === 'trading' && <PoolMove alias={session.accounts.trading.signer} pool={pool} />}
+          {action === 'move' && account === 'trading' && <PoolMove alias={session.accounts.trading.signer} pool={pool} waiting={closedReason(pool)} />}
           {action === 'move' &&
             account === 'predictions' &&
             (predictions.sponsor && predictions.allowed ? (
