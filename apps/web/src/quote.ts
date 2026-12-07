@@ -1,13 +1,13 @@
-import { type Chunk, chunkBits, type Deposit, grossFor, type RailTerms } from '@shhh/core'
-import type { RailId, RailToken } from '@shhh/rails'
+import { type Chunk, chunkBits, type Deposit, grossFor, planFunding, type PrivacyLevel, type RailTerms } from '@shhh/core'
+import { planMagicBlock, type RailId, type RailToken } from '@shhh/rails'
 import type { Connection } from '@solana/web3.js'
-import { SERVER_URL } from './config.ts'
+import { SERVER_URL, SHARED_RPC_REASON } from './config.ts'
 import { PAYS_OUT_ITSELF } from './plans.ts'
 import { RAILS } from './rails.ts'
 
 type Crowd = { windowMs: number; deposits: Deposit[] }
 export type Quote = { rail: RailId; terms: RailTerms; crowd: Crowd | undefined }
-export type Plan = { id: string; rail: RailId; deposit: bigint; chunks: Chunk[]; terms: RailTerms; bits?: number[] | undefined }
+export type Plan = { id: string; rail: RailId; deposit: bigint; chunks: Chunk[]; terms: RailTerms; bits?: number[] | undefined; sharedRpc?: string | undefined }
 
 async function readCrowd(rail: RailId): Promise<Crowd> {
   const response = await fetch(`${SERVER_URL}/crowd?rail=${rail}`)
@@ -22,17 +22,25 @@ export async function readQuote(rail: RailId, recipient: Connection, token: Rail
   return { rail, terms, crowd }
 }
 
-export function quotedPlan({ rail, terms, crowd }: Quote, amount: bigint, chunks: Chunk[]): Plan {
+export function quotedPlan({ rail, terms, crowd }: Quote, amount: bigint, chunks: Chunk[], sharedRpc: string | undefined): Plan {
   const gross = (chunk: Chunk) => grossFor(chunk.amount, terms.fee)
   const deposit = PAYS_OUT_ITSELF[rail] ? chunks.reduce((sum, chunk) => sum + gross(chunk), 0n) : amount
   const now = Date.now()
   const bits = crowd && chunks.map((chunk) =>
     chunkBits(
-      { gross: gross(chunk), arrivesAt: now + chunk.atMs, depositAt: now, ownDeposit: deposit, sameToken: true, windowMs: crowd.windowMs, fee: terms.fee },
+      { gross: gross(chunk), arrivesAt: now + chunk.atMs, depositAt: now, ownDeposit: deposit, sameToken: true, sharedProvider: Boolean(sharedRpc), windowMs: crowd.windowMs, fee: terms.fee },
       crowd.deposits,
     ),
   )
-  return { id: crypto.randomUUID(), rail, deposit, chunks, terms, bits }
+  return { id: crypto.randomUUID(), rail, deposit, chunks, terms, bits, sharedRpc }
+}
+
+export function fundingPlan(quote: Quote, deposit: bigint, speed: PrivacyLevel): Plan | string {
+  try {
+    return quotedPlan(quote, deposit, quote.rail === 'magicblock' ? planMagicBlock(deposit, speed) : planFunding(deposit, speed, quote.terms), SHARED_RPC_REASON)
+  } catch {
+    return 'This amount is too small for this speed'
+  }
 }
 
 export function assertStillQuoted(plan: Plan, now: RailTerms) {

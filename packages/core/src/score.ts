@@ -13,6 +13,7 @@ export type ChunkInput = {
   depositAt: number
   ownDeposit: bigint
   sameToken: boolean
+  sharedProvider: boolean
   windowMs: number
   fee: (gross: bigint) => bigint
 }
@@ -25,7 +26,7 @@ export function chunkBits(chunk: ChunkInput, deposits: readonly Deposit[]): numb
       deposit.at >= chunk.arrivesAt - chunk.windowMs,
   ).length
   const gap = chunk.gross > chunk.ownDeposit ? chunk.gross - chunk.ownDeposit : chunk.ownDeposit - chunk.gross
-  if (gap <= chunk.fee(chunk.ownDeposit)) return 0
+  if (chunk.sharedProvider || gap <= chunk.fee(chunk.ownDeposit)) return 0
   let bits = candidates > 1 ? Math.log2(candidates) : 0
   const waited = chunk.arrivesAt - chunk.depositAt
   if (waited < HOUR) bits -= 4

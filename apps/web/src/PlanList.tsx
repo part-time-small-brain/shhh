@@ -50,6 +50,7 @@ export function PlanList({
           </p>
         )}
         {needs && next.kind !== 'settle' && <p>{needs}</p>}
+        {flow.sharedRpc && (next.kind === 'deposit' || next.kind === 'withdraw') && <p className="warn">{flow.sharedRpc}</p>}
         {next.kind === 'deposit' && depositOp && (
           <>
             <button disabled={busy || needs !== undefined || holdDeposits} onClick={() => flow.depositAgain(id, depositOp.action.amount)}>
@@ -78,9 +79,12 @@ export function PlanList({
               {finishedText(name, next.refused.map((op) => format(op.action.amount)).join(', '), paysOutItself, from, to)}
             </p>
             {(sweep || !ops.some((op) => op.action.kind === 'withdraw' && op.state === 'done')) && flow.idle && (
-              <button disabled={busy || needs !== undefined} onClick={() => flow.sweep(id, ops)}>
-                {paysOutItself ? 'Clear plan' : sweep ? "Withdraw what's left" : 'Try again'}
-              </button>
+              <>
+                {flow.sharedRpc && !paysOutItself && <p className="warn">{flow.sharedRpc}</p>}
+                <button disabled={busy || needs !== undefined} onClick={() => flow.sweep(id, ops)}>
+                  {paysOutItself ? 'Clear plan' : sweep ? "Withdraw what's left" : 'Try again'}
+                </button>
+              </>
             )}
           </>
         )}

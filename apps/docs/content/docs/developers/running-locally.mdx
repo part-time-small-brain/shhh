@@ -41,10 +41,10 @@ Set these in `apps/web/.env.local`, then `pnpm --filter @shhh/web dev`.
 | Env | Required | Effect |
 |---|---|---|
 | `VITE_ALIAS_RPC_URL` | yes | The private account's RPC |
-| `VITE_OWNER_RPC_URL` | yes | The wallet's RPC, on another provider |
+| `VITE_OWNER_RPC_URL` | yes | The wallet's RPC. Another provider is recommended: one shared with the private account's scores every funding plan red |
 | `VITE_SERVER_URL` | no (`http://localhost:8787`) | `apps/server` |
 | `VITE_APP_URL` | for `vite build` | The app's origin: the app at `/` there, the landing everywhere else. Unset: the app at `/app` |
-| `VITE_EXIT_RPC_URL` | no | A third provider; turns on the rail exit |
+| `VITE_EXIT_RPC_URL` | no | Turns on the rail exit. A third provider is recommended: one shared with either RPC above scores every exit plan red |
 | `VITE_NIMBUS_GATEWAY_TOKEN` | no | Umbra's token; adds Nimbus |
 
 The private account is derived per origin: localhost gives a different one from production. The rails run on mainnet only.

@@ -6,7 +6,7 @@ import { Connection, PublicKey } from '@solana/web3.js'
 import { useEffect, useState } from 'react'
 import type { Account } from './accounts.ts'
 import { assertFreshExit } from './chain.ts'
-import { ALIAS_RPC_URL, EXIT_RPC_URL, NIMBUS_GATEWAY_TOKEN, OWNER_RPC_URL } from './config.ts'
+import { ALIAS_RPC_URL, EXIT_RPC_URL, NIMBUS_GATEWAY_TOKEN, OWNER_RPC_URL, SHARED_RPC_REASON } from './config.ts'
 import { Crowd } from './Crowd.tsx'
 import { errorText, sol, usd } from './format.ts'
 import { GAS, gasChunks, gasDeposit } from './gas.ts'
@@ -16,7 +16,7 @@ import { PlanForm } from './PlanForm.tsx'
 import { planLevel } from './PlanPreview.tsx'
 import { answerWithin, type Checked, checkedFor, exitNeedsGas, offeredRails, refreshEvery, relayerCreatesAccount } from './plans.ts'
 import type { Plan } from './quote.ts'
-import { EXIT_CHECKLISTS, exitNote } from './railCopy.ts'
+import { EXIT_CHECKLISTS, exitNote, gasScore, SHARED_EXIT_RPC } from './railCopy.ts'
 import { RailPicker } from './RailPicker.tsx'
 import { aliasRailOwner, mainRailOwner } from './railOwners.ts'
 import { openRail, RAILS } from './rails.ts'
@@ -39,11 +39,9 @@ type Props = { main: MainWallet; funder: Address | undefined; account: Account }
 
 export function Exit(props: Props) {
   const exitUrl = EXIT_RPC_URL
-  if (!exitUrl) return <ExitUnavailable reason="Set VITE_EXIT_RPC_URL to a third RPC provider to exit through a privacy rail." />
-  if ([OWNER_RPC_URL, ALIAS_RPC_URL].some((url) => sameProvider(url, exitUrl))) {
-    return <ExitUnavailable reason="VITE_EXIT_RPC_URL must use a different provider than your wallet's and your private account's RPC." />
-  }
-  return <ExitFlow {...props} exitRpc={new Connection(exitUrl, 'confirmed')} />
+  if (!exitUrl) return <ExitUnavailable reason="Set VITE_EXIT_RPC_URL to exit through a privacy rail." />
+  const shared = [OWNER_RPC_URL, ALIAS_RPC_URL].some((url) => sameProvider(url, exitUrl))
+  return <ExitFlow {...props} exitRpc={new Connection(exitUrl, 'confirmed')} sharedRpc={shared ? SHARED_EXIT_RPC : undefined} />
 }
 
 function ExitUnavailable({ reason }: { reason: string }) {
@@ -58,7 +56,7 @@ function ExitUnavailable({ reason }: { reason: string }) {
   )
 }
 
-function ExitFlow({ main, funder, account: { name, signer: alias, other }, exitRpc }: Props & { exitRpc: Connection }) {
+function ExitFlow({ main, funder, account: { name, signer: alias, other }, exitRpc, sharedRpc }: Props & { exitRpc: Connection; sharedRpc: string | undefined }) {
   const [balances, setBalances] = useState<Balances>()
   const [destination, setDestination] = useState('')
   const [checked, setChecked] = useState<Checked>()
@@ -74,6 +72,7 @@ function ExitFlow({ main, funder, account: { name, signer: alias, other }, exitR
     token: 'SOL',
     owner: { address: main.address, rpc: owner },
     recipient: aliasRpc,
+    sharedRpc: SHARED_RPC_REASON,
     to: alias.address,
     paysOneAccount: true,
     sweepExactly: GAS,
@@ -83,6 +82,7 @@ function ExitFlow({ main, funder, account: { name, signer: alias, other }, exitR
     token: 'USDC',
     owner: { address: alias.address, rpc: aliasRpc },
     recipient: exitRpc,
+    sharedRpc,
     to: checkedWallet,
     open: (plan, planRail) =>
       openRail(planRail, aliasRailOwner(alias), { connections: { owner: aliasRpc, recipient: exitRpc }, keepOut: [main.address, other], plan, token: 'USDC' }),
@@ -148,8 +148,7 @@ function ExitFlow({ main, funder, account: { name, signer: alias, other }, exitR
                 </p>
                 <p className="warn">
                   This step can itself link your wallet to your private account: both transfers are public, and every shhh exit receives exactly {sol(GAS)}. Privacy Cash's relayer
-                  sees both your wallet and your private account in this step, whatever the wait. Privacy score: not measured, since we only track Privacy Cash's USDC deposits.
-                  Right away is red: anyone can match the two by timing. A 30 to 90 minute wait makes the match weaker, not safe.
+                  sees both your wallet and your private account in this step, whatever the wait. {gasScore(gas.sharedRpc)}
                 </p>
                 <div className="row">
                   <button

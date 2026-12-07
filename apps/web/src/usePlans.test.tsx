@@ -23,7 +23,7 @@ const open = vi.fn()
 function flow(to: Address = ALIAS, paysOneAccount = false) {
   let captured: ReturnType<typeof usePlans> | undefined
   function Capture() {
-    captured = usePlans(Promise.resolve(journal) as never, { token: 'USDC', owner: { address: OWNER, rpc: ownerRpc as never }, recipient: recipientRpc as never, to, paysOneAccount, open })
+    captured = usePlans(Promise.resolve(journal) as never, { token: 'USDC', owner: { address: OWNER, rpc: ownerRpc as never }, recipient: recipientRpc as never, sharedRpc: undefined, to, paysOneAccount, open })
     return null
   }
   renderToStaticMarkup(<Capture />)

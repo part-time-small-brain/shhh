@@ -33,7 +33,7 @@ description: The packages, what runs where, and which hosts each part talks to.
 
 | From | To | For |
 |---|---|---|
-| Browser | Wallet RPC, private-account RPC, exit RPC (three providers) | Reads and sends, one side each |
+| Browser | Wallet RPC, private-account RPC, exit RPC (three providers recommended; a shared one scores red) | Reads and sends, one side per URL |
 | Browser | Our API | Sponsor, crowd sizes, Phoenix account list, World markets and orders, Jupiter swaps |
 | Browser | `api.cloak.ag`, `storage.googleapis.com` | Cloak relay and proving files |
 | Browser | `*.api-v2.umbraprivacy.com` | Nimbus services and proving keys |

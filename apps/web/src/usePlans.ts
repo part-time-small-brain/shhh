@@ -15,6 +15,7 @@ type PlanRail = {
   token: RailToken
   owner: { address: Address; rpc: Connection }
   recipient: Connection
+  sharedRpc: string | undefined
   to: Address | undefined
   paysOneAccount?: boolean
   sweepExactly?: bigint
@@ -96,7 +97,7 @@ export function usePlans(journalReady: Promise<Journal>, rail: PlanRail) {
 
   async function preview(railId: RailId, deposit: bigint, chunksFor: (terms: RailTerms) => Chunk[], scored: boolean) {
     const quote = await readQuote(railId, rail.recipient, rail.token, scored)
-    setDraft(quotedPlan(quote, deposit, chunksFor(quote.terms)))
+    setDraft(quotedPlan(quote, deposit, chunksFor(quote.terms), rail.sharedRpc))
   }
 
   async function start(plan: Plan) {
@@ -199,6 +200,7 @@ export function usePlans(journalReady: Promise<Journal>, rail: PlanRail) {
     status,
     busy,
     format,
+    sharedRpc: rail.sharedRpc,
     clearDraft: () => setDraft(undefined),
     preview: (railId: RailId, deposit: bigint, chunksFor: (terms: RailTerms) => Chunk[], scored = true) =>
       step('Preparing', () => preview(railId, deposit, chunksFor, scored)),

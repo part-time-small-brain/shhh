@@ -17,6 +17,10 @@ const PRIVACY_CASH_RELAYER =
   'The Privacy Cash relayer sees your IP and both sides: a VPN hides your IP from it, but our region rule applies to where you are, not where a VPN exits'
 const FUND_RPC = 'Wallet and private account use different RPC providers: yes'
 const EXIT_RPC = "Exit withdrawals use a third RPC provider, apart from your wallet's and private account's: yes"
+const MAGICBLOCK_EXIT_RPC = "Exit arrivals are checked on a third RPC host, apart from your wallet's and private account's: yes"
+const RPC_CHECKS = [FUND_RPC, EXIT_RPC, MAGICBLOCK_EXIT_RPC]
+export const SHARED_EXIT_RPC =
+  "This app's exit RPC shares a provider with your wallet's or your private account's RPC: that provider sees the fresh wallet and your wallet or private account from the same IP and can link them, whatever the rail hides."
 const FUND_SPONSOR =
   "Our sponsor sees your private account's trades and your IP, never your wallet, and logs neither (IPs held in memory for rate limits only)"
 const EXIT_SPONSOR = 'Our sponsor sees your private account and your IP, never your wallet, and logs neither (IPs held in memory for rate limits only)'
@@ -71,7 +75,7 @@ export const EXIT_CHECKLISTS: Record<RailId, string[]> = {
   ],
   magicblock: [
     PROOF.magicblock,
-    "Exit arrivals are checked on a third RPC host, apart from your wallet's and private account's: yes",
+    MAGICBLOCK_EXIT_RPC,
     "Private from the public, not from MagicBlock: this browser asks MagicBlock's API (payments.magicblock.app) to build the transfer, naming your private account, the fresh wallet and the amount, from your IP, so MagicBlock and its enclave operator know private account → fresh wallet. MagicBlock says it screens with Range (an analytics firm) and blocks regions by IP",
     'Amounts are public: the parts that reach the fresh wallet add up to exactly your exit deposit minus 0.1%, so anyone can match the two by amount. That is why every MagicBlock exit is marked weak (red), whatever the speed',
     CROWD.magicblock,
@@ -118,6 +122,14 @@ export const FUND_APPROVALS: Record<RailId, string> = {
 }
 
 export const SCORE_WORDS: Record<Level, string> = { green: 'Strong', yellow: 'Fair', red: 'Weak' }
+
+export const checksFor = (checklist: string[], sharedRpc: string | undefined) =>
+  sharedRpc ? checklist.filter((item) => !RPC_CHECKS.includes(item)) : checklist
+
+export const gasScore = (sharedRpc: string | undefined) =>
+  sharedRpc
+    ? `Privacy score: red. ${sharedRpc}`
+    : "Privacy score: not measured, since we only track Privacy Cash's USDC deposits. Right away is red: anyone can match the two by timing. A 30 to 90 minute wait makes the match weaker, not safe."
 
 export const exitNote = (rail: RailId, openPlans: readonly (RailId | undefined)[]) =>
   relayerCreatesAccount(rail, openPlans) ? "Creates the fresh wallet's USDC account" : 'Fresh wallet needs a USDC account'

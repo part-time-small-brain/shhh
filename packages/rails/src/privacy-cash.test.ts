@@ -199,12 +199,19 @@ describe('privacy cash adapter', () => {
   it.each([
     ['an origin with a path', { origin: `${ORIGIN}/` }, 'not an origin'],
     ['a plan id that injects a line', { plan: 'p1\nURI: https://evil.example' }, 'bad plan id'],
-    ['one RPC provider for both sides', { connections: { owner: ownerRpc, recipient: { ...recipientRpc, rpcEndpoint: `${ownerRpc.rpcEndpoint}/?api-key=other` } } }, 'different RPC providers'],
-    ['two hosts of one RPC provider', { connections: { owner: ownerRpc, recipient: { ...recipientRpc, rpcEndpoint: 'https://staked.owner.example' } } }, 'different RPC providers'],
     ['nothing to keep out', { keepOut: [] }, 'keepOut is empty'],
   ])('refuses %s before asking the owner to sign', async (_, overrides, error) => {
     await expect(privacyCash.open(owner, options(overrides) as Parameters<typeof privacyCash.open>[1])).rejects.toThrow(error)
     expect(messages).toHaveLength(0)
+  })
+
+  it("opens with one RPC provider for both sides and still withdraws over the recipient's connection, never the owner's", async () => {
+    const sharedRecipient = { ...recipientRpc, rpcEndpoint: 'https://staked.owner.example/?api-key=other' }
+    const session = await privacyCash.open(owner, options({ connections: { owner: ownerRpc as unknown as Connection, recipient: sharedRecipient as unknown as Connection } }))
+    const [chunk] = planFunding(1_000n * USDC, 'fast', await session.terms())
+    expect(await session.withdrawTo(aliasAddress, chunk!.amount)).toBe('sig')
+    expect(sdk.withdrawSPL.mock.calls[0]![0].connection.rpcEndpoint).toBe(sharedRecipient.rpcEndpoint)
+    expect(ownerRpc.getMultipleAccountsInfo).not.toHaveBeenCalled()
   })
 
   it('lands every planned chunk exactly under the SDK fee math', async () => {

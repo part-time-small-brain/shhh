@@ -6,7 +6,7 @@ One adapter per privacy rail behind `RailAdapter` (`id`, `name`, `hides`, `terms
 
 | Step | Rule |
 |---|---|
-| `open` | Before any signature, refuses owner and recipient RPCs on one provider (core `sameProvider`), an empty `keepOut`, and a token the rail doesn't move |
+| `open` | Before any signature, refuses an empty `keepOut` and a token the rail doesn't move. It accepts owner and recipient RPCs on one provider; the app scores that red |
 | Owner key (pool rails) | Core `signDeterministic` over the note-key message naming `origin`, the owner and `plan`, never the SDK's fixed sign-in message, so no other site's signature unlocks a plan. The origin is text a phishing page can copy; only wallets that check the SIWS domain protect it |
 | Deposit | Sent on `connections.owner`. The owner signs only a tx built on a blockhash the adapter fetched there, loading only the rail's lookup tables (`RAIL_META`: listed ones, or for Cloak any table its relay key `5nNam…` owns on-chain, since the relay moves to a new supplemental table as each fills; an unlisted table of another rail, or a table at a linked address, is refused before the RPC is asked about it), checked by the core guard against `keepOut` plus `walletLinks`, refused if the wallet changed it while signing, and handed to `onSigned` before it is sent. No referrer, affiliate code or memo |
 | `withdrawTo(to, amount)` (pool rails) | Refuses the owner's wallet and USDC account, then grosses `amount` up with core `grossFor`. Notes, balance and withdrawals use `connections.recipient` |
@@ -46,7 +46,7 @@ Per-rail checks and quirks:
 
 | Who | Sees |
 |---|---|
-| Owner's RPC (use a different provider and key from the recipient's) | The owner's balances, the rail's tree, config and lookup table, the deposit tx and its status. Never a nullifier, note or withdrawal |
+| Owner's RPC (a different provider and key from the recipient's is recommended: one provider for both sees both sides from one IP) | The owner's balances, the rail's tree, config and lookup table, the deposit tx and its status. Never a nullifier, note or withdrawal |
 | Recipient's RPC | Nullifier lookups for the plan's notes, the withdrawals and their status. For MagicBlock, the destination's USDC history from the end of the plan's window |
 | Privacy Cash relayer | The deposit (sender = owner) and every withdrawal (recipient = alias), from the same browser |
 | MagicBlock (`payments.magicblock.app`, its TEE operator, its validators) | The API gets owner, destination and amount in plain JSON from the browser's IP, and builds the transfer with the destination encrypted for its Intel TDX enclave, which decrypts it and schedules the payouts. We can't read the ciphertext, so where the money goes is MagicBlock's word. Private from the public, not from MagicBlock. MagicBlock says it screens with Range and geofences by IP. On-chain, the owner's transfer and the validator's later clean-up name the owner, never the destination; each payout (signed by a MagicBlock validator, from the shared vault `EgUQeWL…`) names the destination, never the owner. Amounts are public on both sides and the parts add up to the deposit minus 0.1% |

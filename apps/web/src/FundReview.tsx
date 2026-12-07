@@ -1,0 +1,122 @@
+import { type Chunk, grossFor, level, planSweep, type PrivacyLevel } from '@shhh/core'
+import { Crowd } from './Crowd.tsx'
+import { usd, usdUp } from './format.ts'
+import { PAYS_OUT_ITSELF } from './plans.ts'
+import type { Plan } from './quote.ts'
+import { checksFor, FUND_APPROVALS, FUND_CHECKLISTS, FUND_COPY, FUND_SEES, SCORE_WORDS, spacing } from './railCopy.ts'
+import { RAILS } from './rails.ts'
+import { StepTitle } from './StepTitle.tsx'
+
+const SUM_LINK = 'The payments add up to your deposit minus 0.1%, so anyone can match them.'
+
+const sum = (amounts: bigint[]) => amounts.reduce((total, amount) => total + amount, 0n)
+const minutes = (chunk: Chunk) => {
+  const total = Math.round(chunk.atMs / 60_000)
+  return total < 60 ? `${total} min` : `${Math.floor(total / 60)} h ${total % 60} min`
+}
+
+export function arrivalText(plan: Plan): string {
+  const { arrives } = totals(plan)
+  if (!PAYS_OUT_ITSELF[plan.rail]) return `${usd(arrives)} arrives. ${leftover(plan)}`
+  return `${usd(arrives)} arrives. ${RAILS[plan.rail].name} pays equal parts, so you send ${usd(plan.deposit)}.`
+}
+
+function leftover(plan: Plan): string {
+  const { left } = totals(plan)
+  const later = planSweep(left, plan.terms, 0) ? 'Withdraw it later.' : 'That is too little to withdraw after the fee.'
+  return `${usd(left)} stays in ${RAILS[plan.rail].name} so the amounts don't match. ${later}`
+}
+
+export function offerOf(plan: Plan, deposit: bigint) {
+  const fee = PAYS_OUT_ITSELF[plan.rail] ? plan.terms.fee(deposit) : sum(plan.chunks.map((chunk) => grossFor(chunk.amount, plan.terms.fee) - chunk.amount))
+  return { fee, crowd: plan.bits && (PAYS_OUT_ITSELF[plan.rail] ? 0 : Math.round(2 ** Math.min(...plan.bits))) }
+}
+
+export function totals(plan: Plan) {
+  const arrives = sum(plan.chunks.map((chunk) => chunk.amount))
+  const gross = sum(plan.chunks.map((chunk) => grossFor(chunk.amount, plan.terms.fee)))
+  const weakest = Math.min(...plan.bits!)
+  return { arrives, fee: gross - arrives, left: plan.deposit - gross, crowd: Math.round(2 ** weakest), word: SCORE_WORDS[level(weakest)] }
+}
+
+function privacyNote(plan: Plan): string {
+  if (plan.sharedRpc) return PAYS_OUT_ITSELF[plan.rail] ? `${plan.sharedRpc} ${SUM_LINK}` : plan.sharedRpc
+  if (PAYS_OUT_ITSELF[plan.rail]) return SUM_LINK
+  return `Your weakest payment blends in with about ${totals(plan).crowd} comparable deposits from the last 7 days, after penalties for short waits and using the same token in and out. Amounts and timing can still narrow it down.`
+}
+
+type Props = { review: Plan; speed: PrivacyLevel; busy: boolean; ready: boolean; onSend: () => void; onBack: () => void }
+
+export function FundReview({ review, speed, busy, ready, onSend, onBack }: Props) {
+  const name = RAILS[review.rail].name
+  return (
+    <>
+      <StepTitle>Here's who sees what.</StepTitle>
+      <dl className="rows">
+        <div>
+          <dt>Everyone</dt>
+          <dd>{FUND_SEES[review.rail].everyone}</dd>
+        </div>
+        <div>
+          <dt>{name}</dt>
+          <dd>{FUND_SEES[review.rail].rail}</dd>
+        </div>
+        <div>
+          <dt>shhh</dt>
+          <dd>Your private account and your IP address, never your wallet. We log neither.</dd>
+        </div>
+        <div>
+          <dt>{totals(review).word} privacy</dt>
+          <dd>{privacyNote(review)}</dd>
+        </div>
+      </dl>
+      <p>
+        You send {usd(review.deposit)}, {usdUp(totals(review).fee)} of it in fees. {arrivalText(review)} {spacing(review.rail, speed)}.
+      </p>
+      <details>
+        <summary>Every payment and the fine print</summary>
+        <div className="table-scroll">
+          <table>
+            <tbody>
+              {review.chunks.map((chunk, i) => (
+                <tr key={i}>
+                  <td>{usd(chunk.amount)}</td>
+                  <td>{PAYS_OUT_ITSELF[review.rail] ? `within ${minutes(chunk)}` : `after ${minutes(chunk)}`}</td>
+                  <td>{usdUp(grossFor(chunk.amount, review.terms.fee) - chunk.amount)} fee</td>
+                  <td>{PAYS_OUT_ITSELF[review.rail] ? 'no crowd' : `blends in with ~${Math.round(2 ** review.bits![i]!)}`}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <p>{FUND_COPY[review.rail]} Your deposit itself is public and analytics firms label it as a privacy-pool deposit.</p>
+        <ul>
+          {checksFor(FUND_CHECKLISTS[review.rail], review.sharedRpc).map((item) => (
+            <li key={item}>{item}</li>
+          ))}
+        </ul>
+      </details>
+      <div className="foot">
+        <button className="wide hot" disabled={busy || !ready} onClick={onSend}>
+          Sign and send {usd(review.deposit)}
+        </button>
+        <p>{FUND_APPROVALS[review.rail]}</p>
+        <button className="link" disabled={busy} onClick={onBack}>
+          Back
+        </button>
+      </div>
+    </>
+  )
+}
+
+export function FundCrowd({ plan, unread, sending, open, paying }: { plan: Plan | undefined; unread: boolean; sending: boolean; open: boolean; paying: boolean }) {
+  if (open && !paying) return <Crowd others={0} payments={[]} title="Not done yet" text="The plan on this page says what happens next." />
+  if (open) return <Crowd others={0} payments={[]} title="On its way" text="Each payment goes out on its own time. You can trade with what has landed." />
+  if (!plan) return <Crowd others={0} payments={[]} title="?" text={unread ? "We can't count the crowd right now." : 'How many recent deposits you blend in with.'} />
+  const { arrives, crowd, word } = totals(plan)
+  if (plan.sharedRpc && !sending) return <Crowd others={0} payments={[]} title={word} text={privacyNote(plan)} />
+  if (PAYS_OUT_ITSELF[plan.rail]) return <Crowd others={0} payments={[]} title="0" text={`${word} privacy. The amounts match your deposit, so there's no crowd to hide in.`} />
+  if (!sending) return <Crowd others={crowd - 1} payments={[]} title={String(crowd)} text={`${word} privacy. That's about how many recent deposits you blend in with, after penalties for short waits.`} />
+  const payments = plan.chunks.map((chunk) => ({ label: `${usd(chunk.amount)}, ${minutes(chunk)}`, at: chunk.atMs }))
+  return <Crowd others={0} payments={payments} title={usd(arrives)} text={`Arriving in ${payments.length === 1 ? '1 payment' : `${payments.length} payments`} through ${RAILS[plan.rail].name}.`} />
+}

@@ -1,4 +1,4 @@
-import { assertUnlinked, grossFor, type RailTerms, sameBytes, sameProvider, walletLinks } from '@shhh/core'
+import { assertUnlinked, grossFor, type RailTerms, sameBytes, walletLinks } from '@shhh/core'
 import type { Address, Transaction } from '@solana/kit'
 import type { Connection, VersionedTransaction } from '@solana/web3.js'
 import type { RailTables } from './meta.ts'
@@ -6,10 +6,7 @@ import { RailError, type RailOptions, type RailOwner } from './rail.ts'
 
 const INDEXING_MS = 60_000
 
-export async function openChecks(owner: Address, { connections, keepOut }: RailOptions) {
-  if (sameProvider(connections.owner.rpcEndpoint, connections.recipient.rpcEndpoint)) {
-    throw new Error('the owner and recipient must use different RPC providers')
-  }
+export async function openChecks(owner: Address, { keepOut }: RailOptions) {
   if (!keepOut.length) throw new Error('keepOut is empty: name the accounts the deposit must not touch')
   return { ownerLinks: await walletLinks(owner), linked: (await Promise.all(keepOut.map(walletLinks))).flat() }
 }

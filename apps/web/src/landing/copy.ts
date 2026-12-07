@@ -30,6 +30,7 @@ export const PUBLIC = [
   { what: 'Amounts and timing', note: 'They can hint at who you are. Some services have few users. You see how well each payment blends in before you send it, and weak ones are marked.' },
   { what: 'A small top-up when you cash out', note: 'Cashing out privately can need a little SOL from your wallet first. That step can link the two.' },
   { what: 'The privacy service sees both sides', note: 'Our own servers never see your wallet. They do see your private account and IP address, and log neither.' },
+  { what: 'Our RPC provider sees both sides', note: 'On our hosted app one RPC provider serves your wallet and your private accounts, so it can link them from your IP address, and every plan is marked weak. A self-hosted app with a separate provider per side is scored on its crowd instead.' },
 ]
 
 export const CUSTODY = [

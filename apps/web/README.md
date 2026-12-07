@@ -18,10 +18,10 @@ The landing page and the trading app: connect, derive the private account (alias
 | Env | Required | Effect |
 |---|---|---|
 | `VITE_ALIAS_RPC_URL` | yes | The alias's RPC. Ships in the bundle: restrict its key to this app's origin |
-| `VITE_OWNER_RPC_URL` | yes | The main wallet's RPC. Use another provider than the alias's: the rails refuse the same provider (core `sameProvider`) |
+| `VITE_OWNER_RPC_URL` | yes | The main wallet's RPC. Another provider than the alias's is recommended: on the same one (core `sameProvider`) every funding plan scores red with the reason, and "What the chain sees" warns |
 | `VITE_SERVER_URL` | no (`http://localhost:8787`) | `apps/server`: `/sponsor`, `/phoenix`, `/candles`, `/tvl`, `/crowd`, `/predictions/*`. Set the server's `WEB_ORIGIN` to this app's origin |
 | `VITE_APP_URL` | for `vite build` | The app's origin, e.g. `https://app.shhh.markets` (`http://localhost:4173` for `vite preview`), no path or trailing slash; `vite build` fails on a missing or bad value. There the app is at `/`; on any other origin `/` is the landing. `public/_redirects` and the docs' Open app link hardcode `app.shhh.markets`: keep them in step |
-| `VITE_EXIT_RPC_URL` | no | A third provider: turns on the rail exit, which stays off if it shares a provider (core `sameProvider`) with either RPC above |
+| `VITE_EXIT_RPC_URL` | no | Turns on the rail exit. A third provider is recommended: sharing one with either RPC above (core `sameProvider`) scores every exit plan red with the reason |
 | `VITE_NIMBUS_GATEWAY_TOKEN` | no | Umbra's token for this app (dev@umbraprivacy.com), public in the bundle. Adds Nimbus; unset, a saved Nimbus plan can't continue |
 
 Light and dark modes follow the system until the user picks one (`theme.ts`, kept in `localStorage` per origin). Fonts ship with the build.
@@ -63,7 +63,7 @@ SOL a depositing wallet must hold besides the deposit (`depositShortfall`):
 | Nimbus | 0.003 | first deposit registers and pays rent for the platform wallet's USDC account |
 | MagicBlock | 0.0055 | its 0.00453928 SOL setup charge per transfer, the fee and the wallet's rent-exempt minimum |
 
-The rail exit asks for the gas step under 0.005 SOL (0.0055 with MagicBlock picked or an open MagicBlock plan still to deposit), so expect one before each MagicBlock exit. The step can link wallet and alias by amount and timing; the card says so and does not score it.
+The rail exit asks for the gas step under 0.005 SOL (0.0055 with MagicBlock picked or an open MagicBlock plan still to deposit), so expect one before each MagicBlock exit. The step can link wallet and alias by amount and timing; the card says so and does not score it, except red when the wallet's and alias's RPCs share a provider.
 
 ## Plans
 
@@ -89,7 +89,7 @@ Rail-specific behaviour in the app:
 
 ## Exit checks
 
-Both exits refuse the main wallet, its shared accounts, its earliest funder, both aliases, a wallet checked for the other alias this session and every sponsor the server named this session, asked again on each check (as wallet or USDC account), a destination whose SOL or USDC account any of them paid for (the payer of the oldest transaction of each, read on the exit RPC for rail exits and the alias RPC for the direct exit), OFAC-listed addresses (`exitRefusal`), token accounts, off-curve wallets, and USDC accounts that are frozen, someone else's or missing (`usdcAccountRefusal`). A missing account is allowed for a rail exit through a rail that creates it (not Cloak, nor while a Cloak exit plan is open). Rail-exit lookups and withdrawals run on the exit RPC. The destination is not stored: check it again after a reload. A check counts only for the rail picked when it started. The direct exit links the alias to the destination on-chain; the card says so.
+Both exits refuse the main wallet, its shared accounts, its earliest funder, both aliases, a wallet checked for the other alias this session and every sponsor the server named this session, asked again on each check (as wallet or USDC account), a destination whose SOL or USDC account any of them paid for (the payer of the oldest transaction of each, read on the exit RPC for rail exits and the alias RPC for the direct exit), OFAC-listed addresses (`exitRefusal`), token accounts, off-curve wallets, and USDC accounts that are frozen, someone else's or missing (`usdcAccountRefusal`). A missing account is allowed for a rail exit through a rail that creates it (not Cloak, nor while a Cloak exit plan is open). Rail-exit lookups and withdrawals run on the exit RPC. The destination is not stored: check it again after a reload. A check counts only for the rail picked when it started. The direct exit links the alias to the destination on-chain; the card says so, and with a shared wallet and alias provider also warns that the alias RPC reads the destination, so that provider can link all three.
 
 ## Trading
 
@@ -101,7 +101,7 @@ The screen works when `/predictions/sponsor` names a fee payer and says predicti
 
 ## Privacy score
 
-Each chunk counts comparable USDC deposits into the plan's rail (at least its gross, 10 min to 7 days old, from `/crowd?rail=`), minus 4 bits under an hour after the deposit, 2 under a day, 1 for the same token in and out, and zero within a fee of the deposit (`chunkBits` in core). The plan scores its weakest chunk: green from 7 bits, yellow from 4, red below.
+Each chunk counts comparable USDC deposits into the plan's rail (at least its gross, 10 min to 7 days old, from `/crowd?rail=`), minus 4 bits under an hour after the deposit, 2 under a day, 1 for the same token in and out, and zero within a fee of the deposit or when one RPC provider serves both sides (`chunkBits` in core). The plan scores its weakest chunk: green from 7 bits, yellow from 4, red below.
 
 | Rail | Crowd | Note |
 |---|---|---|
@@ -110,15 +110,15 @@ Each chunk counts comparable USDC deposits into the plan's rail (at least its gr
 | Nimbus | small | Nimbus learns the link |
 | MagicBlock | tiny | always 0 bits: its one arrival is within a fee of the deposit |
 
-Under the score sits the operator checklist (copy in `src/railCopy.ts`); passed checks (lines ending in ": yes") fold under "Operator checklist".
+Under the score sits the operator checklist (copy in `src/railCopy.ts`); passed checks (lines ending in ": yes") fold under "Operator checklist". When the plan's two sides share an RPC provider, the score (on Fund: Weak, in the privacy row and the side panel) gives that reason instead of the crowd size, the different-providers check is left out, and open plans repeat the reason above Deposit again, Continue and Withdraw what's left. MagicBlock funding gives both reasons: the shared provider and its parts adding up to the deposit.
 
 ## What the chain sees
 
-On request, reads the latest 300 transactions of the alias and its pool account (alias RPC) and of the main wallet (owner RPC), each merged with its USDC account's, so no provider gets both sides. Off, with a warning, when both RPCs share a provider.
+On request, reads the latest 300 transactions of the alias and its pool account (alias RPC) and of the main wallet (owner RPC), each merged with its USDC account's, so with two providers neither gets both sides. When both RPCs share a provider it still reads, under a warning that the provider can link the two, and the verdict is red.
 
 | Verdict | When |
 |---|---|
-| Red | A transaction holds both sides (accounts, lookup-table accounts or token-account owners) |
+| Red | A transaction holds both sides (accounts, lookup-table accounts or token-account owners), or both RPCs share a provider (the reason, then `On-chain:` and what the chain shows) |
 | Yellow | Not both histories read completely, a transaction unreadable or undated, or a deposit into a rail on one side and a receipt from it on the other under an hour apart |
 | Green | Everything else |
 

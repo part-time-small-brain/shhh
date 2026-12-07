@@ -11,6 +11,8 @@ const LIQUIDATE = discriminator('liquidate')
 // liquidate's accounts: liquidator, liquidator's user account, then the liquidated user account
 const LIQUIDATED_ACCOUNT = 2
 
+type Verdict = { level: 'green' | 'yellow' | 'red'; text: string }
+
 export type SeenTx = {
   signature: string
   at: number | undefined
@@ -84,7 +86,13 @@ function railHop(from: History, to: History): string | undefined {
   })
 }
 
-export function verdict(wallet: History, account: History, shared: readonly string[]): { level: 'green' | 'yellow' | 'red'; text: string } {
+export function verdict(wallet: History, account: History, shared: readonly string[], sharedRpc: string | undefined): Verdict {
+  const result = onChain(wallet, account, shared)
+  if (!sharedRpc || result.level === 'red') return result
+  return { level: 'red', text: `${sharedRpc} On-chain: ${result.text}` }
+}
+
+function onChain(wallet: History, account: History, shared: readonly string[]): Verdict {
   if (shared.length > 0) {
     return {
       level: 'red',

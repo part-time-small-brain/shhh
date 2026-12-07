@@ -13,6 +13,7 @@ const chunk = (overrides: Partial<ChunkInput> = {}): ChunkInput => ({
   depositAt: now,
   ownDeposit: usdc(100),
   sameToken: false,
+  sharedProvider: false,
   windowMs: 7 * DAY,
   fee: (gross) => gross / 200n + 400_000n,
   ...overrides,
@@ -40,6 +41,12 @@ describe('privacy score', () => {
   it('scores zero when the withdrawal is within a fee of the own deposit or the crowd is one', () => {
     expect(chunkBits(chunk({ gross: usdc(100) - 300_000n }), deposits(1_000, 500))).toBe(0)
     expect(chunkBits(chunk(), deposits(1, 50))).toBe(0)
+  })
+
+  it('scores red when one RPC provider serves both sides, whatever the crowd and the wait', () => {
+    const crowd = deposits(1_000, 500)
+    expect(level(chunkBits(chunk(), crowd))).toBe('green')
+    expect(level(chunkBits(chunk({ sharedProvider: true }), crowd))).toBe('red')
   })
 
   it('maps bits to the colours the app shows', () => {

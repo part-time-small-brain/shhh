@@ -90,7 +90,7 @@ describe('what the chain sees', () => {
     const capped = await history(rpcWith(ALIAS, many), ALIAS)
     expect(capped.txs).toHaveLength(300)
     expect(capped.complete).toBe(false)
-    expect(verdict(clean, capped, []).level).toBe('yellow')
+    expect(verdict(clean, capped, [], undefined).level).toBe('yellow')
   })
 
   it("asks the wallet RPC for the same transactions whatever the private account's start, and still lists the funding deposit", async () => {
@@ -110,7 +110,7 @@ describe('what the chain sees', () => {
   it('counts a lookup-table transaction whose loaded accounts the RPC left out as unreadable', async () => {
     const account = await history(rpcWith(ALIAS, [{ keys: [ALIAS, POOL_PROGRAM], program: POOL_PROGRAM, tablesWithoutAddresses: true }]), ALIAS)
     expect(account.unreadable).toBe(1)
-    expect(verdict(clean, account, []).level).toBe('yellow')
+    expect(verdict(clean, account, [], undefined).level).toBe('yellow')
   })
 
   it('lists a transaction in both histories as one link', async () => {
@@ -130,8 +130,8 @@ describe('what the chain sees', () => {
     const wallet = await history(rpcWith(MAIN, [{ keys: [MAIN, PRIVACY_CASH], program: PRIVACY_CASH, lamports: [40_000_000, 0], at: 1_000 }]), MAIN)
     const soon = await history(rpcWith(ALIAS, [{ keys: [RELAYER, ALIAS, PRIVACY_CASH], program: PRIVACY_CASH, lamports: [0, 10_000_000], at: 1_060 }]), ALIAS)
     const later = await history(rpcWith(ALIAS, [{ keys: [RELAYER, ALIAS, PRIVACY_CASH], program: PRIVACY_CASH, lamports: [0, 10_000_000], at: 1_000 + 7_200 }]), ALIAS)
-    expect(verdict(wallet, soon, [])).toMatchObject({ level: 'yellow', text: expect.stringContaining('less than an hour apart') })
-    expect(verdict(wallet, later, []).level).toBe('green')
+    expect(verdict(wallet, soon, [], undefined)).toMatchObject({ level: 'yellow', text: expect.stringContaining('less than an hour apart') })
+    expect(verdict(wallet, later, [], undefined).level).toBe('green')
   })
 
   it("finds a Cloak receipt that names only the private account's USDC account, turns yellow on the hop, and lists a tx naming both accounts once", async () => {
@@ -147,9 +147,9 @@ describe('what the chain sees', () => {
     expect(listed).toEqual([ALIAS, aliasUsdc])
     expect(account.txs.map((tx) => tx.signature)).toEqual(['sig0', 'sig1'])
     expect(summarize(account.txs[1]!)).toBe('Received $5.00 from Cloak')
-    expect(verdict(wallet, account, [])).toMatchObject({ level: 'yellow', text: expect.stringContaining('a Cloak deposit on one side') })
+    expect(verdict(wallet, account, [], undefined)).toMatchObject({ level: 'yellow', text: expect.stringContaining('a Cloak deposit on one side') })
     const viaPrivacyCash = await history(rpcWith(ALIAS, [{ ...receipt, keys: [RELAYER, aliasUsdc, PRIVACY_CASH], program: PRIVACY_CASH }]), ALIAS)
-    expect(verdict(wallet, viaPrivacyCash, []).level).toBe('green')
+    expect(verdict(wallet, viaPrivacyCash, [], undefined).level).toBe('green')
   })
 
   it('turns yellow when a Nimbus deposit and a Nimbus receipt are under an hour apart, and only for the same rail', async () => {
@@ -159,9 +159,9 @@ describe('what the chain sees', () => {
     const receipt: Fake = { keys: [RELAYER, aliasUsdc, VAULT, NIMBUS], program: NIMBUS, balances: [[ALIAS, USDC_MINT, '0', '120000000']], at: 1_600 }
     const wallet = await history(rpcWith(MAIN, [deposit]), MAIN)
     const account = await history(rpcWith(ALIAS, [receipt]), ALIAS)
-    expect(verdict(wallet, account, [])).toMatchObject({ level: 'yellow', text: expect.stringContaining('a Nimbus deposit on one side') })
+    expect(verdict(wallet, account, [], undefined)).toMatchObject({ level: 'yellow', text: expect.stringContaining('a Nimbus deposit on one side') })
     const viaCloak = await history(rpcWith(ALIAS, [{ ...receipt, keys: [RELAYER, aliasUsdc, CLOAK], program: CLOAK }]), ALIAS)
-    expect(verdict(wallet, viaCloak, []).level).toBe('green')
+    expect(verdict(wallet, viaCloak, [], undefined).level).toBe('green')
   })
 
   it("names MagicBlock's deposit (its token program) and its payout (sent through its delegation program) as one rail, and turns yellow on the hop", async () => {
@@ -174,9 +174,9 @@ describe('what the chain sees', () => {
     const account = await history(rpcWith(ALIAS, [payout]), ALIAS)
     expect(summarize(wallet.txs[0]!)).toBe('Deposited $100.10 into MagicBlock')
     expect(summarize(account.txs[0]!)).toBe('Received $50.00 from MagicBlock')
-    expect(verdict(wallet, account, [])).toMatchObject({ level: 'yellow', text: expect.stringContaining('a MagicBlock deposit on one side') })
+    expect(verdict(wallet, account, [], undefined)).toMatchObject({ level: 'yellow', text: expect.stringContaining('a MagicBlock deposit on one side') })
     const later = await history(rpcWith(ALIAS, [{ ...payout, at: 1_000 + 3_600 }]), ALIAS)
-    expect(verdict(wallet, later, []).level).toBe('green')
+    expect(verdict(wallet, later, [], undefined).level).toBe('green')
   })
 
   it("calls the history incomplete when the private account's USDC account has more transactions than the cap", async () => {
@@ -194,15 +194,15 @@ describe('what the chain sees', () => {
     const deposit: Fake = { keys: [MAIN, PRIVACY_CASH], program: PRIVACY_CASH, lamports: [40_000_000, 0], at: 100_000 }
     const wallet = await history(rpcWith(MAIN, [...recent, deposit]), MAIN, walletSince(account))
     expect(wallet.complete).toBe(false)
-    expect(verdict(wallet, account, []).level).toBe('yellow')
+    expect(verdict(wallet, account, [], undefined).level).toBe('yellow')
   })
 
   it('flags the timing hop in either direction, and treats a missing time as a gap', async () => {
     const account = await history(rpcWith(ALIAS, [{ keys: [ALIAS, PRIVACY_CASH], program: PRIVACY_CASH, lamports: [40_000_000, 0], at: 1_000 }]), ALIAS)
     const wallet = await history(rpcWith(MAIN, [{ keys: [RELAYER, MAIN, PRIVACY_CASH], program: PRIVACY_CASH, lamports: [0, 10_000_000], at: 1_100 }]), MAIN)
-    expect(verdict(wallet, account, []).text).toContain('less than an hour apart')
+    expect(verdict(wallet, account, [], undefined).text).toContain('less than an hour apart')
     const undated: History = { txs: [{ ...wallet.txs[0]!, at: undefined }], complete: true, unreadable: 0 }
-    expect(verdict(undated, clean, [])).toMatchObject({ level: 'yellow', text: expect.stringContaining('no time') })
+    expect(verdict(undated, clean, [], undefined)).toMatchObject({ level: 'yellow', text: expect.stringContaining('no time') })
   })
 
   it.each([
@@ -212,14 +212,14 @@ describe('what the chain sees', () => {
     const txs = Array.from({ length: 301 }, (_, i): Fake => ({ keys: [MAIN, POOL_PROGRAM], program: POOL_PROGRAM, at: i === 299 ? oldest : 5_000 - i }))
     const wallet = await history(rpcWith(MAIN, txs), MAIN, 1_000_500)
     expect(wallet.complete).toBe(complete)
-    expect(verdict(wallet, clean, []).level).toBe(level)
+    expect(verdict(wallet, clean, [], undefined).level).toBe(level)
   })
 
   it('says a failed transaction only paid its fee and keeps it out of the timing check', async () => {
     const wallet = await history(rpcWith(MAIN, [{ keys: [MAIN, PRIVACY_CASH], program: PRIVACY_CASH, lamports: [40_000_000, 39_995_000], at: 1_000, failed: true }]), MAIN)
     const account = await history(rpcWith(ALIAS, [{ keys: [RELAYER, ALIAS, PRIVACY_CASH], program: PRIVACY_CASH, lamports: [0, 10_000_000], at: 1_060 }]), ALIAS)
     expect(summarize(wallet.txs[0]!)).toBe('Failed transaction: only its fee was paid')
-    expect(verdict(wallet, account, []).level).toBe('green')
+    expect(verdict(wallet, account, [], undefined).level).toBe('green')
   })
 
   it("adds liquidations from the pool account's history, still checks them for links, and counts each once", async () => {
@@ -267,12 +267,21 @@ describe('what the chain sees', () => {
   it('never shows green when a transaction could not be read', async () => {
     const account = await history(rpcWith(ALIAS, [{ keys: [ALIAS], program: POOL_PROGRAM, missing: true }]), ALIAS)
     expect(account.unreadable).toBe(1)
-    expect(verdict(clean, account, [])).toMatchObject({ level: 'yellow', text: expect.stringContaining('1 transaction could not be read') })
+    expect(verdict(clean, account, [], undefined)).toMatchObject({ level: 'yellow', text: expect.stringContaining('1 transaction could not be read') })
   })
 
   it('shows red for a link even when the rest of the check was incomplete, and green only for a full clean check', () => {
-    expect(verdict({ ...clean, complete: false }, clean, ['sigLinking1234'])).toMatchObject({ level: 'red', text: expect.stringContaining('1 transaction contains both') })
-    expect(verdict(clean, clean, []).level).toBe('green')
+    expect(verdict({ ...clean, complete: false }, clean, ['sigLinking1234'], undefined)).toMatchObject({ level: 'red', text: expect.stringContaining('1 transaction contains both') })
+    expect(verdict(clean, clean, [], undefined).level).toBe('green')
+  })
+
+  it('calls clean histories red when one RPC provider serves both sides, with the reason before the on-chain result', () => {
+    expect(verdict(clean, clean, [], 'One provider sees both.')).toEqual({
+      level: 'red',
+      text: `One provider sees both. On-chain: No transaction contains both your wallet and your private account, checked back to your private account's first transaction.`,
+    })
+    expect(verdict({ ...clean, complete: false }, clean, [], 'One provider sees both.')).toMatchObject({ level: 'red', text: expect.stringContaining('On-chain: No link in what we read') })
+    expect(verdict(clean, clean, ['sigLinking1234'], 'One provider sees both.').text).toMatch(/^1 transaction contains both/)
   })
 
   it("counts every USDC account the owner holds and no one else's, and names a pool withdrawal paid straight to another wallet", async () => {
