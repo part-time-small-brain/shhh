@@ -36,7 +36,14 @@ export type WorldMarket = {
   accounts: Record<string, { yesMint: Address; noMint: Address; isInitialized: boolean }>
 }
 
-export type WorldEvent = { ticker: string; title: string; subtitle: string; markets?: WorldMarket[] | null }
+export type WorldEvent = {
+  ticker: string
+  title: string
+  subtitle: string
+  volume: number
+  settlementSources?: { name: string; url: string }[] | null
+  markets?: WorldMarket[] | null
+}
 
 export type Bet = {
   marketTitle: string
@@ -83,10 +90,20 @@ export function rulesText({ rulesPrimary, rulesSecondary }: WorldMarket): string
 
 export const percent = (probability: number) => (probability < 0.01 ? '<1%' : probability > 0.99 ? '>99%' : `${Math.round(probability * 100)}%`)
 
+export function cents(price: string | null | undefined): string | undefined {
+  const value = Number(price) * 100
+  if (!price || !(value > 0 && value < 100)) return undefined
+  return value < 1 ? '<1¢' : value > 99 ? '>99¢' : `${Math.round(value)}¢`
+}
+
 export async function openEvents(category: Category): Promise<{ event: WorldEvent; markets: WorldMarket[] }[]> {
   const { events } = await ask<{ events: WorldEvent[] }>('events', { category, limit: '40' })
-  return events.map((event) => ({ event, markets: (event.markets ?? []).filter(tradable) })).filter(({ markets }) => markets.length > 0)
+  return events
+    .map((event) => ({ event, markets: (event.markets ?? []).filter(tradable).sort((one, other) => chance(other)! - chance(one)!) }))
+    .filter(({ markets }) => markets.length > 0)
 }
+
+export const history = async (ticker: string) => (await ask<{ points: [number, number][] }>('candles', { ticker })).points
 
 export const openBets = async (alias: Address) => (await ask<{ positions: Bet[] }>('positions', { alias })).positions
 

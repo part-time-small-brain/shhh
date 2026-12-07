@@ -1,15 +1,15 @@
 import type { PrivacyLevel } from '@shhh/core'
 import { openJournal, type RailId } from '@shhh/rails'
-import { ata, createAta, lockCloseAuthority, openUser, poolKeys, USDC_MINT } from '@shhh/sdk'
+import { ata, createAta, lockCloseAuthority, openUser, poolKeys, setupFee, USDC_MINT } from '@shhh/sdk'
 import type { Address } from '@solana/kit'
 import { Connection, PublicKey } from '@solana/web3.js'
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import type { Account, AccountName } from './accounts.ts'
-import { AmountInput, amountProblem } from './AmountInput.tsx'
+import { amountProblem, typedAmount } from './AmountInput.tsx'
 import { runningSponsor, sendSponsored, sponsorSigner } from './chain.ts'
 import { ALIAS_RPC_URL, NIMBUS_GATEWAY_TOKEN, OWNER_RPC_URL, SHARED_RPC_REASON } from './config.ts'
 import { errorText, parseAmount, usd, usdUp } from './format.ts'
-import { arrivalText, FundCrowd, FundReview, offerOf, totals } from './FundReview.tsx'
+import { FundCosts, FundCrowd, FundReview, type Landing, offerOf, totals } from './FundReview.tsx'
 import { PlanList } from './PlanList.tsx'
 import { FUND_LEVELS, fundingRefusal, offeredRails, ONE_BALANCE_PER_WALLET, usdcAccountSetup } from './plans.ts'
 import { fundingPlan, type Plan, type Quote, readQuote } from './quote.ts'
@@ -19,6 +19,7 @@ import { RailChoice } from './RailChoice.tsx'
 import { openRail, RAILS } from './rails.ts'
 import { StepTitle } from './StepTitle.tsx'
 import { usePlans } from './usePlans.ts'
+import type { Pool } from './usePool.ts'
 import { setUpPredictions } from './world.ts'
 import type { MainWallet } from './wallet.ts'
 
@@ -56,9 +57,26 @@ async function sponsorUsdcAccount({ name, signer: alias }: Account) {
   ])
 }
 
-type Props = { main: MainWallet; account: Account; visible: boolean; locked?: ReactNode; closed?: string | undefined; room?: bigint | undefined; onOpenPlan: (account: AccountName, open: boolean) => void }
+type Props = {
+  main: MainWallet
+  account: Account
+  visible: boolean
+  locked?: ReactNode
+  closed?: string | undefined
+  room?: bigint | undefined
+  pool?: Pool | undefined
+  onOpenPlan: (account: AccountName, open: boolean) => void
+}
 
-export function Fund({ main, account, visible, locked, closed, room, onOpenPlan }: Props) {
+function landingOf(pool: Pool | undefined): Landing | undefined {
+  const live = pool?.live
+  if (!live) return undefined
+  const sol = live.pool.markets.find((market) => market.symbol === 'SOL')
+  const data = sol && live.markets.get(sol.index)
+  return { pool: live.pool, setup: data ? setupFee(live.pool, live.user ?? null, data, true, live.lamportsPerByte) : 0n }
+}
+
+export function Fund({ main, account, visible, locked, closed, room, pool, onOpenPlan }: Props) {
   const alias = account.signer.address
   const forPredictions = account.name === 'predictions'
   const [amount, setAmount] = useState('')
@@ -141,6 +159,7 @@ export function Fund({ main, account, visible, locked, closed, room, onOpenPlan 
   const plan = review ?? plans.get(speed)
   const chosen = typeof plan === 'object' ? plan : undefined
   const name = RAILS[chosen?.rail ?? rail].name
+  const landing = landingOf(pool)
 
   function setUpForCloak() {
     setSettingUp(true)
@@ -185,11 +204,17 @@ export function Fund({ main, account, visible, locked, closed, room, onOpenPlan 
         )}
         {form && !choosingRail && !review && (
           <>
-            <h1>
-              <label htmlFor={`amount-${account.name}`}>Move</label>{' '}
-              <AmountInput id={`amount-${account.name}`} value={amount} onChange={setAmount} />{' '}
-              to your {forPredictions ? 'predictions' : 'private'} account.
-            </h1>
+            <label className="box">
+              <span>USDC to your {forPredictions ? 'predictions' : 'private'} account</span>
+              <input
+                id={`amount-${account.name}`}
+                inputMode="decimal"
+                autoComplete="off"
+                placeholder="0.00"
+                value={amount}
+                onChange={(event) => setAmount(typedAmount(event.target.value, amount))}
+              />
+            </label>
             <fieldset>
               <legend>How fast</legend>
               {speeds.map(({ level: option, label }) => {
@@ -222,11 +247,12 @@ export function Fund({ main, account, visible, locked, closed, room, onOpenPlan 
                 {setupError && <p className="error">{setupError}</p>}
               </div>
             )}
+            {chosen && !quoteError && <FundCosts plan={chosen} landing={landing} />}
             <div className="foot">
               <p>
                 {quoteError
                   ? `Can't quote this yet: ${quoteError}. Trying again shortly.`
-                  : amountProblem(amount) ?? (quote ? chosen && arrivalText(chosen) : 'Reading fees and the crowd…')}
+                  : amountProblem(amount) ?? (quote ? undefined : 'Reading fees and the crowd…')}
               </p>
               {closed && <p>{closed}</p>}
               {!closed && room !== undefined && chosen && totals(chosen).arrives > room && (
@@ -239,7 +265,7 @@ export function Fund({ main, account, visible, locked, closed, room, onOpenPlan 
           </>
         )}
         {form && review && (
-          <FundReview review={review} speed={speed} busy={busy} ready={ready && !closed} onSend={() => void send(review)} onBack={() => setReview(undefined)} />
+          <FundReview review={review} speed={speed} busy={busy} landing={landing} ready={ready && !closed} onSend={() => void send(review)} onBack={() => setReview(undefined)} />
         )}
         {status && <p className="status">{status}</p>}
       </main>

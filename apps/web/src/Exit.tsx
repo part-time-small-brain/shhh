@@ -114,13 +114,11 @@ function ExitFlow({ main, funder, account: { name, signer: alias, other }, exitR
   return (
     <div className="fund">
       <main className="steps">
-        <h1>Leave quietly.</h1>
-        <p>
-          Your USDC goes into a privacy service, which pays it out to a fresh wallet.{' '}
-          {name === 'trading' ? 'Withdraw from the pool to your private account first.' : 'Sell your bets or turn your winnings into USDC first.'}
+        <p className="hint">
+          {name === 'trading' ? 'Sends USDC from your private account to a fresh wallet. Move it out of the pool first (Pool tab).' : 'Sends USDC to a fresh wallet. Swap CASH to USDC first (Swap tab).'}
         </p>
         <details>
-          <summary>What stays visible</summary>
+          <summary>Details</summary>
           <p>
             Your private account deposits USDC into a privacy rail ({EXIT_RAILS.map((id) => RAILS[id].name).join(', ')}), then it pays round amounts to a fresh wallet: no direct
             on-chain link we know of (Cloak's withdrawals carry a screening-quote field we haven't decoded); amounts and timing can still narrow it, especially with Quickly.
@@ -138,17 +136,11 @@ function ExitFlow({ main, funder, account: { name, signer: alias, other }, exitR
         </details>
         {(needsGas || gas.plans.length > 0) && (
           <>
-            <h2>First, a little SOL.</h2>
+            <h2>{`1. Add ${sol(GAS)} for fees`}</h2>
             {needsGas && gas.idle && (
               <>
-                <p>
-                  The rails make the depositor pay its own fee, so your private account needs a little SOL. Your wallet deposits 0.03 to 0.05 SOL into Privacy Cash and {sol(GAS)}{' '}
-                  arrives at your private account; the rest stays in Privacy Cash under this plan.
-                </p>
-                <p className="warn">
-                  This step can itself link your wallet to your private account: both transfers are public, and every shhh exit receives exactly {sol(GAS)}. Privacy Cash's relayer
-                  sees both your wallet and your private account in this step, whatever the wait. {gasScore(gas.sharedRpc)}
-                </p>
+                <p>Your wallet puts 0.03–0.05 SOL into Privacy Cash; {sol(GAS)} reaches your private account, the rest stays there.</p>
+                <p className="warn">This step can link your wallet to this account: Privacy Cash sees both, and every exit gets exactly {sol(GAS)}. {gasScore(gas.sharedRpc)}</p>
                 <div className="row">
                   <button
                     className={gasLater ? '' : 'selected'}
@@ -168,7 +160,7 @@ function ExitFlow({ main, funder, account: { name, signer: alias, other }, exitR
                       gas.clearDraft()
                     }}
                   >
-                    After 30 to 90 minutes, keep this tab open
+                    In 30–90 min, tab open (safer)
                   </button>
                 </div>
                 {!gas.draft && (
@@ -179,7 +171,7 @@ function ExitFlow({ main, funder, account: { name, signer: alias, other }, exitR
                       gas.preview('privacy-cash', deposit, (terms) => gasChunks(terms, deposit, gasLater), false)
                     }}
                   >
-                    Preview the SOL fee
+                    See the fee
                   </button>
                 )}
                 {gas.draft && (
@@ -205,7 +197,7 @@ function ExitFlow({ main, funder, account: { name, signer: alias, other }, exitR
 
         {(!gasShort([]) || exit.plans.length > 0) && (
           <>
-            <h2>Then, a fresh wallet.</h2>
+            <h2>{needsGas || gas.plans.length > 0 ? '2. ' : ''}Send to a fresh wallet</h2>
             {exit.idle && (
               <RailPicker
                 offered={EXIT_RAILS}

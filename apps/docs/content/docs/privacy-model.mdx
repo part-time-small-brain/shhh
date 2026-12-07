@@ -24,7 +24,7 @@ Amounts and timing can narrow the link even with no shared transaction. The [pri
 | Who | Sees |
 |---|---|
 | The rail | Each rail can link your wallet to the private account: see [Rails](/rails) |
-| Our sponsor's host | The private account and your IP with each pool transaction, and a request from your IP when you open the Fund screen or preview a plan (not its amounts). Never your wallet. Logs neither; IPs stay in memory for rate limits only |
+| Our sponsor's host | The private account and your IP with each pool transaction, and a request from your IP when you open Portfolio or preview a plan (not its amounts). Never your wallet. Logs neither; IPs stay in memory for rate limits only |
 | Your wallet's RPC provider | Your IP, your wallet, its balances, its rail deposits |
 | The private account's RPC provider | Your IP, the private account, its pool activity and the rail payouts reaching it. A direct exit's destination |
 | The exit RPC provider | Your IP, the exit's payouts and the fresh wallet |
@@ -37,7 +37,7 @@ Each side has its own RPC setting, and a different provider for each is recommen
 
 ## What the chain sees
 
-The panel at the bottom of the app reads your accounts' history, the private account's on its RPC and your wallet's on yours, so with two providers neither gets both. It covers the private account's whole history and your wallet's back to an hour before it, up to 300 transactions each (plus each one's USDC account).
+**What the chain sees**, folded under each account in Portfolio, reads your accounts' history, the private account's on its RPC and your wallet's on yours, so with two providers neither gets both. It covers the private account's whole history and your wallet's back to an hour before it, up to 300 transactions each (plus each one's USDC account).
 
 | Verdict | When |
 |---|---|

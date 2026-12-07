@@ -1,12 +1,20 @@
 import { type Chunk, grossFor, level, planSweep, type PrivacyLevel } from '@shhh/core'
+import { depositCredit, type Pool } from '@shhh/sdk'
+import type { RailId } from '@shhh/rails'
 import { Crowd } from './Crowd.tsx'
-import { usd, usdUp } from './format.ts'
+import { usd, usdExact, usdUp } from './format.ts'
 import { PAYS_OUT_ITSELF } from './plans.ts'
 import type { Plan } from './quote.ts'
 import { checksFor, FUND_APPROVALS, FUND_CHECKLISTS, FUND_COPY, FUND_SEES, SCORE_WORDS, spacing } from './railCopy.ts'
 import { RAILS } from './rails.ts'
 import { StepTitle } from './StepTitle.tsx'
 
+const RAIL_SOL: Record<RailId, string> = {
+  'privacy-cash': 'network fee only',
+  cloak: '~0.004 SOL rent',
+  nimbus: '~0.003 SOL, first time',
+  magicblock: '0.00453928 SOL',
+}
 const SUM_LINK = 'The payments add up to your deposit minus 0.1%, so anyone can match them.'
 
 const sum = (amounts: bigint[]) => amounts.reduce((total, amount) => total + amount, 0n)
@@ -45,36 +53,90 @@ function privacyNote(plan: Plan): string {
   return `Your weakest payment blends in with about ${totals(plan).crowd} comparable deposits from the last 7 days, after penalties for short waits and using the same token in and out. Amounts and timing can still narrow it down.`
 }
 
-type Props = { review: Plan; speed: PrivacyLevel; busy: boolean; ready: boolean; onSend: () => void; onBack: () => void }
+export type Landing = { pool: Pick<Pool, 'depositFee'>; setup: bigint }
 
-export function FundReview({ review, speed, busy, ready, onSend, onBack }: Props) {
+export function FundCosts({ plan, landing }: { plan: Plan; landing: Landing | undefined }) {
+  const { arrives, fee, left } = totals(plan)
+  const name = RAILS[plan.rail].name
+  return (
+    <dl className="kv costs">
+      <div>
+        <dt>You send from your wallet</dt>
+        <dd>{usd(plan.deposit)}</dd>
+      </div>
+      <div>
+        <dt>
+          {name} fee, {plan.chunks.length === 1 ? '1 payment' : `${plan.chunks.length} payments`}
+        </dt>
+        <dd>−{usdUp(fee)}</dd>
+      </div>
+      {left > 0n && (
+        <div>
+          <dt>Stays in {name} under this plan, yours to withdraw later</dt>
+          <dd>−{usd(left)}</dd>
+        </div>
+      )}
+      <div>
+        <dt>SOL your wallet pays {name}</dt>
+        <dd>{RAIL_SOL[plan.rail]}</dd>
+      </div>
+      <div className="total">
+        <dt>Arrives in your private account</dt>
+        <dd>{usd(arrives)}</dd>
+      </div>
+      {landing && (
+        <>
+          <div>
+            <dt>Pool deposit fee, when you move it in</dt>
+            <dd>−{usdExact(landing.pool.depositFee)}</dd>
+          </div>
+          {landing.setup > 0n && (
+            <div>
+              <dt>First deposit only: rent for your pool account</dt>
+              <dd>−{usdExact(landing.setup)}</dd>
+            </div>
+          )}
+          <div className="total">
+            <dt>Collateral to trade with, moved in at once</dt>
+            <dd>{usd(depositCredit(arrives, landing.pool, landing.setup))}</dd>
+          </div>
+        </>
+      )}
+    </dl>
+  )
+}
+
+type Props = { review: Plan; speed: PrivacyLevel; busy: boolean; ready: boolean; landing: Landing | undefined; onSend: () => void; onBack: () => void }
+
+export function FundReview({ review, speed, busy, ready, landing, onSend, onBack }: Props) {
   const name = RAILS[review.rail].name
   return (
     <>
-      <StepTitle>Here's who sees what.</StepTitle>
-      <dl className="rows">
-        <div>
-          <dt>Everyone</dt>
-          <dd>{FUND_SEES[review.rail].everyone}</dd>
-        </div>
-        <div>
-          <dt>{name}</dt>
-          <dd>{FUND_SEES[review.rail].rail}</dd>
-        </div>
-        <div>
-          <dt>shhh</dt>
-          <dd>Your private account and your IP address, never your wallet. We log neither.</dd>
-        </div>
-        <div>
-          <dt>{totals(review).word} privacy</dt>
-          <dd>{privacyNote(review)}</dd>
-        </div>
-      </dl>
+      <StepTitle>Check and send</StepTitle>
       <p>
-        You send {usd(review.deposit)}, {usdUp(totals(review).fee)} of it in fees. {arrivalText(review)} {spacing(review.rail, speed)}.
+        <strong>{`${totals(review).word} privacy.`}</strong>
+        {` ${privacyNote(review)}`}
+      </p>
+      <FundCosts plan={review} landing={landing} />
+      <p className="hint">
+        {arrivalText(review)} {spacing(review.rail, speed)}.
       </p>
       <details>
-        <summary>Every payment and the fine print</summary>
+        <summary>Details</summary>
+        <dl className="rows">
+          <div>
+            <dt>Everyone</dt>
+            <dd>{FUND_SEES[review.rail].everyone}</dd>
+          </div>
+          <div>
+            <dt>{name}</dt>
+            <dd>{FUND_SEES[review.rail].rail}</dd>
+          </div>
+          <div>
+            <dt>shhh</dt>
+            <dd>Your private account and your IP address, never your wallet. We log neither.</dd>
+          </div>
+        </dl>
         <div className="table-scroll">
           <table>
             <tbody>

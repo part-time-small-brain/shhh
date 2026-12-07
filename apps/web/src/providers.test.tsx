@@ -10,8 +10,7 @@ vi.mock('@shhh/rails', async (original) => ({ ...(await original<typeof import('
 
 const MAIN = address('97rSMQUukMDjA7PYErccyx7ZxbHvSDaeXp2ig5BwSrTf')
 const ALIAS = address('9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM')
-const SEEN_WARNING = 'One RPC provider serves both your wallet and your private account in this app'
-const SEEN_SEPARATE = 'so no provider gets both addresses from this panel'
+const SEEN_WARNING = 'One RPC provider serves your wallet and your private account'
 const EXIT_FLOW = 'Your private account deposits USDC into a privacy rail'
 const escaped = (text: string) => text.replaceAll("'", '&#x27;')
 const USDC = 1_000_000n
@@ -20,7 +19,7 @@ const BIG_CROWD = { windowMs: 7 * DAY, deposits: Array.from({ length: 10_000 }, 
 const QUOTE: Quote = { rail: 'privacy-cash', terms: { minWithdrawal: USDC, fee: (gross: bigint) => gross / 1_000n }, crowd: BIG_CROWD }
 const SUM_LINK = 'The payments add up to your deposit minus 0.1%, so anyone can match them.'
 const FUND_RPC = 'Wallet and private account use different RPC providers: yes'
-const DIRECT_EXIT_WARNING = "This exit reads the fresh wallet through your private account&#x27;s RPC"
+const DIRECT_EXIT_WARNING = 'This RPC also reads the fresh wallet'
 const OPEN_PLAN = [
   { id: 'p1:deposit', atMs: 0, action: { kind: 'deposit', amount: 10n, plan: 'p1', rail: 'privacy-cash', ownerHash: 'h' }, state: 'planned' },
   { id: 'p1:withdraw-0', atMs: 60_000, action: { kind: 'withdraw', amount: 5n }, state: 'planned' },
@@ -72,7 +71,7 @@ async function funding(urls: { owner: string; alias: string }, quote = QUOTE) {
   return {
     plan,
     reason: SHARED_RPC_REASON && escaped(SHARED_RPC_REASON),
-    review: renderToStaticMarkup(<FundReview review={plan} speed="max" busy={false} ready onSend={() => {}} onBack={() => {}} />),
+    review: renderToStaticMarkup(<FundReview review={plan} speed="max" busy={false} ready landing={undefined} onSend={() => {}} onBack={() => {}} />),
     crowd: renderToStaticMarkup(<FundCrowd plan={plan} unread={false} sending={false} open={false} paying={false} />),
   }
 }
@@ -121,29 +120,27 @@ describe('RPC providers', () => {
   it.each(ONE_PROVIDER)('lets the panel read through one provider, warning first that it can link both sides and never claiming it gets only one: %s', async (_, a, b) => {
     const html = await seenPanel({ owner: a, alias: b })
     expect(html.indexOf(SEEN_WARNING)).toBeGreaterThan(-1)
-    expect(html.indexOf(SEEN_WARNING)).toBeLessThan(html.indexOf('The check covers'))
-    expect(html).not.toContain(SEEN_SEPARATE)
-    expect(html).toMatch(/<button>Look<\/button>/)
+    expect(html.indexOf(SEEN_WARNING)).toBeLessThan(html.indexOf('Checks the last'))
+    expect(html).toMatch(/<button>Check<\/button>/)
   })
 
   it.each(TWO_PROVIDERS)('reads %s with no warning', async (_, a, b) => {
     const html = await seenPanel({ owner: a, alias: b })
     expect(html).not.toContain(SEEN_WARNING)
-    expect(html).toContain(SEEN_SEPARATE)
-    expect(html).toMatch(/<button>Look<\/button>/)
+    expect(html).toMatch(/<button>Check<\/button>/)
   })
 
   it.each(ONE_PROVIDER)('marks a funding plan weak with the reason in the review and the side panel, whatever the crowd, when the wallet and private account share a provider: %s', async (_, a, b) => {
     const { plan, reason, review, crowd } = await funding({ owner: a, alias: b })
     expect(plan.bits!.every((bits) => bits === 0)).toBe(true)
-    expect(review).toContain(`<dt>Weak privacy</dt><dd>${reason}</dd>`)
+    expect(review).toContain(`<strong>Weak privacy.</strong> ${reason}</p>`)
     expect(review).not.toContain(FUND_RPC)
     expect(crowd).toContain(`<strong>Weak</strong><p>${reason}</p>`)
   })
 
   it.each(ONE_PROVIDER)('gives both reasons when MagicBlock pays out equal parts and one provider serves both sides: %s', async (_, a, b) => {
     const { reason, review, crowd } = await funding({ owner: a, alias: b }, { ...QUOTE, rail: 'magicblock' })
-    expect(review).toContain(`<dd>${reason} ${SUM_LINK}</dd>`)
+    expect(review).toContain(`<strong>Weak privacy.</strong> ${reason} ${SUM_LINK}</p>`)
     expect(crowd).toContain(`<strong>Weak</strong><p>${reason} ${SUM_LINK}</p>`)
   })
 
@@ -158,8 +155,8 @@ describe('RPC providers', () => {
     const html = await exitPage({ owner: a, alias: b, exit: 'https://exit.example' })
     const { SHARED_RPC_REASON } = await import('./config.ts')
     const warning = html.indexOf(`<p class="warn">${escaped(SHARED_RPC_REASON!)}</p>`)
-    expect(warning).toBeGreaterThan(html.indexOf('First, a little SOL.'))
-    expect(warning).toBeLessThan(html.indexOf('Then, a fresh wallet.'))
+    expect(warning).toBeGreaterThan(html.indexOf('1. Add 0.01 SOL for fees'))
+    expect(warning).toBeLessThan(html.indexOf('Send to a fresh wallet'))
   })
 
   it.each(ONE_PROVIDER)('warns on the Fund screen before Deposit again that one provider serves both sides: %s', async (_, a, b) => {
@@ -183,11 +180,11 @@ describe('RPC providers', () => {
   it.each(TWO_PROVIDERS)('keeps the crowd score for funding and exit plans with %s', async (_, a, b) => {
     const { plan, review, crowd } = await funding({ owner: a, alias: b })
     expect(plan.sharedRpc).toBeUndefined()
-    expect(review).toContain('<dt>Strong privacy</dt><dd>Your weakest payment blends in with about')
+    expect(review).toContain('<strong>Strong privacy.</strong> Your weakest payment blends in with about')
     expect(review).toContain(FUND_RPC)
     expect(crowd).toContain('Strong privacy')
     vi.resetModules()
-    expect((await funding({ owner: a, alias: b }, { ...QUOTE, rail: 'magicblock' })).review).toContain(`<dd>${SUM_LINK}</dd>`)
+    expect((await funding({ owner: a, alias: b }, { ...QUOTE, rail: 'magicblock' })).review).toContain(`</strong> ${SUM_LINK}</p>`)
     vi.resetModules()
     expect(await directExit({ owner: a, alias: b })).not.toContain(DIRECT_EXIT_WARNING)
     vi.resetModules()

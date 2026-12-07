@@ -15,6 +15,10 @@ const CUMULATIVE_FUNDING = 1312
 const TOMBSTONED = 1482
 const VARIANT = 1567
 const BPS = 10_000n
+const MICRO = 1_000_000n
+const ORDERBOOK_DISCRIMINATOR = [0x41, 0x01, 0x28, 0xf1, 0xa6, 0x0e, 0x56, 0xbc]
+const TAKER_FEE_MICRO = 96
+export const ORDERBOOK_FEE_BYTES = 100
 
 export type MarketData = {
   orderbook: Address
@@ -47,6 +51,19 @@ export function findMarketEntries(perpAssetMap: Uint8Array, orderbooks: readonly
   return found
 }
 
+export function takerFeeMicro(header: Uint8Array): number {
+  if (header.length < ORDERBOOK_FEE_BYTES || ORDERBOOK_DISCRIMINATOR.some((byte, i) => header[i] !== byte)) {
+    throw new Error('not a Phoenix orderbook header')
+  }
+  return new DataView(header.buffer, header.byteOffset, header.byteLength).getUint32(TAKER_FEE_MICRO, true)
+}
+
+export function orderFees(notional: bigint, pool: Pick<Pool, 'feeBps' | 'orderFee'>, takerMicro: number) {
+  const taker = (notional * BigInt(takerMicro) + MICRO - 1n) / MICRO
+  const protocol = requirement(notional, pool.feeBps)
+  return { taker, protocol, flat: pool.orderFee, total: taker + protocol + pool.orderFee }
+}
+
 export const markOf = (market: MarketData) => market.markTicks * market.tickSize
 
 export const isStale = (market: MarketData, slot: bigint) =>
@@ -65,6 +82,10 @@ export function closeOrder(position: Position): { side: 'buy' | 'sell'; baseLots
     ? { side: 'sell', baseLots: position.baseLots }
     : { side: 'buy', baseLots: -position.baseLots }
 }
+
+export const reducesOnly = (heldLots: bigint, side: 'buy' | 'sell', baseLots: bigint) =>
+  heldLots !== 0n && heldLots > 0n !== (side === 'buy') && baseLots <= abs(heldLots)
+
 const abs = (value: bigint) => (value < 0n ? -value : value)
 
 function fundingPayment(position: Position, cumulativeFunding: bigint): bigint {

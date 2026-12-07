@@ -30,7 +30,7 @@ The alias is derived per origin: localhost and production give different account
 
 ## Open
 
-Trade and Predict work before any wallet connects, reading only public data. Open app on the landing zooms through the portrait's lips (`landing/Welcome.tsx`), then goes to the app, which starts from the same lanes; the theme goes along in the URL hash. Connect wallet, or Fund and Exit without one, zooms back out for the steps below.
+Trade and Predict work before any wallet connects, reading only public data. Open app on the landing zooms through the portrait's lips (`landing/Welcome.tsx`), then goes to the app, which starts from the same lanes; the theme goes along in the URL hash. Connect wallet, or Portfolio without one, zooms back out for the steps below.
 
 ## Connect
 
@@ -70,9 +70,9 @@ The rail exit asks for the gas step under 0.005 SOL (0.0055 with MagicBlock pick
 Funding, SOL gas and rail exit plans all run through `src/usePlans.ts` (withdrawals in `src/withdrawals.ts`).
 
 - **Speeds.** Quickly (`fast`): one chunk 1–3 min after the deposit lands. Quietly (`max`): 5 over a few hours. The tab must stay open until the last chunk. Cloak funding offers Quickly only (the wallet signs each withdrawal request, valid 300 s); every other rail and every exit offers both. No max button.
-- **Quote.** `quote.ts` reads the rail's fees and crowd without a signature, so each chunk, its fee, arrival and score show before the wallet signs anything. No score, no deposit button. Starting a plan reads the fees again over the depositor's RPC, so this check adds no request on the recipient's RPC just before the deposit, and stops before any signature if one rose (`assertStillQuoted`). Quotes load only while Fund is on screen and expire after 10 minutes.
-- **Accounts.** The predictions alias has its own journals (`shhh-funding-predictions`, `shhh-exit-gas-predictions`, `shhh-exit-predictions`). Funding and gas plans record the alias they pay (`planHash`) and refuse any other. Its Exit loads only when picked, since reading its balance shows the alias RPC both aliases.
-- **Screens.** Fund, Trade, Predictions and Exit stay mounted and only hide: unmounting one stops its withdrawals.
+- **Quote.** `quote.ts` reads the rail's fees and crowd without a signature, so each chunk, its fee, arrival and score show before the wallet signs anything. No score, no deposit button. Starting a plan reads the fees again over the depositor's RPC, so this check adds no request on the recipient's RPC just before the deposit, and stops before any signature if one rose (`assertStillQuoted`). Quotes load only while Deposit is on screen and expire after 10 minutes.
+- **Accounts.** The predictions alias has its own journals (`shhh-funding-predictions`, `shhh-exit-gas-predictions`, `shhh-exit-predictions`). Funding and gas plans record the alias they pay (`planHash`) and refuse any other. Its balances, Withdraw and "What the chain sees" load only once it is picked in Portfolio, since reading its balance shows the alias RPC both aliases.
+- **Screens.** Trade, Predict and Portfolio stay mounted and only hide, and so do both accounts' Deposit and every Withdraw opened: unmounting one stops its withdrawals.
 - **Journal.** IndexedDB, one tab at a time. Ops are keyed `<plan>:deposit`, `<plan>:withdraw-<i>`; the deposit op records the rail and a salted hash of the depositor, never its address. A resumed plan reopens its recorded rail; one from another wallet refuses to run.
 - **Timing.** Each withdrawal waits its own gap after the previous one landed (`nextStep`), so overdue chunks never go back to back. The fee is read when each chunk is sent; a rail balance below its gross means wait and retry.
 - **Stuck deposit.** A `planned` or `failed` deposit offers Deposit again (same plan id) and Discard plan (only while no withdrawal was ever claimed).
@@ -87,6 +87,18 @@ Rail-specific behaviour in the app:
 | Nimbus | One account per owner, so a new Nimbus plan folds that owner's finished ones into it. Its note key is signed over plan id `nimbus`, so losing a plan id strands nothing. A wallet registered elsewhere (the Umbra app) is refused |
 | MagicBlock | One transfer; MagicBlock pays the planned parts (`planMagicBlock`) with the tab closed. The app sums payouts from MagicBlock's vault to the recipient since the deposit; still short a day after the window, the plan finishes as refused and Clear plan removes it |
 
+## Portfolio
+
+One page per account (Trading or Predictions), the only place money moves:
+
+| Tab | Trading account | Predictions account |
+|---|---|---|
+| Deposit | Funding plan (wallet → rail → private account), then the pool's deposit fee and first-deposit rent on the way in (`FundCosts`) | Funding plan |
+| Withdraw | Rail exit; direct exit from the pool | Rail exit |
+| Pool / Swap | Private account ↔ pool: deposit fee and rent in, withdrawal fee and any shortfall share out (`PoolMove.tsx`) | USDC ↔ CASH through the server's Jupiter route (`Swap.tsx`) |
+
+Each tab shows its fees where the money moves: the rail's fee per payment and the SOL its depositor pays, the pool's deposit fee, first-deposit rent and withdrawal fee read from the pool account, and Jupiter's quote for a swap. Trade's order panel adds Phoenix's taker fee from the orderbook header (`takerFeeMicro`). "What the chain sees" folds under the tabs.
+
 ## Exit checks
 
 Both exits refuse the main wallet, its shared accounts, its earliest funder, both aliases, a wallet checked for the other alias this session and every sponsor the server named this session, asked again on each check (as wallet or USDC account), a destination whose SOL or USDC account any of them paid for (the payer of the oldest transaction of each, read on the exit RPC for rail exits and the alias RPC for the direct exit), OFAC-listed addresses (`exitRefusal`), token accounts, off-curve wallets, and USDC accounts that are frozen, someone else's or missing (`usdcAccountRefusal`). A missing account is allowed for a rail exit through a rail that creates it (not Cloak, nor while a Cloak exit plan is open). Rail-exit lookups and withdrawals run on the exit RPC. The destination is not stored, only a salted hash on the plan: after a reload, check the same wallet again to continue. A check counts only for the rail picked when it started. The direct exit links the alias to the destination on-chain; the card says so, and with a shared wallet and alias provider also warns that the alias RPC reads the destination, so that provider can link all three.
@@ -97,7 +109,7 @@ Marks come from Phoenix's perp asset map (alias RPC), the account the program re
 
 ## Predictions
 
-The screen works when `/predictions/sponsor` names a fee payer and says predictions aren't open otherwise. Once connected, the user first attests they are not a resident, citizen or company of World's restricted countries, which geofencing can't see; funding the predictions account waits for that too. `world.ts` checks every World order and Jupiter swap with the sdk's refusals before the alias signs it. A price lasts 40 s on screen. The first one also sets up the alias's USDC account. Open bets come from World, balances from the alias RPC.
+The screen works when `/predictions/sponsor` names a fee payer and says predictions aren't open otherwise. Once connected, the user first attests they are not a resident, citizen or company of World's restricted countries, which geofencing can't see; funding the predictions account waits for that too. Crypto and sports events show as cards, likeliest outcome first; an event opens its chart (`/predictions/candles`), outcomes, rules and a buy panel. World's images are never loaded. `world.ts` checks every World order and Jupiter swap with the sdk's refusals before the alias signs it. A price lasts 40 s on screen. The first one also sets up the alias's USDC account. A buy swaps the missing USDC into CASH first. Open bets come from World, balances from the alias RPC; funding, withdrawing and turning CASH into USDC are on Portfolio.
 
 ## Privacy score
 
@@ -110,7 +122,7 @@ Each chunk counts comparable USDC deposits into the plan's rail (at least its gr
 | Nimbus | small | Nimbus learns the link |
 | MagicBlock | tiny | always 0 bits: its one arrival is within a fee of the deposit |
 
-Under the score sits the operator checklist (copy in `src/railCopy.ts`); passed checks (lines ending in ": yes") fold under "Operator checklist". When the plan's two sides share an RPC provider, the score (on Fund: Weak, in the privacy row and the side panel) gives that reason instead of the crowd size, the different-providers check is left out, and open plans repeat the reason above Deposit again, Continue and Withdraw what's left. MagicBlock funding gives both reasons: the shared provider and its parts adding up to the deposit.
+Under the score sits the operator checklist (copy in `src/railCopy.ts`); passed checks (lines ending in ": yes") fold under "Operator checklist". When the plan's two sides share an RPC provider, the score (on Deposit: Weak, in the privacy row and the side panel) gives that reason instead of the crowd size, the different-providers check is left out, and open plans repeat the reason above Deposit again, Continue and Withdraw what's left. MagicBlock funding gives both reasons: the shared provider and its parts adding up to the deposit.
 
 ## What the chain sees
 

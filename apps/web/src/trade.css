@@ -1,0 +1,61 @@
+.app .trade-page {
+  display: grid; gap: var(--gap); box-sizing: border-box; height: calc(100dvh - var(--head)); min-height: 700px; padding: var(--gap);
+  grid-template-columns: minmax(0, 1fr) 340px; grid-template-rows: auto minmax(300px, 1fr) minmax(210px, 32%);
+  grid-template-areas: 'bar order' 'chart order' 'account order';
+}
+.app .trade-page .quiet { color: var(--quiet); font-weight: 500; }
+
+.app .market-bar { grid-area: bar; display: flex; align-items: center; gap: 28px; min-height: 64px; padding: 0 16px; }
+.app .picker { position: relative; flex: none; }
+.app .picker summary { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 10px; margin-left: -10px; border-radius: 8px; list-style: none; }
+.app .picker summary::-webkit-details-marker { display: none; }
+.app .picker summary:hover, .app .picker[open] summary { background: var(--panel-2); }
+.app .picker summary strong { font-size: 20px; letter-spacing: -0.02em; }
+.app .picker summary::after { content: ''; width: 6px; height: 6px; margin: -3px 0 0 4px; border: solid var(--quiet); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.app .picker ul { position: absolute; top: calc(100% + 8px); left: -10px; z-index: 5; width: 400px; max-width: calc(100vw - 24px); margin: 0; padding: 6px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 12px 32px rgb(0 0 0 / 0.25); list-style: none; }
+.app .picker li button { display: grid; grid-template-columns: 1fr auto minmax(150px, auto); align-items: center; gap: 16px; width: 100%; min-height: 40px; padding: 0 10px; background: none; color: var(--text); font-weight: 500; font-variant-numeric: tabular-nums; text-align: left; white-space: nowrap; }
+.app .picker li button span:last-child { text-align: right; }
+.app .picker li button:hover, .app .picker li button[aria-current] { background: var(--panel-2); filter: none; }
+.app .market-stats { display: flex; gap: 28px; min-width: 0; overflow-x: auto; }
+.app .market-stats > div { flex: none; }
+.app .market-stats dt { color: var(--quiet); font-size: 12px; }
+.app .market-stats dd { display: flex; align-items: center; gap: 6px; font-weight: 560; font-variant-numeric: tabular-nums; }
+.app .market-bar > .badge { margin-left: auto; }
+
+.app .chart-panel { grid-area: chart; position: relative; overflow: hidden; }
+.app .chart { position: absolute; inset: 20px 0 20px 14px; }
+.app .chart svg { position: absolute; inset: 0 76px 0 0; width: calc(100% - 76px); height: 100%; overflow: visible; }
+.app .chart svg line { vector-effect: non-scaling-stroke; stroke-width: 1px; }
+.app .chart .grid { stroke: var(--line); stroke-dasharray: 2 4; }
+.app .chart .up :is(line, rect) { stroke: var(--good); fill: var(--good); }
+.app .chart .down :is(line, rect) { stroke: var(--bad); fill: var(--bad); }
+.app .chart .axis { position: absolute; top: 0; bottom: 0; right: 0; width: 76px; border-left: 1px solid var(--line); }
+.app .chart .axis span { position: absolute; left: 10px; transform: translateY(-50%); color: var(--quiet); font-size: 11px; font-variant-numeric: tabular-nums; }
+.app .chart .line { position: absolute; left: 0; right: 0; height: 0; border-top: 1px dashed var(--tone); --tone: var(--text); }
+.app .chart .line.entry { --tone: var(--quiet); }
+.app .chart .line.liquidation { --tone: var(--caution); }
+.app .chart .line b { position: absolute; bottom: 2px; left: 4px; color: var(--tone); font-size: 11px; font-weight: 600; }
+.app .chart .line i { position: absolute; right: 0; width: 76px; box-sizing: border-box; padding: 2px 0 2px 8px; transform: translateY(-50%); border-radius: 4px 0 0 4px; background: var(--tone); color: var(--panel); font-size: 11px; font-style: normal; font-weight: 600; font-variant-numeric: tabular-nums; }
+.app .chart.no-chart { display: grid; place-items: center; color: var(--quiet); }
+
+.app .order-panel { grid-area: order; overflow-y: auto; }
+.app .order-panel .panel-body { gap: 12px; }
+.app .order-panel .kv { font-size: 13px; }
+.app .order-panel .size-line { margin-top: -6px; font-size: 13px; }
+.app .order-panel .percents { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.app .order-panel .check { display: flex; align-items: center; gap: 8px; color: var(--quiet); cursor: pointer; }
+.app .order-panel .info { gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: 8px; }
+.app .order-panel .hint { font-size: 13px; }
+
+.app .account-panel { grid-area: account; display: flex; flex-direction: column; min-height: 0; }
+.app .account-body { display: flex; flex-direction: column; align-items: flex-start; gap: 14px; min-height: 0; padding: 12px 16px 16px; overflow: auto; }
+.app .account-body > :is(.table-scroll, .stats, .warn) { align-self: stretch; }
+.app .account-panel .empty { margin: auto; padding: 32px 16px; text-align: center; }
+
+@media (max-width: 899px) {
+  .app .trade-page { height: auto; min-height: 0; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto 340px auto; grid-template-areas: 'bar' 'order' 'chart' 'account'; }
+  .app .market-bar { flex-wrap: wrap; gap: 8px 20px; padding: 10px 14px; }
+  .app .market-stats { flex-basis: 100%; gap: 20px; }
+  .app .order-panel { overflow: visible; }
+  .app .account-panel { min-height: 220px; }
+}

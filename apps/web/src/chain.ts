@@ -6,6 +6,7 @@ import {
   EMPTY_ACCOUNT_BYTES,
   findMarketEntries,
   type MarketData,
+  ORDERBOOK_FEE_BYTES,
   PERP_ASSET_MAP_ENTRY,
   PHOENIX_PROGRAM,
   type PhoenixAccounts,
@@ -14,6 +15,7 @@ import {
   POOL_PROGRAM,
   poolKeys,
   poolTransaction,
+  takerFeeMicro,
   USDC_MINT,
   type UserAccount,
   userAccount,
@@ -74,6 +76,12 @@ export async function phoenixAccounts(): Promise<PhoenixAccounts> {
     globalTraderIndex: body.globalTraderIndex.map(address),
     activeTraderBuffer: body.activeTraderBuffer.map(address),
   }
+}
+
+export async function phoenixTakerFeeMicro(orderbook: Address): Promise<number> {
+  const { value } = await aliasRpc.getAccountInfo(orderbook, { encoding: 'base64', dataSlice: { offset: 0, length: ORDERBOOK_FEE_BYTES } }).send()
+  if (value?.owner !== PHOENIX_PROGRAM) throw new Error('Phoenix orderbook not found')
+  return takerFeeMicro(bytes(value.data))
 }
 
 export function snapshotReader(alias: Address | undefined, phoenix: PhoenixAccounts) {

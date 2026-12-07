@@ -5,52 +5,58 @@ import { AmountInput, amountProblem } from './AmountInput.tsx'
 import { errorText, parseAmount, usd } from './format.ts'
 import { Odds } from './Odds.tsx'
 import { refreshEvery } from './plans.ts'
-import { StepTitle } from './StepTitle.tsx'
 import {
   accept,
   type Bet,
   type Category,
+  cents,
   chance,
   holdings,
   localTime,
-  rulesText,
   type Offer,
   openBets,
   openEvents,
   percent,
   placeBet,
-  quoteSwap,
   quoteTrade,
+  rulesText,
   setUpPredictions,
   type Side,
   type WorldMarket,
 } from './world.ts'
+import './predict.css'
 
 const EVENTS_REFRESH_MS = 60_000
 const ACCOUNT_REFRESH_MS = 20_000
 // the sponsor co-signs for 90 s, but the quote's blockhash can run out sooner
 const OFFER_MS = 40_000
-const SHOWN_MARKETS = 4
+const CARD_MARKETS = 3
+const QUICK_DOLLARS = [1n, 10n, 50n]
+const CATEGORIES = { crypto: 'Crypto', sports: 'Sports' }
+const SIDES = { yes: 'Yes', no: 'No' }
+const DONE = { buy: 'Bet placed', sell: 'Sold' }
 
-type Deal = { kind: 'buy' | 'sell' | 'cash-out'; subject: string; offer: Offer; mint?: Address }
-type Props = { alias: TransactionPartialSigner | undefined; sponsor: Address; visible: boolean; onConnect: () => void; onFund: () => void }
+type Listing = Awaited<ReturnType<typeof openEvents>>[number]
+type Deal = { kind: 'buy' | 'sell'; subject: string; offer: Offer; mint?: Address }
+type Props = { alias: TransactionPartialSigner | undefined; sponsor: Address; visible: boolean; onConnect: () => void; onPortfolio: () => void }
 
 const shares = (atoms: bigint) => (Number(atoms / 10_000n) / 100).toLocaleString('en-US')
-const closes = (market: WorldMarket) => localTime(market.closeTime)
 const atomsOf = (value: string) => BigInt(/^\d+/.exec(value)?.[0] ?? '0')
-const SIDES = { yes: 'Yes', no: 'No' }
-const DONE = { buy: 'Bet placed', sell: 'Sold', 'cash-out': 'Now in USDC' }
+// World volumes have 6 decimals
+const volume = (atoms: number) => `${(atoms / 1e6).toLocaleString('en-US', { style: 'currency', currency: 'USD', notation: 'compact' })} vol`
+const askOf = (market: WorldMarket, side: Side) => (side === 'yes' ? market.yesAsk : market.noAsk)
 
-export function Predictions({ alias, sponsor, visible, onConnect, onFund }: Props) {
+export function Predictions({ alias, sponsor, visible, onConnect, onPortfolio }: Props) {
   const [category, setCategory] = useState<Category>('crypto')
-  const [events, setEvents] = useState<Awaited<ReturnType<typeof openEvents>>>()
+  const [search, setSearch] = useState('')
+  const [events, setEvents] = useState<Listing[]>()
   const [money, setMoney] = useState<Awaited<ReturnType<typeof holdings>>>()
   const [bets, setBets] = useState<Bet[]>()
-  const [picked, setPicked] = useState<{ question: string; market: WorldMarket }>()
+  const [picked, setPicked] = useState<{ listing: Listing; ticker: string }>()
   const [side, setSide] = useState<Side>('yes')
   const [stake, setStake] = useState('')
   const [deal, setDeal] = useState<Deal>()
-  const [status, setStatus] = useState<string>()
+  const [status, setStatus] = useState<{ kind: Deal['kind']; text: string }>()
   const [busy, setBusy] = useState(false)
 
   useEffect(() => {
@@ -91,20 +97,20 @@ export function Predictions({ alias, sponsor, visible, onConnect, onFund }: Prop
     return () => clearTimeout(timer)
   }, [deal])
 
-  async function step(label: string, work: () => Promise<void>) {
+  async function step(kind: Deal['kind'], label: string, work: () => Promise<void>) {
     setBusy(true)
-    setStatus(`${label}…`)
+    setStatus({ kind, text: `${label}…` })
     try {
       await work()
     } catch (error) {
-      setStatus(`${label} failed: ${errorText(error)}`)
+      setStatus({ kind, text: `${label} failed: ${errorText(error)}` })
     } finally {
       setBusy(false)
     }
   }
 
   const quote = (kind: Deal['kind'], subject: string, read: (alias: Address) => Promise<Offer>, mint?: Address) =>
-    step('Asking for a price', async () => {
+    step(kind, 'Asking for a price', async () => {
       if (!alias) return
       setDeal(undefined)
       if (!(await holdings(alias.address)).isSetUp) await setUpPredictions(alias, sponsor)
@@ -113,75 +119,128 @@ export function Predictions({ alias, sponsor, visible, onConnect, onFund }: Prop
     })
 
   const take = ({ kind, subject, offer, mint }: Deal) =>
-    step('Sending', async () => {
+    step(kind, 'Sending', async () => {
       setDeal(undefined)
       if (!alias) return
       const moved = mint ? await placeBet(alias, sponsor, mint, offer) : await accept(offer, alias)
       if (moved && mint) {
         setDeal({ kind, subject, offer: moved, mint })
-        return setStatus('The price moved, so nothing was bet. Here is the new one.')
+        return setStatus({ kind, text: 'The price moved, so nothing was bet. Here is the new one.' })
       }
-      setStatus(`${DONE[kind]}: ${subject}.`)
+      setStatus({ kind, text: `${DONE[kind]}: ${subject}.` })
     })
 
-  const listed = events ? events.flatMap((open) => open.markets).find(({ ticker }) => ticker === picked?.market.ticker) : picked?.market
-  const market = listed ?? picked?.market
+  function open(listing: Listing, ticker: string, chosen: Side = 'yes') {
+    window.scrollTo(0, 0)
+    setPicked({ listing, ticker })
+    setSide(chosen)
+    setDeal(undefined)
+  }
+
+  const fresh = events ? events.find(({ event }) => event.ticker === picked?.listing.event.ticker) : picked?.listing
+  const listed = fresh?.markets.find(({ ticker }) => ticker === picked?.ticker)
+  const listing = fresh ?? picked?.listing
+  const market = listed ?? picked?.listing.markets.find(({ ticker }) => ticker === picked.ticker)
   const spend = parseAmount(stake, 6)
+  const ask = market && askOf(market, side)
+  const estimate = spend && ask ? BigInt(Math.floor(Number(spend) / Number(ask))) : undefined
   const buying = deal?.kind === 'buy' ? deal : undefined
+  const short = money && spend && spend > money.usdc + money.cash
+  const query = search.trim().toLowerCase()
+  const found = events?.filter(({ event }) => event.title.toLowerCase().includes(query))
 
   return (
-    <>
-      <div className="trade">
-        <main>
-          {!picked && (
-            <>
-              <h1>What happens next?</h1>
-              <fieldset className="markets">
-                <legend>Kind of question</legend>
-                {(['crypto', 'sports'] as const).map((option) => (
-                  <label key={option}>
-                    <input type="radio" name="category" checked={option === category} onChange={() => setCategory(option)} />
-                    {option === 'crypto' ? 'Crypto' : 'Sports'}
-                  </label>
-                ))}
-              </fieldset>
-              <div className="questions" tabIndex={0} role="region" aria-label="Open questions">
-                {!events && <p className="hint">Loading open questions…</p>}
-                {events?.length === 0 && <p className="hint">Nothing open here right now.</p>}
-                {events?.map(({ event, markets }) => (
-                  <section key={event.ticker}>
-                    <h3>{event.title}</h3>
-                    {markets.slice(0, SHOWN_MARKETS).map((market) => (
-                      <Question key={market.ticker} market={market} alone={markets.length === 1} onPick={() => setPicked({ question: event.title, market })} />
-                    ))}
-                    {markets.length > SHOWN_MARKETS && (
-                      <details>
-                        <summary>{markets.length - SHOWN_MARKETS} more</summary>
-                        {markets.slice(SHOWN_MARKETS).map((market) => (
-                          <Question key={market.ticker} market={market} alone={false} onPick={() => setPicked({ question: event.title, market })} />
-                        ))}
-                      </details>
-                    )}
-                  </section>
-                ))}
-              </div>
-            </>
+    <div className="predict">
+      {!listing || !market ? (
+        <>
+          <header className="head">
+            <h1>Predictions</h1>
+            <input type="search" aria-label="Search markets" placeholder="Search markets" value={search} onChange={({ target }) => setSearch(target.value)} />
+          </header>
+          <div className="tabs" role="tablist" aria-label="Category">
+            {(['crypto', 'sports'] as const).map((option) => (
+              <button key={option} role="tab" aria-selected={option === category} onClick={() => setCategory(option)}>
+                {CATEGORIES[option]}
+              </button>
+            ))}
+          </div>
+          {!found && (
+            <div className="grid" aria-busy="true">
+              <p className="hint">Loading open questions…</p>
+              {Array.from({ length: 8 }, (_, i) => (
+                <div key={i} className="panel card skeleton" />
+              ))}
+            </div>
           )}
-          {picked && market && (
-            <>
-              <div className="foot">
-                <button
-                  className="link"
-                  disabled={busy}
-                  onClick={() => {
-                    setPicked(undefined)
-                    setDeal(undefined)
-                  }}
-                >
-                  All questions
+          {events?.length === 0 && <p className="hint">Nothing open here right now.</p>}
+          {events && events.length > 0 && found?.length === 0 && <p className="hint">No market matches that.</p>}
+          {found && found.length > 0 && (
+            <div className="grid">
+              {found.map((each) => (
+                <Card key={each.event.ticker} listing={each} onOpen={(ticker, chosen) => open(each, ticker, chosen)} />
+              ))}
+            </div>
+          )}
+        </>
+      ) : (
+        <>
+          <button className="link back" disabled={busy} onClick={() => setPicked(undefined)}>
+            All markets
+          </button>
+          <header className="title">
+            <h1>{listing.event.title}</h1>
+            <p className="hint">{[listing.event.subtitle, volume(listing.event.volume), `Closes ${localTime(market.closeTime)}`].filter(Boolean).join(' · ')}</p>
+          </header>
+          <div className="event">
+            <div className="main">
+              <Odds key={market.ticker} market={market} label={market.title} visible={visible} />
+              <section className="panel">
+                <div className="panel-head">
+                  <h2>Outcomes</h2>
+                </div>
+                <ul className="outcomes">
+                  {listing.markets.map((each) => (
+                    <Outcome
+                      key={each.ticker}
+                      text={each.title}
+                      market={each}
+                      chosen={each.ticker === market.ticker ? side : undefined}
+                      disabled={busy}
+                      onPick={(chosen) => open(listing, each.ticker, chosen)}
+                    />
+                  ))}
+                </ul>
+              </section>
+            </div>
+            <aside className="panel ticket">
+              <div className="panel-head">
+                <h2>{market.title}</h2>
+              </div>
+              <div className="tabs" role="tablist" aria-label="Order">
+                <button role="tab" aria-selected="true">
+                  Buy
                 </button>
-                <StepTitle>
-                  Put{' '}
+              </div>
+              <div className="panel-body">
+                {market.yesSubTitle && market.yesSubTitle !== SIDES.yes && <p className="hint">Yes means: {market.yesSubTitle}.</p>}
+                <div className="seg" role="group" aria-label="Outcome">
+                  {(['yes', 'no'] as const).map((option) => (
+                    <button
+                      key={option}
+                      className={option === 'yes' ? 'long' : 'short'}
+                      aria-pressed={option === side}
+                      disabled={busy}
+                      onClick={() => {
+                        setSide(option)
+                        setDeal(undefined)
+                      }}
+                    >
+                      {SIDES[option]} {cents(askOf(market, option)) ?? '–'}
+                    </button>
+                  ))}
+                </div>
+                <label className="box">
+                  <span>Amount</span>
                   <AmountInput
                     id="stake"
                     label="Dollars to bet"
@@ -191,62 +250,104 @@ export function Predictions({ alias, sponsor, visible, onConnect, onFund }: Prop
                       setStake(value)
                       setDeal(undefined)
                     }}
-                  />{' '}
-                  on{' '}
-                  <select
-                    aria-label="Outcome"
-                    value={side}
-                    disabled={busy}
-                    onChange={(event) => {
-                      setSide(event.target.value as Side)
-                      setDeal(undefined)
-                    }}
-                  >
-                    <option value="yes">Yes</option>
-                    <option value="no">No</option>
-                  </select>
-                  .
-                </StepTitle>
-                <p>
-                  <strong>{picked.question}</strong>
-                  <br />
-                  {market.yesSubTitle && `Yes means: ${market.yesSubTitle}. `}Closes {closes(market)}.
-                </p>
-                <details>
-                  <summary>How it settles</summary>
-                  <p>{rulesText(market)}</p>
-                </details>
-              </div>
-              <div className="foot">
-                {buying ? (
-                  <p>
-                    You pay {usd(buying.offer.pays)} for {shares(buying.offer.gets)} {buying.subject} shares, at least {shares(buying.offer.atLeast)}. Each pays $1 if you're right
-                    and nothing if you're not. A cancelled question can pay both sides a part.
-                  </p>
-                ) : (
-                  <p>
-                    {(listed ? amountProblem(stake) : "World isn't listing this question right now.") ??
-                      (money && spend && spend > money.usdc + money.cash
+                  />
+                </label>
+                <div className="quick">
+                  {QUICK_DOLLARS.map((dollars) => (
+                    <button
+                      key={dollars}
+                      className="secondary small"
+                      disabled={busy}
+                      onClick={() => {
+                        setStake(String(Number((spend ?? 0n) + dollars * 1_000_000n) / 1e6))
+                        setDeal(undefined)
+                      }}
+                    >
+                      +${dollars.toString()}
+                    </button>
+                  ))}
+                </div>
+                <dl className="kv">
+                  {alias && (
+                    <div>
+                      <dt>Balance</dt>
+                      <dd>{money ? usd(money.usdc + money.cash) : '–'}</dd>
+                    </div>
+                  )}
+                  {buying ? (
+                    <>
+                      <div>
+                        <dt>You pay</dt>
+                        <dd>{usd(buying.offer.pays)}</dd>
+                      </div>
+                      <div>
+                        <dt>Shares</dt>
+                        <dd>{shares(buying.offer.gets)}</dd>
+                      </div>
+                      <div>
+                        <dt>At least</dt>
+                        <dd>{shares(buying.offer.atLeast)}</dd>
+                      </div>
+                      {money && money.cash < buying.offer.pays && (
+                        <div>
+                          <dt>USDC swapped to CASH first</dt>
+                          <dd>via Jupiter (Manifest), up to 0.5% slippage</dd>
+                        </div>
+                      )}
+                      <div className="total">
+                        <dt>Payout if right</dt>
+                        <dd>{usd(buying.offer.gets)}</dd>
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <div>
+                        <dt>Avg price</dt>
+                        <dd>{cents(ask) ?? '–'}</dd>
+                      </div>
+                      <div>
+                        <dt>Shares</dt>
+                        <dd>{estimate ? `~${shares(estimate)}` : '–'}</dd>
+                      </div>
+                      <div className="total">
+                        <dt>Potential payout</dt>
+                        <dd>{estimate ? `~${usd(estimate)}` : '–'}</dd>
+                      </div>
+                    </>
+                  )}
+                  <div>
+                    <dt>Fees</dt>
+                    <dd>In World's price</dd>
+                  </div>
+                  <div>
+                    <dt>Network fees</dt>
+                    <dd>Paid by our sponsor</dd>
+                  </div>
+                </dl>
+                <p className="hint">
+                  {buying
+                    ? "Each share pays $1 if you're right and nothing if you're not. A cancelled question can pay both sides a part."
+                    : (listed ? stake && amountProblem(stake) : "World isn't listing this question right now.") ||
+                      (short
                         ? `Your predictions account has ${usd(money.usdc + money.cash)}.`
-                        : `Next you'll see World's price before you bet.${money?.isSetUp === false ? ' The first time, this also sets up your account on-chain, which we pay for.' : ''}`)}
-                  </p>
-                )}
+                        : `You'll see the exact price before you bet.${money?.isSetUp === false ? ' The first bet also sets up your account, on us.' : ''}`)}
+                </p>
                 {!alias ? (
                   <button className="wide hot" onClick={onConnect}>
                     Connect wallet
                   </button>
                 ) : buying ? (
-                  <button className="wide hot" disabled={busy} onClick={() => void take(buying)}>
-                    Bet {usd(buying.offer.pays)} on {buying.subject}
+                  <button className={`wide ${side === 'yes' ? 'long' : 'short'}`} disabled={busy} onClick={() => void take(buying)}>
+                    Buy {buying.subject} for {usd(buying.offer.pays)}
                   </button>
-                ) : money && spend && spend > money.usdc + money.cash ? (
-                  <button className="wide" onClick={onFund}>
+                ) : short ? (
+                  <button className="wide" onClick={onPortfolio}>
                     Add money
                   </button>
                 ) : (
                   <button
-                    className="wide"
-                    disabled={busy || !money || !spend || !listed}
+                    className="wide hot"
+                    disabled={busy || !money || !spend || !listed || !ask}
                     onClick={() => {
                       const { yesMint, noMint } = market.accounts[CASH_MINT]!
                       const mint = side === 'yes' ? yesMint : noMint
@@ -256,125 +357,167 @@ export function Predictions({ alias, sponsor, visible, onConnect, onFund }: Prop
                     See the price
                   </button>
                 )}
-              </div>
-            </>
-          )}
-          {status && (
-            <p className="status" aria-live="polite">
-              {status}
-            </p>
-          )}
-        </main>
-        <Odds market={listed} />
-      </div>
-
-      {alias && (
-        <>
-          <div className="page">
-            <section>
-              <h2>Your bets.</h2>
-              {bets?.length === 0 && <p className="hint">Nothing open.</p>}
-              {!bets && <p className="hint">Loading…</p>}
-              {bets && bets.length > 0 && (
-                <div className="table-scroll">
-                  <table>
-                    <thead>
-                      <tr>
-                        <th>Question</th>
-                        <th>Your side</th>
-                        <th>Shares</th>
-                        <th>Paid</th>
-                        <th>Worth now</th>
-                        <th />
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {bets.map((bet) => (
-                        <tr key={bet.outcomeMint}>
-                          <td className="wrap">{bet.marketTitle}</td>
-                          <td>{bet.outcome === 'yes' ? 'Yes' : 'No'}</td>
-                          <td>{shares(atomsOf(bet.size))}</td>
-                          <td>{usd(atomsOf(bet.costBasisUsd))}</td>
-                          <td>{bet.marketValueUsd ? usd(atomsOf(bet.marketValueUsd)) : '–'}</td>
-                          <td className="end">
-                            {bet.status === 'active' ? (
-                              <button
-                                className="secondary small"
-                                disabled={busy}
-                                onClick={() =>
-                                  void quote('sell', `${bet.outcome === 'yes' ? 'Yes' : 'No'} on ${bet.marketTitle}`, (address) =>
-                                    quoteTrade(address, sponsor, bet.outcomeMint, CASH_MINT, atomsOf(bet.size)),
-                                  )
-                                }
-                              >
-                                Sell
-                              </button>
-                            ) : (
-                              <span className="hint">{bet.status === 'determined' ? 'Settling' : 'No buyers now'}</span>
-                            )}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-              {status && <p className="status">{status}</p>}
-              {deal?.kind === 'sell' && <Confirm deal={deal} busy={busy} onTake={() => void take(deal)} />}
-            </section>
-          </div>
-          <div className="night">
-            <section className="page split">
-              <h2>Your money.</h2>
-              <div>
-                <dl className="stats">
-                  <div>
-                    <dt>USDC</dt>
-                    <dd>{money ? usd(money.usdc) : '–'}</dd>
-                  </div>
-                  <div>
-                    <dt>CASH, from bets and for bets</dt>
-                    <dd>{money ? usd(money.cash) : '–'}</dd>
-                  </div>
-                </dl>
-                {money && money.cash > 0n && (
-                  <button disabled={busy} onClick={() => void quote('cash-out', 'your CASH', (address) => quoteSwap(address, sponsor, CASH_MINT, money.cash))}>
-                    Turn CASH into USDC
-                  </button>
+                {status?.kind === 'buy' && (
+                  <p className="status" aria-live="polite">
+                    {status.text}
+                  </p>
                 )}
-                {deal?.kind === 'cash-out' && <Confirm deal={deal} busy={busy} onTake={() => void take(deal)} />}
-                <p className="hint">
-                  Everyone can see this account's bets, not whose it is. World, its router and Jupiter see the account and each trade, never your wallet. Our server and our RPC
-                  provider can tell that this and your trading account are used together. World trades in CASH, a dollar stablecoin: betting swaps your USDC into it first, and
-                  winners are paid in it on their own. Turn it into USDC before you exit.
-                </p>
               </div>
-            </section>
+            </aside>
+              <section className="panel rules">
+                <div className="panel-head">
+                  <h2>How it settles</h2>
+                </div>
+                <div className="panel-body">
+                  <p>{rulesText(market)}</p>
+                  {listing.event.settlementSources?.length ? (
+                    <p className="hint">
+                      Sources:{' '}
+                      {listing.event.settlementSources.map(({ name, url }, i) => (
+                        <span key={i}>
+                          {i > 0 && ', '}
+                          <a href={url} target="_blank" rel="noreferrer">
+                            {name}
+                          </a>
+                        </span>
+                      ))}
+                    </p>
+                  ) : null}
+                </div>
+              </section>
           </div>
         </>
       )}
-    </>
-  )
-}
 
-function Question({ market, alone, onPick }: { market: WorldMarket; alone: boolean; onPick: () => void }) {
-  return (
-    <button className="question" onClick={onPick}>
-      <span>{alone ? `Closes ${closes(market)}` : market.yesSubTitle || market.title}</span>
-      <strong>{percent(chance(market)!)}</strong>
-    </button>
-  )
-}
-
-function Confirm({ deal: { kind, subject, offer }, busy, onTake }: { deal: Deal; busy: boolean; onTake: () => void }) {
-  return (
-    <div className="warn">
-      <p>
-        {kind === 'sell' ? `${subject}: sell ${shares(offer.pays)} shares` : `Swap ${usd(offer.pays)} of CASH`} for {usd(offer.gets)}, at least {usd(offer.atLeast)}.
-      </p>
-      <button disabled={busy} onClick={onTake}>
-        {kind === 'sell' ? 'Sell' : 'Swap'}
-      </button>
+      <section className="panel bets">
+        <div className="tabs" role="tablist" aria-label="Your bets">
+          <button role="tab" aria-selected="true">
+            Open bets{bets && alias ? ` (${bets.length})` : ''}
+          </button>
+        </div>
+        <div className="panel-body">
+          {!alias && <p className="hint">Connect a wallet to see your bets.</p>}
+          {alias && !bets && <p className="hint">Loading…</p>}
+          {alias && bets?.length === 0 && <p className="hint">Nothing open.</p>}
+          {alias && <p className="hint">Bets are public. Our server and RPC provider can tell your two private accounts go together.</p>}
+          {alias && bets && bets.length > 0 && (
+            <div className="table-scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Market</th>
+                    <th>Side</th>
+                    <th>Shares</th>
+                    <th>Paid</th>
+                    <th>Worth now</th>
+                    <th>P/L</th>
+                    <th />
+                  </tr>
+                </thead>
+                <tbody>
+                  {bets.map((bet) => {
+                    const worth = bet.marketValueUsd ? atomsOf(bet.marketValueUsd) : undefined
+                    const gain = worth === undefined ? undefined : worth - atomsOf(bet.costBasisUsd)
+                    return (
+                      <tr key={bet.outcomeMint}>
+                        <td className="wrap">{bet.marketTitle}</td>
+                        <td className={bet.outcome === 'yes' ? 'green' : 'red'}>{bet.outcome === 'yes' ? 'Yes' : 'No'}</td>
+                        <td>{shares(atomsOf(bet.size))}</td>
+                        <td>{usd(atomsOf(bet.costBasisUsd))}</td>
+                        <td>{worth === undefined ? '–' : usd(worth)}</td>
+                        <td className={gain === undefined ? '' : gain >= 0n ? 'green' : 'red'}>{gain === undefined ? '–' : usd(gain)}</td>
+                        <td className="end">
+                          {bet.status === 'active' ? (
+                            <button
+                              className="secondary small"
+                              disabled={busy}
+                              onClick={() =>
+                                void quote('sell', `${bet.outcome === 'yes' ? 'Yes' : 'No'} on ${bet.marketTitle}`, (address) =>
+                                  quoteTrade(address, sponsor, bet.outcomeMint, CASH_MINT, atomsOf(bet.size)),
+                                )
+                              }
+                            >
+                              Sell
+                            </button>
+                          ) : (
+                            <span className="hint">{bet.status === 'determined' ? 'Settling' : 'No buyers now'}</span>
+                          )}
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+          {status?.kind === 'sell' && <p className="status">{status.text}</p>}
+          {deal?.kind === 'sell' && (
+            <div className="warn">
+              <p>
+                {deal.subject}: sell {shares(deal.offer.pays)} shares for {usd(deal.offer.gets)}, at least {usd(deal.offer.atLeast)}.
+              </p>
+              <button disabled={busy} onClick={() => void take(deal)}>
+                Sell
+              </button>
+            </div>
+          )}
+        </div>
+      </section>
     </div>
+  )
+}
+
+function Card({ listing: { event, markets }, onOpen }: { listing: Listing; onOpen: (ticker: string, side?: Side) => void }) {
+  const first = markets[0]!
+  return (
+    <article className="panel card" onClick={() => onOpen(first.ticker)}>
+      <h3>
+        <button className="link">{event.title}</button>
+      </h3>
+      <p className="hint">{event.subtitle}</p>
+      <ul className="outcomes">
+        {markets.slice(0, CARD_MARKETS).map((market) => (
+          <Outcome
+            key={market.ticker}
+            text={markets.length === 1 ? `Closes ${localTime(market.closeTime)}` : market.title}
+            alone={markets.length === 1}
+            market={market}
+            onPick={(side) => onOpen(market.ticker, side)}
+          />
+        ))}
+      </ul>
+      <footer className="hint">
+        <span>{volume(event.volume)}</span>
+        {markets.length > CARD_MARKETS && <span>+{markets.length - CARD_MARKETS} more</span>}
+      </footer>
+    </article>
+  )
+}
+
+type OutcomeProps = { text: string; market: WorldMarket; alone?: boolean; chosen?: Side | undefined; disabled?: boolean; onPick: (side: Side) => void }
+
+function Outcome({ text, market, alone, chosen, disabled, onPick }: OutcomeProps) {
+  return (
+    <li className={alone ? 'alone' : undefined}>
+      <span>{text}</span>
+      <strong>{percent(chance(market)!)}</strong>
+      {(['yes', 'no'] as const).map((side) => {
+        const price = cents(askOf(market, side))
+        return (
+          <button
+            key={side}
+            className={`small ${side}`}
+            aria-pressed={chosen && side === chosen}
+            disabled={disabled || !price}
+            onClick={(click) => {
+              click.stopPropagation()
+              onPick(side)
+            }}
+          >
+            {SIDES[side]} {price ?? '–'}
+          </button>
+        )
+      })}
+    </li>
   )
 }

@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import build from '../../../testdata/jupiter-build.json' with { type: 'json' }
 
 vi.mock('./config.ts', () => ({ ALIAS_RPC_URL: 'https://alias.example', SERVER_URL: 'https://server.example' }))
-const { accept, chance, openEvents, quoteSwap, quoteTrade, rulesText, worseThan } = await import('./world.ts')
+const { accept, cents, chance, history, openEvents, quoteSwap, quoteTrade, rulesText, worseThan } = await import('./world.ts')
 
 const ALIAS = address('9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM')
 const SPONSOR = address('CP3AjcHe7GKcnz3sfepqFDWByUiN8rWN6TC6GvUNT9Gp')
@@ -40,6 +40,24 @@ describe('what the server sends', () => {
     const events = await openEvents('crypto')
     expect(events.map(({ event, markets }) => [event.ticker, markets.length])).toEqual([['b', 1]])
     expect(chance(events[0]!.markets[0]!)).toBeCloseTo(0.42)
+  })
+
+  it('puts the likeliest outcome first', async () => {
+    server({ events: [{ ticker: 'a', markets: [market({ ticker: 'draw', yesAsk: '0.2' }), market({ ticker: 'home', yesBid: '0.7', yesAsk: '0.72' }), market({ ticker: 'away' })] }] })
+    expect((await openEvents('sports'))[0]!.markets.map(({ ticker }) => ticker)).toEqual(['home', 'away', 'draw'])
+  })
+})
+
+describe('prices', () => {
+  it('never shows a price World is not offering as a cent, nor rounds a near-certain one to a free or a $1 share', () => {
+    expect([null, undefined, '', '0', '1', '1.2', 'abc', '-0.1'].map(cents)).toEqual(Array(8).fill(undefined))
+    expect(['0.004', '0.015', '0.62', '0.994', '0.999369'].map(cents)).toEqual(['<1¢', '2¢', '62¢', '>99¢', '>99¢'])
+  })
+
+  it("asks only our server for a market's history, with the ticker escaped", async () => {
+    const fetched = server({ points: [[1, 0.5]] })
+    expect(await history('KX&alias=1')).toEqual([[1, 0.5]])
+    expect(String(fetched.mock.calls[0]![0])).toBe('https://server.example/predictions/candles?ticker=KX%26alias%3D1')
   })
 })
 

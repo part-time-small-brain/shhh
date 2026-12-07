@@ -1,98 +1,255 @@
 import {
-  ata,
   closeOrder,
-  deposit,
-  depositCredit,
   isStale,
   limitTicks,
   liquidationMark,
   type MarketData,
   markOf,
-  openUser,
+  orderFees,
   placeMarketOrder,
   poolKeys,
+  reducesOnly,
   requirement,
-  setupFee,
   unrealizedPnl,
-  USDC_MINT,
   usdPerUnit,
-  withdraw,
 } from '@shhh/sdk'
-import type { TransactionPartialSigner } from '@solana/kit'
-import { useState } from 'react'
+import type { Address, TransactionPartialSigner } from '@solana/kit'
+import { useEffect, useState } from 'react'
 import { amountProblem, typedAmount } from './AmountInput.tsx'
-import { Chart, type PriceLine } from './Chart.tsx'
-import { sponsorSigner } from './chain.ts'
+import { type Candle, Chart, dollars, type PriceLine, useCandles } from './Chart.tsx'
+import { phoenixTakerFeeMicro } from './chain.ts'
 import { SLIPPAGE_BPS } from './config.ts'
 import { attempt, parseAmount, price, size, usd, usdExact } from './format.ts'
-import { OrderSentence, type Side } from './OrderSentence.tsx'
-import { depositRoom, type Pool } from './usePool.ts'
+import type { Pool } from './usePool.ts'
+import './trade.css'
 
 const keys = poolKeys()
-const SYMBOLS = ['SOL', 'BTC']
+const FALLBACK_SYMBOLS = ['SOL', 'BTC']
+const PERCENTS = [25n, 50n, 75n, 100n]
+const MICRO = 1_000_000n
 
-type Props = { pool: Pool; alias: TransactionPartialSigner | undefined; onConnect: () => void; onFund: () => void }
+type Side = 'buy' | 'sell'
+type Props = { pool: Pool; alias: TransactionPartialSigner | undefined; onConnect: () => void; onPortfolio: () => void }
 
-export function Trade({ pool: { live, health, waitsForMark, updatedAt, pollError, blocked, status, busy, act }, alias, onConnect, onFund }: Props) {
-  const [pickedSymbol, setPickedSymbol] = useState('SOL')
+function day(candles: Candle[] | null | undefined, now: number | undefined) {
+  const first = candles?.[0]
+  if (!candles || !first) return undefined
+  const change = (now ?? candles.at(-1)!.close) - first.open
+  return {
+    change,
+    percent: (change / first.open) * 100,
+    high: Math.max(...candles.map((candle) => candle.high)),
+    low: Math.min(...candles.map((candle) => candle.low)),
+  }
+}
+
+function Change({ stats }: { stats: ReturnType<typeof day> }) {
+  if (!stats) return <span>–</span>
+  const sign = stats.change >= 0 ? '+' : '-'
+  return (
+    <span className={stats.change >= 0 ? 'green' : 'red'}>
+      {sign}
+      {dollars(Math.abs(stats.change))} ({sign}
+      {Math.abs(stats.percent).toFixed(2)}%)
+    </span>
+  )
+}
+
+const percentText = (micro: number) => `${(micro / 10_000).toLocaleString('en-US', { maximumFractionDigits: 4 })}%`
+const dollarsText = (quoteLots: bigint) => (Number(quoteLots / 10_000n) / 100).toFixed(2)
+
+export function Trade({ pool: { live, health, waitsForMark, pollError, blocked, status, busy, act }, alias, onConnect, onPortfolio }: Props) {
+  const [picked, setPicked] = useState<string>()
+  const [picking, setPicking] = useState(false)
   const [side, setSide] = useState<Side>('buy')
   const [spend, setSpend] = useState('')
-  const [amount, setAmount] = useState('')
+  const [reduceOnly, setReduceOnly] = useState(false)
+  const [tab, setTab] = useState<'positions' | 'balances'>('positions')
+  const [takerFees, setTakerFees] = useState<Record<Address, number>>({})
 
-  const connectButton = (
-    <button className="wide hot" onClick={onConnect}>
-      Connect wallet
-    </button>
+  const listed = live ? live.pool.markets.filter((candidate) => candidate.enabled && live.markets.has(candidate.index)) : []
+  const symbols = live ? listed.map((candidate) => candidate.symbol) : FALLBACK_SYMBOLS
+  const candles = useCandles(blocked ? [] : symbols)
+  const market = listed.find((candidate) => candidate.symbol === picked) ?? listed[0]
+  const symbol = market?.symbol ?? picked ?? FALLBACK_SYMBOLS[0]!
+  const orderbook = market?.phoenixMarket
+  const taker: number | undefined = orderbook ? takerFees[orderbook] : undefined
+
+  useEffect(() => {
+    if (!orderbook || orderbook in takerFees) return
+    phoenixTakerFeeMicro(orderbook).then(
+      (micro) => setTakerFees((known) => ({ ...known, [orderbook]: micro })),
+      () => undefined,
+    )
+  }, [orderbook])
+
+  const markData = (index: number) => live?.markets.get(index)
+  const markDollars = (data: MarketData | undefined) => (data && data.markTicks > 0n ? usdPerUnit(markOf(data), data.baseLotDecimals) : undefined)
+  const data = market && markData(market.index)
+  const stale = (target: MarketData | undefined) => !live || !target || isStale(target, live.slot)
+  const today = day(candles[symbol], markDollars(data))
+  const verb = side === 'buy' ? 'Long' : 'Short'
+
+  function pick(next: string) {
+    setPicked(next)
+    setPicking(false)
+  }
+
+  const marketBar = (
+    <div className="panel market-bar">
+      <details className="picker" open={picking} onToggle={(event) => setPicking(event.currentTarget.open)}>
+        <summary>
+          <strong>{symbol}</strong>
+          <span className="quiet">perp</span>
+          {market && <span className="badge">{Math.floor(10_000 / market.imBps)}x</span>}
+        </summary>
+        <ul>
+          {(live ? listed : FALLBACK_SYMBOLS.map((fallback) => ({ symbol: fallback, index: undefined }))).map((candidate) => {
+            const candidateMark = candidate.index === undefined ? undefined : markDollars(markData(candidate.index))
+            return (
+              <li key={candidate.symbol}>
+                <button aria-current={candidate.symbol === symbol || undefined} onClick={() => pick(candidate.symbol)}>
+                  <strong>
+                    {candidate.symbol}
+                    <span className="quiet">-perp</span>
+                  </strong>
+                  <span>{candidateMark === undefined ? '–' : dollars(candidateMark)}</span>
+                  <Change stats={day(candles[candidate.symbol], candidateMark)} />
+                </button>
+              </li>
+            )
+          })}
+        </ul>
+      </details>
+      <dl className="market-stats">
+        <div>
+          <dt>Mark</dt>
+          <dd>
+            {data ? price(markOf(data), data.baseLotDecimals) : '–'}
+            {data && stale(data) && <span className="badge yellow">stale</span>}
+          </dd>
+        </div>
+        <div>
+          <dt>24h change</dt>
+          <dd>
+            <Change stats={today} />
+          </dd>
+        </div>
+        <div>
+          <dt>24h high</dt>
+          <dd>{today ? dollars(today.high) : '–'}</dd>
+        </div>
+        <div>
+          <dt>24h low</dt>
+          <dd>{today ? dollars(today.low) : '–'}</dd>
+        </div>
+        <div>
+          <dt>Max leverage</dt>
+          <dd>{market ? `${Math.floor(10_000 / market.imBps)}x` : '–'}</dd>
+        </div>
+      </dl>
+      {live && pollError && (
+        <span className="badge yellow" title={pollError}>
+          not updating
+        </span>
+      )}
+    </div>
+  )
+
+  const sideSwitch = (
+    <div className="seg">
+        <button className="long" aria-pressed={side === 'buy'} onClick={() => setSide('buy')}>
+          Long
+        </button>
+        <button className="short" aria-pressed={side === 'sell'} onClick={() => setSide('sell')}>
+          Short
+        </button>
+    </div>
+  )
+  const sizeBox = (
+    <label className="box">
+      <span>Order size, USD</span>
+      <input inputMode="decimal" autoComplete="off" placeholder="0.00" value={spend} onChange={(event) => setSpend(typedAmount(event.target.value, spend))} />
+    </label>
+  )
+
+  const connectLink = (what: string) => (
+    <p className="hint empty">
+      <button className="link" onClick={onConnect}>
+        Connect a wallet
+      </button>{' '}
+      to see your {what}.
+    </p>
   )
 
   if (!live) {
     return (
-      <div className="trade">
-        <main>
-          <fieldset className="markets">
-            <legend>Market</legend>
-            {SYMBOLS.map((candidate) => (
-              <label key={candidate}>
-                <input type="radio" name="market" checked={candidate === pickedSymbol} onChange={() => setPickedSymbol(candidate)} />
-                <strong>{candidate}</strong>
-              </label>
-            ))}
-          </fieldset>
-          <OrderSentence side={side} onSide={setSide} spend={spend} onSpend={setSpend} symbol={pickedSymbol} />
-          <div className="foot">
-            <p>{blocked ? "Trading isn't available where you are." : !pollError ? 'Loading the pool…' : pollError.includes('not initialized') ? "Trading isn't open yet." : "We can't reach the market right now. Trying again."}</p>
-            {!alias && connectButton}
+      <div className="trade-page">
+        {marketBar}
+        <section className="panel chart-panel">{!blocked && <Chart symbol={symbol} candles={candles[symbol]} lines={[]} />}</section>
+        <aside className="panel order-panel">
+          <div className="tabs" role="tablist">
+            <button role="tab" aria-selected="true">
+              Market
+            </button>
           </div>
-        </main>
-        <aside className="prices">{!blocked && <Chart symbol={pickedSymbol} lines={[]} />}</aside>
+          <div className="panel-body">
+            {sideSwitch}
+            {sizeBox}
+            <p className="hint">
+              {blocked
+                ? "Trading isn't available where you are."
+                : !pollError
+                  ? 'Loading the pool…'
+                  : pollError.includes('not initialized')
+                    ? "Trading isn't open yet."
+                    : "We can't reach the market right now. Trying again."}
+            </p>
+            {!alias && (
+              <button className="wide hot" onClick={onConnect}>
+                Connect wallet
+              </button>
+            )}
+          </div>
+        </aside>
+        <section className="panel account-panel">
+          <div className="tabs" role="tablist">
+            <button role="tab" aria-selected="true">
+              Positions
+            </button>
+          </div>
+          {!alias && connectLink('positions')}
+        </section>
       </div>
     )
   }
-  const { pool, user, markets, aliasUsdc, slot, lamportsPerByte, phoenix } = live
-  const stale = (data: MarketData | undefined) => !data || isStale(data, slot)
-  const tradable = pool.markets.filter((candidate) => candidate.enabled && markets.has(candidate.index))
-  const market = tradable.find((candidate) => candidate.symbol === pickedSymbol) ?? tradable[0]
-  const data = market && markets.get(market.index)
-  const wanted = parseAmount(spend, 6)
-  const baseLots = data && wanted ? wanted / markOf(data) : 0n
-  const notional = data ? baseLots * markOf(data) : 0n
-  const usdcAmount = parseAmount(amount, 6)
-  const room = depositRoom(live)
-  const solIndex = pool.markets.find((candidate) => candidate.symbol === 'SOL')?.index
-  const sol = solIndex === undefined ? undefined : markets.get(solIndex)
-  const setup = sol ? setupFee(pool, user ?? null, sol, true, lamportsPerByte) : 0n
-  const credit = usdcAmount ? depositCredit(usdcAmount, pool, setup) : 0n
-  const fees: [bigint, string][] = [
-    [pool.depositFee, 'per deposit'],
-    [setup, 'once on your first deposit'],
-    [pool.withdrawFee, 'per withdrawal'],
-    [pool.orderFee, 'per order'],
-  ]
-  const feeList = fees.filter(([fee]) => fee > 0n).map(([fee, what]) => `${usdExact(fee)} ${what}`)
-  const positions = user?.positions ?? []
-  const verb = side === 'buy' ? 'Long' : 'Short'
 
-  async function order(index: number, orderSide: 'buy' | 'sell', lots: bigint, reduceOnly: boolean) {
+  const { pool, user, markets, aliasUsdc, phoenix } = live
+  const positions = user?.positions ?? []
+  const places = data?.baseLotDecimals ?? 0
+  const mark = data ? markOf(data) : 0n
+  const wanted = parseAmount(spend, 6)
+  const baseLots = wanted && mark > 0n ? wanted / mark : 0n
+  const notional = baseLots * mark
+  const held = market && positions.find((position) => position.marketIndex === market.index)
+  const heldLots = held?.baseLots ?? 0n
+  const fees = orderFees(notional, pool, taker ?? 0)
+  const liquidation = user && held && attempt(() => liquidationMark(user, pool, markets, held.marketIndex))
+  const noMoney = !user || (user.collateral <= 0n && user.positions.length === 0)
+  const perDollarMicro = market ? BigInt((market.imBps + pool.feeBps) * 100 + (taker ?? 0)) : 0n
+  const maxNotional = market && health && health.free > pool.orderFee ? ((health.free - pool.orderFee) * MICRO) / perDollarMicro : 0n
+  const reduceRefusal = !reduceOnly
+    ? undefined
+    : heldLots === 0n
+      ? `Reduce only needs an open ${symbol} position.`
+      : heldLots > 0n === (side === 'buy')
+        ? `Reduce only: pick ${heldLots > 0n ? 'Short' : 'Long'} to shrink your ${heldLots > 0n ? 'long' : 'short'}.`
+        : reducesOnly(heldLots, side, baseLots)
+          ? undefined
+          : `Reduce only: at most ${size(heldLots > 0n ? heldLots : -heldLots, places, symbol)}.`
+  const sizeProblem = spend === '' ? undefined : (amountProblem(spend) ?? (baseLots === 0n && mark > 0n ? `The smallest ${symbol} order is ${usd(mark + 9_999n)}.` : undefined))
+
+  async function order(index: number, orderSide: Side, lots: bigint, reduce: boolean) {
     if (!alias) throw new Error('connect a wallet first')
     const target = pool.markets.find((candidate) => candidate.index === index)
     const targetData = markets.get(index)
@@ -103,194 +260,225 @@ export function Trade({ pool: { live, health, waitsForMark, updatedAt, pollError
       side: orderSide,
       baseLots: lots,
       limitPriceTicks: limitTicks(targetData.markTicks, orderSide, SLIPPAGE_BPS),
-      reduceOnly,
+      reduceOnly: reduce,
     })
   }
 
   function priceLines(): PriceLine[] {
-    if (!market || !data) return []
-    const dollars = (value: bigint) => usdPerUnit(value, data.baseLotDecimals)
-    const held = positions.find((position) => position.marketIndex === market.index)
-    const liquidation = user && held && attempt(() => liquidationMark(user, pool, markets, market.index))
+    if (!data) return []
+    const toDollars = (value: bigint) => usdPerUnit(value, places)
     return [
-      { label: 'Now', price: dollars(markOf(data)), kind: 'mark' },
-      ...(held ? [{ label: 'Your entry', price: dollars(-held.virtualQuoteLots / held.baseLots), kind: 'entry' as const }] : []),
-      ...(liquidation ? [{ label: 'Liquidation', price: dollars(liquidation), kind: 'liquidation' as const }] : []),
+      ...(mark > 0n ? [{ label: 'Now', price: toDollars(mark), kind: 'mark' as const }] : []),
+      ...(held ? [{ label: 'Your entry', price: toDollars(-held.virtualQuoteLots / held.baseLots), kind: 'entry' as const }] : []),
+      ...(liquidation ? [{ label: 'Liquidation', price: toDollars(liquidation), kind: 'liquidation' as const }] : []),
     ]
   }
 
   return (
-    <>
-      <div className="trade">
-        <main>
-          <fieldset className="markets">
-            <legend>Market</legend>
-            {tradable.map((candidate) => {
-              const candidateData = markets.get(candidate.index)
-              return (
-                <label key={candidate.index}>
-                  <input type="radio" name="market" checked={candidate.index === market?.index} onChange={() => setPickedSymbol(candidate.symbol)} />
-                  <strong>{candidate.symbol}</strong> {candidateData && price(markOf(candidateData), candidateData.baseLotDecimals)}
-                  {stale(candidateData) && ' (stale)'}
-                </label>
-              )
-            })}
-          </fieldset>
-          <OrderSentence side={side} onSide={setSide} spend={spend} onSpend={setSpend} symbol={market?.symbol} />
-          <div className="foot">
-            {data && market && (
-              <p>
-                {amountProblem(spend) ??
-                  (baseLots > 0n
-                    ? `${usd(notional)} in whole lots. Opening it holds ${usd(requirement(notional, market.imBps))} of your collateral as margin, plus fees. Fills at most ${Number(SLIPPAGE_BPS) / 100}% from the price shown, possibly partly.`
-                    : `The smallest ${market.symbol} order is ${usd(markOf(data) + 9_999n)}.`)}
+    <div className="trade-page">
+      {marketBar}
+      <section className="panel chart-panel">
+        <Chart symbol={symbol} candles={candles[symbol]} lines={priceLines()} />
+      </section>
+
+      <aside className="panel order-panel">
+        <div className="tabs" role="tablist">
+          <button role="tab" aria-selected="true">
+            Market
+          </button>
+        </div>
+        <div className="panel-body">
+          {sideSwitch}
+          <dl className="kv">
+            <div>
+              <dt>Available to trade</dt>
+              <dd>{!alias ? '–' : health ? usd(health.free) : '$0.00'}</dd>
+            </div>
+            <div>
+              <dt>Position</dt>
+              <dd className={heldLots === 0n ? '' : heldLots > 0n ? 'green' : 'red'}>{heldLots === 0n ? '–' : size(heldLots, places, symbol)}</dd>
+            </div>
+          </dl>
+          {sizeBox}
+          <p className="hint size-line">{baseLots > 0n ? `≈ ${size(baseLots, places, symbol)}` : (sizeProblem ?? `Size in ${symbol}, whole lots`)}</p>
+          {maxNotional > 0n && (
+            <div className="percents">
+              {PERCENTS.map((percent) => (
+                <button key={percent} className="secondary small" onClick={() => setSpend(dollarsText((maxNotional * percent) / 100n))}>
+                  {percent.toString()}%
+                </button>
+              ))}
+            </div>
+          )}
+          <label className="check">
+            <input type="checkbox" checked={reduceOnly} onChange={(event) => setReduceOnly(event.target.checked)} />
+            Reduce only
+          </label>
+          {pool.paused && !reduceOnly && <p className="warn">The pool is paused: new orders and deposits are off. Withdrawals still work.</p>}
+          {!alias ? (
+            <button className="wide hot" onClick={onConnect}>
+              Connect wallet
+            </button>
+          ) : noMoney ? (
+            <>
+              <button className="wide hot" onClick={onPortfolio}>
+                Deposit
+              </button>
+              <p className="hint">Add money in Portfolio first{aliasUsdc > 0n ? `: ${usd(aliasUsdc)} is waiting in your private account` : ''}.</p>
+            </>
+          ) : (
+            <button
+              className={`wide ${side === 'buy' ? 'long' : 'short'}`}
+              disabled={busy || !market || stale(data) || baseLots === 0n || (reduceOnly ? reduceRefusal !== undefined : pool.paused)}
+              onClick={() => act(verb, async () => [await order(market!.index, side, baseLots, reduceOnly)])}
+            >
+              {baseLots > 0n ? `${verb} ${size(baseLots, places, symbol)}` : verb}
+            </button>
+          )}
+          {reduceRefusal && <p className="hint">{reduceRefusal}</p>}
+          {data && stale(data) && <p className="hint">Phoenix's price is stale: orders wait until it updates.</p>}
+          {status && <p className="status">{status}</p>}
+          <dl className="kv info">
+            <div>
+              <dt>Est. liquidation price</dt>
+              <dd className="yellow">{liquidation ? price(liquidation, places) : '–'}</dd>
+            </div>
+            <div>
+              <dt>Expected price</dt>
+              <dd>{data ? price(mark, places) : '–'}</dd>
+            </div>
+            <div>
+              <dt>Max slippage</dt>
+              <dd>{Number(SLIPPAGE_BPS) / 100}%</dd>
+            </div>
+            <div>
+              <dt>Order value, est.</dt>
+              <dd>{usd(notional)}</dd>
+            </div>
+            <div>
+              <dt>Margin required, est.</dt>
+              <dd>{market ? usd(requirement(notional, market.imBps)) : '–'}</dd>
+            </div>
+            <div>
+              <dt>Phoenix taker {taker === undefined ? '' : percentText(taker)}</dt>
+              <dd>{taker === undefined ? '–' : usdExact(fees.taker)}</dd>
+            </div>
+            <div>
+              <dt>Protocol {percentText(pool.feeBps * 100)}</dt>
+              <dd>{usdExact(fees.protocol)}</dd>
+            </div>
+            <div>
+              <dt>Order fee</dt>
+              <dd>{usdExact(fees.flat)}</dd>
+            </div>
+            <div className="total">
+              <dt>Fees, est.</dt>
+              <dd>{taker === undefined ? '–' : usdExact(fees.total)}</dd>
+            </div>
+          </dl>
+          <p className="hint">
+            Estimates. Fills within {Number(SLIPPAGE_BPS) / 100}% of the mark, maybe partly.
+          </p>
+        </div>
+      </aside>
+
+      <section className="panel account-panel">
+        <div className="tabs" role="tablist">
+          <button role="tab" aria-selected={tab === 'positions'} onClick={() => setTab('positions')}>
+            Positions ({positions.length})
+          </button>
+          <button role="tab" aria-selected={tab === 'balances'} onClick={() => setTab('balances')}>
+            Balances
+          </button>
+        </div>
+        {!alias && connectLink(tab)}
+        {alias && tab === 'positions' && (
+          <div className="account-body">
+            {waitsForMark && <p className="warn">Phoenix's mark is stale: orders and withdrawals with open positions wait until it updates.</p>}
+            {positions.length === 0 && <p className="hint empty">Nothing open.</p>}
+            {user && positions.length > 0 && (
+              <div className="table-scroll">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Market</th>
+                      <th>Size</th>
+                      <th>Entry</th>
+                      <th>Mark</th>
+                      <th>PnL, before funding</th>
+                      <th>Liquidation</th>
+                      <th />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {positions.map((position) => {
+                      const target = markets.get(position.marketIndex)
+                      const name = pool.markets.find((candidate) => candidate.index === position.marketIndex)?.symbol ?? `market ${position.marketIndex}`
+                      const decimals = target?.baseLotDecimals ?? 0
+                      const long = position.baseLots > 0n
+                      const liquidates = attempt(() => liquidationMark(user, pool, markets, position.marketIndex))
+                      const close = closeOrder(position)
+                      const pnl = target && unrealizedPnl(position, markOf(target))
+                      return (
+                        <tr key={position.marketIndex}>
+                          <td>
+                            <strong>{name}</strong> <span className={long ? 'green' : 'red'}>{long ? 'long' : 'short'}</span>
+                          </td>
+                          <td>{size(long ? position.baseLots : -position.baseLots, decimals, name)}</td>
+                          <td>{price(-position.virtualQuoteLots / position.baseLots, decimals)}</td>
+                          <td>{target ? price(markOf(target), decimals) : 'unavailable'}</td>
+                          <td className={pnl === undefined ? '' : pnl >= 0n ? 'green' : 'red'}>{pnl === undefined ? '–' : usd(pnl)}</td>
+                          <td className="yellow">{liquidates ? price(liquidates, decimals) : '–'}</td>
+                          <td className="end">
+                            <button
+                              className="secondary small"
+                              disabled={busy || stale(target)}
+                              onClick={() => act('Close', async () => [await order(position.marketIndex, close.side, close.baseLots, true)])}
+                            >
+                              Close
+                            </button>
+                          </td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        )}
+        {alias && tab === 'balances' && (
+          <div className="account-body">
+            <dl className="stats">
+              <div>
+                <dt>Private account USDC</dt>
+                <dd>{usd(aliasUsdc)}</dd>
+              </div>
+              <div>
+                <dt>Collateral in the pool</dt>
+                <dd>{user ? usd(user.collateral) : '$0.00'}</dd>
+              </div>
+              <div>
+                <dt>Equity</dt>
+                <dd>{health ? usd(health.equity) : '–'}</dd>
+              </div>
+              <div>
+                <dt>Withdrawable</dt>
+                <dd>{health ? usd(health.free) : '–'}</dd>
+              </div>
+            </dl>
+            {pool.insurance < 0n && (
+              <p className="warn">
+                The pool is {usd(-pool.insurance)} short after a loss its insurance couldn't cover. Each withdrawal pays what you ask for and takes a share of the shortfall in proportion
+                to your collateral, and so does any margin you add now. Withdrawable above already counts it.
               </p>
             )}
-            {alias && !user && aliasUsdc > 0n && <p>Move USDC into the pool below first.</p>}
-            {!alias && connectButton}
-            {alias && !user && aliasUsdc === 0n && (
-              <button className="wide hot" onClick={onFund}>
-                Add money first
-              </button>
-            )}
-            {alias && (user || aliasUsdc > 0n) && (
-              <button
-                className={`wide ${side === 'buy' ? 'long' : 'short'}`}
-                disabled={busy || !user || pool.paused || !market || stale(data) || baseLots === 0n}
-                onClick={() => act(verb, async () => [await order(market!.index, side, baseLots, false)])}
-              >
-                {data && market && baseLots > 0n ? `${verb} ${size(baseLots, data.baseLotDecimals, market.symbol)}` : verb}
-              </button>
-            )}
-            {status && <p className="status">{status}</p>}
+            <button className="secondary" onClick={onPortfolio}>
+              Deposit / withdraw in Portfolio
+            </button>
           </div>
-        </main>
-        <aside className="prices">{market && <Chart symbol={market.symbol} lines={priceLines()} />}</aside>
-      </div>
-
-      {alias && (
-        <>
-          <div className="page">
-            {pool.paused && <p className="warn">The pool is paused: new orders and deposits are off. Withdrawals still work.</p>}
-            {waitsForMark && <p className="warn">Phoenix's mark is stale: orders and withdrawals with open positions wait until it updates.</p>}
-            <section>
-              <h2>Your positions.</h2>
-              {positions.length === 0 && <p className="hint">Nothing open.</p>}
-              {user && positions.length > 0 && (
-                <div className="table-scroll">
-                  <table>
-                    <thead>
-                      <tr>
-                        <th>Market</th>
-                        <th>Size</th>
-                        <th>Entry</th>
-                        <th>Now</th>
-                        <th>Profit, before funding</th>
-                        <th>Liquidation</th>
-                        <th />
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {positions.map((position) => {
-                        const held = markets.get(position.marketIndex)
-                        const symbol = pool.markets.find((candidate) => candidate.index === position.marketIndex)?.symbol ?? `market ${position.marketIndex}`
-                        const places = held?.baseLotDecimals ?? 0
-                        const long = position.baseLots > 0n
-                        const liquidation = attempt(() => liquidationMark(user, pool, markets, position.marketIndex))
-                        const close = closeOrder(position)
-                        const pnl = held && unrealizedPnl(position, markOf(held))
-                        return (
-                          <tr key={position.marketIndex}>
-                            <td>
-                              <strong>{symbol}</strong> <span className={long ? 'green' : 'red'}>{long ? 'long' : 'short'}</span>
-                            </td>
-                            <td>{size(long ? position.baseLots : -position.baseLots, places, symbol)}</td>
-                            <td>{price(-position.virtualQuoteLots / position.baseLots, places)}</td>
-                            <td>{held ? price(markOf(held), places) : 'unavailable'}</td>
-                            <td className={pnl === undefined ? '' : pnl >= 0n ? 'green' : 'red'}>{pnl === undefined ? '–' : usd(pnl)}</td>
-                            <td className="yellow">{liquidation ? price(liquidation, places) : '–'}</td>
-                            <td className="end">
-                              <button
-                                className="secondary small"
-                                disabled={busy || stale(held)}
-                                onClick={() => act('Close', async () => [await order(position.marketIndex, close.side, close.baseLots, true)])}
-                              >
-                                Close
-                              </button>
-                            </td>
-                          </tr>
-                        )
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </section>
-          </div>
-          <div className="night">
-            <section className="page split">
-              <h2>Your money.</h2>
-              <div>
-                <dl className="stats">
-                  <div>
-                    <dt>In your private account</dt>
-                    <dd>{usd(aliasUsdc)}</dd>
-                  </div>
-                  <div>
-                    <dt>Collateral in the pool</dt>
-                    <dd>{user ? usd(user.collateral) : '$0.00'}</dd>
-                  </div>
-                  {user && (
-                    <>
-                      <div>
-                        <dt>Equity</dt>
-                        <dd>{health ? usd(health.equity) : '–'}</dd>
-                      </div>
-                      <div>
-                        <dt>Withdrawable</dt>
-                        <dd>{health ? usd(health.free) : '–'}</dd>
-                      </div>
-                    </>
-                  )}
-                </dl>
-                <div className="field">
-                  <input aria-label="USDC to move" inputMode="decimal" placeholder="USDC to move" value={amount} onChange={(event) => setAmount(typedAmount(event.target.value, amount))} />
-                  <button
-                    disabled={busy || pool.paused || !usdcAmount || usdcAmount > aliasUsdc || credit === 0n || credit > room}
-                    onClick={() =>
-                      act('Deposit', async () => [...(user ? [] : [await openUser(alias, await sponsorSigner())]), await deposit(alias, await keys, phoenix, usdcAmount!)])
-                    }
-                  >
-                    Into the pool
-                  </button>
-                  <button
-                    className="secondary"
-                    disabled={busy || !usdcAmount || !health || usdcAmount > health.free || waitsForMark}
-                    onClick={() => act('Withdraw', async () => [await withdraw(alias, await keys, phoenix, await ata(alias.address, USDC_MINT), usdcAmount!)])}
-                  >
-                    Back to your private account
-                  </button>
-                </div>
-                <p className="status">
-                  At most {usd(pool.userCap)} in the pool per account.
-                  {feeList.length > 0 && ` Fees for the network costs we pay for you: ${feeList.join(', ')}.`}
-                  {usdcAmount && credit > 0n ? ` Moving ${usd(usdcAmount)} in credits ${usd(credit)}.` : ''}
-                  {usdcAmount && credit === 0n ? ' A deposit has to be more than its fees.' : ''}
-                  {credit > room ? ` The pool has room for ${usd(room)} from you right now.` : ''}
-                </p>
-                {pool.insurance < 0n && (
-                  <p className="warn">
-                    The pool is {usd(-pool.insurance)} short after a loss its insurance couldn't cover. Each withdrawal pays what you ask for and takes a share of the shortfall in
-                    proportion to your collateral, and so does any margin you add now. Withdrawable above already counts it.
-                  </p>
-                )}
-                {status && <p role="status">{status}</p>}
-                <p className="status">{pollError ? `Not updating: ${pollError}` : `Updated ${new Date(updatedAt).toLocaleTimeString()}`}</p>
-              </div>
-            </section>
-          </div>
-        </>
-      )}
-    </>
+        )}
+      </section>
+    </div>
   )
 }

@@ -24,9 +24,11 @@ Click **Sign and create**. The app derives the private account from the signatur
 
 ## 3. Fund privately
 
+Open **Portfolio**, pick **Trading account** and the **Deposit** tab.
+
 1. Enter USDC and pick a speed: Quietly or Quickly. The fee and how well you blend in show before you sign anything.
 2. Privacy Cash carries it unless you click **Change**. **Change** compares each service's fee, USDC pool and how many deposits you hide among. Cloak offers Quickly only and needs **Set up for Cloak** first (see [Rails](/rails#cloak)).
-3. Click **Continue** to see who sees what. **Every payment and the fine print** lists each payment, its fee, when it arrives and its score.
+3. Every fee shows before you sign: the rail's fee per payment, what stays in the rail, the SOL your wallet pays it, what arrives, and the pool's deposit fee and first-deposit rent on the way in. Click **Continue** to check the privacy score and send. **Details** lists who sees what and each payment.
 4. Click **Sign and send …**. Keep the tab open until the last payment, except with MagicBlock.
 
 | Rail | Your wallet signs |
@@ -40,23 +42,25 @@ Each payment lands as a round amount that differs from your deposit. On Privacy 
 
 ## 4. Deposit to the pool
 
-On the Trade screen, under **Your money**, enter USDC and click **Into the pool**. The first deposit also opens your pool account.
+In **Portfolio**, open the **Pool** tab, pick **Into the pool**, enter USDC and click **Move … into the pool**. The pool's deposit fee and, on the first deposit, the rent for your pool account come off what you move, and the tab shows the collateral you get. The first deposit also opens your pool account.
 
 **Your wallet signs:** nothing. The private account signs in the tab; our sponsor pays fees and rent.
 
 ## 5. Trade
 
-Pick SOL or BTC, long or short, and how many dollars' worth. The button shows the exact size it sends. Orders are market orders that fill at most 1% from the mark shown, possibly partly. **Close** sends a reduce-only order for the whole position.
+Pick a market, long or short, and how many dollars' worth. The button shows the exact size it sends, and the order panel shows the margin it holds and its fees: Phoenix's taker fee, the pool's protocol fee and its flat order fee. Orders are market orders that fill at most 1% from the mark shown, possibly partly. **Close** sends a reduce-only order for the whole position.
 
 **Your wallet signs:** nothing.
 
 ## 6. Withdraw
 
-Click **Back to your private account**. You can withdraw free collateral: all of it with no open position, otherwise what stays above initial margin.
+In **Portfolio**, open the **Pool** tab and pick **Back to your private account**. The tab shows the pool's withdrawal fee on top of what you take. You can withdraw free collateral: all of it with no open position, otherwise what stays above initial margin.
 
 **Your wallet signs:** nothing.
 
 ## 7. Exit
+
+In **Portfolio**, open the **Withdraw** tab.
 
 | Exit | What happens | Your wallet signs |
 |---|---|---|

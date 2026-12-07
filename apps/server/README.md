@@ -78,6 +78,7 @@ World prediction markets for a separate private account (core `deriveAliases(...
 |---|---|---|
 | `GET /predictions/sponsor` | – | `{ feePayer }`, `null` when predictions are off here |
 | `GET /predictions/events` | `category` (`crypto` or `sports`), optional `limit`, `cursor`, `seriesTicker` | World's `/api/v1/events` with `status=active&withNestedMarkets=true&sortBy=volume24h`, events of that category only |
+| `GET /predictions/candles` | `ticker` (a World market ticker) | `{ points: [[ts, close]] }`: World's hourly candlesticks of the last 7 days, or its 1-minute ones of the last day when that gives under two, close as the Yes probability. 60-second cache per market |
 | `GET /predictions/positions` | `alias` | `{ positions }` from World's `/api/v1/positions`: open bets only, resolved ones drop out |
 | `GET /predictions/order` | `alias`, `inputMint`, `outputMint`, `amount` (atoms): CASH → outcome to buy, outcome → CASH to sell | World's `/order` reply (`inAmount`, `outAmount`, `minOutAmount`, `transaction`, `lastValidBlockHeight`, …); 400 naming `/predictions/setup` until the alias is set up |
 | `POST /predictions/trade` | `{ transaction }`: that order, partially signed by the alias | `{ signature }` once Kora co-signed and World's Lander took it |
