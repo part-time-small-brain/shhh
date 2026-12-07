@@ -75,6 +75,7 @@ fn random_sequences_keep_the_pool_solvent() {
             let (alias, actor) = users[rng.next(2) as usize];
             let other = users.iter().find(|(a, _)| *a != alias).unwrap().0;
             let kind = rng.next(10) as usize;
+            let mut withdrawn = None;
             let tx = match kind {
                 0 => h.order(alias, BTC, "BTC", rng.next(2) == 0, 1 + rng.next(480), false),
                 1 => h.order(alias, SOL, "SOL", rng.next(2) == 0, 1 + rng.next(1_500), false),
@@ -108,12 +109,9 @@ fn random_sequences_keep_the_pool_solvent() {
                 }
                 4 => {
                     let usdc = parse_pubkey(&h.context.actor(actor).fake_usdc_token_account).unwrap();
-                    vec![h.withdraw(
-                        alias,
-                        user_pda(&h.program_id, &alias),
-                        usdc,
-                        1 + rng.next(DEPOSIT / 4),
-                    )]
+                    let amount = 1 + rng.next(DEPOSIT / 4);
+                    withdrawn = Some(amount);
+                    vec![h.withdraw(alias, user_pda(&h.program_id, &alias), usdc, amount)]
                 }
                 8 => {
                     let users_btc: i64 = users
@@ -160,13 +158,21 @@ fn random_sequences_keep_the_pool_solvent() {
                 }
             };
             let insurance_before = h.insurance_total(&["BTC", "SOL"]);
+            let collateral_before = h.user_state(&alias).collateral;
             let result = h.context.try_send_instructions_with_metadata(tx, "payer");
             if result.is_ok() {
                 landed[kind] += 1;
                 if kind <= 4 {
+                    let haircut = withdrawn.map_or(0, |amount| {
+                        i128::from(collateral_before - h.user_state(&alias).collateral) - i128::from(amount)
+                    });
+                    assert!(
+                        haircut >= 0,
+                        "step {step}: a withdrawal paid more than it debited"
+                    );
                     assert_eq!(
                         h.insurance_total(&["BTC", "SOL"]),
-                        insurance_before,
+                        insurance_before + haircut,
                         "step {step} kind {kind}: own instruction left a residual"
                     );
                 }

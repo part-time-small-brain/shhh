@@ -10,6 +10,7 @@ import {
   loadPhoenixAccounts,
   type MarketParams,
   poolKeys,
+  setAdmin,
   setCaps,
   setPaused,
   setProtocolFee,
@@ -47,6 +48,7 @@ const USAGE = `usage: pnpm admin <command> [--send]
   fund-insurance <usdc>      from the keypair's USDC account
   claim-fees <usdc> <destination usdc token account>
   close-insurance <symbol>   close the pool's insurance position in a market within 1% of the mark (any keypair)
+  set-admin <keypair file>   hand the admin role to the key in that file; it signs too
 env: RPC_URL (mainnet), KEYPAIR (admin or funder keypair file), WS_URL (default: RPC_URL as ws)
 without --send the transaction is only simulated and the pool state after it is printed`
 
@@ -81,6 +83,8 @@ main(async () => {
   } else if (command === 'claim-fees' && args.length === 2) {
     const destination = address(args[1] ?? '')
     instructions.push(await claimFees(signer, keys, await loadPhoenixAccounts(), destination, usdcAtoms(args[0] ?? '')))
+  } else if (command === 'set-admin' && args.length === 1) {
+    instructions.push(setAdmin(signer, keys, await loadSigner(USAGE, args[0])))
   } else if (command === 'close-insurance' && args.length === 1) {
     const market = (await fetchDecoded(USAGE, watch))?.markets.find((candidate) => candidate.symbol === args[0])
     if (!market) throw new Error(`no pool market ${args[0]}`)

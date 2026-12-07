@@ -26,6 +26,13 @@ const DEPOSIT_COOLDOWN_OFFSET: usize = 512;
 
 pub const MAINNET_WITHDRAWAL_FEE: u64 = 500_000;
 const WITHDRAWAL_FEE_OFFSET: usize = 64;
+const PERP_ASSET_MAP_FIRST_SYMBOL: usize = 48;
+const PERP_ASSET_MAP_STRIDE: usize = 1584;
+
+pub fn with_account(mut ix: Instruction, index: usize, key: Pubkey) -> Instruction {
+    ix.accounts[index].pubkey = key;
+    ix
+}
 
 pub fn set_withdrawal_fee(context: &mut SdkLocalnetContext, fee: u64) {
     let queue = parse_pubkey(&context.fixture.addresses.withdraw_queue).unwrap();
@@ -276,6 +283,67 @@ impl Harness {
                 AccountMeta::new_readonly(parse_pubkey(&market.orderbook).unwrap(), false),
             ],
         )
+    }
+
+    pub fn set_caps(&self, admin: Pubkey, user_cap: u64, pool_cap: u64) -> Instruction {
+        self.ix(
+            "set_config",
+            &(0u8, user_cap, pool_cap),
+            vec![
+                AccountMeta::new_readonly(admin, true),
+                AccountMeta::new(self.pool, false),
+            ],
+        )
+    }
+
+    pub fn disable_market(&self, admin: Pubkey, index: u8) -> Instruction {
+        self.ix(
+            "set_config",
+            &(3u8, index),
+            vec![
+                AccountMeta::new_readonly(admin, true),
+                AccountMeta::new(self.pool, false),
+            ],
+        )
+    }
+
+    pub fn set_admin(&self, admin: Pubkey, new_admin: Pubkey) -> Instruction {
+        self.ix(
+            "set_config",
+            &5u8,
+            vec![
+                AccountMeta::new_readonly(admin, true),
+                AccountMeta::new(self.pool, false),
+                AccountMeta::new_readonly(new_admin, true),
+            ],
+        )
+    }
+
+    pub fn token_account_at(&mut self, mint: &Pubkey, owner: &Pubkey) -> Pubkey {
+        let key = Pubkey::new_unique();
+        self.context
+            .svm
+            .set_account(key, token_account(mint, owner))
+            .unwrap();
+        key
+    }
+
+    pub fn garble_market_symbol(&mut self, symbol: &str) {
+        let map = parse_pubkey(&self.context.fixture.addresses.perp_asset_map).unwrap();
+        let mut account = self.context.svm.get_account(&map).unwrap();
+        let entry = (0..)
+            .map(|i| PERP_ASSET_MAP_FIRST_SYMBOL + i * PERP_ASSET_MAP_STRIDE)
+            .take_while(|start| start + PERP_ASSET_MAP_STRIDE <= account.data.len())
+            .find(|start| account.data[*start..*start + 16].starts_with(&[symbol.as_bytes(), &[0]].concat()))
+            .expect("symbol in perp asset map");
+        account.data[entry..entry + 16].fill(0xff);
+        assert!(
+            phoenix_rise::accounts::perp_asset_map::PerpAssetMap::try_from_account_bytes(&account.data)
+                .unwrap()
+                .iter()
+                .any(|entry| entry.is_err())
+        );
+        self.context.svm.set_account(map, account).unwrap();
     }
 
     pub fn set_paused(&self, admin: Pubkey, paused: u8) -> Instruction {

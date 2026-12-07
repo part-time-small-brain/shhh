@@ -1,6 +1,6 @@
 use borsh::BorshDeserialize;
 use phoenix_rise::ix;
-use phoenix_rise::ix::constants::{EMBER_PROGRAM_ID, PHOENIX_PROGRAM_ID, SPL_TOKEN_PROGRAM_ID};
+use phoenix_rise::ix::constants::PHOENIX_PROGRAM_ID;
 use pinocchio::ProgramResult;
 use pinocchio::account_info::AccountInfo;
 use pinocchio::instruction::Signer;
@@ -9,9 +9,8 @@ use pinocchio::seeds;
 use pinocchio::sysvars::{Sysvar, clock::Clock};
 use pinocchio_token::instructions::Transfer;
 
-use crate::market;
 use crate::state::{Account, POOL_SEED, Pool, UserAccount};
-use crate::{PoolError, checks, phoenix};
+use crate::{PoolError, checks, market, math, phoenix};
 
 #[derive(BorshDeserialize)]
 pub struct WithdrawArgs {
@@ -40,7 +39,7 @@ impl<'a> MoveOut<'a> {
             args.global_trader_index_count,
             args.active_trader_buffer_count,
         )?;
-        let keys = checks::phoenix_keys(&accounts[12])?;
+        let keys = checks::money_route(accounts)?;
         let (perp_asset_map, withdraw_queue) = (&accounts[15], &accounts[16]);
         if perp_asset_map.key() != &keys.perp_asset_map
             || withdraw_queue.key() != &keys.withdraw_queue
@@ -48,7 +47,6 @@ impl<'a> MoveOut<'a> {
         {
             return Err(PoolError::InvalidAccount.into());
         }
-        checks::owned_by_pool_program(&accounts[0])?;
         Ok(Self {
             pool: &accounts[0],
             pool_trader: &accounts[13],
@@ -85,11 +83,6 @@ impl<'a> MoveOut<'a> {
         };
         let (global_trader_index, active_trader_buffer) =
             (self.global_trader_index, self.active_trader_buffer);
-        checks::program(ember_program, &EMBER_PROGRAM_ID)?;
-        checks::program(token_program, &SPL_TOKEN_PROGRAM_ID)?;
-        checks::program(phoenix_program, &PHOENIX_PROGRAM_ID)?;
-        checks::token_account_of(pool_usdc, pool.key())?;
-        checks::token_account_of(pool_phoenix, pool.key())?;
         if amount == 0 {
             return Err(ProgramError::InvalidInstructionData);
         }
@@ -186,12 +179,13 @@ pub fn process(accounts: &[AccountInfo], args: &[u8]) -> ProgramResult {
         let margin = market::margin(&user_state, &pool_state, &markets, Clock::get()?.slot)?;
         (margin.equity - margin.initial).min(i128::from(user_state.collateral))
     };
-    if i128::from(args.amount) > free {
+    let debited = math::withdrawal_debit(args.amount, pool_state.total_collateral, pool_state.insurance)?;
+    if i128::from(debited) > free {
         return Err(PoolError::InsufficientMargin.into());
     }
     out.pay(&pool_state, args.amount)?;
 
-    let debited = i64::try_from(args.amount).map_err(|_| PoolError::MathOverflow)?;
+    let haircut = debited - i64::try_from(args.amount).map_err(|_| PoolError::MathOverflow)?;
     let mut pool_data = out.pool.try_borrow_mut_data()?;
     let pool_mut = Pool::load_mut(&mut pool_data)?;
     let mut user_data = user.try_borrow_mut_data()?;
@@ -203,6 +197,10 @@ pub fn process(accounts: &[AccountInfo], args: &[u8]) -> ProgramResult {
     pool_mut.total_collateral = pool_mut
         .total_collateral
         .checked_sub(debited)
+        .ok_or(PoolError::MathOverflow)?;
+    pool_mut.insurance = pool_mut
+        .insurance
+        .checked_add(haircut)
         .ok_or(PoolError::MathOverflow)?;
     Ok(())
 }

@@ -43,7 +43,8 @@
     "InvalidAccount": 6008,
     "Unauthorized": 6009,
     "MathOverflow": 6010,
-    "PositionSlotsFull": 6011
+    "PositionSlotsFull": 6011,
+    "PhoenixDepositCooldown": 6012
   },
   "accounts": {
     "Pool": {
@@ -308,19 +309,19 @@
         "user_account (w)",
         "pool (w)",
         "alias_usdc | destination_usdc (w)",
-        "pool_usdc (w, token owner = pool)",
+        "pool_usdc (w, token owner = pool, mint = usdc_mint)",
         "pool_phoenix (w, canonical mint, owner = pool)",
         "usdc_mint",
-        "canonical_mint (w)",
+        "canonical_mint (w, = Phoenix global config canonical mint)",
         "ember_program",
-        "ember_state",
-        "ember_vault (w)",
+        "ember_state (= Ember PDA [phoenix_program, \"state\"])",
+        "ember_vault (w, = Ember PDA [phoenix_program, \"vault\"])",
         "token_program",
         "phoenix_program",
         "phoenix_log_authority",
         "phoenix_global_config (w)",
         "pool_phoenix_trader (w)",
-        "phoenix_global_vault (w)",
+        "phoenix_global_vault (w, = Phoenix global config global vault)",
         "...global_trader_index (w)",
         "...active_trader_buffer (w)"
       ]
@@ -345,19 +346,19 @@
         "user_account (w)",
         "pool (w)",
         "alias_usdc | destination_usdc (w)",
-        "pool_usdc (w, token owner = pool)",
+        "pool_usdc (w, token owner = pool, mint = usdc_mint)",
         "pool_phoenix (w, canonical mint, owner = pool)",
         "usdc_mint",
-        "canonical_mint (w)",
+        "canonical_mint (w, = Phoenix global config canonical mint)",
         "ember_program",
-        "ember_state",
-        "ember_vault (w)",
+        "ember_state (= Ember PDA [phoenix_program, \"state\"])",
+        "ember_vault (w, = Ember PDA [phoenix_program, \"vault\"])",
         "token_program",
         "phoenix_program",
         "phoenix_log_authority",
         "phoenix_global_config (w)",
         "pool_phoenix_trader (w)",
-        "phoenix_global_vault (w)",
+        "phoenix_global_vault (w, = Phoenix global config global vault)",
         "phoenix_perp_asset_map (w)",
         "phoenix_withdraw_queue (w)",
         "...global_trader_index (w)",
@@ -444,11 +445,11 @@
       "compute_units": "set 1,400,000"
     },
     "set_config": {
-      "args": "borsh enum: 0 Caps{user_cap u64, pool_cap u64} | 1 Paused{paused u8} | 2 AddMarket{index u8, symbol [u8;8], im_bps u16, mm_bps u16, liq_fee_bps u16} | 3 DisableMarket{index u8} | 4 ProtocolFee{fee_bps u16 <= 10}",
+      "args": "borsh enum: 0 Caps{user_cap u64, pool_cap u64} | 1 Paused{paused u8} | 2 AddMarket{index u8, symbol [u8;8], im_bps u16, mm_bps u16, liq_fee_bps u16} | 3 DisableMarket{index u8} | 4 ProtocolFee{fee_bps u16 <= 10} | 5 Admin",
       "accounts": [
         "admin (signer)",
         "pool (w)",
-        "AddMarket only: market orderbook"
+        "AddMarket: the market orderbook; Admin: the new admin, which must sign"
       ]
     },
     "fund_insurance": {
@@ -567,16 +568,19 @@
     }
   },
   "notes": [
-    "collateral and caps are in Phoenix quote lots (1 quote lot = 1 USDC atom); deposit credits exactly amount; withdraw debits exactly amount (Phoenix WithdrawFunds charges no fee)",
-    "pool USDC and canonical token accounts can be any token accounts owned by the pool PDA; the program checks the owner",
+    "collateral and caps are in Phoenix quote lots (1 quote lot = 1 USDC atom); deposit credits exactly amount; withdraw pays exactly amount (Phoenix WithdrawFunds charges no fee) and debits exactly amount while pool.insurance >= 0",
+    "pool USDC and canonical token accounts can be any token accounts owned by the pool PDA with the USDC and canonical mint; Ember state and vault, the canonical mint and Phoenix's global vault are pinned",
     "place_market_order fills at the actual Phoenix price; the user's position mirrors Phoenix's TraderPosition (base_lots, virtual_quote_lots); taker fee = change in the orderbook's total_taker_quote_lot_fees, charged to collateral",
     "margin: initial im_bps, maintenance mm_bps of |base| * mark, mark = perp asset map mark ticks * tick size, stale after 150 slots",
     "mainnet uses 1 global_trader_index and 1 active_trader_buffer account (Phoenix API, 2026-12-04)",
     "orders fill only within 5% of the mark and liquidations within mm_bps/2 (limits are clamped); after any order the user's equity must stay >= 0",
     "every instruction first absorbs changes Phoenix made to the pool's trader account (ADL, liquidation, backstop, fee changes) into per-market insurance positions (pool.books[i].insurance) and pool.insurance, then records Phoenix's state after; user positions never change from these",
     "protocol fee: ceil(fill quote lots * fee_bps / 10000), charged to the user, accrued in pool.protocol_fees, claimed by the admin",
-    "while paused (checked after absorbing Phoenix changes), only users with an open position can deposit; fund_insurance is always open",
+    "while paused (checked after absorbing Phoenix changes), only users with an open position can deposit; fund_insurance stays open",
     "every instruction ends with a checked reconciliation: Phoenix's base change must equal the fill, and any quote residual goes to insurance (tests assert it is zero)",
-    "the pool's Phoenix trader must have max_positions >= 8 (Phoenix registers 128)"
+    "the pool's Phoenix trader must have max_positions >= 8 (Phoenix registers 128)",
+    "while pool.insurance < 0, withdraw still pays exactly amount but debits ceil(amount * total_collateral / (total_collateral + insurance)); the difference goes to insurance, so leavers share the deficit in proportion to collateral (open PnL isn't counted), including margin deposited during the deficit",
+    "deposit and fund_insurance fail with PhoenixDepositCooldown while Phoenix's deposit_cooldown_period_in_slots is non-zero, so no deposit can delay withdrawals",
+    "a partial close realizes PnL rounded down (floor); the remainder stays in the position's virtual quote, so nothing is lost or created"
   ]
 }

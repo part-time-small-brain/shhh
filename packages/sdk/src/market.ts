@@ -91,7 +91,13 @@ export function margin(user: UserAccount, pool: Pool, markets: ReadonlyMap<numbe
   }
   const capped = equity - initial < user.collateral ? equity - initial : user.collateral
   const free = user.positions.length === 0 ? user.collateral : capped
-  return { equity, initial, maintenance, free: free < 0n ? 0n : free }
+  return { equity, initial, maintenance, free: payable(free < 0n ? 0n : free, pool) }
+}
+
+export function payable(debit: bigint, pool: Pick<Pool, 'insurance' | 'totalCollateral'>): bigint {
+  if (pool.insurance >= 0n) return debit
+  const backed = pool.totalCollateral + pool.insurance
+  return backed <= 0n ? 0n : (debit * backed) / pool.totalCollateral
 }
 
 export function liquidationMark(

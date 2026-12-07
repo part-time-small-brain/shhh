@@ -78,5 +78,5 @@ The sponsor can't move funds: it only pays fees and rent for allowlisted program
 | Fee | 0.5% of the closed notional at launch (at most 1%): half to the liquidator, half to insurance |
 | Bad debt | Written off against insurance |
 | Phoenix actions on the pool (ADL, its own liquidations) | Absorbed into insurance at the start of every instruction; user positions never change from them |
-| Insurance below zero | The pool pauses and the admin can't unpause it until insurance is refilled |
-| While paused | No new risk: only reduce-only orders, and deposits only from accounts with an open position. Withdrawals keep working |
+| Insurance below zero | The pool pauses and the admin can't unpause it until insurance is refilled. Withdrawals pay what you ask for and take a share of the shortfall in proportion to collateral (open PnL isn't counted) |
+| While paused | No new risk: only reduce-only orders, and deposits only from accounts with an open position (during a shortfall those deposits share it too). Withdrawals keep working |

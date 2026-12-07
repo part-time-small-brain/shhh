@@ -1,5 +1,7 @@
 use phoenix_rise::accounts::global_config::GlobalConfig;
-use phoenix_rise::ix::constants::{PHOENIX_GLOBAL_CONFIGURATION, PHOENIX_PROGRAM_ID};
+use phoenix_rise::ix::constants::{
+    EMBER_PROGRAM_ID, PHOENIX_GLOBAL_CONFIGURATION, PHOENIX_PROGRAM_ID, SPL_TOKEN_PROGRAM_ID,
+};
 use pinocchio::account_info::AccountInfo;
 use pinocchio::instruction::Signer;
 use pinocchio::program_error::ProgramError;
@@ -10,6 +12,9 @@ use pinocchio_token::state::TokenAccount;
 use solana_pubkey::Pubkey as SolanaPubkey;
 
 use crate::PoolError;
+
+pub const EMBER_STATE: Pubkey = pinocchio_pubkey::pubkey!("6ur7v6AXNpnHeEb6xuk7PyezvZ1i5GrgYyWZkNCpzbRz");
+pub const EMBER_VAULT: Pubkey = pinocchio_pubkey::pubkey!("FKcEb4TdPDTRuMnQDpSEPQBcrm15S73xiUD6Qf8ZLUkq");
 
 pub fn signer(account: &AccountInfo) -> Result<(), ProgramError> {
     if !account.is_signer() {
@@ -32,9 +37,9 @@ pub fn owned_by_pool_program(account: &AccountInfo) -> Result<(), ProgramError> 
     Ok(())
 }
 
-pub fn token_account_of(account: &AccountInfo, owner: &Pubkey) -> Result<(), ProgramError> {
+pub fn token_account_of(account: &AccountInfo, owner: &Pubkey, mint: &Pubkey) -> Result<(), ProgramError> {
     let token = TokenAccount::from_account_info(account)?;
-    if token.owner() != owner {
+    if token.owner() != owner || token.mint() != mint {
         return Err(PoolError::InvalidAccount.into());
     }
     Ok(())
@@ -57,6 +62,9 @@ pub fn dynamic_tail(
 pub struct PhoenixKeys {
     pub perp_asset_map: Pubkey,
     pub withdraw_queue: Pubkey,
+    pub canonical_mint: Pubkey,
+    pub global_vault: Pubkey,
+    pub deposit_cooldown_slots: u64,
 }
 
 pub fn pinned_perp_asset_map(
@@ -80,7 +88,49 @@ pub fn phoenix_keys(global_config: &AccountInfo) -> Result<PhoenixKeys, ProgramE
     Ok(PhoenixKeys {
         perp_asset_map: config.perp_asset_map_key(),
         withdraw_queue: config.withdraw_queue_key(),
+        canonical_mint: config.canonical_token_mint_key(),
+        global_vault: config.global_vault_key(),
+        deposit_cooldown_slots: config.deposit_cooldown_period_in_slots(),
     })
+}
+
+pub fn money_route(accounts: &[AccountInfo]) -> Result<PhoenixKeys, ProgramError> {
+    let [
+        pool,
+        _,
+        pool_usdc,
+        pool_phoenix,
+        usdc_mint,
+        canonical_mint,
+        ember_program,
+        ember_state,
+        ember_vault,
+        token_program,
+        phoenix_program,
+        _,
+        global_config,
+        _,
+        global_vault,
+        ..,
+    ] = accounts
+    else {
+        return Err(ProgramError::NotEnoughAccountKeys);
+    };
+    owned_by_pool_program(pool)?;
+    program(ember_program, &EMBER_PROGRAM_ID)?;
+    program(token_program, &SPL_TOKEN_PROGRAM_ID)?;
+    program(phoenix_program, &PHOENIX_PROGRAM_ID)?;
+    let keys = phoenix_keys(global_config)?;
+    if ember_state.key() != &EMBER_STATE
+        || ember_vault.key() != &EMBER_VAULT
+        || canonical_mint.key() != &keys.canonical_mint
+        || global_vault.key() != &keys.global_vault
+    {
+        return Err(PoolError::InvalidAccount.into());
+    }
+    token_account_of(pool_usdc, pool.key(), usdc_mint.key())?;
+    token_account_of(pool_phoenix, pool.key(), canonical_mint.key())?;
+    Ok(keys)
 }
 
 pub fn token_balance(account: &AccountInfo) -> Result<u64, ProgramError> {
@@ -115,4 +165,21 @@ pub fn create_pda(
         owner: &crate::ID,
     }
     .invoke_signed(signer)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ember_accounts_are_embers_pdas_for_phoenix() {
+        for (seed, expected) in [
+            (b"state".as_slice(), EMBER_STATE),
+            (b"vault".as_slice(), EMBER_VAULT),
+        ] {
+            let (key, _) =
+                SolanaPubkey::find_program_address(&[PHOENIX_PROGRAM_ID.as_ref(), seed], &EMBER_PROGRAM_ID);
+            assert_eq!(key.to_bytes(), expected);
+        }
+    }
 }

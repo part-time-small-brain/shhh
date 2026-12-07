@@ -56,12 +56,12 @@ Instructions:
 | Name | Signers | Does |
 |---|---|---|
 | `init_pool` | admin | create Pool, store Phoenix trader, caps, markets, seed `insurance` |
-| `set_config` | admin | lower caps; pause/unpause new orders and deposits; market params only within fixed bounds (mm 500–1500 bps, im ≥ 2 × mm, liq_fee ≤ 100 bps) and only for markets with zero open interest in the pool. Cannot change `phoenix_market`, touch user funds or block withdrawals |
+| `set_config` | admin | set caps; pause/unpause new orders and deposits; hand the admin role to a key that co-signs; market params only within fixed bounds (mm 500–1500 bps, im ≥ 2 × mm, liq_fee ≤ 100 bps) and only for markets with zero open interest in the pool. Cannot change `phoenix_market`, touch user funds or block withdrawals |
 | `open_user` | alias, payer | create UserAccount (sponsor pays rent) |
 | `deposit(amount)` | alias, payer | alias USDC → Ember → pool's Phoenix margin in the same ix; credit collateral; enforce caps |
 | `withdraw(amount)` | alias, payer | settle funding; require amount ≤ free collateral at mark; Phoenix → Ember → alias USDC in the same ix. `PhoenixWithdrawQueued` if Phoenix queues it |
 | `place_market_order(market_index: u8, side: u8 {0 bid, 1 ask}, base_lots: u64, limit_price_ticks: u64, reduce_only: u8)` | alias, payer | settle funding; check initial margin after the trade at mark; CPI Phoenix market order signed by Pool; update position from the actual fill; debit Phoenix taker fee rounded up. `reduce_only` applies to the user's own position and is never forwarded to Phoenix |
-| `liquidate(alias, market_index)` | anyone | if equity < maintenance at mark: CPI close (limit mark ± 5%, partial fills update by actual fill); liquidation fee only from the user's remaining positive equity, half to caller, half to insurance; negative equity written off against insurance; insurance < 0 pauses new orders and deposits |
+| `liquidate(alias, market_index)` | anyone | if equity < maintenance at mark: CPI close (limit mark ± mm_bps/2, 5% at mm 1000; partial fills update by actual fill); liquidation fee only from the user's remaining positive equity, half to caller, half to insurance; negative equity written off against insurance; insurance < 0 pauses new orders and deposits |
 
 Stale mark: a mark older than `MAX_MARK_AGE_SLOTS` (set from C3) rejects orders, liquidations, and withdrawals by users with open positions. Users with no open position can always withdraw.
 
