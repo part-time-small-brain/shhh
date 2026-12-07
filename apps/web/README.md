@@ -109,7 +109,7 @@ Marks come from Phoenix's perp asset map (alias RPC), the account the program re
 
 ## Predictions
 
-The screen works when `/predictions/sponsor` names a fee payer and says predictions aren't open otherwise. Once connected, the user first attests they are not a resident, citizen or company of World's restricted countries, which geofencing can't see; funding the predictions account waits for that too. `world.ts` checks every World order and Jupiter swap with the sdk's refusals before the alias signs it. A price lasts 40 s on screen. The first one also sets up the alias's USDC account. Open bets come from World, balances from the alias RPC.
+The screen works when `/predictions/sponsor` names a fee payer and says predictions aren't open otherwise. Once connected, the user first attests they are not a resident, citizen or company of World's restricted countries, which geofencing can't see; funding the predictions account waits for that too. Crypto and sports events show as cards, likeliest outcome first; an event opens its chart (`/predictions/candles`), outcomes, rules and a buy panel. World's images are never loaded. `world.ts` checks every World order and Jupiter swap with the sdk's refusals before the alias signs it. A price lasts 40 s on screen. The first one also sets up the alias's USDC account. A buy swaps the missing USDC into CASH first. Open bets come from World, balances from the alias RPC; funding, withdrawing and turning CASH into USDC are on Portfolio.
 
 ## Privacy score
 
