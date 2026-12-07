@@ -70,7 +70,7 @@ export function Trade({ pool: { live, health, waitsForMark, updatedAt, pollError
       </div>
     )
   }
-  const { pool, user, markets, aliasUsdc, slot, phoenix } = live
+  const { pool, user, markets, aliasUsdc, slot, lamportsPerByte, phoenix } = live
   const stale = (data: MarketData | undefined) => !data || isStale(data, slot)
   const tradable = pool.markets.filter((candidate) => candidate.enabled && markets.has(candidate.index))
   const market = tradable.find((candidate) => candidate.symbol === pickedSymbol) ?? tradable[0]
@@ -82,7 +82,7 @@ export function Trade({ pool: { live, health, waitsForMark, updatedAt, pollError
   const depositRoom = pool.userCap - (user && user.collateral > 0n ? user.collateral : 0n)
   const solIndex = pool.markets.find((candidate) => candidate.symbol === 'SOL')?.index
   const sol = solIndex === undefined ? undefined : markets.get(solIndex)
-  const setup = sol ? setupFee(pool, user ?? null, sol, true) : 0n
+  const setup = sol ? setupFee(pool, user ?? null, sol, true, lamportsPerByte) : 0n
   const credit = usdcAmount ? depositCredit(usdcAmount, pool, setup) : 0n
   const fees: [bigint, string][] = [
     [pool.depositFee, 'per deposit'],
