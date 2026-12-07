@@ -1,0 +1,34 @@
+---
+title: Overview
+description: Private perps on Solana. Fund through a privacy rail, trade Phoenix perps from a shared pool.
+---
+
+nameless lets you trade Phoenix perps without tying the trades to your wallet on-chain.
+
+1. Your wallet signs one message (twice). The signature becomes a **private account** that lives only in your browser tab.
+2. A **privacy rail** (Privacy Cash, Cloak or MagicBlock; Umbra's Nimbus is off for now) pays the private account, so no transaction we know of holds both your wallet and the private account. Cloak's payouts carry a field we haven't decoded.
+3. The private account deposits into the **pool program** and trades SOL and BTC perps. Every trade goes through one Phoenix account, so Phoenix's order book sees one trader: the pool.
+4. You exit through a rail to a fresh wallet.
+
+It gives **privacy from the public**, not from the rails, our sponsor or the law. Amounts and timing can still narrow the link; the app scores every plan and says when the answer is bad.
+
+## Status
+
+| | Now |
+|---|---|
+| Stage | In development for the Solana Perps and Prediction Markets hackathon |
+| Live | No. The pool program is not deployed to mainnet yet |
+| Audit | None. Internal review only |
+| Caps | Small: $50 per account, $500 for the whole pool at launch |
+| Markets | SOL and BTC perps on Phoenix |
+
+## Where to go
+
+<Cards>
+  <Card title="Quickstart" href="/quickstart" description="Connect, fund, trade and exit, with what your wallet signs at each step." />
+  <Card title="How it works" href="/how-it-works" description="Private account, rails, pool, sponsor, liquidations." />
+  <Card title="Rails" href="/rails" description="What each privacy rail hides, and who learns the link." />
+  <Card title="Privacy model" href="/privacy-model" description="What stays public and who else sees what." />
+  <Card title="Safety and risks" href="/safety-and-risks" description="What the program guarantees and what it can't." />
+  <Card title="Developers" href="/developers/architecture" description="Packages, pool program, SDK, running it yourself." />
+</Cards>

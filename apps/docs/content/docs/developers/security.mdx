@@ -1,0 +1,57 @@
+---
+title: Security model
+description: The guard, the privacy rules every change must keep, and the program's rules.
+---
+
+## The guard
+
+`packages/core` wraps the private account's signer. Before it signs, it:
+
+| Check | Refuses |
+|---|---|
+| Message bytes | Any transaction whose accounts or instruction data contain your wallet or its USDC account |
+| Lookup tables | A table at a linked address, and any table it wasn't given resolved. Rails pass only their own tables (Cloak: tables its relay key owns) |
+| Its own copy | It checks and signs a copy of the bytes, so the caller can't swap them after the check |
+| Messages | It signs only a plan key message naming this site and itself, or Cloak's registration and relay requests for itself |
+
+It covers your wallet and its USDC account only. Other token accounts your wallet owns aren't caught here, so the app looks up the owner of every exit destination.
+
+## Privacy rules
+
+Every change must keep these. They're enforced in code and tests where they can be.
+
+1. Your wallet never pays for, signs, funds, gets a refund from, or shares a transaction with the private account.
+2. The private account's key is derived in the browser and never leaves it. No server sees it.
+3. Only rails that hide the wallet → private account link on-chain can fund it.
+4. No default withdrawal recipient. Exits to your wallet, any address seen this session, or your wallet's funder are blocked.
+5. You pick a level and see its fee, time and score before confirming. Pool rails pay round amounts that differ from the deposit; MagicBlock can't, so its copy says so and it scores red. No max button.
+6. One app-wide policy for compute and priority fees. No memos, names or referrers.
+7. The private account uses its own RPC. The app loads no third-party scripts, and neither does this site.
+8. The sponsor only pays fees and rent, for allowlisted programs, under a budget. The liquidation bot only calls `liquidate` and `reconcile`. Neither can move user funds.
+9. We never help anyone get around a geoblock or screening. Copy says "privacy from the public", never "anonymous" or "untraceable".
+10. The privacy score and the "what the chain sees" panel tell the truth, including when it's bad.
+
+## Program rules
+
+| Rule | What it means |
+|---|---|
+| Ownership | Only the private account that owns a pool account can withdraw from it, and only free collateral at the current mark |
+| Admin | Can set caps, pause new orders and deposits (never unpause while insurance is negative), add a market within fixed bounds, disable one. Never withdrawals, never existing market parameters |
+| Prices | Phoenix's on-chain mark and cumulative funding only |
+| Fees | Phoenix taker fees debited from the user. Bad debt written off against insurance |
+| Math | Integer lots and ticks, checked arithmetic. Rounding favours the pool |
+| Fills | Positions follow the actual Phoenix fill. `reduce_only` applies to the user's position and is never forwarded to Phoenix |
+| Solvency | Pool equity on Phoenix = Σ user equity + insurance + protocol fees, exactly. Tested with random sequences including simulated auto-deleveraging |
+| Reconciliation | Every instruction that touches Phoenix starts by absorbing Phoenix's changes into insurance and ends by recording Phoenix's state |
+| Accounts | Every account passed in is checked (owner, key, seeds) before use |
+| Upgrade key | One key can upgrade the program, and so could move funds. It's the one trust assumption the program can't remove |
+
+## Server
+
+| Part | Can | Can't |
+|---|---|---|
+| Sponsor (`api` + Kora) | Pay fees and rent for pool `open_user`, `deposit`, `withdraw`, `place_market_order` signed by one private account | Sign as the private account, move user funds, sponsor other programs |
+| Liquidator | `liquidate`, `reconcile` | Anything else |
+| Logs | JSON lines without IPs or private accounts | — |
+
+Kora's port is on a private network only the `api` service reaches; Caddy writes no access logs.

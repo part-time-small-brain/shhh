@@ -1,0 +1,47 @@
+---
+title: Safety and risks
+description: What the pool program guarantees, what it can't, and the risks you take.
+---
+
+<Callout type="warn">Unaudited and not live. Only use what you can afford to lose.</Callout>
+
+## What the program guarantees
+
+| Guarantee | How |
+|---|---|
+| Only your private account withdraws your collateral | `withdraw` needs the private account's signature and checks it owns the pool account |
+| Only free collateral, at the on-chain mark | All of it with no open position; otherwise what stays above initial margin, at Phoenix's mark |
+| Withdrawals can't be paused | Pausing stops new orders and deposits only |
+| No admin or keeper moves user funds | The admin sets caps, pauses, adds or disables markets within fixed bounds and claims protocol fees. The liquidator can only liquidate unhealthy accounts. Existing market parameters never change |
+| Prices come from Phoenix | Margin, PnL and funding use Phoenix's on-chain mark, never a price from the client |
+| Your position follows the real fill | Updated from what Phoenix filled, not what was asked |
+| Rounding favours the pool | Checked integer math; user credits round down, debits round up |
+| Solvency | Tested with random sequences, including Phoenix auto-deleveraging: pool equity on Phoenix equals the sum of user equity, insurance and protocol fees, exactly |
+
+## What it can't guarantee
+
+| Risk | What it means |
+|---|---|
+| Upgrade key | The program is upgradeable by one key. Whoever holds it could replace the program and move funds. Check the authority of `82Rp5NUG8AbYtBqEtXX7dGrVSQiwBn8rFSHCD1BoFRu4` on an explorer |
+| Unaudited | Internal review only |
+| Stale marks | A Phoenix mark older than 150 slots blocks orders, liquidations and withdrawals by accounts with open positions until it updates. Accounts with no position can still withdraw |
+| Phoenix | Funds sit in one Phoenix account. If Phoenix queues or blocks the pool's withdrawals, yours wait too. Phoenix can auto-deleverage or liquidate the pool; insurance absorbs it |
+| Insurance | It covers bad debt and Phoenix actions up to its balance. Below zero the pool pauses new orders and deposits |
+| Sponsor | The app sends every pool transaction through our sponsor, so withdrawals in the app wait while it is down, out of its hourly budget, or you're in a blocked region. The program itself accepts a withdrawal paid by anyone, as long as the private account signs |
+| Lost plan ids | A pool rail plan's id lives in your browser's storage. Lose it before the plan finishes and that plan's funds in the rail are stranded (not Nimbus) |
+| Rails | Each rail is a third-party protocol with its own risks, screening and trust model: see [Rails](/rails) |
+
+## Caps
+
+Caps are stored in the pool account and set by the admin. Launch values: **$50 per account, $500 for the whole pool**. The app shows the per-account limit next to Deposit.
+
+## Region and sanctions
+
+| Check | Where | Rule |
+|---|---|---|
+| Attestation | App, before connecting | You confirm you are not in, a resident or citizen of the US, Canada, the UK, Cuba, Iran, North Korea, Syria, Crimea, Donetsk or Luhansk, and not hiding where you are |
+| Geofence | Our servers | Requests from the US, Canada, the UK, Cuba, Iran, North Korea, Syria, an unknown country or Tor get HTTP 451, withdrawals included. Your funds wait in the pool: withdraw from an allowed region |
+| OFAC | Your browser | Your wallet, the accounts it shares and the wallet that funded it, against OFAC's sanctioned Solana addresses (exact match, a list pinned in the app). Exit destinations too |
+| Rails | Each rail | Their own screening: see [Rails](/rails) |
+
+We never help anyone get around a venue's or rail's geoblock or screening.

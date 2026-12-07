@@ -112,8 +112,8 @@ export function App() {
           </h2>
           <ul className="facts">
             <li>
-              First, this browser checks your wallet, every account it shares and the wallet that funded it (as far back as its
-              last 1,000 transactions) against the few Solana addresses OFAC lists (exact match, no exposure analysis). None of
+              First, this browser checks your wallet, every account it shares and the wallet that funded it (the fee payer of its
+              oldest transaction; a wallet with 10,000 or more transactions is refused) against the few Solana addresses OFAC lists (exact match, no exposure analysis). None of
               our servers sees your wallet.
             </li>
             <li>Privacy Cash's relayer screens deposits on its side, Cloak's relay each withdrawal.</li>

@@ -1,0 +1,46 @@
+---
+title: Self-hosting
+description: The Docker Compose stack behind a Cloudflare tunnel, its services, and the checks before going live.
+---
+
+`deploy/` is one Docker Compose stack behind a Cloudflare tunnel. Secrets come from Infisical as one file each; nothing listens on a public port.
+
+| Service | What | Reachable from |
+|---|---|---|
+| `web` | Caddy: the app and these docs (`/docs/`) on `APP_HOST`, the API on `API_HOST` | the tunnel only |
+| `api` | `apps/server` with the sponsor, `/phoenix` and `/crowd` | `web` |
+| `liquidator` | `apps/server` with only the liquidator, so its key stays out of the internet-facing process | outbound only, own network |
+| `kora` | Kora 3.0.0 | `api` only, on an internal network (plus egress for the RPC) |
+| `tunnel` | cloudflared | outbound only |
+
+## Run
+
+1. Copy `deploy/env.example` to `deploy/.env` and fill it: hosts, subnet, secrets folder, three RPC URLs on three providers.
+2. Run the Infisical agent with `deploy/infisical/agent-config.yaml` (fill in the project id) to write the five secret files (`RPC_URL`, `KORA_API_KEY`, `KORA_SPONSOR_PRIVATE_KEY`, `LIQUIDATOR_KEYPAIR`, `TUNNEL_TOKEN`).
+3. Point the tunnel's two public hostnames at `http://web:80`.
+4. From `deploy/`: `docker compose --env-file .env up -d --build`.
+
+The RPC URLs and the Nimbus token are baked into the public web bundle: restrict every key to `APP_HOST`.
+
+## Caddy
+
+| Path on `APP_HOST` | Served |
+|---|---|
+| `/docs/…` | This site's static export. `/docs` and directories redirect to their trailing slash; `_next/static` cached for a year, the rest `no-cache`; unknown paths get the docs 404 page |
+| `/assets/…` | The app's hashed files, cached for a year |
+| `/`, `/app`, everything else | One single-page build: the landing page at `/`, the app at `/app`, falling back to its `index.html` (`no-cache`) |
+| Any error | `Cache-Control: no-store`, so a missing hashed file isn't cached for a year |
+
+Caddy trusts only the tunnel's fixed IP for `CF-Connecting-IP` and `CF-IPCountry`, and writes no access or error logs.
+
+## Cloudflare zone
+
+Turn on Always Use HTTPS and IP Geolocation. Turn off Rocket Loader, Email Obfuscation, Web Analytics auto-injection, Zaraz and Bot Fight Mode JS detections: each injects a script and breaks the zero third-party scripts rule.
+
+## Before going live
+
+1. Fund the Kora sponsor key: about 0.5 SOL covers ~89 new pool accounts with their USDC accounts.
+2. Fund the liquidator key with a little SOL and open its own pool account (`pnpm user open` in `scripts/`).
+3. Restrict every RPC key in the web bundle to `APP_HOST`.
+4. Check the bridge networks are isolated: `web` must not reach Kora's port.
+5. Check the geofence: from a US exit, `curl -H 'CF-IPCountry: DE' https://$API_HOST/phoenix` must answer 451.

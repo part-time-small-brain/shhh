@@ -4,7 +4,7 @@ One Docker Compose stack behind a Cloudflare tunnel. Secrets come from Infisical
 
 | Service | What | Reachable from |
 |---|---|---|
-| `web` | Caddy: the built app on `APP_HOST`, and the `api` service on `API_HOST` | the tunnel only |
+| `web` | Caddy: the built app and the docs (`/docs/`) on `APP_HOST`, and the `api` service on `API_HOST` | the tunnel only |
 | `api` | `apps/server` with the sponsor, `/phoenix` and `/crowd` | `web` |
 | `liquidator` | `apps/server` with only the liquidator, so its key stays out of the internet-facing process | outbound only, own network |
 | `kora` | Kora 3.0.0 with `apps/server/kora/*.toml` | `api` only (internal network, plus egress for the RPC) |
@@ -24,6 +24,7 @@ One Docker Compose stack behind a Cloudflare tunnel. Secrets come from Infisical
 | Secrets | Read from `/run/secrets/*` into the environment at start (`secrets-env.sh`); an empty file means unset. Restart after a rotation |
 | Secret file modes | Containers run as different users and Compose secrets keep the host file mode: `SECRETS_ROOT` root-owned `0700`, files `0644`. A `0600` file crash-loops its reader |
 | Empty secrets | Kora refuses an empty `KORA_API_KEY`, but falls back to `127.0.0.1:8899` on an empty `RPC_URL`: never leave it empty |
+| Docs | `apps/docs`, a static export built in the `web` image and served from `/docs/` on `APP_HOST`: `/docs` redirects to `/docs/`, a directory without its slash redirects to it, hashed `_next/static` files are cached for a year, everything else `no-cache`, unknown paths get the docs' 404 page. Every error response is `no-store`, so a missing hashed file isn't cached for a year |
 | Caddy | Trusts only the tunnel's fixed IP: from it, takes the client IP from `CF-Connecting-IP` and passes `CF-IPCountry` through to the geofence; from any other peer drops `CF-IPCountry`, so the API answers 451. Writes no access or error logs (an error line would hold the client IP and `/sponsor`) |
 | Nimbus | Set `VITE_NIMBUS_GATEWAY_TOKEN` (Umbra's token for this app, public once built) and rebuild `web`. Files served from `/nimbus/`, no `COOP`/`COEP` needed |
 | Host | amd64 (images pin `linux/amd64`; on arm64 the Kora build is emulated and very slow) with about 4 GB of RAM or swap, or build elsewhere and push |

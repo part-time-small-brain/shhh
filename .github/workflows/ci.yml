@@ -26,6 +26,7 @@ jobs:
       - run: pnpm -r typecheck
       - run: pnpm -r test
       - run: pnpm --filter @nameless/web build
+      - run: pnpm --filter @nameless/docs build
 
   rust:
     runs-on: ubuntu-latest

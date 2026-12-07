@@ -1,0 +1,35 @@
+---
+title: Fees
+description: What you pay to trade, to fund through a rail, and to exit.
+---
+
+## Trading
+
+| Fee | Amount | Paid from |
+|---|---|---|
+| Phoenix taker fee | Phoenix's fee on every fill | Your collateral |
+| Protocol fee | 0 at launch; the admin can set at most 0.1% of each fill | Your collateral |
+| Funding | Phoenix's funding rate for the market | Your collateral, settled on each order |
+| Liquidation | 0.5% of the closed notional at launch, at most 1% | Your collateral: half to the liquidator, half to insurance |
+| Network fees and rent | Paid by our sponsor | Nothing from you |
+
+The pool credits exactly what you deposit and pays out exactly what you withdraw.
+
+## Rails
+
+| Rail | Rail fee | SOL your depositing wallet needs besides the deposit |
+|---|---|---|
+| Privacy Cash | Its config's withdrawal rate plus a fixed rent fee, per payout | 0.002 |
+| Cloak | 0.45 USDC + 0.3% per payout (2026-12-05) | 0.004 |
+| Umbra (Nimbus) | 0.1% per payout, 0 on deposit (2026-12-05) | 0.003 |
+| MagicBlock | 0.1%, plus 0.00453928 SOL per transfer | 0.0055 |
+
+The preview shows each payout's fee before you deposit. Pool rails pay out round amounts, so part of the deposit stays in the rail under the plan until **Withdraw what's left**.
+
+## Exit
+
+| Cost | Amount |
+|---|---|
+| Rail fee | As above, paid by the private account |
+| SOL step | Your wallet deposits 0.03, 0.04 or 0.05 SOL into Privacy Cash and 0.01 SOL reaches the private account. Privacy Cash takes its SOL fee; the rest stays in Privacy Cash under that plan |
+| Direct exit | Nothing beyond the amount; sponsored |
