@@ -35,8 +35,9 @@ function packageFiles(route: string, source: string): Plugin {
   }
 }
 
-export default defineConfig(({ mode }) => {
+export default defineConfig(({ command, mode }) => {
   const appUrl = loadEnv(mode, import.meta.dirname, 'VITE_').VITE_APP_URL
+  if (command === 'build' && !appUrl) throw new Error('set VITE_APP_URL to the app origin, e.g. https://app.shhh.markets')
   if (appUrl && (!URL.canParse(appUrl) || new URL(appUrl).origin !== appUrl)) throw new Error(`VITE_APP_URL must be an origin, no path or trailing slash: ${appUrl}`)
   return {
     plugins: [

@@ -20,7 +20,7 @@ COPY testdata testdata
 COPY packages packages
 COPY apps apps
 COPY scripts scripts
-RUN pnpm install --prefer-offline --frozen-lockfile
+RUN pnpm install --prefer-offline --frozen-lockfile --filter @shhh/server...
 
 FROM deps AS server
 RUN pnpm --filter @shhh/server deploy --prod --prefer-offline /out

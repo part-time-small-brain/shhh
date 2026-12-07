@@ -26,6 +26,8 @@ jobs:
       - run: pnpm -r typecheck
       - run: pnpm -r test
       - run: pnpm --filter @shhh/web build
+        env:
+          VITE_APP_URL: https://app.shhh.markets
       - run: pnpm --filter @shhh/docs build
 
   rust:

@@ -43,7 +43,7 @@ Set these in `apps/web/.env.local`, then `pnpm --filter @shhh/web dev`.
 | `VITE_ALIAS_RPC_URL` | yes | The private account's RPC |
 | `VITE_OWNER_RPC_URL` | yes | The wallet's RPC, on another provider |
 | `VITE_SERVER_URL` | no (`http://localhost:8787`) | `apps/server` |
-| `VITE_APP_URL` | no | The app's origin: the app at `/` there, the landing everywhere else. Unset: the app at `/app` |
+| `VITE_APP_URL` | for `vite build` | The app's origin: the app at `/` there, the landing everywhere else. Unset: the app at `/app` |
 | `VITE_EXIT_RPC_URL` | no | A third provider; turns on the rail exit |
 | `VITE_NIMBUS_GATEWAY_TOKEN` | no | Umbra's token; adds Nimbus |
 

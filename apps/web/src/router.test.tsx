@@ -9,6 +9,9 @@ const { Link } = await import('./router.tsx')
 
 const APP_URL = 'https://app.shhh.markets'
 
+beforeEach(() => vi.stubEnv('VITE_APP_URL', ''))
+afterEach(() => vi.unstubAllEnvs())
+
 function visit(pathname: string, origin = 'http://localhost:5173') {
   const pushed: string[] = []
   const window = Object.assign(new EventTarget(), {
@@ -57,7 +60,6 @@ describe('Root', () => {
 
 describe('Root with VITE_APP_URL', () => {
   beforeEach(() => vi.stubEnv('VITE_APP_URL', APP_URL))
-  afterEach(() => vi.unstubAllEnvs())
 
   it('renders the app at / on the app origin', async () => {
     visit('/', APP_URL)

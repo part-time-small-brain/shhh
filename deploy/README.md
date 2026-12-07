@@ -20,21 +20,25 @@
 ## Run
 
 1. Clone to `C:\Users\<you>\shhh` (`git clone --config core.autocrlf=false git@github.com:part-time-small-brain/shhh.git`) and copy `env.example` to `deploy\.env`.
-2. Create `C:\shhh-secrets`, append the templates in `infisical/agent-config.yaml` to the host's shared Infisical agent config (`C:\infisical\agent-config.yaml`) and add the agent's machine identity to the shhh Infisical project (read, `prod`). The agent writes the eight secret files to `SECRETS_ROOT` (`WORLD_API_KEY` and `JUPITER_API_KEY` may be empty: no predictions, keyless Jupiter).
-3. Point the tunnel's public hostname `API_HOST` at `http://web:80`.
-4. `docker compose --env-file .env up -d --build` from `deploy`.
-5. Register autodeploy every 5 minutes, as the logged-in Windows user running Docker Desktop:
+2. Create `C:\shhh-secrets`, then lock it and `C:\infisical` (the agent's client secret) down to SYSTEM, Administrators and `<you>`, the account running Docker Desktop and the Infisical agent (`R` instead of `M` if the agent runs as SYSTEM): `foreach ($d in 'C:\shhh-secrets', 'C:\infisical') { icacls $d /inheritance:r /grant:r 'SYSTEM:(OI)(CI)F' 'Administrators:(OI)(CI)F' '<you>:(OI)(CI)M' }`
+3. Append the templates in `infisical/agent-config.yaml` to the host's shared Infisical agent config (`C:\infisical\agent-config.yaml`) and add the agent's machine identity to the shhh Infisical project (read, `prod`). The agent writes the eight secret files to `SECRETS_ROOT` (`WORLD_API_KEY` and `JUPITER_API_KEY` may be empty: no predictions, keyless Jupiter).
+4. Point the tunnel's public hostname `API_HOST` at `http://web:80`.
+5. `docker compose --env-file .env up -d --build` from `deploy`.
+6. Register autodeploy every 5 minutes, as the logged-in Windows user running Docker Desktop:
 
 ```powershell
-$action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument '-NoProfile -ExecutionPolicy Bypass -File "C:\Users\<you>\shhh\deploy\autodeploy.ps1"' -WorkingDirectory 'C:\Users\<you>\shhh'
+$action = New-ScheduledTaskAction -Execute 'conhost.exe' -Argument '--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -File "C:\Users\<you>\shhh\deploy\autodeploy.ps1"' -WorkingDirectory 'C:\Users\<you>\shhh'
 $trigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(5) -RepetitionInterval (New-TimeSpan -Minutes 5)
 $principal = New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" -LogonType Interactive -RunLevel Limited
-Register-ScheduledTask -TaskName 'shhh-autodeploy' -Action $action -Trigger $trigger -Principal $principal
+$settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -MultipleInstances IgnoreNew
+Register-ScheduledTask -TaskName 'shhh-autodeploy' -Action $action -Trigger $trigger -Principal $principal -Settings $settings
 ```
+
+Docker Desktop and the task run only while that user is signed in: after a reboot, sign in (or set up auto sign-in) and keep Docker Desktop's "start when you sign in" on.
 
 `autodeploy.ps1` fetches `origin/main`, resets the checkout to it, rebuilds and restarts the stack unless only `apps/web/`, `apps/docs/` or markdown files changed since the `deployed` tag, then moves the tag. It logs to `shhh-deploy.log` next to the checkout. Don't keep local edits in this checkout.
 
-Deploys wait for green CI: a commit deploys only once every check run on it succeeded, and a failed one is held. `gh` must stay logged in on the host.
+Deploys wait for green CI: a commit deploys only once both CI jobs (`typescript`, `rust`) passed on it, and a failed one is held. `gh` must stay logged in on the host. The first run also waits for a green `main`; to skip its rebuild, `git tag deployed` the commit started in step 5.
 
 ## Cloudflare Pages
 

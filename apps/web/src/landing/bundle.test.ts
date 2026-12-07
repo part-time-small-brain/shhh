@@ -16,7 +16,7 @@ function staticImports(module: string, found = new Set<string>()): Set<string> {
 }
 
 describe('the landing bundle', () => {
-  it('statically imports no app, rail, wallet or Solana code: those load only on /app', () => {
+  it('statically imports no app, rail, wallet or Solana code: those load only with the app', () => {
     const modules = [...staticImports(join(SRC, 'main.tsx'))].map((module) => (module.startsWith('/') ? relative(SRC, module) : module))
     expect(modules.sort()).toEqual([
       'Logo.tsx',
