@@ -97,7 +97,7 @@ One page per account (Trading or Predictions), the only place money moves:
 | Withdraw | Rail exit; direct exit from the pool | Rail exit |
 | Pool / Swap | Private account ↔ pool: deposit fee and rent in, withdrawal fee and any shortfall share out (`PoolMove.tsx`) | USDC ↔ CASH through the server's Jupiter route (`Swap.tsx`) |
 
-"Every fee" (`Fees.tsx`) reads each fee live while Portfolio is on screen: the pool account's flat fees, protocol fee and liquidation fees, Phoenix's taker fee from each orderbook header (`takerFeeMicro`), each offered rail's terms and Privacy Cash's SOL fee for the gas step. "What the chain sees" sits below it.
+Each tab shows its fees where the money moves: the rail's fee per payment and the SOL its depositor pays, the pool's deposit fee, first-deposit rent and withdrawal fee read from the pool account, and Jupiter's quote for a swap. Trade's order panel adds Phoenix's taker fee from the orderbook header (`takerFeeMicro`). "What the chain sees" folds under the tabs.
 
 ## Exit checks
 
