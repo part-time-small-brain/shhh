@@ -25,9 +25,9 @@
 
 1. Clone to `C:\Users\<you>\shhh` (`git clone --config core.autocrlf=false git@github.com:part-time-small-brain/shhh.git`) and copy `env.example` to `deploy\.env`.
 2. Create `C:\shhh-secrets`, then lock it down like `C:\infisical` (the agent's client secret): the Infisical agent service writes as SYSTEM, Docker Desktop reads as `<you>`: `icacls C:\shhh-secrets /inheritance:r /grant:r 'SYSTEM:(OI)(CI)F' '<you>:(OI)(CI)R'`
-3. Append the templates in `infisical/agent-config.yaml` to the host's shared Infisical agent config (`C:\infisical\agent-config.yaml`) and add the agent's machine identity to the shhh Infisical project (read, `prod`). The agent writes the nine secret files to `SECRETS_ROOT` (`WORLD_API_KEY`, `JUPITER_API_KEY` and `ALERT_WEBHOOK_URL` may be empty: no predictions, keyless Jupiter, log-only alerts).
+3. Append the templates in `infisical/agent-config.yaml` to the host's shared Infisical agent config (`C:\infisical\agent-config.yaml`) and add the agent's machine identity to the shhh Infisical project (read, `prod`). The agent service (installed with `infisical service install`) reads its own copy of the config, so copy the shared one over it and restart the service: `Copy-Item C:\infisical\agent-config.yaml 'C:\Program Files\Infisical\Agent\<service>\service-config.yaml'; Restart-Service <service>`. The agent writes the nine secret files to `SECRETS_ROOT` (`WORLD_API_KEY`, `JUPITER_API_KEY` and `ALERT_WEBHOOK_URL` may be empty: no predictions, keyless Jupiter, log-only alerts).
 4. Point the tunnel's public hostname `API_HOST` at `http://web:80`, and `logs.shhh.markets` at `http://logs:8080` (see [Alerts and logs](#alerts-and-logs)). Set `SPONSOR_ADDRESS` and `LIQUIDATOR_ADDRESS` in `.env` (compose refuses to start without them), and `PREDICTIONS_SPONSOR_ADDRESS` when predictions are on.
-5. `docker compose --env-file .env up -d --build` from `deploy`.
+5. `docker compose --env-file .env up -d --build` from `deploy`, in the signed-in Windows session, not over SSH: Docker Desktop's credential helper needs the interactive logon session, and over SSH image pulls fail with "A specified logon session does not exist". Or, once step 6 is done, start the first deploy with `Start-ScheduledTask shhh-autodeploy`.
 6. Register autodeploy every 5 minutes, as the logged-in Windows user running Docker Desktop:
 
 ```powershell
@@ -88,7 +88,7 @@ Every `VITE_*` value ships in the public bundle. Shared-provider detection compa
 | Caddy | Trusts only the tunnel's fixed IP: from it, takes the client IP from `CF-Connecting-IP` and passes `CF-IPCountry` through to the geofence; from any other peer drops `CF-IPCountry`, so the API answers 451. Writes no access or error logs (an error line would hold the client IP and `/sponsor`) |
 | Nimbus | Set `VITE_NIMBUS_GATEWAY_TOKEN` (Umbra's token for this app, public once built) on `shhh-web` and redeploy it. Files served from `/nimbus/`, no `COOP`/`COEP` needed |
 | Host | Windows, Docker Desktop with Linux containers, amd64 (images pin `linux/amd64`; on arm64 the Kora build is emulated and very slow), about 4 GB of RAM for Docker |
-| Cloudflare zone | Always Use HTTPS on (`WEB_ORIGIN` is https, and an http origin derives a different alias). Rocket Loader, Email Obfuscation, Web Analytics auto-injection, Zaraz and Bot Fight Mode JS detections off: each injects a script and breaks the zero third-party scripts rule. IP Geolocation on (else no `CF-IPCountry`) |
+| Cloudflare zone | Always Use HTTPS on (`WEB_ORIGIN` is https, and an http origin derives a different alias). Rocket Loader, Email Obfuscation, Zaraz and Bot Fight Mode JS detections off: each injects a script and breaks the zero third-party scripts rule. Web Analytics / RUM: disable for the hostname, or Cloudflare auto-injects `static.cloudflareinsights.com` on the proxied zone. IP Geolocation on (else no `CF-IPCountry`) |
 
 ## Before going live
 

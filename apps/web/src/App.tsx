@@ -31,6 +31,7 @@ export function App() {
   const [screen, setScreen] = useState<Screen>('Trade')
   const [next, setNext] = useState<Screen>('Trade')
   const [predictionsSponsor, setPredictionsSponsor] = useState<Address>()
+  const [predictionsBlocked, setPredictionsBlocked] = useState(false)
   const [refused, setRefused] = useState(false)
   const [dark, switchTheme] = useDark()
   const [funding, setFunding] = useState<Partial<Record<AccountName, boolean>>>({})
@@ -48,6 +49,7 @@ export function App() {
             () => runningSponsor('/predictions/sponsor'),
             PREDICTIONS_RETRY_MS,
             (sponsor) => setPredictionsSponsor(sponsor),
+            () => setPredictionsBlocked(true),
           ),
     [predictionsSponsor],
   )
@@ -71,7 +73,7 @@ export function App() {
         <span className="brand">shhh.markets</span>
         <nav aria-label="Screens">
           {SCREENS.map((name) => (
-            <button key={name} aria-current={name === screen ? 'page' : undefined} onClick={() => open(name)}>
+            <button key={name} aria-current={name === (connecting === 'open' ? next : screen) ? 'page' : undefined} onClick={() => open(name)}>
               {name}
               {name === 'Fund' && (funding.trading || funding.predictions) && ' (in progress)'}
             </button>
@@ -105,6 +107,7 @@ export function App() {
           onConnect={() => connectFor(screen)}
           session={session}
           predictionsSponsor={predictionsSponsor}
+          predictionsBlocked={predictionsBlocked}
           predictionsFunding={funding.predictions === true}
           onFunding={noteFunding}
         />
@@ -133,11 +136,12 @@ type ScreensProps = {
   onConnect: () => void
   session: Session | undefined
   predictionsSponsor: Address | undefined
+  predictionsBlocked: boolean
   predictionsFunding: boolean
   onFunding: (account: AccountName, open: boolean) => void
 }
 
-function Screens({ screen, onScreen, onConnect, session, predictionsSponsor, predictionsFunding, onFunding }: ScreensProps) {
+function Screens({ screen, onScreen, onConnect, session, predictionsSponsor, predictionsBlocked, predictionsFunding, onFunding }: ScreensProps) {
   const [picked, setPicked] = useState<AccountName>('trading')
   const [exitsOpened, setExitsOpened] = useState<readonly AccountName[]>(['trading'])
   const [allowed, setAllowed] = useState(false)
@@ -151,7 +155,7 @@ function Screens({ screen, onScreen, onConnect, session, predictionsSponsor, pre
 
   const poolClosed = closedReason(pool)
   const lock = !predictionsSponsor ? (
-    <p>Predictions are off right now, so there is nothing to fund.</p>
+    <p>{predictionsBlocked ? "Predictions aren't available where you are, so there is nothing to fund." : 'Predictions are off right now, so there is nothing to fund.'}</p>
   ) : allowed ? undefined : (
     <>
       <p>First confirm on the Predict screen that you may use them.</p>
@@ -178,7 +182,7 @@ function Screens({ screen, onScreen, onConnect, session, predictionsSponsor, pre
         <Trade pool={pool} alias={session?.accounts.trading.signer} onConnect={onConnect} onFund={() => onScreen('Fund')} />
       </div>
       <div hidden={screen !== 'Predict'}>
-        {!predictionsSponsor && <PredictionsOff />}
+        {!predictionsSponsor && <PredictionsOff blocked={predictionsBlocked} />}
         {predictionsSponsor && session && !allowed && <PredictionsTerms onConfirm={() => setAllowed(true)} />}
         {predictionsSponsor && (
           <div hidden={session && !allowed}>
@@ -237,8 +241,8 @@ function poolRoom({ live }: Pool): bigint | undefined {
   return left > 0n ? left : 0n
 }
 
-function closedReason({ live, pollError }: Pool): string | undefined {
-  if (!live) return pollError ? "Trading isn't open right now, so don't send money yet." : 'Checking that trading is open…'
+function closedReason({ live, pollError, blocked }: Pool): string | undefined {
+  if (!live) return blocked ? "Trading isn't available where you are, so don't send money." : pollError ? "Trading isn't open right now, so don't send money yet." : 'Checking that trading is open…'
   if (live.pool.paused) return 'The pool is paused, so it takes no deposits right now.'
   return depositRoom(live) === 0n ? 'The pool has no room for more from you right now.' : undefined
 }

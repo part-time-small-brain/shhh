@@ -32,7 +32,7 @@ import {
 } from '@solana/kit'
 import { ALIAS_RPC_URL, SERVER_URL } from './config.ts'
 import { errorText } from './format.ts'
-import { answerWithin } from './plans.ts'
+import { answerWithin, RegionBlocked } from './plans.ts'
 import type { MainWallet } from './wallet.ts'
 
 export const aliasRpc = createSolanaRpc(ALIAS_RPC_URL)
@@ -63,9 +63,9 @@ export async function json<T>(response: Response): Promise<T> {
 }
 
 export async function phoenixAccounts(): Promise<PhoenixAccounts> {
-  const body = await json<Record<keyof PhoenixAccounts, string & string[]> & { error?: string }>(
-    await fetch(`${SERVER_URL}/phoenix`),
-  )
+  const response = await fetch(`${SERVER_URL}/phoenix`)
+  if (response.status === 451) throw new RegionBlocked()
+  const body = await json<Record<keyof PhoenixAccounts, string & string[]> & { error?: string }>(response)
   if (body.error) throw new Error(body.error)
   return {
     globalVault: address(body.globalVault),
@@ -182,7 +182,10 @@ let poolSponsor: Address | undefined
 
 export async function runningSponsor(route = '/sponsor'): Promise<Address | undefined> {
   const body = await answerWithin(
-    fetch(`${SERVER_URL}${route}`).then((response) => json<{ feePayer?: string | null; error?: string }>(response)),
+    fetch(`${SERVER_URL}${route}`).then((response) => {
+      if (response.status === 451) throw new RegionBlocked()
+      return json<{ feePayer?: string | null; error?: string }>(response)
+    }),
     SERVER_WAIT_MS,
     'our server',
   )

@@ -93,12 +93,23 @@ export function answerWithin<T>(lookup: Promise<T>, waitMs: number, who: string)
   return Promise.race([lookup, timeout]).finally(() => clearTimeout(timer))
 }
 
-export function refreshEvery<T>(load: () => Promise<T>, everyMs: number, show: (value: T | undefined) => void): () => void {
+export class RegionBlocked extends Error {
+  constructor() {
+    super('not available in your region')
+  }
+}
+
+export function refreshEvery<T>(load: () => Promise<T>, everyMs: number, show: (value: T | undefined) => void, onBlocked?: () => void): () => void {
   let live = true
   let timer: ReturnType<typeof setTimeout> | undefined
   const run = async () => {
-    const value = await load().catch(() => undefined)
+    let blocked = false
+    const value = await load().catch((error: unknown) => {
+      blocked = error instanceof RegionBlocked
+      return undefined
+    })
     if (!live) return
+    if (blocked) return onBlocked?.()
     show(value)
     timer = setTimeout(run, everyMs)
   }

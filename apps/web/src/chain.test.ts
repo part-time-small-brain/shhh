@@ -3,7 +3,8 @@ import { type Address, address, getAddressEncoder } from '@solana/kit'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('./config.ts', () => ({ ALIAS_RPC_URL: 'https://alias.example', SERVER_URL: 'https://server.example' }))
-let { assertFreshExit, confirmed, lookupTables, runningSponsor, sponsorSigner } = await import('./chain.ts')
+let { assertFreshExit, confirmed, lookupTables, phoenixAccounts, runningSponsor, sponsorSigner } = await import('./chain.ts')
+let { RegionBlocked } = await import('./plans.ts')
 
 const MAIN = address('97rSMQUukMDjA7PYErccyx7ZxbHvSDaeXp2ig5BwSrTf')
 const ALIAS = address('9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM')
@@ -33,7 +34,8 @@ describe('confirmed', () => {
 describe('assertFreshExit and sponsorSigner', () => {
   beforeEach(async () => {
     vi.resetModules()
-    ;({ assertFreshExit, runningSponsor, sponsorSigner } = await import('./chain.ts'))
+    ;({ assertFreshExit, phoenixAccounts, runningSponsor, sponsorSigner } = await import('./chain.ts'))
+    ;({ RegionBlocked } = await import('./plans.ts'))
   })
   afterEach(() => vi.restoreAllMocks())
 
@@ -69,6 +71,25 @@ describe('assertFreshExit and sponsorSigner', () => {
     sponsorAnswers(200, { feePayer: SPONSOR })
     expect((await sponsorSigner()).address).toBe(SPONSOR)
     await expect(assertFreshExit(FRESH, main, undefined, ALIAS, OTHER, none)).rejects.toThrow('this session')
+  })
+
+  it('tells a geofenced region apart from a sponsor that is off or down, so the app never says predictions are coming', async () => {
+    sponsorAnswers(451, { error: 'not available in your region' })
+    await expect(runningSponsor('/predictions/sponsor')).rejects.toBeInstanceOf(RegionBlocked)
+    vi.restoreAllMocks()
+    sponsorAnswers(503, { error: 'sponsor starting' })
+    await expect(runningSponsor('/predictions/sponsor')).rejects.not.toBeInstanceOf(RegionBlocked)
+    vi.restoreAllMocks()
+    sponsorAnswers(200, { feePayer: null })
+    await expect(runningSponsor('/predictions/sponsor')).resolves.toBeUndefined()
+  })
+
+  it('tells a geofenced region apart from a Phoenix read that failed, so the Trade screen stops retrying', async () => {
+    sponsorAnswers(451, { error: 'not available in your region' })
+    await expect(phoenixAccounts()).rejects.toBeInstanceOf(RegionBlocked)
+    vi.restoreAllMocks()
+    sponsorAnswers(502, { error: 'upstream unavailable' })
+    await expect(phoenixAccounts()).rejects.not.toBeInstanceOf(RegionBlocked)
   })
 
   it('never signs for a sponsor the server says is not running, and keeps the one it signed for', async () => {

@@ -2,7 +2,7 @@ import { MAGICBLOCK_LEVELS, type Op, planMagicBlock, type RailId } from '@shhh/r
 import { address } from '@solana/kit'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { GAS } from './gas.ts'
-import { answerWithin, arrivalCheck, byPlan, type Checked, checkedFor, depositShortfall, exitNeedsGas, expectedLeft, foldedInto, fundingRefusal, nextStep, offeredRails, ownerHash, railOf, recordedRail, refreshEvery, relayerCreatesAccount, usdcAccountSetup } from './plans.ts'
+import { answerWithin, arrivalCheck, byPlan, type Checked, checkedFor, depositShortfall, exitNeedsGas, expectedLeft, foldedInto, fundingRefusal, nextStep, offeredRails, ownerHash, railOf, recordedRail, RegionBlocked, refreshEvery, relayerCreatesAccount, usdcAccountSetup } from './plans.ts'
 
 const MINUTE = 60_000
 const T = 1_765_000_000_000
@@ -229,6 +229,24 @@ describe('refreshEvery', () => {
     stop()
     await vi.advanceTimersByTimeAsync(120_000)
     expect(load).toHaveBeenCalledTimes(3)
+  })
+
+  it('asks once and stops for good when the server geofences the region, but keeps retrying any other failure', async () => {
+    vi.useFakeTimers()
+    const blocked = vi.fn()
+    const geofenced = vi.fn(async () => Promise.reject(new RegionBlocked()))
+    const shown: unknown[] = []
+    refreshEvery(geofenced, 60_000, (value) => shown.push(value), blocked)
+    await vi.advanceTimersByTimeAsync(600_000)
+    expect(geofenced).toHaveBeenCalledTimes(1)
+    expect(blocked).toHaveBeenCalledTimes(1)
+    expect(shown).toEqual([])
+    const down = vi.fn(async () => Promise.reject(new Error('sponsor starting')))
+    const stop = refreshEvery(down, 60_000, (value) => shown.push(value), blocked)
+    await vi.advanceTimersByTimeAsync(120_000)
+    stop()
+    expect(down).toHaveBeenCalledTimes(3)
+    expect(blocked).toHaveBeenCalledTimes(1)
   })
 
   it('never shows an answer that lands after the card unmounted or a plan changed state', async () => {
