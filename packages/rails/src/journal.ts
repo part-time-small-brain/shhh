@@ -127,8 +127,8 @@ export async function openJournal(name: string): Promise<Journal> {
       if (landed(status)) return finish(id, status.err ? 'failed' : 'done')
       const spent = railBalance - now.railBalance
       const fee = -delta - op.action.amount
-      // the rail's fee can move between planning and sending
-      if (spent >= op.action.amount && spent <= -delta + fee) {
+      // the rail's fee can move between planning and sending; an empty reading may be a lagging index, so it must match exactly
+      if (spent === -delta || (now.railBalance > 0n && spent >= op.action.amount && spent <= -delta + fee)) {
         await update(id, { claim: { ...op.claim, delta: -spent } })
         return finish(id, 'done')
       }
