@@ -20,7 +20,7 @@ import {
 } from '@shhh/sdk'
 import type { TransactionPartialSigner } from '@solana/kit'
 import { useState } from 'react'
-import { amountProblem } from './AmountInput.tsx'
+import { amountProblem, typedAmount } from './AmountInput.tsx'
 import { Chart, type PriceLine } from './Chart.tsx'
 import { sponsorSigner } from './chain.ts'
 import { SLIPPAGE_BPS } from './config.ts'
@@ -256,7 +256,7 @@ export function Trade({ pool: { live, health, waitsForMark, updatedAt, pollError
                   )}
                 </dl>
                 <div className="field">
-                  <input aria-label="USDC to move" inputMode="decimal" placeholder="USDC to move" value={amount} onChange={(event) => setAmount(event.target.value)} />
+                  <input aria-label="USDC to move" inputMode="decimal" placeholder="USDC to move" value={amount} onChange={(event) => setAmount(typedAmount(event.target.value, amount))} />
                   <button
                     disabled={busy || pool.paused || !usdcAmount || usdcAmount > aliasUsdc || credit === 0n || credit > depositRoom}
                     onClick={() =>

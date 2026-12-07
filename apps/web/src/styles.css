@@ -111,6 +111,8 @@
 .app :is(.fund, .trade) main { flex: 1 1 400px; min-width: 0; box-sizing: border-box; display: flex; flex-direction: column; justify-content: space-between; gap: 26px; padding: calc(var(--head) + 12px) var(--gutter) clamp(20px, 3vw, 40px); }
 .app .amount { display: inline-flex; align-items: baseline; border-bottom: 4px solid var(--hot); }
 .app .amount input { caret-color: var(--hot); }
+.app .amount input:focus-visible { outline: none; }
+.app .amount:focus-within:not(.empty) { border-bottom-width: 7px; margin-bottom: -3px; }
 .app .amount.empty { border-color: transparent; background: linear-gradient(var(--hot) 0 0) right bottom / 0.62em 5px no-repeat; animation: blink 1.1s steps(1) infinite; }
 @keyframes blink { 50% { background-size: 0 5px; } }
 .app h1 select { padding: 0; border: 0; border-bottom: 4px solid var(--hot); background: var(--ground); color: inherit; font: inherit; letter-spacing: inherit; cursor: pointer; }
