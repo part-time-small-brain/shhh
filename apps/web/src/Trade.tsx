@@ -2,6 +2,7 @@ import {
   ata,
   closeOrder,
   deposit,
+  depositCredit,
   isStale,
   limitTicks,
   liquidationMark,
@@ -22,7 +23,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { phoenixAccounts, sendSponsored, type Snapshot, snapshotReader, sponsorSigner } from './chain.ts'
 import { SLIPPAGE_BPS } from './config.ts'
 import { DirectExit } from './DirectExit.tsx'
-import { errorText, parseAmount, price, size, usd } from './format.ts'
+import { errorText, parseAmount, price, size, usd, usdExact } from './format.ts'
 import type { MainWallet } from './wallet.ts'
 
 const POLL_MS = 3_000
@@ -112,6 +113,15 @@ export function Trade({ main, funder, alias }: { main: MainWallet; funder: Addre
   const notional = baseLots && marketData ? baseLots * markOf(marketData) : undefined
   const usdcAmount = parseAmount(amount, 6)
   const depositRoom = pool.userCap - (user && user.collateral > 0n ? user.collateral : 0n)
+  const credit = usdcAmount ? depositCredit(usdcAmount, pool, user ?? null) : 0n
+  const setupFee = !user || user.setupPending ? pool.setupFee : 0n
+  const fees: [bigint, string][] = [
+    [pool.depositFee, 'per deposit'],
+    [setupFee, 'once on your first deposit'],
+    [pool.withdrawFee, 'per withdrawal'],
+    [pool.orderFee, 'per order'],
+  ]
+  const feeList = fees.filter(([fee]) => fee > 0n).map(([fee, what]) => `${usdExact(fee)} ${what}`)
 
   async function act(label: string, build: () => Promise<Instruction[]>) {
     setBusy(true)
@@ -175,7 +185,7 @@ export function Trade({ main, funder, alias }: { main: MainWallet; funder: Addre
         <div className="field">
           <input placeholder="USDC amount" value={amount} onChange={(event) => setAmount(event.target.value)} />
           <button
-            disabled={busy || pool.paused || !usdcAmount || usdcAmount > aliasUsdc || usdcAmount > depositRoom}
+            disabled={busy || pool.paused || !usdcAmount || usdcAmount > aliasUsdc || credit === 0n || credit > depositRoom}
             onClick={() =>
               act('Deposit', async () => [
                 ...(user ? [] : [await openUser(alias, await sponsorSigner())]),
@@ -198,6 +208,13 @@ export function Trade({ main, funder, alias }: { main: MainWallet; funder: Addre
           </button>
         </div>
         <p className="status">Deposit limit per account: {usd(pool.userCap)}.</p>
+        {feeList.length > 0 && (
+          <p className="status">
+            Fees for the network costs we pay for you: {feeList.join(', ')}.
+            {usdcAmount && credit > 0n ? ` Depositing ${usd(usdcAmount)} credits ${usd(credit)}.` : ''}
+            {usdcAmount && credit === 0n ? ' A deposit has to be more than its fees.' : ''}
+          </p>
+        )}
         {pool.insurance < 0n && (
           <p className="status">
             The pool is {usd(-pool.insurance)} short after a loss its insurance couldn't cover. Each withdrawal pays what

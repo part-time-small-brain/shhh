@@ -36,7 +36,7 @@ Every change must keep these. They're enforced in code and tests where they can 
 | Rule | What it means |
 |---|---|
 | Ownership | Only the private account that owns a pool account can withdraw from it, and only free collateral at the current mark |
-| Admin | Can set caps, pause new orders and deposits (never unpause while insurance is negative), add a market within fixed bounds, disable one, hand the role to a key that co-signs (so a stolen key can lock the real admin out, never move funds). Never withdrawals, never existing market parameters |
+| Admin | Can set caps, pause new orders and deposits (never unpause while insurance is negative), add a market within fixed bounds, disable one, set flat fees under fixed ceilings, hand the role to a key that co-signs (so a stolen key can lock the real admin out, never move funds). Never withdrawals, never existing market parameters |
 | Prices | Phoenix's on-chain mark and cumulative funding only |
 | Fees | Phoenix taker fees debited from the user. Bad debt written off against insurance; below zero, every withdrawal takes a share of the shortfall in proportion to collateral |
 | Math | Integer lots and ticks, checked arithmetic. Rounding favours the pool |

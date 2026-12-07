@@ -6,6 +6,7 @@ import {
   findMarketEntries,
   liquidationMark,
   type MarketData,
+  depositCredit,
   margin,
   PERP_ASSET_MAP_ENTRY,
   payable,
@@ -35,6 +36,7 @@ function entry(orderbook: string, markTicks: bigint, tickSize: bigint, funding: 
 const pool = {
   insurance: 0n,
   totalCollateral: 0n,
+  withdrawFee: 0n,
   markets: [
     { index: 0, imBps: 2000, mmBps: 1000 },
     { index: 1, imBps: 2000, mmBps: 1000 },
@@ -46,7 +48,13 @@ const position = (marketIndex: number, baseLots: bigint, virtualQuoteLots: bigin
   virtualQuoteLots,
   fundingSnapshot,
 })
-const user = (collateral: bigint, positions: Position[]): UserAccount => ({ version: 1, owner: SOL, collateral, positions })
+const user = (collateral: bigint, positions: Position[], setupPending = false): UserAccount => ({
+  version: 1,
+  setupPending,
+  owner: SOL,
+  collateral,
+  positions,
+})
 const marketAt = (mark: bigint, cumulativeFunding = 0n): MarketData => ({
   orderbook: SOL,
   markTicks: mark,
@@ -114,6 +122,21 @@ describe('margin like the program', () => {
       expect(debit).toBeLessThanOrEqual(free)
     }
     expect(margin(user(1_250n, []), { ...pool, ...deficit }, new Map()).free).toBe(1_000n)
+  })
+
+  it('keeps the withdraw fee out of what a withdrawal can pay, before any shortfall share', () => {
+    expect(margin(user(1_000n, []), { ...pool, withdrawFee: 20n }, new Map()).free).toBe(980n)
+    expect(margin(user(10n, []), { ...pool, withdrawFee: 20n }, new Map()).free).toBe(0n)
+    const deficit = { ...pool, withdrawFee: 20n, insurance: -2_000n, totalCollateral: 10_000n }
+    expect(margin(user(1_270n, []), deficit, new Map()).free).toBe(1_000n)
+  })
+
+  it('credits deposits after the deposit fee, and the setup fee only on an account that has not paid it', () => {
+    const fees = { depositFee: 10n, setupFee: 1_000n }
+    expect(depositCredit(2_000n, fees, null)).toBe(990n)
+    expect(depositCredit(2_000n, fees, user(0n, [], true))).toBe(990n)
+    expect(depositCredit(2_000n, fees, user(0n, []))).toBe(1_990n)
+    expect(depositCredit(1_010n, fees, null)).toBe(0n)
   })
 
   it('refuses to price a position without market data instead of treating it as zero', () => {

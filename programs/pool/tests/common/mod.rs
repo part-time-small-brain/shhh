@@ -307,6 +307,24 @@ impl Harness {
         )
     }
 
+    pub fn set_fees(
+        &self,
+        admin: Pubkey,
+        deposit: u64,
+        withdraw: u64,
+        order: u64,
+        setup: u64,
+    ) -> Instruction {
+        self.ix(
+            "set_config",
+            &(6u8, deposit, withdraw, order, setup),
+            vec![
+                AccountMeta::new_readonly(admin, true),
+                AccountMeta::new(self.pool, false),
+            ],
+        )
+    }
+
     pub fn set_admin(&self, admin: Pubkey, new_admin: Pubkey) -> Instruction {
         self.ix(
             "set_config",
