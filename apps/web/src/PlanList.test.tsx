@@ -11,8 +11,8 @@ const REASON = 'One RPC provider can link both sides'
 const deposit = (state: Op['state']): Op => ({ id: 'p1:deposit', atMs: 0, action: { kind: 'deposit', amount: 10n, plan: 'p1', rail: 'privacy-cash', ownerHash: 'h' }, state, doneAt: 0 })
 const withdrawal: Op = { id: 'p1:withdraw-0', atMs: 60_000, action: { kind: 'withdraw', amount: 5n }, state: 'planned' }
 
-function render(ops: Op[], sharedRpc: string | undefined) {
-  const flow = { busy: false, idle: false, format: String, sharedRpc, plans: [{ id: 'p1', ops, rail: 'privacy-cash', next: nextStep(ops, 0) }] }
+function render(ops: Op[], sharedRpc: string | undefined, idle = false) {
+  const flow = { busy: false, idle, format: String, sharedRpc, plans: [{ id: 'p1', ops, rail: 'privacy-cash', next: nextStep(ops, 0) }] }
   return renderToStaticMarkup(<PlanList flow={flow as unknown as ReturnType<typeof usePlans>} from="your wallet" to="your private account" keyOwner="your wallet" />)
 }
 
@@ -26,5 +26,14 @@ describe('PlanList', () => {
     expect(html.indexOf(`<p class="warn">${REASON}</p>`)).toBeGreaterThan(-1)
     expect(html.indexOf(REASON)).toBeLessThan(html.indexOf(button))
     expect(render(ops, undefined)).not.toContain(REASON)
+  })
+
+  it("warns before Withdraw what's left that one RPC provider serves both sides", () => {
+    const ops = [deposit('done'), { ...withdrawal, state: 'done' as const }]
+    const html = render(ops, REASON, true)
+    expect(html).toContain('Withdraw what&#x27;s left')
+    expect(html.indexOf(REASON)).toBeGreaterThan(-1)
+    expect(html.indexOf(REASON)).toBeLessThan(html.indexOf('Withdraw what'))
+    expect(render(ops, undefined, true)).not.toContain(REASON)
   })
 })

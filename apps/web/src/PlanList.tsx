@@ -76,6 +76,7 @@ export function PlanList({
             <p className={next.refused.length > 0 ? 'warn' : ''}>
               {finishedText(name, next.refused.map((op) => format(op.action.amount)).join(', '), paysOutItself, from, to)}
             </p>
+            {sweep && flow.idle && flow.sharedRpc && !paysOutItself && <p className="warn">{flow.sharedRpc}</p>}
             {sweep && flow.idle && (
               <button disabled={busy || needs !== undefined} onClick={() => flow.sweep(id, ops)}>
                 {paysOutItself ? 'Clear plan' : "Withdraw what's left"}
