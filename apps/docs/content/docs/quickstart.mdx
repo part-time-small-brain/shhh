@@ -1,0 +1,66 @@
+---
+title: Quickstart
+description: Connect, create a private account, fund it, trade, withdraw and exit, with what your wallet signs at each step.
+---
+
+<Callout type="warn">nameless is not live yet. These steps describe the app as built.</Callout>
+
+You need a Solana wallet in the browser that signs messages deterministically (same message, same signature), USDC to deposit, and a little SOL for your own rail deposit.
+
+## 1. Connect
+
+1. Confirm you are not in, or a resident or citizen of, the US, Canada, the UK, Cuba, Iran, North Korea, Syria, Crimea, Donetsk or Luhansk, and not hiding where you are. If you can't, the app stops.
+2. Pick your wallet. Your browser checks it, the accounts it shares and the wallet that funded it against OFAC's sanctioned Solana addresses. None of our servers sees your wallet.
+
+**Your wallet signs:** nothing. It only connects.
+
+## 2. Create your private account
+
+Click **Sign and create**. The app derives the private account from the signature.
+
+**Your wallet signs:** one message naming this site, twice. The app checks both signatures match. Anyone with that signature controls the account: only sign it on the nameless site. The same wallet on the same site always gives the same private account.
+
+## 3. Fund privately
+
+1. Pick a rail. Cloak needs **Set up for Cloak** first (see [Rails](/rails#cloak)).
+2. Enter USDC and pick a level: Fast, Balanced or Max (Cloak: Fast or Balanced).
+3. Click **Preview fees and timing**. You see every payment to the private account, its fee, when it arrives and the privacy score.
+4. Click **Deposit … and start**. Keep the tab open until the last payment, except with MagicBlock.
+
+| Rail | Your wallet signs |
+|---|---|
+| Privacy Cash | The plan's key message (twice), then the deposit |
+| Cloak | The plan's key message, the deposit, Cloak's viewing-key registration, and each withdrawal request as it comes |
+| Umbra (Nimbus) | Its key message, a one-time registration, then the deposit |
+| MagicBlock | One transfer |
+
+Each payment lands as a round amount that differs from your deposit. On Privacy Cash, Cloak and Nimbus, what isn't paid out stays in the rail under that plan; **Withdraw what's left** sends a round amount of it later.
+
+## 4. Deposit to the pool
+
+Enter USDC and click **Deposit to pool**. The first deposit also opens your pool account.
+
+**Your wallet signs:** nothing. The private account signs in the tab; our sponsor pays fees and rent.
+
+## 5. Trade
+
+Pick SOL or BTC, enter a size, click **Long** or **Short**. Orders are market orders that fill at most 1% from the mark shown, possibly partly. **Close** sends a reduce-only order for the whole position.
+
+**Your wallet signs:** nothing.
+
+## 6. Withdraw
+
+Click **Withdraw to private account**. You can withdraw free collateral: all of it with no open position, otherwise what stays above initial margin.
+
+**Your wallet signs:** nothing.
+
+## 7. Exit
+
+| Exit | What happens | Your wallet signs |
+|---|---|---|
+| Through a rail | The private account deposits into a rail, which pays a fresh wallet you name | Only the SOL step below, if needed |
+| Direct | The pool pays the fresh wallet straight away | Nothing. **This links the private account to that wallet on-chain** |
+
+For a rail exit, the private account pays its own rail deposit, so it needs SOL. Under 0.005 SOL (0.0055 with MagicBlock), the app first runs a **SOL step**: your wallet deposits 0.03, 0.04 or 0.05 SOL into Privacy Cash and 0.01 SOL reaches the private account, right away or after 30 to 90 minutes. Your wallet signs that plan's key message and the deposit. The step can link the two by amount and timing; the app says so and doesn't score it.
+
+Then enter the fresh wallet and click **Check this wallet**. The app refuses your wallet, the accounts it shared, its funder, the private account, our sponsor, a wallet whose SOL or USDC account any of them paid for, and OFAC-listed addresses. Pick a rail and level, preview, start.

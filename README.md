@@ -6,6 +6,8 @@ Private perps on Solana. Fund through a privacy rail, trade Phoenix perps from a
 
 Status: in development for the Solana Perps and Prediction Markets hackathon. Nothing is live yet. Not audited.
 
+User and developer docs: [`apps/docs`](apps/docs/content/docs), served at `/docs/` on the app's host.
+
 ## How it works
 
 1. Connect your wallet. Your browser checks it against OFAC's sanctioned Solana addresses, a list pinned in the app and refreshed before each deploy ([`packages/core`](packages/core/README.md)), so none of our servers sees it. It then derives a private account (alias) from one signature, signed twice.

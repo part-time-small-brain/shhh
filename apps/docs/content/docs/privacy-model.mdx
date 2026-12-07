@@ -1,0 +1,48 @@
+---
+title: Privacy model
+description: What stays public, who else sees what, and how the "what the chain sees" panel judges your accounts.
+---
+
+nameless gives **privacy from the public**: no transaction ties your trades to your wallet. It doesn't hide you from the rails, our servers, your RPC providers or the law.
+
+## What stays public
+
+| What | Who can see it |
+|---|---|
+| Your wallet's deposit into a rail | Everyone. Analytics firms label it as privacy-pool exposure |
+| The private account's collateral and positions in the pool program | Everyone. Who owns it is hidden |
+| The pool's total position on Phoenix | Everyone |
+| Set up for Cloak (the private account's pool account and USDC account) | Everyone |
+| Nimbus registration of your wallet, or of the private account on exit | Everyone |
+| The exit: the private account's deposit into a rail, or its direct payment to the wallet you name | Everyone. A direct exit links the two on-chain |
+| The SOL step through Privacy Cash | Everyone. It can link wallet and private account by amount and timing |
+
+Amounts and timing can narrow the link even with no shared transaction. The [privacy score](/how-it-works#the-privacy-score) shows by how much.
+
+## Who else sees what
+
+| Who | Sees |
+|---|---|
+| The rail | Each rail can link your wallet to the private account: see [Rails](/rails) |
+| Our sponsor's host | The private account and your IP with each pool transaction, and a request from your IP when you preview a plan (not its amounts). Never your wallet. Logs neither; IPs stay in memory for rate limits only |
+| Your wallet's RPC provider | Your IP, your wallet, its balances, its rail deposits |
+| The private account's RPC provider | Your IP, the private account, its pool activity and the rail payouts reaching it. A direct exit's destination |
+| The exit RPC provider (a third one) | Your IP, the exit's payouts and the fresh wallet |
+| Screening | Your browser checks your wallet against OFAC's list itself. Privacy Cash's relayer screens deposits, Cloak's relay each payout, Nimbus uses CipherOwl and OFAC, MagicBlock says it uses Range |
+| Cloudflare | Your IP and country, in front of our servers |
+| Proving-file hosts | `storage.googleapis.com` (Cloak) and `assets.api-v2.umbraprivacy.com` (Nimbus) see your IP when the files load |
+| Your browser | Plan ids and exact amounts in IndexedDB, unencrypted. Anyone with the browser can match wallet to private account by amount |
+
+The app uses a different RPC provider for each side and refuses to run the rails when two share one. It loads no third-party scripts.
+
+## What the chain sees
+
+The panel at the bottom of the app reads your accounts' history, the private account's on its RPC and your wallet's on yours, so no provider gets both. It covers the private account's whole history and your wallet's back to an hour before it, up to 300 transactions each (plus each one's USDC account).
+
+| Verdict | When |
+|---|---|
+| Red | A transaction holds both sides: accounts, lookup-table accounts or token-account owners |
+| Yellow | Not everything was read, a transaction was unreadable or undated, or a rail deposit on one side and a receipt from the same rail on the other landed under an hour apart |
+| Green | None of the above, back to the private account's first transaction |
+
+It's off, with a warning, when both RPCs share a provider. Green means no shared transaction in what was read. It doesn't mean amounts can't link the two.

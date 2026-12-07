@@ -1,0 +1,85 @@
+---
+title: Rails
+description: The four privacy rails, what each hides, who learns the link, and their fees and caveats.
+---
+
+Every rail pays the private account (or, on exit, a fresh wallet) so that no transaction we know of holds both sides. None hides the link from the rail itself, and every crowd is small enough that amounts and timing matter.
+
+| Rail | Funding levels | Exit | Learns wallet → private account | Crowd (2026-12-05) | Score |
+|---|---|---|---|---|---|
+| [Privacy Cash](#privacy-cash) | Fast, Balanced, Max | yes | its relayer sees both sides | its USDC pool, the largest | depends on the crowd |
+| [Cloak](#cloak) | Fast, Balanced | yes | Cloak | about $1,400 USDC | mostly red |
+| [Umbra (Nimbus)](#umbra-nimbus) | Fast, Balanced, Max | yes | Umbra's services | about 96,000 USDC | small crowd |
+| [MagicBlock](#magicblock) | Fast, Balanced, Max | yes | MagicBlock | about $2,750 USDC | always red |
+
+Every exit offers all three levels. Every rail moves USDC; Privacy Cash also moves the SOL for the exit's [SOL step](/quickstart#7-exit).
+
+## Privacy Cash
+
+| | Privacy Cash |
+|---|---|
+| Kind | Pool: notes in a shielded pool, payouts by its relayer |
+| Proof | Made in your browser |
+| Who learns the link | Its relayer sees your IP and both sides, the deposit and every payout |
+| Fee | Its config's withdrawal rate plus a fixed rent fee, read once per page load |
+| SOL your depositing wallet needs besides the deposit | 0.002 |
+| Creates the recipient's USDC account | Yes |
+| Screening | Its relayer screens deposits |
+
+A fee change after the page loaded fails payouts until you reload.
+
+## Cloak
+
+| | Cloak |
+|---|---|
+| Kind | Pool: notes in a shielded pool, payouts by Cloak's relay |
+| Proof | Made in your browser, with proving files from `storage.googleapis.com` checked against hashes pinned in Cloak's SDK |
+| Who learns the link | Cloak. Your wallet registers the plan's viewing key, which lets Cloak read every note of the plan, and signs every payout request naming the private account |
+| Screening | Each payout asks Cloak for a screening quote naming both sides; its screening provider (likely Range) gets both |
+| On-chain | Each payout carries the relay's screening quote, with a 32-byte field we couldn't decode. Whether it reveals your wallet is unchecked until our first mainnet run |
+| Fee | Read from Cloak's pool config per payout: 0.45 USDC + 0.3% on 2026-12-05. Minimum payout 1 USDC |
+| SOL your depositing wallet needs besides the deposit | 0.004 |
+| Creates the recipient's USDC account | No |
+
+- **Set up for Cloak.** Cloak's relay doesn't create the private account's USDC account, and your wallet must not. Before funding, the app offers one sponsored transaction that opens your pool account, creates the USDC account and locks its close authority to the pool. It's public, and Cloak's crowd is tiny, so do it well before you deposit.
+- **Keep the tab open.** Your wallet signs each payout request (valid 300 seconds) as it comes. That's why funding offers Fast and Balanced only.
+- **Exit.** The fresh wallet needs a USDC account already.
+
+## Umbra (Nimbus)
+
+| | Umbra (Nimbus) |
+|---|---|
+| Kind | Pool: Umbra's Nimbus shielded pool, payouts by its relayer |
+| Proof | Made in your browser, with proving keys from `assets.api-v2.umbraprivacy.com` checked against pinned hashes |
+| Who learns the link | Umbra. Its context service gets your Nimbus identity and each payout's recipient and amount; three guardian nodes each get a share of every viewing key; its relayer sees every payout |
+| Screening | CipherOwl and OFAC, on the depositing wallet and each recipient |
+| Fee | Read from Nimbus's on-chain fee policy: 0.1% per payout, 0 on deposit (2026-12-05) |
+| SOL your depositing wallet needs besides the deposit | 0.003 |
+| Creates the recipient's USDC account | Yes, while its relayer sponsors it |
+
+- **Off for now.** The app shows Nimbus only when built with Umbra's gateway token, which hasn't arrived.
+- **One identity per wallet.** Registration publicly ties a wallet to one Nimbus platform wallet, for good. A wallet already registered in the Umbra app is refused, and once nameless registers it the Umbra app can't use it. All Nimbus plans from one wallet share one balance.
+- **Version 1 wallets.** Your wallet must sign version 1 transactions; others are refused.
+- **Exit.** The private account registers on its first Nimbus exit (public) and needs about 0.003 SOL.
+
+## MagicBlock
+
+| | MagicBlock |
+|---|---|
+| Kind | Route: one transfer, no balance. MagicBlock's enclave (Intel TDX) pays the parts from a shared vault |
+| Proof | None. MagicBlock's API encrypts where the money goes; the app can't check it |
+| Who learns the link | MagicBlock. Its API gets your wallet, the recipient and the amount in plain JSON, from your IP |
+| Screening | MagicBlock says it screens with Range and blocks regions by IP |
+| Fee | 0.1%, plus a setup charge of 0.00453928 SOL per transfer |
+| SOL your depositing wallet needs besides the deposit | 0.0055 |
+| Creates the recipient's USDC account | Yes |
+
+| Level | Equal parts (multiples of 5 USDC) | Paid |
+|---|---|---|
+| Fast | 2 | 2–10 min after the deposit |
+| Balanced | 3 | 30 min – 3 h after |
+| Max | 5 | 6–48 h after |
+
+- **Always red.** The parts add up to exactly the deposit minus 0.1%, so anyone can match the two by amount. The app offers it because you decide, and says so before you confirm.
+- **Tab can close.** MagicBlock pays on its own schedule; the app sums arrivals from its vault. Still short a day after the window, the plan ends as refused.
+- **Exit.** Each MagicBlock exit needs at least 0.0055 SOL on the private account, so expect a SOL step before each one.

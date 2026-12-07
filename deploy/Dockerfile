@@ -44,6 +44,11 @@ ARG VITE_NIMBUS_GATEWAY_TOKEN
 ARG VITE_SERVER_URL
 RUN pnpm --filter @nameless/web build
 
+FROM deps AS docs-build
+ENV NEXT_TELEMETRY_DISABLED=1
+RUN pnpm --filter @nameless/docs build
+
 FROM caddy:2.11.7-alpine AS web
 COPY deploy/Caddyfile /etc/caddy/Caddyfile
 COPY --from=web-build /app/apps/web/dist /srv
+COPY --from=docs-build /app/apps/docs/out /srv/docs

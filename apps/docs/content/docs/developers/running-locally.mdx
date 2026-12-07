@@ -1,0 +1,85 @@
+---
+title: Running locally
+description: Install, test, build the program, and run the app, server and docs on your machine.
+---
+
+Toolchain: Node 24, pnpm 12, Rust with `cargo build-sbf` from the Solana toolchain.
+
+## TypeScript
+
+```bash
+pnpm install
+pnpm -r typecheck
+pnpm -r test
+```
+
+## Program
+
+```bash
+cargo test -p pool --lib
+cargo clippy --workspace --all-targets -- -D warnings
+cargo fmt --all
+POOL_ADMIN=CFupopDymBDnia6zh8vRxY6oKJp8WPaKahv4ooFebyEw cargo build-sbf --arch v3 --manifest-path programs/pool/Cargo.toml
+PHOENIX_MAINNET_BPF_PROGRAMS=1 cargo test -p pool --test '*'
+```
+
+The integration tests are a mainnet-fork harness in LiteSVM:
+
+| Part | What |
+|---|---|
+| Programs | Phoenix's protocol programs as deployed on mainnet, fetched and cached by `phoenix-rise-litesvm-test` (`PHOENIX_MAINNET_BPF_PROGRAMS=1`) |
+| Pool | `target/deploy/pool.so`, built first with `POOL_ADMIN` set to the fixture payer above (mainnet builds set the real admin). `POOL_SO` points elsewhere |
+| Settings | Phoenix's deposit cooldown set to mainnet's value (0 slots on 2026-12-04) |
+| Coverage | Deposits, withdrawals, orders, liquidation, insurance, stale marks, and a random-sequence solvency invariant with simulated auto-deleveraging |
+
+They fetch mainnet programs, so they run locally only. CI runs the unit tests, typecheck, TypeScript tests and the web and docs builds.
+
+## App
+
+Set these in `apps/web/.env.local`, then `pnpm --filter @nameless/web dev`.
+
+| Env | Required | Effect |
+|---|---|---|
+| `VITE_ALIAS_RPC_URL` | yes | The private account's RPC |
+| `VITE_OWNER_RPC_URL` | yes | The wallet's RPC, on another provider |
+| `VITE_SERVER_URL` | no (`http://localhost:8787`) | `apps/server` |
+| `VITE_EXIT_RPC_URL` | no | A third provider; turns on the rail exit |
+| `VITE_NIMBUS_GATEWAY_TOKEN` | no | Umbra's token; adds Nimbus |
+
+The private account is derived per origin: localhost gives a different one from production. The rails run on mainnet only.
+
+## Server
+
+`pnpm --filter @nameless/server start`, with any of:
+
+| Env | Starts |
+|---|---|
+| `RPC_URL` + `WEB_ORIGIN` | `/crowd` and CORS for the app |
+| `KORA_URL` + `KORA_API_KEY` | The sponsor (needs `COUNTRY_HEADER` + `TRUST_PROXY=1`, or `GEOFENCE=off` for development) |
+| `RPC_URL` + `LIQUIDATOR_KEYPAIR` | The liquidator; its key needs its own pool account (`pnpm user open` in `scripts/`) |
+
+Kora:
+
+```bash
+cargo +1.97.1 install kora-cli --version 3.0.0 --locked
+RUST_LOG=warn KORA_API_KEY=... KORA_SPONSOR_PRIVATE_KEY='[..secret bytes..]' \
+  kora --config kora/kora.toml --rpc-url $RPC_URL rpc start --signers-config kora/signers.toml --port 8080
+```
+
+## Ops scripts
+
+From `scripts/`, with `RPC_URL` and `KEYPAIR`. Every command only simulates unless you pass `--send`.
+
+| Command | Does |
+|---|---|
+| `pnpm admin init \| fee \| caps \| pause \| unpause \| fund-insurance \| claim-fees \| close-insurance \| status` | Pool admin |
+| `pnpm user open \| deposit \| order \| close \| withdraw \| status` | One keypair as a private account, for smoke tests and the liquidator |
+
+## Docs
+
+```bash
+pnpm --filter @nameless/docs dev
+pnpm --filter @nameless/docs build
+```
+
+The build is a static export in `apps/docs/out`, served under `/docs`.

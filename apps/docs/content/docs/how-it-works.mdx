@@ -1,0 +1,82 @@
+---
+title: How it works
+description: The private account, privacy rails and levels, the privacy score, the shared pool, the sponsor, and liquidations.
+---
+
+## The private account
+
+| Step | What happens |
+|---|---|
+| Message | A Sign-In-With-Solana message naming the site's host, your wallet and "Create private trading alias 0" |
+| Signature | Your wallet signs it twice; the app refuses a wallet whose two signatures differ |
+| Key | SHA-256 of the signature seeds the private account's keypair |
+| Where it lives | Only in the tab. No server sees it. Sign again to get it back |
+
+The key depends on the site's origin: localhost and the live site give different accounts. The origin in the message is text, so a phishing page can copy it; only wallets that check the sign-in domain protect you.
+
+Every transaction the private account signs passes a guard that refuses any transaction containing your wallet or its USDC account.
+
+## Rails and privacy levels
+
+A rail takes your wallet's deposit and pays the private account, so no transaction we know of holds both. On a pool rail (Privacy Cash, Cloak, Nimbus) the app plans the payouts:
+
+| Level | Payouts | Timing | Rails |
+|---|---|---|---|
+| Fast | 1 | 1–3 min after the deposit lands | all |
+| Balanced | 3 | each 2–8 min after the previous | all |
+| Max | 5 | each 30–90 min after the previous | all but Cloak funding |
+
+- Payouts are round amounts that add up to about 80–95% of what the deposit leaves after fees, so they never match the deposit.
+- The tab must stay open until the last payout. Each payout waits its gap after the previous one landed.
+- MagicBlock is a route rail: one transfer, which MagicBlock pays out in equal round parts with the tab closed. Its parts add up to the deposit minus 0.1%. See [Rails](/rails#magicblock).
+
+## The privacy score
+
+For each payout, the app counts comparable USDC deposits into the same rail: at least the payout's gross amount, 10 minutes to 7 days old. Our server indexes them from chain (`/crowd`).
+
+| Rule | Bits |
+|---|---|
+| Base | log₂ of the comparable deposits |
+| Arrives under an hour after your deposit | −4 |
+| Arrives under a day after | −2 |
+| Same token in and out (always, today) | −1 |
+| Payout within a fee of your deposit | 0 in total |
+
+The plan scores its weakest payout: **green** from 7 bits, **yellow** from 4, **red** below. No score, no deposit button.
+
+## The shared pool
+
+The pool program holds everyone's collateral in one Phoenix trader account, signed for by the pool's PDA.
+
+- Each private account has its own pool account (collateral, up to 8 positions) in the program.
+- Orders are Phoenix market orders. The position is updated from the actual fill, not the requested size or price.
+- Margin, PnL and funding use Phoenix's on-chain mark and cumulative funding. A mark older than 150 slots (about a minute) blocks orders, liquidations and withdrawals by accounts with open positions.
+- Margin is cross margin across your positions. SOL and BTC launch at 20% initial and 10% maintenance margin (5x max leverage).
+- Phoenix's order book sees one trader: the pool.
+
+## The sponsor
+
+The private account holds no SOL to trade. Our server checks each pool transaction and forwards it to a self-hosted [Kora](https://github.com/solana-foundation/kora) signer, which pays the fee (and rent when opening a pool account).
+
+| Rule | Value |
+|---|---|
+| Instructions | Pool `open_user`, `deposit`, `withdraw`, `place_market_order`; plus the private account's own USDC account with `open_user` |
+| Signers | The sponsor (fee payer) and exactly one private account |
+| Per IP | 30 requests a minute, 3 new pool accounts an hour |
+| Per private account | 10 requests a minute |
+| Budget | 0.1 SOL an hour by default, then refused |
+
+The sponsor can't move funds: it only pays fees and rent for allowlisted programs.
+
+## Liquidations and insurance
+
+| What | Rule |
+|---|---|
+| Who can liquidate | Anyone with a pool account. We run a bot that checks every 5 seconds |
+| When | Equity below maintenance margin |
+| How | A market order closing the position in that market, filled within half the maintenance margin of the mark |
+| Fee | 0.5% of the closed notional at launch (at most 1%): half to the liquidator, half to insurance |
+| Bad debt | Written off against insurance |
+| Phoenix actions on the pool (ADL, its own liquidations) | Absorbed into insurance at the start of every instruction; user positions never change from them |
+| Insurance below zero | The pool pauses and the admin can't unpause it until insurance is refilled |
+| While paused | No new risk: only reduce-only orders, and deposits only from accounts with an open position. Withdrawals keep working |

@@ -1,0 +1,44 @@
+---
+title: FAQ
+description: Short answers to common questions.
+---
+
+## Is it anonymous?
+
+No. It gives privacy from the public: no transaction ties your trades to your wallet. The rail you use, our sponsor's host, your RPC providers and screening services each see part of the picture, and amounts and timing can narrow the link. See [Privacy model](/privacy-model).
+
+## Is it live?
+
+Not yet. The pool program isn't deployed to mainnet, and nothing is audited.
+
+## Can you take my funds?
+
+No admin or keeper action can move user funds, and withdrawals can't be paused. The program's upgrade key could replace the program; that risk is disclosed in [Safety and risks](/safety-and-risks).
+
+## Does my wallet ever touch a trade?
+
+No. It signs the message that creates your private account, its own rail deposits and their key messages, and for Cloak the viewing-key registration and payout requests. The private account signs everything in the pool, and a guard refuses any transaction that contains your wallet.
+
+## Why is my privacy score red?
+
+Your weakest payout blends in with fewer than 16 comparable deposits once penalties apply. Fast and Balanced land within the hour (−4 bits), and small crowds (Cloak, Nimbus) give few candidates. MagicBlock always scores red because its parts add up to your deposit minus its fee. Pick Max, a bigger crowd, or wait.
+
+## Why do I need SOL to exit?
+
+Rails make the depositor pay its own fee, and on exit the depositor is the private account. The app tops it up with 0.01 SOL through Privacy Cash, which can itself link the two; it says so before you start.
+
+## What if I close the tab or clear the browser?
+
+Sign the same message on the same site to get the same private account back. Pool rail plans resume from the browser's storage. Clearing it loses plan ids, and funds still in that plan's rail are stranded (Nimbus excepted). MagicBlock pays out with the tab closed.
+
+## Which wallets work?
+
+Any Solana wallet that signs messages deterministically. Nimbus also needs a wallet that signs version 1 transactions.
+
+## Can I use it from the US?
+
+No. nameless refuses the US, Canada, the UK, Cuba, Iran, North Korea, Syria, Crimea, Donetsk and Luhansk, and doesn't help anyone get around a geoblock.
+
+## Which markets?
+
+SOL and BTC perps on Phoenix, market orders only.

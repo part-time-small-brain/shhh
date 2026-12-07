@@ -1,0 +1,44 @@
+---
+title: Architecture
+description: The packages, what runs where, and which hosts each part talks to.
+---
+
+## Packages
+
+| Path | What | Lang |
+|---|---|---|
+| `programs/pool` | Pool program: one pool account per private account, margin, fees, funding, liquidation, insurance, Phoenix CPI | Rust, Pinocchio 0.9.3, `phoenix-rise` 0.15.0 |
+| `testdata/vectors.json` | Contract between program and SDK: program id, seeds, PDAs, discriminators, errors, layouts | JSON |
+| `packages/sdk` | PDAs, instruction builders, account decoders, error codes, Phoenix account snapshot, v1 transaction policy | TypeScript |
+| `packages/core` | Private account derivation, transaction guard, privacy planner, privacy score, exit checks, OFAC check | TypeScript |
+| `packages/rails` | One adapter per rail behind `RailAdapter`, plus the IndexedDB plan journal | TypeScript |
+| `apps/server` | Sponsor proxy to Kora, liquidation bot, crowd indexer (`/crowd`), Phoenix snapshot cache (`/phoenix`), geofence | TypeScript, Node |
+| `apps/web` | The trading app | TypeScript, React, Vite |
+| `apps/docs` | This site, a static export | Next.js, Fumadocs |
+| `scripts` | Ops CLIs: `pnpm admin` and `pnpm user` | TypeScript, Node |
+| `deploy` | Docker Compose: Caddy, server, liquidator, Kora, Cloudflare tunnel | Docker |
+
+## What runs where
+
+| Where | Runs | Holds |
+|---|---|---|
+| Browser | Private account derivation, guard, OFAC check, planner, score, rail SDKs and proofs, plan journal | The private account's key (tab only), plan ids (IndexedDB) |
+| `api` service | Sponsor checks, `/crowd`, `/phoenix`, geofence | Kora's API key and an RPC URL, no signing key. IPs in memory for rate limits |
+| `kora` | Signs as fee payer | The sponsor key |
+| `liquidator` | Liquidation bot | The liquidator key |
+| Solana | Pool program, Phoenix, rail programs | All funds |
+
+## Who talks to whom
+
+| From | To | For |
+|---|---|---|
+| Browser | Wallet RPC, private-account RPC, exit RPC (three providers) | Reads and sends, one side each |
+| Browser | Our API | Sponsor, crowd sizes, Phoenix account list |
+| Browser | `api.cloak.ag`, `storage.googleapis.com` | Cloak relay and proving files |
+| Browser | `*.api-v2.umbraprivacy.com` | Nimbus services and proving keys |
+| Browser | `payments.magicblock.app` | MagicBlock builds the transfer |
+| Browser | `api3.privacycash.org` | Privacy Cash's relayer and config |
+| API | `perp-api.phoenix.trade` | Phoenix's account snapshot, cached 10 minutes |
+| API, liquidator | Server RPC | Crowd indexing, user accounts, liquidations |
+
+Rail SDKs load only with the funding and exit cards. The app itself loads no third-party scripts; Privacy Cash's circuits and Nimbus's files are served from our own host.
