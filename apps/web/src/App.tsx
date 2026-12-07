@@ -10,6 +10,7 @@ import { checkConnect } from './owner.ts'
 import { Seen } from './Seen.tsx'
 import { Trade } from './Trade.tsx'
 import { connect, type MainWallet, watchWallets } from './wallet.ts'
+import './styles.css'
 
 const Fund = lazy(() => import('./Fund.tsx').then((module) => ({ default: module.Fund })))
 const Exit = lazy(() => import('./Exit.tsx').then((module) => ({ default: module.Exit })))
