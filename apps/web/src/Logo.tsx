@@ -11,7 +11,7 @@ export function Logo({ size }: { size: number }) {
         </linearGradient>
       </defs>
       <rect width="40" height="40" rx="11" fill={`url(#${gradient})`} />
-      <path d="M13 27V13l14 14V13" stroke="#fff" strokeWidth="3.2" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M26 14.5C24.5 12.9 22.4 12 20 12c-3.3 0-6 1.8-6 4.5 0 6 12 3 12 9 0 2.7-2.7 4.5-6 4.5-2.4 0-4.5-.9-6-2.5" stroke="#fff" strokeWidth="3.2" fill="none" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   )
 }
