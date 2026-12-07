@@ -20,7 +20,7 @@
 ## Run
 
 1. Clone to `C:\Users\<you>\shhh` (`git clone --config core.autocrlf=false git@github.com:part-time-small-brain/shhh.git`) and copy `env.example` to `deploy\.env`.
-2. Create `C:\shhh-secrets`, then lock it and `C:\infisical` (the agent's client secret) down to SYSTEM, Administrators and `<you>`, the account running Docker Desktop and the Infisical agent (`R` instead of `M` if the agent runs as SYSTEM): `foreach ($d in 'C:\shhh-secrets', 'C:\infisical') { icacls $d /inheritance:r /grant:r 'SYSTEM:(OI)(CI)F' 'Administrators:(OI)(CI)F' '<you>:(OI)(CI)M' }`
+2. Create `C:\shhh-secrets`, then lock it down like `C:\infisical` (the agent's client secret): the Infisical agent service writes as SYSTEM, Docker Desktop reads as `<you>`: `icacls C:\shhh-secrets /inheritance:r /grant:r 'SYSTEM:(OI)(CI)F' '<you>:(OI)(CI)R'`
 3. Append the templates in `infisical/agent-config.yaml` to the host's shared Infisical agent config (`C:\infisical\agent-config.yaml`) and add the agent's machine identity to the shhh Infisical project (read, `prod`). The agent writes the eight secret files to `SECRETS_ROOT` (`WORLD_API_KEY` and `JUPITER_API_KEY` may be empty: no predictions, keyless Jupiter).
 4. Point the tunnel's public hostname `API_HOST` at `http://web:80`.
 5. `docker compose --env-file .env up -d --build` from `deploy`.
