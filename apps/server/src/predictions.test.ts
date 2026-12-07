@@ -84,8 +84,9 @@ function tokenAccount(closeAuthority?: Address) {
 const aliasUsdc = await ata(alias, USDC_MINT)
 const aliasCash = await ata(alias, CASH_MINT, TOKEN_2022_PROGRAM)
 
-function setup({ category = 'crypto', initialized = true, order = worldOrder, kora, usdc = tokenAccount(aliasUsdc), cash = tokenAccount(aliasCash), log }: {
+function setup({ category = 'crypto', initialized = true, order = worldOrder, kora, usdc = tokenAccount(aliasUsdc), cash = tokenAccount(aliasCash), log, history = () => ({ status: 200, body: { candlesticks: [] } }) }: {
   category?: string
+  history?: (params: Record<string, string>) => Upstream
   initialized?: boolean
   order?: (params: Record<string, string>) => Record<string, unknown> | Upstream
   kora?: Kora
@@ -99,7 +100,9 @@ function setup({ category = 'crypto', initialized = true, order = worldOrder, ko
   const builds: Record<string, string>[] = []
   const logs: string[] = []
   const listed: Record<string, string>[] = []
+  const charted: Record<string, string>[] = []
   const world: World = {
+    candles: async (ticker, params) => (charted.push({ ticker, ...params }), history(params)),
     events: async (params) => (listed.push(params), { status: 200, body: { events: [{ ticker: 'A', category: params.category }, { ticker: 'B', category: 'politics' }] } }),
     market: async (mint) =>
       mint === YES || mint === NO
@@ -125,7 +128,7 @@ function setup({ category = 'crypto', initialized = true, order = worldOrder, ko
     logs.push(event)
     log?.(event, data)
   } })
-  return { service, listed, orders, landed, koraCalls, builds, logs }
+  return { service, listed, charted, orders, landed, koraCalls, builds, logs }
 }
 
 const buyQuery = (changes: Record<string, string> = {}) =>
@@ -331,6 +334,40 @@ describe('predictions events', () => {
     for (const category of ['politics', '']) {
       expect((await service.events(new URLSearchParams({ category }), IP)).status).toBe(400)
     }
+  })
+})
+
+describe('predictions candles', () => {
+  const candle = (ts: number, close: number) => ({ ts, open: 0.1, high: 0.9, low: 0.1, close })
+  const look = (service: ReturnType<typeof setup>['service'], ticker: string) => service.candles(new URLSearchParams({ ticker }), IP)
+
+  it("refuses anything but a market ticker before asking World, so no path reaches World's API", async () => {
+    const { service, charted } = setup()
+    for (const ticker of ['', 'ab', 'KX', '../events', 'KX/../../positions', 'KX%2F', 'kxbtc-1', `K${'X'.repeat(81)}`, '-KX']) {
+      expect((await look(service, ticker)).status, ticker).toBe(400)
+    }
+    expect(charted).toEqual([])
+  })
+
+  it('sends only time and close, asks World once a minute per market, and falls back to minutes for a market younger than two hours', async () => {
+    vi.useFakeTimers()
+    const { service, charted } = setup({
+      history: ({ periodInterval }) => ({ status: 200, body: { candlesticks: periodInterval === '60' ? [candle(1, 0.4)] : [candle(1, 0.4), { ts: 61, close: '0.5' }, candle(121, 0.55)], cursor: 'x' } }),
+    })
+    expect(await look(service, 'WXBTC5M-26DEC071900-5')).toEqual({ status: 200, body: { points: [[1, 0.4], [121, 0.55]] } })
+    expect(charted.map(({ periodInterval, startTs, endTs }) => [periodInterval, Number(endTs) - Number(startTs)])).toEqual([['60', 7 * 86_400], ['1', 86_400]])
+    await look(service, 'WXBTC5M-26DEC071900-5')
+    expect(charted).toHaveLength(2)
+    vi.advanceTimersByTime(60_001)
+    await look(service, 'WXBTC5M-26DEC071900-5')
+    expect(charted).toHaveLength(4)
+  })
+
+  it('answers 502 when World fails and keeps asking rather than caching the failure', async () => {
+    const { service, charted } = setup({ history: () => ({ status: 404, body: { msg: 'Not found' } }) })
+    expect(await look(service, 'NOPE-X')).toEqual({ status: 502, body: { error: 'World history unavailable' } })
+    expect((await look(service, 'NOPE-X')).status).toBe(502)
+    expect(charted).toHaveLength(2)
   })
 })
 

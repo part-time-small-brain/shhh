@@ -36,6 +36,8 @@ import type { Jupiter, World } from './world.ts'
 const CATEGORIES = new Set(['crypto', 'sports'])
 const BUILT_TTL_MS = 90_000
 const LISTING_MS = 20_000
+const HISTORY_MS = 60_000
+const TICKER = /^[A-Z0-9][A-Z0-9-]{2,80}$/
 const SWAP_SLIPPAGE_BPS = '50'
 // its programs are the ones kora-world.toml allows
 const SWAP_VENUE = 'Manifest'
@@ -125,6 +127,7 @@ export function predictionsService({ world, jupiter, kora, sponsor, account, log
   const allIntoCash = windowed(LIMITS.swapsIntoCashPerHour, 3_600_000)
   const built = new Map<string, Built>()
   const listings = new Map<string, { expires: number; reply: Reply }>()
+  const histories = new Map<string, { expires: number; reply: Reply }>()
 
   const admit = (ip: string) => {
     const bucket = addressBucket(ip)
@@ -210,6 +213,27 @@ export function predictionsService({ world, jupiter, kora, sponsor, account, log
     if (status !== 200 || !Array.isArray(body.events)) return { status: 502, body: { error: 'World events unavailable' } }
     const reply = { status: 200, body: { ...body, events: body.events.filter((event: { category?: unknown }) => event?.category === category) } }
     if (key) listings.set(key, { expires: Date.now() + LISTING_MS, reply })
+    return reply
+  }
+
+  async function history(ticker: string, days: number, minutes: number): Promise<[number, number][] | undefined> {
+    const end = Math.floor(Date.now() / 1000)
+    const { status, body } = await world.candles(ticker, { startTs: String(end - days * 86_400), endTs: String(end), periodInterval: String(minutes) })
+    if (status !== 200 || !Array.isArray(body.candlesticks)) return undefined
+    return body.candlesticks.flatMap(({ ts, close }: { ts?: unknown; close?: unknown }) => (typeof ts === 'number' && typeof close === 'number' ? [[ts, close]] : []))
+  }
+
+  async function candles(query: URLSearchParams, ip: string): Promise<Reply> {
+    if (!admit(ip)) return TOO_MANY
+    const ticker = query.get('ticker') ?? ''
+    if (!TICKER.test(ticker)) return refused('send a market ticker')
+    const recent = histories.get(ticker)
+    if (recent && recent.expires > Date.now()) return recent.reply
+    const hourly = await history(ticker, 7, 60)
+    const points = hourly && hourly.length < 2 ? await history(ticker, 1, 1) : hourly
+    if (!points) return { status: 502, body: { error: 'World history unavailable' } }
+    const reply = { status: 200, body: { points } }
+    histories.set(ticker, { expires: Date.now() + HISTORY_MS, reply })
     return reply
   }
 
@@ -346,7 +370,8 @@ export function predictionsService({ world, jupiter, kora, sponsor, account, log
     for (const limit of [requests, aliases, buys, setups, swaps, allBuys, allSetups, allIntoCash]) limit.prune()
     const now = Date.now()
     for (const [key, entry] of built) if (entry.expires <= now) built.delete(key)
+    for (const [ticker, entry] of histories) if (entry.expires <= now) histories.delete(ticker)
   }
 
-  return { events, positions, order, trade, swapQuote, swap, setup, prune }
+  return { events, candles, positions, order, trade, swapQuote, swap, setup, prune }
 }

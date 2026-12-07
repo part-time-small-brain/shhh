@@ -26,6 +26,7 @@ export function worldApi(apiKey: string, http: typeof fetch = fetch, log?: Log) 
   return {
     events: (params: Record<string, string>) => metadata('/events', params),
     market: (mint: string) => metadata(`/market/by-mint/${encodeURIComponent(mint)}`),
+    candles: (ticker: string, params: Record<string, string>) => metadata(`/market/${encodeURIComponent(ticker)}/candlesticks`, params),
     event: (ticker: string) => metadata(`/event/${encodeURIComponent(ticker)}`),
     positions: (wallet: string) => metadata('/positions', { wallet }),
     order: (params: Record<string, string>) => getter(WORLD_ORDER_API, apiKey, http, log)('/order', params),
