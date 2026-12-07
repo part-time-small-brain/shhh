@@ -1,4 +1,4 @@
-import { RAIL_META } from '@nameless/rails/meta'
+import { RAIL_META } from '@shhh/rails/meta'
 import { type Address, address, getAddressEncoder } from '@solana/kit'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 

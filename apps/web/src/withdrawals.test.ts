@@ -1,4 +1,4 @@
-import type { Journal, Op, RailSession } from '@nameless/rails'
+import type { Journal, Op, RailSession } from '@shhh/rails'
 import { address } from '@solana/kit'
 import { describe, expect, it } from 'vitest'
 import { runWithdrawals } from './withdrawals.ts'

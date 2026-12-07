@@ -13,7 +13,7 @@ import {
   sendAndConfirmTransactionFactory,
   signTransactionMessageWithSigners,
 } from '@solana/kit'
-import { poolTransaction } from '@nameless/sdk'
+import { poolTransaction } from '@shhh/sdk'
 
 export type Watch<T> = { address: Address; decode: (data: Uint8Array) => T }
 

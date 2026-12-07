@@ -1,6 +1,6 @@
-import type { AliasSigner, PrivacyLevel } from '@nameless/core'
-import { openJournal, type RailId } from '@nameless/rails'
-import { ata, createAta, lockCloseAuthority, openUser, poolKeys, USDC_MINT } from '@nameless/sdk'
+import type { AliasSigner, PrivacyLevel } from '@shhh/core'
+import { openJournal, type RailId } from '@shhh/rails'
+import { ata, createAta, lockCloseAuthority, openUser, poolKeys, USDC_MINT } from '@shhh/sdk'
 import type { Address } from '@solana/kit'
 import { Connection, PublicKey } from '@solana/web3.js'
 import { useEffect, useState } from 'react'
@@ -20,7 +20,7 @@ import type { MainWallet } from './wallet.ts'
 
 const owner = new Connection(OWNER_RPC_URL, 'confirmed')
 const recipient = new Connection(ALIAS_RPC_URL, 'confirmed')
-const journal = openJournal('nameless-funding')
+const journal = openJournal('shhh-funding')
 
 const hasUsdcAccount = async (alias: Address) => Boolean(await recipient.getAccountInfo(new PublicKey(await ata(alias, USDC_MINT))))
 

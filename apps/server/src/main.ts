@@ -1,5 +1,5 @@
 import { createServer } from 'node:http'
-import { loadPhoenixAccounts, type PhoenixAccounts, poolKeys, type UserAccount, userAccount } from '@nameless/sdk'
+import { loadPhoenixAccounts, type PhoenixAccounts, poolKeys, type UserAccount, userAccount } from '@shhh/sdk'
 import { type Address, address, createKeyPairSignerFromBytes, createSolanaRpc, createSolanaRpcSubscriptions } from '@solana/kit'
 import { type Clients, rpcChain, watchUsers } from './chain.ts'
 import { CROWD_VAULTS, crowdTracker } from './crowd.ts'

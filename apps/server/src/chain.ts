@@ -5,7 +5,7 @@ import {
   poolTransaction,
   USER_ACCOUNT_FILTERS,
   type UserAccount,
-} from '@nameless/sdk'
+} from '@shhh/sdk'
 import {
   type Address,
   assertIsSendableTransaction,

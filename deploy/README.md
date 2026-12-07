@@ -37,5 +37,5 @@ One Docker Compose stack behind a Cloudflare tunnel. Secrets come from Infisical
 1. Fund the Kora sponsor key: about 0.5 SOL covers ~89 new accounts with their USDC accounts. Fund the predictions sponsor key separately: each trade costs it 0.000065 SOL in fees (50,000 priority plus three signatures), a first buy in a market about 0.0033 SOL more in rent (outcome account and World's user settings, estimated, unverified), each USDC setup 0.002 SOL.
 2. Fund the liquidator key with a little SOL and open its own pool account (`pnpm user open` in `scripts/`; without it the liquidator crash-loops).
 3. Restrict every RPC key in the web bundle to `APP_HOST`.
-4. Bridge networks are isolated: `docker exec nameless-web-1 wget -T3 -qO- http://<kora egress IP>:8080/` must time out (Docker Engine on Linux blocks it; OrbStack on macOS doesn't).
+4. Bridge networks are isolated: `docker exec shhh-web-1 wget -T3 -qO- http://<kora egress IP>:8080/` must time out (Docker Engine on Linux blocks it; OrbStack on macOS doesn't).
 5. Geofence: from a US exit, `curl -H 'CF-IPCountry: DE' https://$API_HOST/phoenix` must answer 451 (Cloudflare overwrites the header). From a French or German exit, `https://$API_HOST/predictions/sponsor` must answer 451 while `/phoenix` answers 200.

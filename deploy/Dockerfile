@@ -23,8 +23,8 @@ COPY scripts scripts
 RUN pnpm install --prefer-offline --frozen-lockfile
 
 FROM deps AS server
-RUN pnpm --filter @nameless/server deploy --prod --prefer-offline /out
-RUN cp -r testdata /out/node_modules/.pnpm/@nameless+sdk@*/node_modules/
+RUN pnpm --filter @shhh/server deploy --prod --prefer-offline /out
+RUN cp -r testdata /out/node_modules/.pnpm/@shhh+sdk@*/node_modules/
 
 FROM node:24.15.0-slim AS app
 COPY deploy/secrets-env.sh /usr/local/bin/secrets-env
@@ -42,11 +42,11 @@ ARG VITE_OWNER_RPC_URL
 ARG VITE_EXIT_RPC_URL
 ARG VITE_NIMBUS_GATEWAY_TOKEN
 ARG VITE_SERVER_URL
-RUN pnpm --filter @nameless/web build
+RUN pnpm --filter @shhh/web build
 
 FROM deps AS docs-build
 ENV NEXT_TELEMETRY_DISABLED=1
-RUN pnpm --filter @nameless/docs build
+RUN pnpm --filter @shhh/docs build
 
 FROM caddy:2.11.7-alpine AS web
 COPY deploy/Caddyfile /etc/caddy/Caddyfile

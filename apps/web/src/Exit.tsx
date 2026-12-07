@@ -1,6 +1,6 @@
-import { type AliasSigner, grossFor, type PrivacyLevel, sameProvider, usdcAccountRefusal } from '@nameless/core'
-import { openJournal, type RailId } from '@nameless/rails'
-import { ata, USDC_MINT } from '@nameless/sdk'
+import { type AliasSigner, grossFor, type PrivacyLevel, sameProvider, usdcAccountRefusal } from '@shhh/core'
+import { openJournal, type RailId } from '@shhh/rails'
+import { ata, USDC_MINT } from '@shhh/sdk'
 import { type Address, address, createSolanaRpc, isAddress } from '@solana/kit'
 import { Connection, PublicKey } from '@solana/web3.js'
 import { useEffect, useState } from 'react'
@@ -28,8 +28,8 @@ const NEEDS_DESTINATION =
 
 const owner = new Connection(OWNER_RPC_URL, 'confirmed')
 const aliasRpc = new Connection(ALIAS_RPC_URL, 'confirmed')
-const gasJournal = openJournal('nameless-exit-gas')
-const exitJournal = openJournal('nameless-exit')
+const gasJournal = openJournal('shhh-exit-gas')
+const exitJournal = openJournal('shhh-exit')
 
 type Props = { main: MainWallet; funder: Address | undefined; alias: AliasSigner }
 
@@ -148,7 +148,7 @@ function ExitFlow({ main, funder, alias, exitRpc }: Props & { exitRpc: Connectio
                 Privacy Cash under this plan.
               </p>
               <p className="warn">
-                This step can itself link your wallet to your private account: both transfers are public, and every nameless
+                This step can itself link your wallet to your private account: both transfers are public, and every shhh
                 exit receives exactly {sol(GAS)}. Privacy Cash's relayer sees both your wallet and your private account in
                 this step, whatever the wait. Privacy score: not measured, since we only track Privacy Cash's USDC
                 deposits. Right away is red: anyone can match the two by timing. A 30 to 90 minute wait makes the match

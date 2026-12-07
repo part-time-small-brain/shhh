@@ -1,4 +1,4 @@
-import { grossFor, level } from '@nameless/core'
+import { grossFor, level } from '@shhh/core'
 import { usd } from './format.ts'
 import { RAILS } from './rails.ts'
 import type { Plan } from './usePlans.ts'

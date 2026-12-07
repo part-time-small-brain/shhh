@@ -11,7 +11,7 @@ import {
   poolTransaction,
   userAccount,
   withdraw,
-} from '@nameless/sdk'
+} from '@shhh/sdk'
 import {
   AccountRole,
   type Address,

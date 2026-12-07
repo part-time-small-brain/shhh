@@ -1,5 +1,5 @@
 {
-  "name": "@nameless/scripts",
+  "name": "@shhh/scripts",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -10,7 +10,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@nameless/sdk": "workspace:*",
+    "@shhh/sdk": "workspace:*",
     "@solana/kit": "^8.6.0"
   },
   "devDependencies": {

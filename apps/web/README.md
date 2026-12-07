@@ -1,4 +1,4 @@
-# @nameless/web
+# @shhh/web
 
 The landing page and the trading app: connect, derive the private account (alias), fund it through a privacy rail, trade SOL and BTC perps from the pool, exit to a fresh wallet. World prediction markets run from a second private account through `apps/server`'s predictions routes. Loads zero third-party scripts. Rail behaviour, refusals and who sees what: [`packages/rails/README.md`](../../packages/rails/README.md).
 
@@ -41,9 +41,9 @@ The alias is derived per origin: localhost and production give different account
 
 | Flow | Depositor → recipient | RPCs | Journal | Refused when |
 |---|---|---|---|---|
-| Funding | Main wallet → rail → alias | owner, alias | `nameless-funding` | Cloak picked and the alias has no USDC account (see below); depositor short of USDC or SOL |
-| SOL gas | Main wallet deposits a random 0.03, 0.04 or 0.05 SOL into Privacy Cash → 0.01 SOL to the alias, right away or after 30–90 min | owner, alias | `nameless-exit-gas` | Privacy Cash's minimum or fee would strand the deposit; wallet short of SOL |
-| Rail exit | Alias → rail → checked fresh wallet | alias, exit | `nameless-exit` | Destination fails the exit checks; alias short of USDC or SOL |
+| Funding | Main wallet → rail → alias | owner, alias | `shhh-funding` | Cloak picked and the alias has no USDC account (see below); depositor short of USDC or SOL |
+| SOL gas | Main wallet deposits a random 0.03, 0.04 or 0.05 SOL into Privacy Cash → 0.01 SOL to the alias, right away or after 30–90 min | owner, alias | `shhh-exit-gas` | Privacy Cash's minimum or fee would strand the deposit; wallet short of SOL |
+| Rail exit | Alias → rail → checked fresh wallet | alias, exit | `shhh-exit` | Destination fails the exit checks; alias short of USDC or SOL |
 | Direct exit | Pool withdraw straight to the fresh wallet's USDC account, sponsor-paid | alias | none | Destination fails the exit checks or has no usable USDC account |
 
 SOL a depositing wallet must hold besides the deposit (`depositShortfall`):

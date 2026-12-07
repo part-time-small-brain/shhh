@@ -1,6 +1,6 @@
-# nameless
+# shhh
 
-[![ci](https://github.com/part-time-small-brain/nameless/actions/workflows/ci.yml/badge.svg)](https://github.com/part-time-small-brain/nameless/actions/workflows/ci.yml)
+[![ci](https://github.com/part-time-small-brain/shhh/actions/workflows/ci.yml/badge.svg)](https://github.com/part-time-small-brain/shhh/actions/workflows/ci.yml)
 
 Private trading on Solana. Fund a private account through a privacy rail, then trade from it without tying the trades to your wallet on-chain. Two venues are built in: perps on Phoenix, through a shared pool, and prediction markets on World. The same private account, rails and guard can carry more.
 

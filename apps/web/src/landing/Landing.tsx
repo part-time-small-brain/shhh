@@ -10,7 +10,7 @@ export function Landing() {
       <header className="lnav">
         <a href="#top" className="lbrand">
           <Logo size={30} />
-          nameless
+          shhh
         </a>
         <nav aria-label="Main">
           {NAV.map(({ id, label }) => (
@@ -115,7 +115,7 @@ export function Landing() {
       <footer className="lfoot">
         <span className="lbrand">
           <Logo size={22} />
-          nameless
+          shhh
         </span>
         <span>{HERO.status}</span>
         <a href={DOCS_URL}>Docs</a>

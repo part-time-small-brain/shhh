@@ -1,4 +1,4 @@
-import { grossFor, planFunding, walletLinks } from '@nameless/core'
+import { grossFor, planFunding, walletLinks } from '@shhh/core'
 import { type Address, createKeyPairSignerFromPrivateKeyBytes, getBase58Decoder, type KeyPairSigner, signBytes } from '@solana/kit'
 import {
   AddressLookupTableAccount,
@@ -72,7 +72,7 @@ const sdkFee = (gross: bigint) => BigInt(Math.floor(Number(gross) * sdk.rate + 1
 const sdkSolFee = (gross: bigint) => BigInt(Math.floor(Number(gross) * sdk.rate + 1e9 * 0.006))
 const key = () => Keypair.generate().publicKey
 const USDC = 1_000_000n
-const ORIGIN = 'https://nameless.trade'
+const ORIGIN = 'https://shhh.markets'
 const RAIL_TABLE = new PublicKey('HEN49U2ySJ85Vc78qprSW9y6mFDhs1NczRxyppNHjofe')
 const BLOCKHASH = { blockhash: key().toBase58(), lastValidBlockHeight: 1_234 }
 const SIGNATURE = new Uint8Array(64).fill(9)
@@ -175,7 +175,7 @@ describe('privacy cash adapter', () => {
     await open('plan-a')
     await open('plan-b')
     const [a, , b] = messages.map((m) => new TextDecoder().decode(m))
-    expect(a).toContain('nameless.trade wants you to sign in')
+    expect(a).toContain('shhh.markets wants you to sign in')
     expect(a).toContain(main.toBase58())
     expect(a).toContain('plan plan-a')
     expect(b).toBe(a!.replace('plan plan-a', 'plan plan-b'))

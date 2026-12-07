@@ -1,5 +1,5 @@
-import type { AliasSigner } from '@nameless/core'
-import type { RailOwner } from '@nameless/rails'
+import type { AliasSigner } from '@shhh/core'
+import type { RailOwner } from '@shhh/rails'
 import { getCompiledTransactionMessageDecoder, getTransactionDecoder, getTransactionEncoder, type Transaction } from '@solana/kit'
 import { PublicKey, VersionedTransaction } from '@solana/web3.js'
 import type { MainWallet } from './wallet.ts'

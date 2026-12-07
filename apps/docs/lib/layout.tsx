@@ -1,6 +1,6 @@
 import type { BaseLayoutProps } from "fumadocs-ui/layouts/shared";
 
-export const sourceUrl = "https://github.com/part-time-small-brain/nameless";
+export const sourceUrl = "https://github.com/part-time-small-brain/shhh";
 
 function Wordmark() {
   return (
@@ -9,7 +9,7 @@ function Wordmark() {
         <rect width="40" height="40" rx="11" fill="var(--brand)" />
         <path d="M13 27V13l14 14V13" stroke="#fff" strokeWidth="3.2" fill="none" strokeLinecap="round" strokeLinejoin="round" />
       </svg>
-      nameless
+      shhh
     </span>
   );
 }

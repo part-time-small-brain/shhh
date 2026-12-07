@@ -19,7 +19,7 @@ export async function pageMarkdown(page: Page): Promise<string> {
 export function index(): string {
   const pages = flattenTree(source.getPageTree().children).flatMap((node) => source.getNodePage(node) ?? []);
   const lines = pages.map((page) => `- [${page.data.title}](${markdownUrl(page.slugs)}): ${page.data.description ?? ""}`);
-  return `# nameless\n\n> Private trading on Solana: fund a private account through a privacy rail, then trade perps on Phoenix and prediction markets on World without tying the trades to your wallet.\n\n${lines.join("\n")}\n`;
+  return `# shhh\n\n> Private trading on Solana: fund a private account through a privacy rail, then trade perps on Phoenix and prediction markets on World without tying the trades to your wallet.\n\n${lines.join("\n")}\n`;
 }
 
 export async function full(): Promise<string> {

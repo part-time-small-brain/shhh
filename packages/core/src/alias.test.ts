@@ -44,8 +44,8 @@ describe('deriveAlias', () => {
     const fixed = await createKeyPairSignerFromPrivateKeyBytes(new Uint8Array(32).fill(7))
     expect(fixed.address).toBe('GmaDrppBC7P5ARKV8g3djiwP89vz1jLK23V2GBjuAEGB')
     expect((await deriveAlias(walletOf(fixed), ORIGIN, 0)).address).toBe('CP3AjcHe7GKcnz3sfepqFDWByUiN8rWN6TC6GvUNT9Gp')
-    expect((await deriveAlias(walletOf(fixed), 'https://nameless.trade', 1)).address).toBe(
-      '67KmQWTEKCH2eVcgeYn9rSQwxGcMXJtYJDTW9Yt21ii6',
+    expect((await deriveAlias(walletOf(fixed), 'https://shhh.markets', 1)).address).toBe(
+      'ep6kuiEHpN3CohrKSqhoLDGbBCu3U8PMqnmxLRaXsBu',
     )
   })
 
@@ -123,7 +123,7 @@ describe('deriveAliases', () => {
     const counting = walletOf(fixed, (sig) => (prompts++, sig))
     const { perps, predictions } = await deriveAliases(counting, ORIGIN, 0)
     expect(perps.address).toBe('CP3AjcHe7GKcnz3sfepqFDWByUiN8rWN6TC6GvUNT9Gp')
-    expect(predictions.address).toBe('FVCaJBDHxoVU7ysyMBXERBbExxcvd4tVt5dyfJpUYyhN')
+    expect(predictions.address).toBe('2U3YNmbiAt5ASvLdBAUK32vZgWpepo8KF6SyXGCFpV7o')
     expect(prompts).toBe(2)
     expect((await deriveAlias(walletOf(fixed), ORIGIN, 0)).address).toBe(perps.address)
   })

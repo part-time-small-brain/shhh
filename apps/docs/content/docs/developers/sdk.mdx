@@ -3,7 +3,7 @@ title: SDK
 description: The hand-written TypeScript client for the pool program.
 ---
 
-`@nameless/sdk` (`packages/sdk`) is a workspace package, not published to npm. It is built on `@solana/kit` and tested against `testdata/vectors.json`.
+`@shhh/sdk` (`packages/sdk`) is a workspace package, not published to npm. It is built on `@solana/kit` and tested against `testdata/vectors.json`.
 
 | Export | Does |
 |---|---|
@@ -39,7 +39,7 @@ No memos, names or referrers. World builds its own trades: the predictions spons
 ## Example
 
 ```ts
-import { deposit, loadPhoenixAccounts, openUser, poolKeys, poolTransaction } from '@nameless/sdk'
+import { deposit, loadPhoenixAccounts, openUser, poolKeys, poolTransaction } from '@shhh/sdk'
 
 const keys = await poolKeys()
 const phoenix = await loadPhoenixAccounts()

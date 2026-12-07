@@ -1,4 +1,4 @@
-import { grossFor, walletLinks } from '@nameless/core'
+import { grossFor, walletLinks } from '@shhh/core'
 import { type Address, getBase58Decoder } from '@solana/kit'
 import {
   AddressLookupTableAccount,
@@ -81,7 +81,7 @@ describe('magicblock adapter', () => {
     connections: { owner: ownerRpc as unknown as Connection, recipient: recipientRpc as unknown as Connection },
     keyBasePath: '',
     keepOut: [alias],
-    origin: 'https://nameless.trade',
+    origin: 'https://shhh.markets',
     plan: 'p1',
     token: 'USDC' as const,
     ...overrides,
@@ -254,7 +254,7 @@ describe('magicblock adapter', () => {
     })
 
     it('refuses a memo, or any program besides MagicBlock token program', async () => {
-      const memo = new TransactionInstruction({ programId: MEMO, keys: [], data: Buffer.from('nameless') })
+      const memo = new TransactionInstruction({ programId: MEMO, keys: [], data: Buffer.from('shhh') })
       answers(transfer({ extra: [memo] }))
       await refusedUnsigned(deposit(), 'program other than')
       answers(transfer({ extra: [SystemProgram.transfer({ fromPubkey: new PublicKey(main), toPubkey: key(), lamports: 1 })] }))

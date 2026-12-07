@@ -1,4 +1,4 @@
-import { usdPerUnit } from '@nameless/sdk'
+import { usdPerUnit } from '@shhh/sdk'
 
 const CENT = 10_000n
 

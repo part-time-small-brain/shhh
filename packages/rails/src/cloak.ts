@@ -17,7 +17,7 @@ import {
   type Utxo,
   UtxoAlreadySpentError,
 } from '@cloak.dev/sdk'
-import { cloakRequest, noteKeyMessage, signDeterministic, USDC_MINT as USDC } from '@nameless/core'
+import { cloakRequest, noteKeyMessage, signDeterministic, USDC_MINT as USDC } from '@shhh/core'
 import { getBase58Decoder, type SignatureDictionary, type TransactionPartialSigner } from '@solana/kit'
 import { VersionedMessage, VersionedTransaction } from '@solana/web3.js'
 import { beforeSending, grossTo, messageOf, openChecks, serializer, signGuarded, untilBalance } from './guarded.ts'

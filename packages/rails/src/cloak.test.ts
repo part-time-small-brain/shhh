@@ -1,4 +1,4 @@
-import { noteKeyMessage, planFunding, walletLinks } from '@nameless/core'
+import { noteKeyMessage, planFunding, walletLinks } from '@shhh/core'
 import { type Address, createKeyPairSignerFromPrivateKeyBytes, getBase58Decoder, type KeyPairSigner, signBytes } from '@solana/kit'
 import {
   AddressLookupTableAccount,
@@ -94,7 +94,7 @@ const RELAY = new PublicKey('5nNamRwUKNUCK272DkjaMWtghCBLwFSaGiLU5oCdwYJr')
 const RELAY_ASK_TEXT = `CLOAK_RELAY_REQUEST_AUTH_V1\n/transact\n${CLOAK_PROGRAM.toBase58()}\n00000000-0000-4000-8000-000000000000\n1700000000\n${'00'.repeat(32)}`
 const RELAY_ASK = new TextEncoder().encode(RELAY_ASK_TEXT)
 const USDC = 1_000_000n
-const ORIGIN = 'https://nameless.trade'
+const ORIGIN = 'https://shhh.markets'
 const key = () => Keypair.generate().publicKey
 const BLOCKHASH = { blockhash: key().toBase58(), lastValidBlockHeight: 1_234 }
 const SIGNATURE = new Uint8Array(64).fill(9)

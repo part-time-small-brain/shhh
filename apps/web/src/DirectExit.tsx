@@ -1,4 +1,4 @@
-import { type PhoenixAccounts, poolKeys, withdraw } from '@nameless/sdk'
+import { type PhoenixAccounts, poolKeys, withdraw } from '@shhh/sdk'
 import { type Address, address, type Instruction, isAddress, type TransactionPartialSigner } from '@solana/kit'
 import { useState } from 'react'
 import { aliasRpc, assertFreshExit, exitUsdcAccount } from './chain.ts'

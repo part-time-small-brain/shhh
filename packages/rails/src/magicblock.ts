@@ -1,4 +1,4 @@
-import { type Chunk, grossFor, type PrivacyLevel, USDC_MINT as USDC, walletLinks } from '@nameless/core'
+import { type Chunk, grossFor, type PrivacyLevel, USDC_MINT as USDC, walletLinks } from '@shhh/core'
 import { type Address, createSolanaRpc, getBase58Decoder, getBase64Encoder, type Signature } from '@solana/kit'
 import { VersionedTransaction } from '@solana/web3.js'
 import { beforeSending, messageOf, openChecks, refuseOwner, signGuarded } from './guarded.ts'

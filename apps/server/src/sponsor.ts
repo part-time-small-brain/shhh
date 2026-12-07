@@ -1,5 +1,5 @@
 import { isIPv6 } from 'node:net'
-import { ata, createAta, lockCloseAuthority, POOL_PROGRAM, poolKeys, poolTransaction, USDC_MINT } from '@nameless/sdk'
+import { ata, createAta, lockCloseAuthority, POOL_PROGRAM, poolKeys, poolTransaction, USDC_MINT } from '@shhh/sdk'
 import {
   type Address,
   type Blockhash,

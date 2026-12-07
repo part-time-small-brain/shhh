@@ -16,9 +16,9 @@ import {
   USDC_MINT,
   type UserAccount,
   userAccount,
-} from '@nameless/sdk'
-import { exitRefusal, usdcAccountRefusal } from '@nameless/core'
-import { RAIL_META } from '@nameless/rails/meta'
+} from '@shhh/sdk'
+import { exitRefusal, usdcAccountRefusal } from '@shhh/core'
+import { RAIL_META } from '@shhh/rails/meta'
 import {
   type Address,
   address,

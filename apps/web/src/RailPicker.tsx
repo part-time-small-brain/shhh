@@ -1,5 +1,5 @@
-import type { Level } from '@nameless/core'
-import type { RailId } from '@nameless/rails'
+import type { Level } from '@shhh/core'
+import type { RailId } from '@shhh/rails'
 import { TRADE_OFF, UNAVAILABLE } from './railCopy.ts'
 import { RAILS } from './rails.ts'
 
