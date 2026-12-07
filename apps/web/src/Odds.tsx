@@ -3,10 +3,10 @@ import { chance, percent, type WorldMarket } from './world.ts'
 export function Odds({ market }: { market: WorldMarket | undefined }) {
   const odds = market && chance(market)
   return (
-    <aside className="odds">
+    <aside className={market ? 'odds' : 'odds none'}>
       <div className="hundred" aria-hidden="true">
         {Array.from({ length: 100 }, (_, i) => (
-          <i key={i} className={odds !== undefined && i < Math.round(odds * 100) ? 'in' : ''} />
+          <i key={i} className={odds !== undefined && i < Math.round(odds * 100) ? 'in' : ''} style={{ transitionDelay: `${i * 6}ms` }} />
         ))}
       </div>
       <div className="caption" aria-live="polite">

@@ -99,7 +99,13 @@ export function usePlans(journalReady: Promise<Journal>, rail: PlanRail) {
   async function start(plan: Plan) {
     destination()
     await assertFunded(plan.deposit, plan.rail)
-    assertStillQuoted(plan, await RAILS[plan.rail].terms(rail.owner.rpc, rail.token))
+    const terms = await RAILS[plan.rail].terms(rail.owner.rpc, rail.token)
+    try {
+      assertStillQuoted(plan, terms)
+    } catch (error) {
+      setDraft(undefined)
+      throw error
+    }
     const session = Object.assign(await rail.open(plan.id, plan.rail), { rail: plan.rail })
     sessions.current.set(plan.id, session)
     const journal = await journalReady

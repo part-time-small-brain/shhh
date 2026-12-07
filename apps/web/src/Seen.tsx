@@ -39,37 +39,36 @@ export function Seen({ main, account: { name, signer }, ownerRpc }: { main: Addr
   }
 
   return (
-    <section>
-      <h2>What the chain sees</h2>
-      <p>
-        Your wallet's history is read on your wallet's RPC and your private account's on its own, so no provider gets both
-        addresses from this panel. The check covers your private account's whole history and your wallet's back to an hour
-        before it, up to 300 transactions each for the address and for its USDC account. Both RPCs must keep full history:
-        one that drops old transactions makes this check look more complete than it is.
-      </p>
-      {SHARED_PROVIDER && (
-        <p className="warn">Your wallet and private account use the same RPC provider, so this panel would hand it both histories. Use different providers.</p>
-      )}
-      <button disabled={busy || SHARED_PROVIDER} onClick={() => void look()}>
-        Look
-      </button>
-      {view && (
-        <>
-          <div className={`score ${view.result.level}`}>
-            <span className={`badge ${view.result.level}`}>{view.result.level}</span>
-            <p>{view.result.text}</p>
-          </div>
-          <h3>Anyone looking at your wallet sees</h3>
-          <Lines txs={view.wallet.txs} />
-          <h3>Anyone looking at your private account sees</h3>
-          <Lines txs={view.account.txs} />
-          <p>
-            {name === 'trading' ? "Your private account's collateral and positions are public in the pool program." : 'Every bet this account makes is public.'} Deposits into a privacy
-            rail are labelled by analytics firms, and amounts plus timing can still narrow who you are in a small crowd.
-          </p>
-        </>
-      )}
-      {status && <p className="status">{status}</p>}
+    <section className="page split">
+      <h2>What the chain sees.</h2>
+      <div>
+        <p>
+          Your wallet's history is read on your wallet's RPC and your private account's on its own, so no provider gets both addresses from this panel. The check covers your
+          private account's whole history and your wallet's back to an hour before it, up to 300 transactions each for the address and for its USDC account. Both RPCs must keep
+          full history: one that drops old transactions makes this check look more complete than it is.
+        </p>
+        {SHARED_PROVIDER && <p className="warn">Your wallet and private account use the same RPC provider, so this panel would hand it both histories. Use different providers.</p>}
+        <button disabled={busy || SHARED_PROVIDER} onClick={() => void look()}>
+          Look
+        </button>
+        {view && (
+          <>
+            <div className={`score ${view.result.level}`}>
+              <span className={`badge ${view.result.level}`}>{view.result.level}</span>
+              <p>{view.result.text}</p>
+            </div>
+            <h3>Anyone looking at your wallet sees</h3>
+            <Lines txs={view.wallet.txs} />
+            <h3>Anyone looking at your private account sees</h3>
+            <Lines txs={view.account.txs} />
+            <p>
+              {name === 'trading' ? "Your private account's collateral and positions are public in the pool program." : 'Every bet this account makes is public.'} Deposits into a
+              privacy rail are labelled by analytics firms, and amounts plus timing can still narrow who you are in a small crowd.
+            </p>
+          </>
+        )}
+        {status && <p className="status">{status}</p>}
+      </div>
     </section>
   )
 }

@@ -3,7 +3,7 @@ import { type Address, address, type Instruction, isAddress } from '@solana/kit'
 import { useState } from 'react'
 import type { Account } from './accounts.ts'
 import { aliasRpc, assertFreshExit, exitUsdcAccount } from './chain.ts'
-import { parseAmount } from './format.ts'
+import { parseAmount, usd } from './format.ts'
 import { destinationPayers } from './owner.ts'
 import { answerWithin } from './plans.ts'
 import type { Pool } from './usePool.ts'
@@ -18,7 +18,7 @@ type Props = {
   pool: Pool
 }
 
-export function DirectExit({ main, funder, account: { signer: alias, other }, pool: { live, health, waitsForMark, busy, status, act } }: Props) {
+export function DirectExit({ main, funder, account: { signer: alias, other }, pool: { live, health, waitsForMark, pollError, busy, status, act } }: Props) {
   const [destination, setDestination] = useState('')
   const [amount, setAmount] = useState('')
   const usdc = parseAmount(amount, 6)
@@ -30,25 +30,30 @@ export function DirectExit({ main, funder, account: { signer: alias, other }, po
   }
 
   return (
-    <section id="exit">
-      <h2>Exit to a fresh wallet</h2>
-      <p>Sends USDC from the pool straight to a wallet you name.</p>
-      <p className="warn">
-        On-chain this links your private account to that wallet. Your main wallet has no direct on-chain link to it;
-        amounts and timing can still narrow it, especially with Quickly. Use a wallet that never touched your main wallet, let
-        funds rest first, and don't exit exactly what you deposited.
-      </p>
-      <div className="field">
-        <input className="wide" placeholder="fresh wallet address" value={destination} onChange={(event) => setDestination(event.target.value)} />
-        <input placeholder="USDC amount" value={amount} onChange={(event) => setAmount(event.target.value)} />
-        <button
-          disabled={busy || waitsForMark || !live || !isAddress(destination.trim()) || !usdc || !health || usdc > health.free}
-          onClick={() => act('Exit', exit)}
-        >
-          Exit
-        </button>
+    <section className="split">
+      <h2>Or straight from the pool.</h2>
+      <div>
+        <p>
+          Sends USDC from the pool straight to a wallet you name.{' '}
+          {health ? `You can take out ${usd(health.free)}.` : live ? 'You have nothing in the pool.' : (pollError ?? 'Loading the pool…')}
+        </p>
+        {waitsForMark && <p className="warn">Phoenix's mark is stale: withdrawals with open positions wait until it updates.</p>}
+        {live && live.pool.insurance < 0n && (
+          <p className="warn">The pool is short after a loss, and each withdrawal takes a share of it. The amount above already counts yours.</p>
+        )}
+        <p className="warn">
+          On-chain this links your private account to that wallet. Your main wallet has no direct on-chain link to it; amounts and timing can still narrow it, especially with
+          Quickly. Use a wallet that never touched your main wallet, let funds rest first, and don't exit exactly what you deposited.
+        </p>
+        <div className="field">
+          <input className="wide" placeholder="fresh wallet address" value={destination} onChange={(event) => setDestination(event.target.value)} />
+          <input placeholder="USDC amount" value={amount} onChange={(event) => setAmount(event.target.value)} />
+          <button disabled={busy || waitsForMark || !live || !isAddress(destination.trim()) || !usdc || !health || usdc > health.free} onClick={() => act('Exit', exit)}>
+            Exit
+          </button>
+        </div>
+        {status && <p role="status">{status}</p>}
       </div>
-      {status && <p className="status">{status}</p>}
     </section>
   )
 }
