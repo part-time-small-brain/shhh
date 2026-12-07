@@ -6,7 +6,7 @@ Research date: **2026-12-03** (UTC ~14:00-15:30). Read-only. No wallets were cre
 - **VERIFIED** = primary source (URL), live API/RPC response, or SDK source today.
 - **UNVERIFIED** = secondary source or inference.
 
-**Scope:** Phoenix perps remain the hackathon build. The [World integration decision and build handoff (2026-12-07)](#decision-and-build-handoff-2026-12-07) supersedes the original World API research.
+**Scope:** Phoenix perps and, as a separate tab, World predictions are the hackathon build. The [World integration decision and build handoff (2026-12-07)](#decision-and-build-handoff-2026-12-07) supersedes the original World API research.
 
 ---
 
@@ -175,9 +175,9 @@ Risks:
 
 ### Decision and build handoff (2026-12-07)
 
-**Technically feasible; hold the private flow.** [World Terms §7](https://docs.world.xyz/terms-of-service) prohibits using mixers, obfuscation tools or other means to obscure fund origins or destinations in connection with its services. Get written clarification under the applicable terms that permits the exact proposed rails for both funding and exit before building or testing that flow. API access is not permission. If World does not permit it, defer World for Nameless's private flow; do not route around the restriction.
+**Built for the hackathon; clearance requested in parallel.** [World Terms §7](https://docs.world.xyz/terms-of-service) prohibits using mixers, obfuscation tools or other means to obscure fund origins or destinations in connection with its services. The maintainer decided (2026-12-07) to build the flow now and ask World in writing, during judging, to permit the exact rails for funding and exit. API access is not permission. If World does not permit it, take the private flow down for World; do not route around the restriction. World's geofence and eligibility rules apply regardless.
 
-If cleared, build a separate Predictions tab with its own browser-held alias, funding and balance. No Phoenix pool, shared collateral or on-chain program change. Trades, amounts, positions and payouts remain public under the prediction alias. Reusing the perps alias or transferring directly between aliases would link the two. See [launch checks](checks.md#later-world-predictions-launch-checks).
+Build a separate Predictions tab with its own browser-held alias, funding and balance. No Phoenix pool, shared collateral or on-chain program change. Trades, amounts, positions and payouts remain public under the prediction alias. Reusing the perps alias or transferring directly between aliases would link the two. See [launch checks](checks.md#world-predictions-launch-checks).
 
 | Verified read-only check | Result |
 |---|---|
@@ -188,7 +188,7 @@ If cleared, build a separate Predictions tab with its own browser-held alias, fu
 
 No transactions were signed, submitted, or simulated by us. Test addresses were disposable and unfunded. NO builds, sponsored rent, and real execution remain unverified. World builds used a 50,000-lamport priority fee and 600–700k compute units. The priority fee matched our policy; the compute limit did not.
 
-**Build order if the proposed flow is cleared**
+**Build order** (backend, SDK and core built 2026-12-07; rules in `apps/server/README.md`, Predictions)
 
 1. **Fund Predictions.** Derive and sign with a dedicated alias in the browser. Separate the USDC ATA setup in [`Fund.tsx`](../apps/web/src/Fund.tsx) from the current `open_user`/pool path. Bind funding, exit and gas plans to the intended alias so a reload or tab switch cannot change recipients. Do not move collateral between aliases.
 2. **Buy and sell.** Query [World's catalog](https://docs.world.xyz/recipes/discover-markets), but show and trade only initialized markets allowed under Terms §6(k) and applicable law. Start with synchronous orders. Use [World `/order`](https://docs.world.xyz/api/order/order) with `transactionVersion=v1` and `sponsorExec=false` for sponsored trades. Browser validates quote bounds and partially signs with the alias; capped sponsor co-signs. Backend forwards that partially signed transaction to [Lander](https://docs.world.xyz/concepts/transaction-submission) using the server-only key. Lander adds its signature and submits. Confirm via alias RPC and check expiry before retrying.

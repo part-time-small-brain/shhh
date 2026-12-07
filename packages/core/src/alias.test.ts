@@ -19,7 +19,8 @@ import {
   verifySignature,
 } from '@solana/kit'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { deriveAlias, noteKeyMessage, type WalletMessageSigner } from './alias.ts'
+import { deriveAlias, deriveAliases, noteKeyMessage, type WalletMessageSigner } from './alias.ts'
+import { walletLinks } from './guard.ts'
 
 const ORIGIN = 'https://app.example'
 
@@ -94,6 +95,55 @@ describe('deriveAlias', () => {
     )
     assertIsTransactionWithinSizeLimit(paidByMain)
     await expect(alias.signTransactions([paidByMain])).rejects.toThrow(main.address)
+  })
+})
+
+describe('deriveAliases', () => {
+  let main: KeyPairSigner
+  beforeAll(async () => {
+    main = await generateKeyPairSigner()
+  })
+
+  const touching = (payer: Address, account: Address) => {
+    const tx = compileTransaction(
+      pipe(
+        createTransactionMessage({ version: 1 }),
+        (m) => setTransactionMessageFeePayer(payer, m),
+        (m) => setTransactionMessageLifetimeUsingBlockhash({ blockhash: blockhash('11111111111111111111111111111111'), lastValidBlockHeight: 0n }, m),
+        (m) => appendTransactionMessageInstruction({ programAddress: address('11111111111111111111111111111111'), accounts: [{ address: account, role: AccountRole.WRITABLE }], data: new Uint8Array(4) }, m),
+      ),
+    )
+    assertIsTransactionWithinSizeLimit(tx)
+    return tx
+  }
+
+  it('pins a predictions alias apart from the perps alias, from the one wallet signature pair', async () => {
+    const fixed = await createKeyPairSignerFromPrivateKeyBytes(new Uint8Array(32).fill(7))
+    let prompts = 0
+    const counting = walletOf(fixed, (sig) => (prompts++, sig))
+    const { perps, predictions } = await deriveAliases(counting, ORIGIN, 0)
+    expect(perps.address).toBe('CP3AjcHe7GKcnz3sfepqFDWByUiN8rWN6TC6GvUNT9Gp')
+    expect(predictions.address).toBe('FVCaJBDHxoVU7ysyMBXERBbExxcvd4tVt5dyfJpUYyhN')
+    expect(prompts).toBe(2)
+    expect((await deriveAlias(walletOf(fixed), ORIGIN, 0)).address).toBe(perps.address)
+  })
+
+  it("refuses any transaction touching the other alias or its USDC account, from either side", async () => {
+    const { perps, predictions } = await deriveAliases(walletOf(main), ORIGIN, 0)
+    const [, perpsUsdc] = await walletLinks(perps.address)
+    const [, predictionsUsdc] = await walletLinks(predictions.address)
+    await expect(predictions.signTransactions([touching(predictions.address, perps.address)])).rejects.toThrow(perps.address)
+    await expect(predictions.signTransactions([touching(predictions.address, perpsUsdc!)])).rejects.toThrow(perpsUsdc!)
+    await expect(perps.signTransactions([touching(perps.address, predictionsUsdc!)])).rejects.toThrow(predictionsUsdc!)
+    await expect(predictions.signTransactions([touching(main.address, predictions.address)])).rejects.toThrow(main.address)
+    const [signatures] = await predictions.signTransactions([touching(predictions.address, (await generateKeyPairSigner()).address)])
+    expect(signatures?.[predictions.address]).toBeDefined()
+  })
+
+  it("signs only its own plans' note-key messages, not the perps alias's", async () => {
+    const { perps, predictions } = await deriveAliases(walletOf(main), ORIGIN, 0)
+    await expect(predictions.signMessage(noteKeyMessage(ORIGIN, perps.address, 'plan-1'))).rejects.toThrow('only signs')
+    await expect(predictions.signMessage(noteKeyMessage(ORIGIN, predictions.address, 'plan-1'))).resolves.toHaveLength(64)
   })
 })
 

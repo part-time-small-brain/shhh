@@ -3,6 +3,7 @@ import {
   createKeyPairSignerFromPrivateKeyBytes,
   getPublicKeyFromAddress,
   isSignatureBytes,
+  type KeyPairSigner,
   signBytes,
   type TransactionPartialSigner,
   verifySignature,
@@ -17,6 +18,7 @@ export interface WalletMessageSigner {
 export type AliasSigner = TransactionPartialSigner & WalletMessageSigner
 
 const CLOAK_PROGRAM = 'zh1eLd6rSphLejbFfJEneUwzHRfMKxgzrgkfwA6qRkW'
+const PREDICTIONS_DOMAIN = new TextEncoder().encode('nameless predictions alias\n')
 const UUID = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}'
 
 function aliasMessage(origin: string, wallet: Address, index: number): Uint8Array {
@@ -42,24 +44,37 @@ export async function signDeterministic(wallet: WalletMessageSigner, message: Ui
   return first
 }
 
-export async function deriveAlias(
+export async function deriveAliases(
   wallet: WalletMessageSigner,
   origin: string,
   index: number,
   resolve?: LookupResolver,
-): Promise<AliasSigner> {
+): Promise<{ perps: AliasSigner; predictions: AliasSigner }> {
   const signature = await signDeterministic(wallet, aliasMessage(origin, wallet.address, index))
-  const seed = new Uint8Array(await crypto.subtle.digest('SHA-256', new Uint8Array(signature)))
-  const alias = await createKeyPairSignerFromPrivateKeyBytes(seed)
-  return {
-    ...guardSigner(alias, await walletLinks(wallet.address), resolve),
+  const keyOf = async (bytes: Uint8Array<ArrayBuffer>) =>
+    createKeyPairSignerFromPrivateKeyBytes(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)))
+  const perps = await keyOf(new Uint8Array(signature))
+  const predictions = await keyOf(new Uint8Array([...PREDICTIONS_DOMAIN, ...signature]))
+  const main = await walletLinks(wallet.address)
+  const aliasSigner = async (alias: KeyPairSigner, other: Address): Promise<AliasSigner> => ({
+    ...guardSigner(alias, [...main, ...(await walletLinks(other))], resolve),
     async signMessage(message) {
       if (!isNoteKeyMessage(origin, alias.address, message) && !cloakRequest(alias.address, message)) {
         throw new Error("the private account only signs the note-key message of one of its plans, or Cloak's key registration and relay requests for itself")
       }
       return signBytes(alias.keyPair.privateKey, message)
     },
-  }
+  })
+  return { perps: await aliasSigner(perps, predictions.address), predictions: await aliasSigner(predictions, perps.address) }
+}
+
+export async function deriveAlias(
+  wallet: WalletMessageSigner,
+  origin: string,
+  index: number,
+  resolve?: LookupResolver,
+): Promise<AliasSigner> {
+  return (await deriveAliases(wallet, origin, index, resolve)).perps
 }
 
 export function noteKeyMessage(origin: string, owner: Address, plan: string): Uint8Array {

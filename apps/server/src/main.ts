@@ -3,9 +3,11 @@ import { loadPhoenixAccounts, type PhoenixAccounts, poolKeys, type UserAccount, 
 import { type Address, address, createKeyPairSignerFromBytes, createSolanaRpc, createSolanaRpcSubscriptions } from '@solana/kit'
 import { type Clients, rpcChain, watchUsers } from './chain.ts'
 import { CROWD_VAULTS, crowdTracker } from './crowd.ts'
-import { handler, sponsoring } from './http.ts'
+import { handler, predicting, sponsoring } from './http.ts'
 import { tick } from './liquidator.ts'
-import { checkBalance, koraClient, sponsorService } from './sponsor.ts'
+import { predictionsService } from './predictions.ts'
+import { checkBalance, type Kora, koraClient, sponsorService } from './sponsor.ts'
+import { jupiterApi, worldApi } from './world.ts'
 
 const port = Number(process.env.PORT ?? 8787)
 const PHOENIX_REFRESH_MS = 10 * 60_000
@@ -17,8 +19,7 @@ const SPONSOR_RETRY_MS = 10_000
 const LOW_BALANCE_LAMPORTS = BigInt(process.env.SPONSOR_LOW_BALANCE_LAMPORTS ?? 500_000_000)
 const BALANCE_CHECK_MS = 5 * 60_000
 
-async function connectSponsor(): Promise<ReturnType<typeof sponsorService> & { feePayer: Address }> {
-  const url = process.env.KORA_URL ?? ''
+async function connectKora(url: string, name: string): Promise<{ kora: Kora; feePayer: Address }> {
   const kora = koraClient(url, process.env.KORA_API_KEY ?? '')
   for (;;) {
     try {
@@ -31,22 +32,40 @@ async function connectSponsor(): Promise<ReturnType<typeof sponsorService> & { f
       )
       if (open) throw new Error('Kora answers without an API key; refusing to sponsor through it')
       const feePayer = address(String((await kora('getPayerSigner', {})).signer_address))
-      const service = sponsorService(kora, feePayer, log)
-      setInterval(service.prune, 60_000).unref()
       if (process.env.RPC_URL) {
         const rpc = createSolanaRpc(process.env.RPC_URL)
         const check = () =>
-          checkBalance(async () => (await rpc.getBalance(feePayer).send()).value, LOW_BALANCE_LAMPORTS, log)
+          checkBalance(async () => (await rpc.getBalance(feePayer).send()).value, LOW_BALANCE_LAMPORTS, (event, data) => log(event, { sponsor: name, ...data }))
         void check()
         setInterval(check, BALANCE_CHECK_MS).unref()
       }
-      log('sponsor-ready', { feePayer })
-      return { ...service, feePayer }
+      log('sponsor-ready', { sponsor: name, feePayer })
+      return { kora, feePayer }
     } catch (error) {
-      log('sponsor-unavailable', { error: error instanceof Error ? error.message : String(error) })
+      log('sponsor-unavailable', { sponsor: name, error: error instanceof Error ? error.message : String(error) })
       await new Promise((resolve) => setTimeout(resolve, SPONSOR_RETRY_MS))
     }
   }
+}
+
+async function connectSponsor() {
+  const { kora, feePayer } = await connectKora(process.env.KORA_URL ?? '', 'pool')
+  const service = sponsorService(kora, feePayer, log)
+  setInterval(service.prune, 60_000).unref()
+  return { ...service, feePayer }
+}
+
+async function connectPredictions() {
+  const { kora, feePayer } = await connectKora(process.env.KORA_WORLD_URL ?? '', 'predictions')
+  const rpc = createSolanaRpc(process.env.RPC_URL ?? '')
+  const account = async (address: Address) => {
+    const { value } = await rpc.getAccountInfo(address, { encoding: 'base64' }).send()
+    return value ? new Uint8Array(Buffer.from(value.data[0], 'base64')) : null
+  }
+  const world = worldApi(process.env.WORLD_API_KEY ?? '')
+  const service = predictionsService({ world, jupiter: jupiterApi(process.env.JUPITER_API_KEY), kora, sponsor: feePayer, account, log })
+  setInterval(service.prune, 60_000).unref()
+  return { ...service, feePayer }
 }
 
 let phoenixLast: { at: number; accounts: PhoenixAccounts } | undefined
@@ -89,10 +108,12 @@ async function followCrowd(rail: string, crowd: ReturnType<typeof crowdTracker>)
 
 function startServer() {
   let sponsor: Awaited<ReturnType<typeof connectSponsor>> | undefined
+  let predictions: Awaited<ReturnType<typeof connectPredictions>> | undefined
   const env = process.env
-  createServer(handler(env, { sponsor: () => sponsor, crowds, phoenix })).listen(port)
+  createServer(handler(env, { sponsor: () => sponsor, crowds, phoenix, predictions: () => predictions })).listen(port)
   if (sponsoring(env)) void connectSponsor().then((ready) => (sponsor = ready))
-  log('server-started', { port, sponsor: sponsoring(env), geofence: env.COUNTRY_HEADER ?? 'off' })
+  if (predicting(env)) void connectPredictions().then((ready) => (predictions = ready))
+  log('server-started', { port, sponsor: sponsoring(env), predictions: predicting(env), geofence: env.COUNTRY_HEADER ?? 'off' })
 }
 
 async function startLiquidator(clients: Clients, secret: string) {

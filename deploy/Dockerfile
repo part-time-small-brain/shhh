@@ -4,11 +4,11 @@ RUN cargo install kora-cli --version 3.0.0 --locked
 FROM debian:bookworm-20251208-slim AS kora
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates && rm -rf /var/lib/apt/lists/*
 COPY --from=kora-build /usr/local/cargo/bin/kora /usr/local/bin/kora
-COPY apps/server/kora/kora.toml apps/server/kora/signers.toml /etc/kora/
+COPY apps/server/kora/kora.toml apps/server/kora/kora-world.toml apps/server/kora/signers.toml /etc/kora/
 COPY deploy/secrets-env.sh /usr/local/bin/secrets-env
 USER nobody
 ENTRYPOINT ["secrets-env"]
-CMD ["sh", "-c", "test -n \"$KORA_API_KEY\" || { echo KORA_API_KEY is empty >&2; exit 1; }; exec kora --config /etc/kora/kora.toml rpc start --signers-config /etc/kora/signers.toml --port 8080"]
+CMD ["sh", "-c", "test -n \"$KORA_API_KEY\" || { echo KORA_API_KEY is empty >&2; exit 1; }; exec kora --config /etc/kora/${KORA_CONFIG:-kora.toml} rpc start --signers-config /etc/kora/signers.toml --port 8080"]
 
 FROM node:24.15.0-slim AS deps
 RUN corepack enable

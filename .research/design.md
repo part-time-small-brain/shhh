@@ -108,7 +108,10 @@ One way: $1,000 costs $3.91 / $4.73 / $5.55; $10,000 costs $35.41 / $36.23 / $37
 5. Unaudited program with caps; upgrade authority is one disclosed key.
 6. Our program calls Phoenix directly, so Phoenix's website geoblock doesn't apply; our geofence (US, CA, UK, CU, IR, KP, SY, RU, BY; Crimea, Donetsk, Luhansk and the occupied parts of Kherson and Zaporizhzhia only through the connect attestation, since they can report as UA) and screening do. Not for evading the law, no MNPI.
 
+## World Predictions
+
+[Built for the hackathon](venues.md#decision-and-build-handoff-2026-12-07) as a separate tab: its own alias (same signature, domain-separated key), funding and exit through the USDC rails, World `/order` trades co-signed by a second capped sponsor, Jupiter for CASH → USDC. No Phoenix pool or shared collateral. Written clearance under World Terms §7 is requested in parallel; the maintainer runs the mainnet checks (`checks.md` P0–P4). Server rules: `apps/server/README.md`, Predictions.
+
 ## Later
 
-- [World Predictions](venues.md#decision-and-build-handoff-2026-12-07): technically feasible with a separate alias and Jupiter for CASH → USDC. Private funding and exit blocked pending written clearance under World Terms §7. No Phoenix pool or shared collateral.
 - Encrypted ledger, internal netting, limit orders and TP/SL, more markets, more rails.

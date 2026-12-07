@@ -2,7 +2,7 @@ import { type Address, getAddressEncoder, isOffCurveAddress } from '@solana/kit'
 import { sameBytes, TOKEN_PROGRAM, USDC_MINT, walletLinks } from './guard.ts'
 import { sanctionsRefusal } from './sanctioned.ts'
 
-type ExitLinks = { main: Address; alias: Address; mainFunder?: Address | undefined; seen: readonly Address[] }
+type ExitLinks = { main: Address; alias: Address; otherAlias?: Address | undefined; mainFunder?: Address | undefined; seen: readonly Address[] }
 type AccountBytes = { owner: Address; data: Uint8Array }
 
 export async function exitRefusal(destination: Address, links: ExitLinks): Promise<string | undefined> {
@@ -12,6 +12,7 @@ export async function exitRefusal(destination: Address, links: ExitLinks): Promi
   if ((await reach(links.main)).includes(destination)) return 'that is your main wallet'
   if ((await reach(links.mainFunder)).includes(destination)) return 'that wallet funded your main wallet'
   if ((await reach(links.alias)).includes(destination)) return 'that is your private account'
+  if ((await reach(links.otherAlias)).includes(destination)) return 'that is your other private account: an exit there links the two'
   for (const seen of links.seen) if ((await reach(seen)).includes(destination)) return 'that address was used in this session'
   return undefined
 }

@@ -1,0 +1,309 @@
+import { createHash } from 'node:crypto'
+import {
+  ata,
+  CASH_MINT,
+  cashOutRefusal,
+  cashOutTransaction,
+  type JupiterBuild,
+  poolTransaction,
+  predictionsSetup,
+  TRANSACTION_CONFIG,
+  USDC_MINT,
+  type WorldOrder,
+  MAX_TRADE_SLIPPAGE_BPS,
+  worldOrderRefusal,
+} from '@nameless/sdk'
+import {
+  type Address,
+  type Blockhash,
+  compileTransactionMessage,
+  createNoopSigner,
+  getAddressEncoder,
+  getCompiledTransactionMessageDecoder,
+  getCompiledTransactionMessageEncoder,
+  getPublicKeyFromAddress,
+  getTransactionDecoder,
+  getTransactionEncoder,
+  isAddress,
+  type Transaction,
+  verifySignature,
+} from '@solana/kit'
+import { addressBucket, type Kora, Refused, windowed } from './sponsor.ts'
+import type { Jupiter, World } from './world.ts'
+
+const CATEGORIES = new Set(['crypto', 'sports'])
+const BUILT_TTL_MS = 90_000
+const CASH_OUT_SLIPPAGE_BPS = '50'
+const LIMITS = {
+  perAddressPerMinute: 30,
+  perAliasPerMinute: 10,
+  buysPerAddressPerHour: 20,
+  setupsPerAddressPerHour: 3,
+  buysPerHour: 100,
+  setupsPerHour: 20,
+}
+const U64_MAX = 2n ** 64n - 1n
+const CLOSE_AUTHORITY_OFFSET = 129
+const NEEDS_SETUP = "set up the private account's USDC account first (POST /predictions/setup)"
+
+type Reply = { status: number; body: Record<string, unknown> }
+type Built = { alias: Address; buying: boolean; expires: number; kind: 'trade' | 'cash-out' }
+type Deps = {
+  world: World
+  jupiter: Jupiter
+  kora: Kora
+  sponsor: Address
+  account: (address: Address) => Promise<Uint8Array | null>
+  log: (event: string, data: Record<string, unknown>) => void
+}
+
+const refused = (error: string): Reply => ({ status: 400, body: { error } })
+const TOO_MANY: Reply = { status: 429, body: { error: 'too many requests' } }
+
+function amountOf(value: string | null): bigint | undefined {
+  if (!value || !/^[1-9]\d{0,19}$/.test(value)) return undefined
+  const amount = BigInt(value)
+  return amount <= U64_MAX ? amount : undefined
+}
+
+function decoded(transaction: string): Transaction | undefined {
+  try {
+    return getTransactionDecoder().decode(Buffer.from(transaction, 'base64'))
+  } catch {
+    return undefined
+  }
+}
+
+const messageKey = (transaction: Transaction) => createHash('sha256').update(new Uint8Array(transaction.messageBytes)).digest('hex')
+
+async function signedBy(transaction: Transaction, signer: Address): Promise<boolean> {
+  const signature = transaction.signatures[signer]
+  return Boolean(signature) && verifySignature(await getPublicKeyFromAddress(signer), signature!, transaction.messageBytes)
+}
+
+export function predictionsService({ world, jupiter, kora, sponsor, account, log }: Deps) {
+  const requests = windowed(LIMITS.perAddressPerMinute, 60_000)
+  const aliases = windowed(LIMITS.perAliasPerMinute, 60_000)
+  const buys = windowed(LIMITS.buysPerAddressPerHour, 3_600_000)
+  const setups = windowed(LIMITS.setupsPerAddressPerHour, 3_600_000)
+  const allBuys = windowed(LIMITS.buysPerHour, 3_600_000)
+  const allSetups = windowed(LIMITS.setupsPerHour, 3_600_000)
+  const built = new Map<string, Built>()
+
+  const admit = (ip: string) => {
+    const bucket = addressBucket(ip)
+    if (!requests.fits(bucket)) return false
+    requests.add(bucket)
+    return true
+  }
+
+  async function usdcLocked(alias: Address): Promise<boolean> {
+    const usdc = await ata(alias, USDC_MINT)
+    const data = await account(usdc)
+    const locked = Buffer.from([1, 0, 0, 0, ...getAddressEncoder().encode(usdc)])
+    return data?.length === 165 && Buffer.from(data.subarray(CLOSE_AUTHORITY_OFFSET)).equals(locked)
+  }
+
+  async function signed(alias: Address, send: () => Promise<string>, release: () => unknown): Promise<Reply> {
+    if (!aliases.fits(alias)) return { status: 429, body: { error: 'too many requests for this account' } }
+    aliases.add(alias)
+    try {
+      return { status: 200, body: { signature: await send() } }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      log(error instanceof Refused ? 'predictions-refused' : 'predictions-error', {})
+      if (!(error instanceof Refused)) return { status: 502, body: { error: 'sponsor unavailable' } }
+      aliases.add(alias, -1)
+      release()
+      return { status: 400, body: { error: message } }
+    }
+  }
+
+  async function quoted(transaction: string, kind: Built['kind'], ip: string, send: (signed: string) => Promise<string>): Promise<Reply> {
+    if (!admit(ip)) return TOO_MANY
+    const signedTransaction = decoded(transaction)
+    const key = signedTransaction && messageKey(signedTransaction)
+    const entry = key ? built.get(key) : undefined
+    if (!key || entry?.kind !== kind || entry.expires <= Date.now()) return refused('this quote expired or was not made here: ask for a new one')
+    if (!(await signedBy(signedTransaction!, entry.alias))) return refused('the private account has not signed this transaction')
+    const bucket = addressBucket(ip)
+    if (entry.buying && !buys.fits(bucket)) return { status: 429, body: { error: 'too many buys from this address' } }
+    if (entry.buying && !allBuys.fits('all')) return { status: 503, body: { error: 'too many buys right now, try again later' } }
+    return signed(
+      entry.alias,
+      () => {
+        if (entry.buying) {
+          buys.add(bucket)
+          allBuys.add('all')
+        }
+        if (!built.delete(key)) throw new Refused('this quote was already used')
+        return send(transaction)
+      },
+      () => {
+        if (!entry.buying) return
+        buys.add(bucket, -1)
+        allBuys.add('all', -1)
+      },
+    )
+  }
+
+  async function events(query: URLSearchParams, ip: string): Promise<Reply> {
+    if (!admit(ip)) return TOO_MANY
+    const category = query.get('category') ?? ''
+    if (!CATEGORIES.has(category)) return refused(`category must be one of ${[...CATEGORIES].join(', ')}`)
+    const params: Record<string, string> = { category, status: 'active', withNestedMarkets: 'true' }
+    for (const key of ['limit', 'cursor', 'seriesTicker']) {
+      const value = query.get(key)
+      if (value) params[key] = value
+    }
+    const { status, body } = await world.events(params)
+    if (status !== 200 || !Array.isArray(body.events)) return { status: 502, body: { error: 'World events unavailable' } }
+    return { status: 200, body: { ...body, events: body.events.filter((event: { category?: unknown }) => event?.category === category) } }
+  }
+
+  async function order(query: URLSearchParams, ip: string): Promise<Reply> {
+    if (!admit(ip)) return TOO_MANY
+    const alias = query.get('alias') ?? ''
+    const inputMint = query.get('inputMint') ?? ''
+    const outputMint = query.get('outputMint') ?? ''
+    const amount = amountOf(query.get('amount'))
+    if (!isAddress(alias) || !isAddress(inputMint) || !isAddress(outputMint) || !amount) {
+      return refused('send alias, inputMint, outputMint and a whole amount')
+    }
+    const buying = inputMint === USDC_MINT
+    if (!buying && outputMint !== USDC_MINT) return refused('trade USDC for an outcome or an outcome for USDC')
+    if (!(await usdcLocked(alias))) return refused(NEEDS_SETUP)
+    const outcome = buying ? outputMint : inputMint
+    const market = await world.market(outcome)
+    const accounts = (market.body.accounts as Record<string, { yesMint?: string; noMint?: string; isInitialized?: boolean }> | undefined)?.[CASH_MINT]
+    if (market.status !== 200 || !accounts || (accounts.yesMint !== outcome && accounts.noMint !== outcome)) return refused('not a World outcome token')
+    if (buying) {
+      if (market.body.status !== 'active' || !accounts.isInitialized) return refused('this market is not open')
+      const event = await world.event(String(market.body.eventTicker))
+      if (!CATEGORIES.has(String(event.body.category))) return refused('this market is not offered here')
+    }
+    const { status, body } = await world.order({
+      userPublicKey: alias,
+      inputMint,
+      outputMint,
+      amount: amount.toString(),
+      transactionVersion: 'v1',
+      sponsor,
+      sponsorExec: 'false',
+      outcomeAccountRentRecipient: sponsor,
+      slippageBps: MAX_TRADE_SLIPPAGE_BPS.toString(),
+      predictionMarketSlippageBps: MAX_TRADE_SLIPPAGE_BPS.toString(),
+      prioritizationFeeLamports: TRANSACTION_CONFIG.priorityFeeLamports.toString(),
+    })
+    if (status === 400) return { status: 400, body: { error: String(body.msg ?? 'World refused the order'), code: body.code } }
+    if (status !== 200) return { status: 502, body: { error: 'World orders unavailable' } }
+    const worldOrder = body as WorldOrder
+    const refusal = worldOrderRefusal(worldOrder, { alias, inputMint, outputMint, amount }, sponsor)
+    const transaction = !refusal && decoded(worldOrder.transaction!)
+    if (!transaction) {
+      log('predictions-order-refused', { error: refusal })
+      return { status: 502, body: { error: `World built an order we will not sponsor: ${refusal}` } }
+    }
+    built.set(messageKey(transaction), { kind: 'trade', alias, buying, expires: Date.now() + BUILT_TTL_MS })
+    return { status: 200, body }
+  }
+
+  const trade = (transaction: string, ip: string) =>
+    quoted(transaction, 'trade', ip, async (signedTransaction) => {
+      const { signed_transaction: cosigned } = await kora('signTransaction', { transaction: signedTransaction })
+      const returned = typeof cosigned === 'string' ? decoded(cosigned) : undefined
+      if (!returned || messageKey(returned) !== messageKey(decoded(signedTransaction)!)) throw new Error('kora changed the transaction')
+      return world.land(cosigned as string)
+    })
+
+  async function cashOutQuote(query: URLSearchParams, ip: string): Promise<Reply> {
+    if (!admit(ip)) return TOO_MANY
+    const alias = query.get('alias') ?? ''
+    const amount = amountOf(query.get('amount'))
+    if (!isAddress(alias) || !amount) return refused('send alias and a whole CASH amount')
+    if (!(await usdcLocked(alias))) return refused(NEEDS_SETUP)
+    const { status, body } = await jupiter.build({
+      inputMint: CASH_MINT,
+      outputMint: USDC_MINT,
+      amount: amount.toString(),
+      taker: alias,
+      payer: sponsor,
+      slippageBps: CASH_OUT_SLIPPAGE_BPS,
+    })
+    if (status === 400) return refused(String(body.error ?? 'Jupiter refused the swap'))
+    if (status !== 200) return { status: 502, body: { error: 'Jupiter swaps unavailable' } }
+    const build = body as JupiterBuild
+    const transaction = cashOutTransaction(build, sponsor)
+    const wire = new Uint8Array(getTransactionEncoder().encode(transaction))
+    const refusal = await cashOutRefusal(wire, sponsor, alias, amount)
+    if (refusal) {
+      log('predictions-cash-out-refused', { error: refusal })
+      return { status: 502, body: { error: `Jupiter built a swap we will not sponsor: ${refusal}` } }
+    }
+    built.set(messageKey(transaction), { kind: 'cash-out', alias, buying: false, expires: Date.now() + BUILT_TTL_MS })
+    return {
+      status: 200,
+      body: {
+        transaction: Buffer.from(wire).toString('base64'),
+        inAmount: build.inAmount,
+        outAmount: build.outAmount,
+        minOutAmount: build.otherAmountThreshold,
+        lastValidBlockHeight: build.blockhashWithMetadata.lastValidBlockHeight,
+      },
+    }
+  }
+
+  const cashOut = (transaction: string, ip: string) => quoted(transaction, 'cash-out', ip, sendThroughKora)
+
+  async function setup(transaction: string, ip: string): Promise<Reply> {
+    if (!admit(ip)) return TOO_MANY
+    const signedTransaction = decoded(transaction)
+    let message
+    try {
+      message = getCompiledTransactionMessageDecoder().decode(signedTransaction!.messageBytes)
+    } catch {
+      return refused('not a valid transaction')
+    }
+    const alias = message.staticAccounts[1]
+    const lifetime = { blockhash: message.lifetimeToken as Blockhash, lastValidBlockHeight: 0n }
+    const expected = alias
+      ? getCompiledTransactionMessageEncoder().encode(
+          compileTransactionMessage(poolTransaction(createNoopSigner(sponsor), lifetime, await predictionsSetup(createNoopSigner(alias), sponsor))),
+        )
+      : new Uint8Array()
+    if (!alias || !Buffer.from(expected).equals(Buffer.from(signedTransaction!.messageBytes))) {
+      return refused("the sponsor only creates the private account's own USDC account, locked against closing")
+    }
+    if (!(await signedBy(signedTransaction!, alias))) return refused('the private account has not signed this transaction')
+    if (await usdcLocked(alias)) return refused("the private account's USDC account is already set up")
+    const bucket = addressBucket(ip)
+    if (!setups.fits(bucket)) return { status: 429, body: { error: 'too many new accounts from this address' } }
+    if (!allSetups.fits('all')) return { status: 503, body: { error: 'too many new accounts right now, try again later' } }
+    return signed(
+      alias,
+      () => {
+        setups.add(bucket)
+        allSetups.add('all')
+        return sendThroughKora(transaction)
+      },
+      () => {
+        setups.add(bucket, -1)
+        allSetups.add('all', -1)
+      },
+    )
+  }
+
+  async function sendThroughKora(transaction: string): Promise<string> {
+    const { signature } = await kora('signAndSendTransaction', { transaction })
+    if (typeof signature !== 'string') throw new Error('kora returned no signature')
+    return signature
+  }
+
+  function prune() {
+    for (const limit of [requests, aliases, buys, setups, allBuys, allSetups]) limit.prune()
+    const now = Date.now()
+    for (const [key, entry] of built) if (entry.expires <= now) built.delete(key)
+  }
+
+  return { events, order, trade, cashOutQuote, cashOut, setup, prune }
+}

@@ -19,7 +19,9 @@ In:
 - Web app: connect wallet, derive alias, pick level (crowd sizes shown), fund, trade, see position and liquidation price, withdraw, exit. "What the chain sees" panel.
 - Server: Kora sponsor, liquidation bot, cached crowd sizes, geofence. Helius for RPC, LaserStream, Sender, priority fees and webhooks (see `design.md`).
 
-Out (pitch as next steps): encrypted ledger, internal netting, limit orders, TP/SL, more rails. [World Predictions](venues.md#decision-and-build-handoff-2026-12-07) is on hold pending clearance for the private funding and exit flow.
+Out (pitch as next steps): encrypted ledger, internal netting, limit orders, TP/SL, more rails.
+
+[World Predictions](venues.md#decision-and-build-handoff-2026-12-07) is built for the hackathon (maintainer's call, 2026-12-07): backend, SDK and core in `feat/world-predictions`, the tab by XLazer. Written clearance under World Terms §7 is requested in parallel; the maintainer runs the mainnet checks (`checks.md` P0–P4).
 
 Budget: ~3 SOL program rent (refundable on close), ~0.01 SOL Phoenix onboarding, ~$50 test trades and rail fees.
 
