@@ -94,7 +94,7 @@ export function App() {
           </button>
           {session ? (
             <AccountMenu session={session} />
-          ) : (
+          ) : pool.blocked ? null : (
             <button className="connect" onClick={() => (connecting ? setConnecting('closing') : connectFor(screen))}>
               {connecting ? 'Back' : 'Connect wallet'}
             </button>

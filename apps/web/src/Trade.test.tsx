@@ -24,6 +24,7 @@ describe('Trade before the pool loads', () => {
   it('says trading is not available in a geofenced region instead of promising to retry', () => {
     const html = waiting('Phoenix accounts unavailable: Error: not available in your region', true)
     expect(html).toContain('Trading isn&#x27;t available where you are.')
+    expect(html).not.toContain('Connect')
     expect(html).not.toContain('Trying again')
   })
 

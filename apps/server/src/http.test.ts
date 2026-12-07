@@ -119,6 +119,12 @@ describe('handler', () => {
     },
   )
 
+  it.each(['/candles/', '/%63andles', '/predictions/events/', '/predictions/candles/../order'])('keeps the 451 on look-alikes of the market data paths: %s', async (path) => {
+    const request = await serve(PREDICTING)
+    expect((await request(path, 'US')).status).toBe(451)
+    expect((await request('/candles', 'US', { method: 'HEAD' })).status).toBe(451)
+  })
+
   it('serves predictions only with a World key and its own Kora, telling the app when none runs', async () => {
     const off = await serve(SPONSOR)
     expect(await (await off('/predictions/sponsor', 'BR')).json()).toEqual({ feePayer: null })

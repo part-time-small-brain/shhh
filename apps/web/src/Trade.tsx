@@ -207,7 +207,7 @@ export function Trade({ pool: { live, health, waitsForMark, pollError, blocked, 
                     ? "Trading isn't open yet."
                     : "We can't reach the market right now. Trying again."}
             </p>
-            {!alias && (
+            {!alias && !blocked && (
               <button className="wide hot" onClick={onConnect}>
                 Connect wallet
               </button>
@@ -220,7 +220,7 @@ export function Trade({ pool: { live, health, waitsForMark, pollError, blocked, 
               Positions
             </button>
           </div>
-          {!alias && connectLink('positions')}
+          {!alias && !blocked && connectLink('positions')}
         </section>
       </div>
     )
