@@ -376,7 +376,7 @@ export function Trade({ pool: { live, health, waitsForMark, pollError, blocked, 
             </div>
           </dl>
           <p className="hint">
-            Estimates before the fill. A market order fills at most {Number(SLIPPAGE_BPS) / 100}% from the mark shown, possibly partly; the program never lets it fill more than 5% away.
+            Estimates. Fills within {Number(SLIPPAGE_BPS) / 100}% of the mark, maybe partly.
           </p>
         </div>
       </aside>

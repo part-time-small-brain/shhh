@@ -330,7 +330,7 @@ export function Predictions({ alias, sponsor, visible, onConnect, onPortfolio }:
                     : (listed ? stake && amountProblem(stake) : "World isn't listing this question right now.") ||
                       (short
                         ? `Your predictions account has ${usd(money.usdc + money.cash)}.`
-                        : `World's price includes its spread, and we refuse any order that adds a platform fee. Next you'll see the price before you bet.${money?.isSetUp === false ? ' The first time, this also sets up your account on-chain, which we pay for.' : ''}`)}
+                        : `You'll see the exact price before you bet.${money?.isSetUp === false ? ' The first bet also sets up your account, on us.' : ''}`)}
                 </p>
                 {!alias ? (
                   <button className="wide hot" onClick={onConnect}>
