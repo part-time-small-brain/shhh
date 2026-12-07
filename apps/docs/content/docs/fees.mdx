@@ -17,7 +17,7 @@ description: What you pay to trade, to fund through a rail, and to exit.
 | Setup fee | Once, on your first deposit: your pool account's rent (and your USDC account's, if we created it) at Phoenix's SOL price, rounded up to the cent plus $0.01. About $0.25–$0.40 at a $65 SOL | Taken from that deposit |
 | Network fees and rent | Paid by our sponsor; the fees above pay it back | Nothing else from you |
 
-The program lets you close your pool account once it holds nothing (no position, no collateral); the app doesn't offer it yet. If you paid the setup fee, the rent comes back to your private account as SOL, along with your USDC account's if that was part of the fee and it's empty. An account that never deposited can be closed by anyone after 7 days; its rent goes back to our sponsor.
+The program lets you close your pool account once it has no position and at most the withdrawal fee left, which is too little to withdraw and goes to protocol fees; the app doesn't offer it yet. If you paid the setup fee, the rent comes back to your private account as SOL, along with your USDC account's if that was part of the fee and it's empty. An account that never deposited can be closed by anyone after 7 days; its rent goes back to our sponsor.
 
 A deposit credits what you send minus its fee. A withdrawal pays out exactly what you ask for and takes its fee from your collateral, so leave room for it. If the pool's insurance has gone below zero, a withdrawal also takes a share of the shortfall from your collateral.
 

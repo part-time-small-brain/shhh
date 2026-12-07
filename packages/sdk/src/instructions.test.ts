@@ -285,7 +285,7 @@ describe('user instructions', () => {
     expect(metas(ix)).toEqual([
       [sponsor.address, READONLY_SIGNER],
       [await userAccount(alias.address), WRITABLE],
-      [keys.pool, READONLY],
+      [keys.pool, WRITABLE],
       [destination, WRITABLE],
       [await ata(alias.address, USDC_MINT), WRITABLE],
       ['TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA', READONLY],
