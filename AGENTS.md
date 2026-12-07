@@ -24,9 +24,9 @@ Each folder has a README saying what goes there.
 | `packages/sdk` | Pool PDAs, instruction builders, account decoders, error codes, Phoenix account snapshot, v1 transaction policy, World and Jupiter transaction checks | TypeScript |
 | `packages/core` | Alias derivation (perps and predictions), tx guard, privacy level planner, privacy score, OFAC address check | TypeScript |
 | `packages/rails` | One adapter per privacy rail behind `RailAdapter` | TypeScript |
-| `apps/server` | Kora sponsor, liquidation bot, cached crowd sizes, geofence, World predictions proxy and sponsor | TypeScript, Node |
+| `apps/server` | Kora sponsor, liquidation bot, cached crowd sizes, geofence, World predictions proxy and sponsor, monitor with webhook alerts | TypeScript, Node |
 | `apps/web` | Trading app | TypeScript, React, Vite |
-| `deploy` | API: Docker Compose stack on a Windows host (Caddy behind a Cloudflare tunnel, server, Kora on a private network, secrets from Infisical), redeployed by `autodeploy.ps1`. Web and docs: Cloudflare Pages settings | Docker |
+| `deploy` | API: Docker Compose stack on a Windows host (Caddy behind a Cloudflare tunnel, server, monitor, Kora on a private network, Dozzle logs behind Cloudflare Access, secrets from Infisical), redeployed by `autodeploy.ps1`. Web and docs: Cloudflare Pages settings | Docker |
 | `scripts` | Ops CLIs: admin (init incl. SOL/BTC markets, fee, caps, pause, insurance, fee claims) and one-alias user flow for smoke tests | TypeScript, Node |
 
 ## Commands

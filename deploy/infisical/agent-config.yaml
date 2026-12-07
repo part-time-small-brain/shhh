@@ -23,3 +23,5 @@ templates:
     destination-path: C:/shhh-secrets/LIQUIDATOR_KEYPAIR
   - template-content: '{{ range listSecrets "5408f581-9445-4269-8273-01181d616beb" "prod" "/" `{"expandSecretReferences": false}` }}{{ if eq .Key "TUNNEL_TOKEN" }}{{ .Value }}{{ end }}{{ end }}'
     destination-path: C:/shhh-secrets/TUNNEL_TOKEN
+  - template-content: '{{ range listSecrets "5408f581-9445-4269-8273-01181d616beb" "prod" "/" `{"expandSecretReferences": false}` }}{{ if eq .Key "ALERT_WEBHOOK_URL" }}{{ .Value }}{{ end }}{{ end }}'
+    destination-path: C:/shhh-secrets/ALERT_WEBHOOK_URL

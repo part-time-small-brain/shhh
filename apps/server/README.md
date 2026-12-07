@@ -16,8 +16,13 @@ Kora sponsor, liquidation bot, crowd sizes per rail vault, geofence, and the Wor
 | `TRUST_PROXY` | – | `1`: client IP from the last `x-forwarded-for` hop |
 | `GEOFENCE` | – | `off`: sponsor without a geofence, for development |
 | `PORT` | `8787` | |
+| `ALERT_WEBHOOK_URL`, `HEALTH_URL`, `SPONSOR_ADDRESS`, `PREDICTIONS_SPONSOR_ADDRESS`, `LIQUIDATOR_ADDRESS`, `MONITOR_STATE_FILE` | – | [Monitor](#monitor) only. Without `ALERT_WEBHOOK_URL` alerts are only logged; without `MONITOR_STATE_FILE` open alerts are kept in memory only; any other unset one skips its check |
 
 Routes: `/health` (before the geofence), `/phoenix` (Phoenix account snapshot, 10-minute cache), `/candles?symbol=` (SOL or BTC, 24 h of 15-minute Phoenix candles, 30-second cache, so Phoenix never sees a visitor's IP), `/crowd?rail=`, `/sponsor` (GET `{ feePayer }`, `null` when no sponsor runs here; POST `{ transaction }` base64 → `{ signature }`), `/predictions/*` ([Predictions](#predictions)).
+
+## Monitor
+
+`tsx src/main.ts monitor` runs only the monitor: no server, sponsor or liquidator. Needs `RPC_URL`. Alerts and setup: [deploy/README.md](../../deploy/README.md#alerts-and-logs).
 
 ## Liquidator
 

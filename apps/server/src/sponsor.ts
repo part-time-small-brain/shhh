@@ -198,6 +198,8 @@ export function sponsorService(
   return { send, prune }
 }
 
+export const lowBalanceLamports = (value: string | undefined) => BigInt(value || 500_000_000)
+
 export async function checkBalance(
   balance: () => Promise<bigint>,
   lowLamports: bigint,

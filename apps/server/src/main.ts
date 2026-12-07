@@ -6,8 +6,9 @@ import { type Clients, rpcChain, watchUsers } from './chain.ts'
 import { CROWD_VAULTS, crowdTracker } from './crowd.ts'
 import { handler, predicting, sponsoring } from './http.ts'
 import { tick } from './liquidator.ts'
+import { monitor } from './monitor.ts'
 import { predictionsService } from './predictions.ts'
-import { checkBalance, type Kora, koraClient, sponsorService } from './sponsor.ts'
+import { checkBalance, type Kora, koraClient, lowBalanceLamports, sponsorService } from './sponsor.ts'
 import { jupiterApi, worldApi } from './world.ts'
 
 const port = Number(process.env.PORT ?? 8787)
@@ -17,7 +18,7 @@ const log = (event: string, data: Record<string, unknown>) =>
   console.log(JSON.stringify({ at: new Date().toISOString(), event, ...data }))
 
 const SPONSOR_RETRY_MS = 10_000
-const LOW_BALANCE_LAMPORTS = BigInt(process.env.SPONSOR_LOW_BALANCE_LAMPORTS ?? 500_000_000)
+const LOW_BALANCE_LAMPORTS = lowBalanceLamports(process.env.SPONSOR_LOW_BALANCE_LAMPORTS)
 const BALANCE_CHECK_MS = 5 * 60_000
 
 async function connectKora(url: string, name: string): Promise<{ kora: Kora; feePayer: Address }> {
@@ -138,13 +139,50 @@ async function startLiquidator(clients: Clients, secret: string) {
   }
 }
 
-startServer()
+const LIQUIDATOR_LOW_LAMPORTS = 50_000_000n
+const MONITOR_TICK_MS = 60_000
+const MONITOR_RPC_TIMEOUT_MS = 5_000
+const rpcTimeout = () => ({ abortSignal: AbortSignal.timeout(MONITOR_RPC_TIMEOUT_MS) })
 
-for (const [rail, crowd] of Object.entries(crowds ?? {})) void followCrowd(rail, crowd)
-const secret = process.env.LIQUIDATOR_KEYPAIR
-if (clients && secret) {
-  startLiquidator(clients, secret).catch((error: unknown) => {
-    log('liquidator-stopped', { error: error instanceof Error ? error.message : String(error) })
+async function startMonitor({ rpc }: Clients) {
+  const { pool } = await poolKeys()
+  const env = process.env
+  const roles = [
+    ['Pool sponsor', env.SPONSOR_ADDRESS, LOW_BALANCE_LAMPORTS],
+    ['Predictions sponsor', env.PREDICTIONS_SPONSOR_ADDRESS, LOW_BALANCE_LAMPORTS],
+    ['Liquidator', env.LIQUIDATOR_ADDRESS, LIQUIDATOR_LOW_LAMPORTS],
+  ] as const
+  const watched = roles.flatMap(([role, account, lowLamports]) => (account ? [{ role, account: address(account), lowLamports }] : []))
+  const reads = {
+    balance: async (account: Address) => (await rpc.getBalance(account).send(rpcTimeout())).value,
+    pool: async () => {
+      const { value } = await rpc.getAccountInfo(pool, { encoding: 'base64' }).send(rpcTimeout())
+      if (!value) throw new Error('pool not initialized')
+      return new Uint8Array(Buffer.from(value.data[0], 'base64'))
+    },
+  }
+  const check = monitor(reads, { webhookUrl: env.ALERT_WEBHOOK_URL, healthUrl: env.HEALTH_URL, stateFile: env.MONITOR_STATE_FILE, watched }, log)
+  log('monitor-started', { watched: watched.map(({ role }) => role), health: env.HEALTH_URL ?? 'off', webhook: Boolean(env.ALERT_WEBHOOK_URL) })
+  for (;;) {
+    await check()
+    await new Promise((resolve) => setTimeout(resolve, MONITOR_TICK_MS))
+  }
+}
+
+if (process.argv[2] === 'monitor') {
+  if (!clients) throw new Error('the monitor needs RPC_URL')
+  startMonitor(clients).catch((error: unknown) => {
+    log('monitor-stopped', { error: error instanceof Error ? error.message : String(error) })
     process.exit(1)
   })
+} else {
+  startServer()
+  for (const [rail, crowd] of Object.entries(crowds ?? {})) void followCrowd(rail, crowd)
+  const secret = process.env.LIQUIDATOR_KEYPAIR
+  if (clients && secret) {
+    startLiquidator(clients, secret).catch((error: unknown) => {
+      log('liquidator-stopped', { error: error instanceof Error ? error.message : String(error) })
+      process.exit(1)
+    })
+  }
 }

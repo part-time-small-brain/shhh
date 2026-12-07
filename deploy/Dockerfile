@@ -32,6 +32,7 @@ COPY tsconfig.base.json /app/
 COPY testdata /app/testdata
 COPY --from=server /out /app/apps/server
 WORKDIR /app/apps/server
+RUN install -d -o node -g node /data
 USER node
 ENTRYPOINT ["secrets-env"]
 CMD ["./node_modules/.bin/tsx", "src/main.ts"]
