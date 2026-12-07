@@ -18,9 +18,9 @@ const Exit = lazy(() => import('./Exit.tsx').then((module) => ({ default: module
 const MONEY_REFRESH_MS = 20_000
 const NAMES: Record<AccountName, string> = { trading: 'Trading account', predictions: 'Predictions account' }
 const ACTIONS = { deposit: 'Deposit', withdraw: 'Withdraw', move: { trading: 'Pool', predictions: 'Swap' } } as const
-type Action = keyof typeof ACTIONS
+export type Action = keyof typeof ACTIONS
 
-export type PredictionsGate = { sponsor: Address | undefined; blocked: boolean; allowed: boolean; onAllow: () => void }
+type PredictionsGate = { sponsor: Address | undefined; blocked: boolean; allowed: boolean; onAllow: () => void }
 
 type Props = {
   session: Session
@@ -28,12 +28,13 @@ type Props = {
   visible: boolean
   account: AccountName
   onAccount: (account: AccountName) => void
+  action: Action
+  onAction: (action: Action) => void
   predictions: PredictionsGate
   onFunding: (account: AccountName, open: boolean) => void
 }
 
-export function Portfolio({ session, pool, visible, account, onAccount, predictions, onFunding }: Props) {
-  const [action, setAction] = useState<Action>('deposit')
+export function Portfolio({ session, pool, visible, account, onAccount, action, onAction, predictions, onFunding }: Props) {
   const [opened, setOpened] = useState<readonly AccountName[]>(['trading'])
   const [money, setMoney] = useState<Awaited<ReturnType<typeof holdings>>>()
   const [moneyRound, setMoneyRound] = useState(0)
@@ -83,7 +84,7 @@ export function Portfolio({ session, pool, visible, account, onAccount, predicti
       <section className="panel">
         <div className="tabs" role="tablist" aria-label="What to do">
           {(Object.keys(ACTIONS) as Action[]).map((name) => (
-            <button key={name} role="tab" aria-selected={name === action} onClick={() => setAction(name)}>
+            <button key={name} role="tab" aria-selected={name === action} onClick={() => onAction(name)}>
               {name === 'move' ? ACTIONS.move[account] : ACTIONS[name]}
             </button>
           ))}

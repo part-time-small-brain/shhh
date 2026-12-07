@@ -11,6 +11,7 @@ import { refreshEvery } from './plans.ts'
 import { Predictions } from './Predictions.tsx'
 import { PredictionsOff, PredictionsTerms } from './PredictionsTerms.tsx'
 import { useDark } from './theme.ts'
+import type { Action } from './Portfolio.tsx'
 import { Trade } from './Trade.tsx'
 import { usePool } from './usePool.ts'
 import './styles.css'
@@ -27,6 +28,7 @@ export function App() {
   const [screen, setScreen] = useState<Screen>('Trade')
   const [next, setNext] = useState<Screen>('Trade')
   const [account, setAccount] = useState<AccountName>('trading')
+  const [action, setAction] = useState<Action>('deposit')
   const [predictionsSponsor, setPredictionsSponsor] = useState<Address>()
   const [predictionsBlocked, setPredictionsBlocked] = useState(false)
   const [allowed, setAllowed] = useState(false)
@@ -68,6 +70,7 @@ export function App() {
 
   const portfolioFor = (name: AccountName) => () => {
     setAccount(name)
+    setAction(name === 'trading' && pool.live?.aliasUsdc ? 'move' : 'deposit')
     open('Portfolio')
   }
 
@@ -127,6 +130,8 @@ export function App() {
                 visible={screen === 'Portfolio'}
                 account={account}
                 onAccount={setAccount}
+                action={action}
+                onAction={setAction}
                 predictions={{ sponsor: predictionsSponsor, blocked: predictionsBlocked, allowed, onAllow: () => setAllowed(true) }}
                 onFunding={noteFunding}
               />

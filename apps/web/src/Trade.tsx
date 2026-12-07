@@ -235,7 +235,7 @@ export function Trade({ pool: { live, health, waitsForMark, pollError, blocked, 
   const heldLots = held?.baseLots ?? 0n
   const fees = orderFees(notional, pool, taker ?? 0)
   const liquidation = user && held && attempt(() => liquidationMark(user, pool, markets, held.marketIndex))
-  const noMoney = !user || user.collateral <= 0n
+  const noMoney = !user || (user.collateral <= 0n && user.positions.length === 0)
   const perDollarMicro = market ? BigInt((market.imBps + pool.feeBps) * 100 + (taker ?? 0)) : 0n
   const maxNotional = market && health && health.free > pool.orderFee ? ((health.free - pool.orderFee) * MICRO) / perDollarMicro : 0n
   const reduceRefusal = !reduceOnly
@@ -336,6 +336,7 @@ export function Trade({ pool: { live, health, waitsForMark, pollError, blocked, 
             </button>
           )}
           {reduceRefusal && <p className="hint">{reduceRefusal}</p>}
+          {data && stale(data) && <p className="hint">Phoenix's price is stale: orders wait until it updates.</p>}
           {status && <p className="status">{status}</p>}
           <dl className="kv info">
             <div>

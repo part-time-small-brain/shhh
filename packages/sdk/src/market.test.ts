@@ -263,7 +263,7 @@ describe('order fees', () => {
     expect(() => takerFeeMicro(entry(SOL, 1n, 1n, 0n))).toThrow('not a Phoenix orderbook header')
   })
 
-  it('rounds the taker and protocol fees up to the next quote lot, so the estimate never undershoots the debit', () => {
+  it('rounds the taker and protocol fees up to the next quote lot, per order', () => {
     const pool = { feeBps: 5, orderFee: 10_000n }
     expect(orderFees(1_000_000n, pool, 350)).toEqual({ taker: 350n, protocol: 500n, flat: 10_000n, total: 10_850n })
     expect(orderFees(1_000_001n, pool, 350)).toEqual({ taker: 351n, protocol: 501n, flat: 10_000n, total: 10_852n })

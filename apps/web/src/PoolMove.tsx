@@ -139,7 +139,7 @@ export function PoolMove({ alias, pool: { live, health, waitsForMark, busy, stat
           Move {usd(usdc ?? 0n)} to your private account
         </button>
       )}
-      <p className="hint">Max {usd(pool.userCap)} per account. Network fees are on us.</p>
+      <p className="hint">Max {usd(pool.userCap)} per account. The pool fees above pay for the network fees.</p>
       {status && <p className="status">{status}</p>}
     </div>
   )

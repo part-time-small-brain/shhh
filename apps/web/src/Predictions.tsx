@@ -399,6 +399,7 @@ export function Predictions({ alias, sponsor, visible, onConnect, onPortfolio }:
           {!alias && <p className="hint">Connect a wallet to see your bets.</p>}
           {alias && !bets && <p className="hint">Loading…</p>}
           {alias && bets?.length === 0 && <p className="hint">Nothing open.</p>}
+          {alias && <p className="hint">Bets are public. Our server and RPC provider can tell your two private accounts go together.</p>}
           {alias && bets && bets.length > 0 && (
             <div className="table-scroll">
               <table>

@@ -41,7 +41,7 @@ export function Seen({ main, account: { name, signer }, ownerRpc }: { main: Addr
     <section className="seen">
       <div>
         {SHARED_RPC_REASON && <p className="warn">{SHARED_RPC_REASON}</p>}
-        <p className="hint">Checks the last 300 transactions of your wallet and this account for a link.</p>
+        <p className="hint">Checks the last 300 transactions of your wallet and this account for a link. Needs RPCs that keep full history.</p>
         <button disabled={busy} onClick={() => void look()}>
           Check
         </button>

@@ -230,7 +230,7 @@ export function predictionsService({ world, jupiter, kora, sponsor, account, log
     const recent = histories.get(ticker)
     if (recent && recent.expires > Date.now()) return recent.reply
     const hourly = await history(ticker, 7, 60)
-    const points = hourly && hourly.length < 2 ? await history(ticker, 1, 1) : hourly
+    const points = hourly && hourly.length < 2 ? ((await history(ticker, 1, 1)) ?? hourly) : hourly
     if (!points) return { status: 502, body: { error: 'World history unavailable' } }
     const reply = { status: 200, body: { points } }
     histories.set(ticker, { expires: Date.now() + HISTORY_MS, reply })

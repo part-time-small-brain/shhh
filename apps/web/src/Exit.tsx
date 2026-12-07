@@ -136,11 +136,11 @@ function ExitFlow({ main, funder, account: { name, signer: alias, other }, exitR
         </details>
         {(needsGas || gas.plans.length > 0) && (
           <>
-            <h2>1. Add 0.01 SOL for fees</h2>
+            <h2>{`1. Add ${sol(GAS)} for fees`}</h2>
             {needsGas && gas.idle && (
               <>
                 <p>Your wallet puts 0.03–0.05 SOL into Privacy Cash; {sol(GAS)} reaches your private account, the rest stays there.</p>
-                <p className="warn">This step can link your wallet to this account by amount and timing. {gasScore(gas.sharedRpc)}</p>
+                <p className="warn">This step can link your wallet to this account: Privacy Cash sees both, and every exit gets exactly {sol(GAS)}. {gasScore(gas.sharedRpc)}</p>
                 <div className="row">
                   <button
                     className={gasLater ? '' : 'selected'}
@@ -160,7 +160,7 @@ function ExitFlow({ main, funder, account: { name, signer: alias, other }, exitR
                       gas.clearDraft()
                     }}
                   >
-                    In 30–90 min (safer)
+                    In 30–90 min, tab open (safer)
                   </button>
                 </div>
                 {!gas.draft && (

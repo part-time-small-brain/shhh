@@ -53,7 +53,7 @@ export function Swap({ alias, sponsor, money, onDone }: { alias: TransactionPart
       onDone()
     })
 
-  const problem = amount === '' ? undefined : (amountProblem(amount) ?? (spend! > held ? `Your predictions account holds ${usd(held)} ${from}.` : undefined))
+  const problem = amount === '' ? undefined : (amountProblem(amount) ?? (money && spend! > held ? `Your predictions account holds ${usd(held)} ${from}.` : undefined))
 
   return (
     <div className="move">
@@ -129,7 +129,7 @@ export function Swap({ alias, sponsor, money, onDone }: { alias: TransactionPart
           Swap {usd(offer.pays)} {from}
         </button>
       ) : (
-        <button className="wide" disabled={busy || !spend || problem !== undefined} onClick={() => void quote()}>
+        <button className="wide" disabled={busy || !money || !spend || problem !== undefined} onClick={() => void quote()}>
           See the price
         </button>
       )}
