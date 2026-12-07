@@ -20,6 +20,7 @@ import {
   reconcile,
   setAdmin,
   setCaps,
+  setFees,
   setPaused,
   setProtocolFee,
   splineCollection,
@@ -138,6 +139,9 @@ describe('admin instructions', () => {
     expect(hex(setPaused(admin, keys, false).data)).toBe(`${config}0100`)
     expect(hex(setProtocolFee(admin, keys, 10).data)).toBe(`${config}040a00`)
     expect(hex(setAdmin(admin, keys, alias).data)).toBe(`${config}05`)
+    expect(hex(setFees(admin, keys, { deposit: 10_000n, withdraw: 20_000n, order: 0n, setup: 1_000_000n }).data)).toBe(
+      `${config}061027000000000000204e000000000000000000000000000040420f0000000000`,
+    )
     expect(metas(setAdmin(admin, keys, alias))).toEqual([
       [admin.address, READONLY_SIGNER],
       [keys.pool, WRITABLE],
@@ -308,8 +312,10 @@ describe('decoders', () => {
     data[slot] = 1
     view.setBigInt64(slot + 8, -250n, true)
     view.setBigInt64(slot + 16, 1_000n, true)
+    data[10] = 1
     expect(decodeUserAccount(data)).toEqual({
       version: 0,
+      setupPending: true,
       owner: alias.address,
       collateral: -5n,
       positions: [{ marketIndex: 1, baseLots: -250n, virtualQuoteLots: 1_000n, fundingSnapshot: 0n }],
@@ -321,5 +327,13 @@ describe('decoders', () => {
     expect(() => decodeUserAccount(blank(vectors.accounts.Pool))).toThrow()
     expect(() => decodePool(blank(vectors.accounts.Pool).subarray(0, 1000))).toThrow()
     expect(decodePool(blank(vectors.accounts.Pool)).markets).toEqual([])
+  })
+
+  it('reads the four flat fees from the pool', () => {
+    const data = blank(vectors.accounts.Pool)
+    const view = new DataView(data.buffer)
+    ;[10_000n, 20_000n, 5_000n, 1_000_000n].forEach((fee, i) => view.setBigUint64(1096 + 8 * i, fee, true))
+    const { depositFee, withdrawFee, orderFee, setupFee } = decodePool(data)
+    expect([depositFee, withdrawFee, orderFee, setupFee]).toEqual([10_000n, 20_000n, 5_000n, 1_000_000n])
   })
 })

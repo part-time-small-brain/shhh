@@ -91,7 +91,13 @@ export function margin(user: UserAccount, pool: Pool, markets: ReadonlyMap<numbe
   }
   const capped = equity - initial < user.collateral ? equity - initial : user.collateral
   const free = user.positions.length === 0 ? user.collateral : capped
-  return { equity, initial, maintenance, free: payable(free < 0n ? 0n : free, pool) }
+  const afterFee = free - pool.withdrawFee
+  return { equity, initial, maintenance, free: payable(afterFee < 0n ? 0n : afterFee, pool) }
+}
+
+export function depositCredit(amount: bigint, pool: Pick<Pool, 'depositFee' | 'setupFee'>, user: UserAccount | null) {
+  const fee = pool.depositFee + (!user || user.setupPending ? pool.setupFee : 0n)
+  return amount > fee ? amount - fee : 0n
 }
 
 export function payable(debit: bigint, pool: Pick<Pool, 'insurance' | 'totalCollateral'>): bigint {

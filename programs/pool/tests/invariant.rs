@@ -6,6 +6,7 @@ use solana_pubkey::Pubkey;
 
 const BTC: u8 = 0;
 const SOL: u8 = 1;
+const WITHDRAW_FEE: u64 = 20_000;
 
 struct Lcg(u64);
 
@@ -62,8 +63,9 @@ fn random_sequences_keep_the_pool_solvent() {
         let market = h.add_market(payer, BTC, "BTC", 2_000, 1_000);
         let sol = h.add_market(payer, SOL, "SOL", 2_000, 1_000);
         let fee = h.set_fee(payer, 5);
+        let flat = h.set_fees(payer, 10_000, WITHDRAW_FEE, 5_000, 1_000_000);
         h.context
-            .send_instructions(vec![init, market, sol, fee], "payer", "init");
+            .send_instructions(vec![init, market, sol, fee, flat], "payer", "init");
         h.prime_market();
         let users = [
             (funded(&mut h, "taker0"), "taker0"),
@@ -164,7 +166,9 @@ fn random_sequences_keep_the_pool_solvent() {
                 landed[kind] += 1;
                 if kind <= 4 {
                     let haircut = withdrawn.map_or(0, |amount| {
-                        i128::from(collateral_before - h.user_state(&alias).collateral) - i128::from(amount)
+                        i128::from(collateral_before - h.user_state(&alias).collateral)
+                            - i128::from(amount)
+                            - i128::from(WITHDRAW_FEE)
                     });
                     assert!(
                         haircut >= 0,

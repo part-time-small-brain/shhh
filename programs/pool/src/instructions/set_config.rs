@@ -12,6 +12,8 @@ pub const MIN_MM_BPS: u16 = 500;
 pub const MAX_MM_BPS: u16 = 1_500;
 pub const MAX_LIQ_FEE_BPS: u16 = 100;
 pub const MAX_PROTOCOL_FEE_BPS: u16 = 10;
+pub const MAX_FLAT_FEE: u64 = 50_000;
+pub const MAX_SETUP_FEE: u64 = 2_000_000;
 
 #[derive(BorshDeserialize)]
 pub enum ConfigChange {
@@ -36,6 +38,12 @@ pub enum ConfigChange {
         fee_bps: u16,
     },
     Admin,
+    Fees {
+        deposit_fee: u64,
+        withdraw_fee: u64,
+        order_fee: u64,
+        setup_fee: u64,
+    },
 }
 
 #[inline(never)]
@@ -140,6 +148,24 @@ pub fn process(accounts: &[AccountInfo], args: &[u8]) -> ProgramResult {
             };
             checks::signer(new_admin)?;
             state.admin = *new_admin.key();
+        }
+        ConfigChange::Fees {
+            deposit_fee,
+            withdraw_fee,
+            order_fee,
+            setup_fee,
+        } => {
+            if [deposit_fee, withdraw_fee, order_fee]
+                .iter()
+                .any(|fee| *fee > MAX_FLAT_FEE)
+                || setup_fee > MAX_SETUP_FEE
+            {
+                return Err(ProgramError::InvalidArgument);
+            }
+            state.deposit_fee = deposit_fee;
+            state.withdraw_fee = withdraw_fee;
+            state.order_fee = order_fee;
+            state.setup_fee = setup_fee;
         }
     }
     Ok(())

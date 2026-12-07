@@ -65,7 +65,11 @@ pub struct Pool {
     pub _pad1: [u8; 6],
     pub markets: [MarketConfig; MAX_MARKETS],
     pub books: [MarketBook; MAX_MARKETS],
-    pub _reserved: [u8; 256],
+    pub deposit_fee: u64,
+    pub withdraw_fee: u64,
+    pub order_fee: u64,
+    pub setup_fee: u64,
+    pub _reserved: [u64; 28],
 }
 
 #[repr(C)]
@@ -74,7 +78,8 @@ pub struct UserAccount {
     pub discriminator: [u8; 8],
     pub version: u8,
     pub bump: u8,
-    pub _pad: [u8; 6],
+    pub setup_pending: u8,
+    pub _pad: [u8; 5],
     pub owner: Pubkey,
     pub collateral: i64,
     pub positions: [Position; MAX_POSITIONS],
@@ -164,6 +169,10 @@ mod tests {
                 ("fee_bps", offset_of!(Pool, fee_bps)),
                 ("markets", offset_of!(Pool, markets)),
                 ("books", offset_of!(Pool, books)),
+                ("deposit_fee", offset_of!(Pool, deposit_fee)),
+                ("withdraw_fee", offset_of!(Pool, withdraw_fee)),
+                ("order_fee", offset_of!(Pool, order_fee)),
+                ("setup_fee", offset_of!(Pool, setup_fee)),
             ],
         );
         assert_layout(
@@ -203,6 +212,7 @@ mod tests {
                 ("discriminator", offset_of!(UserAccount, discriminator)),
                 ("version", offset_of!(UserAccount, version)),
                 ("bump", offset_of!(UserAccount, bump)),
+                ("setup_pending", offset_of!(UserAccount, setup_pending)),
                 ("owner", offset_of!(UserAccount, owner)),
                 ("collateral", offset_of!(UserAccount, collateral)),
                 ("positions", offset_of!(UserAccount, positions)),

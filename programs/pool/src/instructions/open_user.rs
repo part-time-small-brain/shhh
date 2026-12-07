@@ -35,6 +35,7 @@ pub fn process(accounts: &[AccountInfo], _args: &[u8]) -> ProgramResult {
     let state = UserAccount::load_mut(&mut data)?;
     state.owner = *alias.key();
     state.bump = bump;
+    state.setup_pending = 1;
     state.version = crate::state::VERSION;
     Ok(())
 }

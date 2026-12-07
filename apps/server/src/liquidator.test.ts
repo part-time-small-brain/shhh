@@ -31,6 +31,7 @@ const position = (marketIndex: number, baseLots: bigint) => ({
 })
 const user = (owner: Address, positions: UserAccount['positions']): UserAccount => ({
   version: 1,
+  setupPending: false,
   owner,
   collateral: 0n,
   positions,

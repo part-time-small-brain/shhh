@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseAmount, price, size, usd } from './format.ts'
+import { parseAmount, price, size, usd, usdExact } from './format.ts'
 
 describe('money display', () => {
   it('rounds balances down and losses away from zero, never flattering the account', () => {
@@ -7,6 +7,12 @@ describe('money display', () => {
     expect(usd(9_999n)).toBe('$0.00')
     expect(usd(-1_230_001n)).toBe('-$1.24')
     expect(usd(-1_230_000n)).toBe('-$1.23')
+  })
+
+  it('shows fees to the atom so a sub-cent fee never reads as free', () => {
+    expect(usdExact(5_000n)).toBe('$0.005')
+    expect(usdExact(10_000n)).toBe('$0.01')
+    expect(usdExact(2_000_000n)).toBe('$2.00')
   })
 
   it('parses exact amounts and refuses anything it would have to round', () => {

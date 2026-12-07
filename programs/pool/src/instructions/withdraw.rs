@@ -179,13 +179,15 @@ pub fn process(accounts: &[AccountInfo], args: &[u8]) -> ProgramResult {
         let margin = market::margin(&user_state, &pool_state, &markets, Clock::get()?.slot)?;
         (margin.equity - margin.initial).min(i128::from(user_state.collateral))
     };
-    let debited = math::withdrawal_debit(args.amount, pool_state.total_collateral, pool_state.insurance)?;
+    let fee = i64::try_from(pool_state.withdraw_fee).map_err(|_| PoolError::MathOverflow)?;
+    let shared = math::withdrawal_debit(args.amount, pool_state.total_collateral, pool_state.insurance)?;
+    let debited = shared.checked_add(fee).ok_or(PoolError::MathOverflow)?;
     if i128::from(debited) > free {
         return Err(PoolError::InsufficientMargin.into());
     }
     out.pay(&pool_state, args.amount)?;
 
-    let haircut = debited - i64::try_from(args.amount).map_err(|_| PoolError::MathOverflow)?;
+    let haircut = shared - i64::try_from(args.amount).map_err(|_| PoolError::MathOverflow)?;
     let mut pool_data = out.pool.try_borrow_mut_data()?;
     let pool_mut = Pool::load_mut(&mut pool_data)?;
     let mut user_data = user.try_borrow_mut_data()?;
@@ -201,6 +203,10 @@ pub fn process(accounts: &[AccountInfo], args: &[u8]) -> ProgramResult {
     pool_mut.insurance = pool_mut
         .insurance
         .checked_add(haircut)
+        .ok_or(PoolError::MathOverflow)?;
+    pool_mut.protocol_fees = pool_mut
+        .protocol_fees
+        .checked_add(fee)
         .ok_or(PoolError::MathOverflow)?;
     Ok(())
 }

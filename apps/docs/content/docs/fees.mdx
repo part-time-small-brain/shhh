@@ -11,9 +11,13 @@ description: What you pay to trade, to fund through a rail, and to exit.
 | Protocol fee | 0 at launch; the admin can set at most 0.1% of each fill | Your collateral |
 | Funding | Phoenix's funding rate for the market | Your collateral, settled on each order |
 | Liquidation | 0.5% of the closed notional at launch, at most 1% | Your collateral: half to the liquidator, half to insurance |
-| Network fees and rent | Paid by our sponsor | Nothing from you |
+| Deposit fee | $0.01 at launch, at most $0.05 | Taken from the deposit before it's credited |
+| Withdrawal fee | $0.01 at launch, at most $0.05 | Your collateral, on top of what you withdraw |
+| Order fee | 0 at launch, at most $0.05 per order | Your collateral |
+| Setup fee | 0 at launch, at most $2, once on your first deposit | Taken from that deposit |
+| Network fees and rent | Paid by our sponsor. The deposit and withdrawal fees cover those transactions; the order and setup fees, when on, cover orders and rent | Nothing else from you |
 
-The pool credits exactly what you deposit and pays out exactly what you withdraw. The one exception is a pool whose insurance has gone below zero: your withdrawal still pays what you ask for, but takes a share of the shortfall from your collateral too.
+A deposit credits what you send minus its fee. A withdrawal pays out exactly what you ask for and takes its fee from your collateral, so leave room for it. If the pool's insurance has gone below zero, a withdrawal also takes a share of the shortfall from your collateral.
 
 ## Rails
 

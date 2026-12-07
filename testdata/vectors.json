@@ -44,7 +44,8 @@
     "Unauthorized": 6009,
     "MathOverflow": 6010,
     "PositionSlotsFull": 6011,
-    "PhoenixDepositCooldown": 6012
+    "PhoenixDepositCooldown": 6012,
+    "AmountBelowFee": 6013
   },
   "accounts": {
     "Pool": {
@@ -125,6 +126,26 @@
           "books",
           "[MarketBook;8]",
           648
+        ],
+        [
+          "deposit_fee",
+          "u64 usdc atoms",
+          1096
+        ],
+        [
+          "withdraw_fee",
+          "u64 usdc atoms",
+          1104
+        ],
+        [
+          "order_fee",
+          "u64 usdc atoms",
+          1112
+        ],
+        [
+          "setup_fee",
+          "u64 usdc atoms",
+          1120
         ]
       ]
     },
@@ -191,6 +212,11 @@
           "bump",
           "u8",
           9
+        ],
+        [
+          "setup_pending",
+          "u8",
+          10
         ],
         [
           "owner",
@@ -445,7 +471,7 @@
       "compute_units": "set 1,400,000"
     },
     "set_config": {
-      "args": "borsh enum: 0 Caps{user_cap u64, pool_cap u64} | 1 Paused{paused u8} | 2 AddMarket{index u8, symbol [u8;8], im_bps u16, mm_bps u16, liq_fee_bps u16} | 3 DisableMarket{index u8} | 4 ProtocolFee{fee_bps u16 <= 10} | 5 Admin",
+      "args": "borsh enum: 0 Caps{user_cap u64, pool_cap u64} | 1 Paused{paused u8} | 2 AddMarket{index u8, symbol [u8;8], im_bps u16, mm_bps u16, liq_fee_bps u16} | 3 DisableMarket{index u8} | 4 ProtocolFee{fee_bps u16 <= 10} | 5 Admin | 6 Fees{deposit_fee u64, withdraw_fee u64, order_fee u64 (each <= 50000 atoms), setup_fee u64 <= 2000000 atoms}",
       "accounts": [
         "admin (signer)",
         "pool (w)",
@@ -568,18 +594,18 @@
     }
   },
   "notes": [
-    "collateral and caps are in Phoenix quote lots (1 quote lot = 1 USDC atom); deposit credits exactly amount; withdraw pays exactly amount (Phoenix WithdrawFunds charges no fee) and debits exactly amount while pool.insurance >= 0",
+    "collateral and caps are in Phoenix quote lots (1 quote lot = 1 USDC atom); deposit credits amount minus pool.deposit_fee (and pool.setup_fee on the account's first deposit, while setup_pending = 1), refusing amounts at or below that fee with AmountBelowFee; withdraw pays exactly amount (Phoenix WithdrawFunds charges no fee) and debits amount plus pool.withdraw_fee while pool.insurance >= 0; every flat fee goes to protocol_fees",
     "pool USDC and canonical token accounts can be any token accounts owned by the pool PDA with the USDC and canonical mint; Ember state and vault, the canonical mint and Phoenix's global vault are pinned",
     "place_market_order fills at the actual Phoenix price; the user's position mirrors Phoenix's TraderPosition (base_lots, virtual_quote_lots); taker fee = change in the orderbook's total_taker_quote_lot_fees, charged to collateral",
     "margin: initial im_bps, maintenance mm_bps of |base| * mark, mark = perp asset map mark ticks * tick size, stale after 150 slots",
     "mainnet uses 1 global_trader_index and 1 active_trader_buffer account (Phoenix API, 2026-12-04)",
     "orders fill only within 5% of the mark and liquidations within mm_bps/2 (limits are clamped); after any order the user's equity must stay >= 0",
     "every instruction first absorbs changes Phoenix made to the pool's trader account (ADL, liquidation, backstop, fee changes) into per-market insurance positions (pool.books[i].insurance) and pool.insurance, then records Phoenix's state after; user positions never change from these",
-    "protocol fee: ceil(fill quote lots * fee_bps / 10000), charged to the user, accrued in pool.protocol_fees, claimed by the admin",
+    "protocol fee: ceil(fill quote lots * fee_bps / 10000) plus the flat pool.order_fee, charged to the user, accrued in pool.protocol_fees, claimed by the admin",
     "while paused (checked after absorbing Phoenix changes), only users with an open position can deposit; fund_insurance stays open",
     "every instruction ends with a checked reconciliation: Phoenix's base change must equal the fill, and any quote residual goes to insurance (tests assert it is zero)",
     "the pool's Phoenix trader must have max_positions >= 8 (Phoenix registers 128)",
-    "while pool.insurance < 0, withdraw still pays exactly amount but debits ceil(amount * total_collateral / (total_collateral + insurance)); the difference goes to insurance, so leavers share the deficit in proportion to collateral (open PnL isn't counted), including margin deposited during the deficit",
+    "while pool.insurance < 0, withdraw still pays exactly amount but debits ceil(amount * total_collateral / (total_collateral + insurance)) plus withdraw_fee; the difference goes to insurance, so leavers share the deficit in proportion to collateral (open PnL isn't counted), including margin deposited during the deficit",
     "deposit and fund_insurance fail with PhoenixDepositCooldown while Phoenix's deposit_cooldown_period_in_slots is non-zero, so no deposit can delay withdrawals",
     "a partial close realizes PnL rounded down (floor); the remainder stays in the position's virtual quote, so nothing is lost or created"
   ]
