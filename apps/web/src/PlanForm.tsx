@@ -1,5 +1,6 @@
 import { type Chunk, planFunding, type PrivacyLevel, type RailTerms } from '@shhh/core'
 import { planMagicBlock, type RailId } from '@shhh/rails'
+import { typedAmount } from './AmountInput.tsx'
 import { parseAmount, usd } from './format.ts'
 import { PAYS_OUT_ITSELF } from './plans.ts'
 import { PlanPreview } from './PlanPreview.tsx'
@@ -36,7 +37,7 @@ export function PlanForm({ flow, busy, rail, levels, amount, onAmount, level, on
           value={amount}
           disabled={busy}
           onChange={(event) => {
-            onAmount(event.target.value)
+            onAmount(typedAmount(event.target.value, amount))
             flow.clearDraft()
           }}
         />

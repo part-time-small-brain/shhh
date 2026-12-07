@@ -7,6 +7,8 @@ export function usd(quoteLots: bigint): string {
   return (Number(cents) / 100).toLocaleString('en-US', { style: 'currency', currency: 'USD' })
 }
 
+export const usdUp = (quoteLots: bigint) => usd(quoteLots + CENT - 1n)
+
 export const usdExact = (quoteLots: bigint) =>
   (Number(quoteLots) / 1e6).toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 6 })
 

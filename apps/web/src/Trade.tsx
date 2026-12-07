@@ -20,7 +20,7 @@ import {
 } from '@shhh/sdk'
 import type { TransactionPartialSigner } from '@solana/kit'
 import { useState } from 'react'
-import { amountProblem } from './AmountInput.tsx'
+import { amountProblem, typedAmount } from './AmountInput.tsx'
 import { Chart, type PriceLine } from './Chart.tsx'
 import { sponsorSigner } from './chain.ts'
 import { SLIPPAGE_BPS } from './config.ts'
@@ -70,7 +70,7 @@ export function Trade({ pool: { live, health, waitsForMark, updatedAt, pollError
       </div>
     )
   }
-  const { pool, user, markets, aliasUsdc, slot, phoenix } = live
+  const { pool, user, markets, aliasUsdc, slot, lamportsPerByte, phoenix } = live
   const stale = (data: MarketData | undefined) => !data || isStale(data, slot)
   const tradable = pool.markets.filter((candidate) => candidate.enabled && markets.has(candidate.index))
   const market = tradable.find((candidate) => candidate.symbol === pickedSymbol) ?? tradable[0]
@@ -82,7 +82,7 @@ export function Trade({ pool: { live, health, waitsForMark, updatedAt, pollError
   const depositRoom = pool.userCap - (user && user.collateral > 0n ? user.collateral : 0n)
   const solIndex = pool.markets.find((candidate) => candidate.symbol === 'SOL')?.index
   const sol = solIndex === undefined ? undefined : markets.get(solIndex)
-  const setup = sol ? setupFee(pool, user ?? null, sol, true) : 0n
+  const setup = sol ? setupFee(pool, user ?? null, sol, true, lamportsPerByte) : 0n
   const credit = usdcAmount ? depositCredit(usdcAmount, pool, setup) : 0n
   const fees: [bigint, string][] = [
     [pool.depositFee, 'per deposit'],
@@ -256,7 +256,7 @@ export function Trade({ pool: { live, health, waitsForMark, updatedAt, pollError
                   )}
                 </dl>
                 <div className="field">
-                  <input aria-label="USDC to move" inputMode="decimal" placeholder="USDC to move" value={amount} onChange={(event) => setAmount(event.target.value)} />
+                  <input aria-label="USDC to move" inputMode="decimal" placeholder="USDC to move" value={amount} onChange={(event) => setAmount(typedAmount(event.target.value, amount))} />
                   <button
                     disabled={busy || pool.paused || !usdcAmount || usdcAmount > aliasUsdc || credit === 0n || credit > depositRoom}
                     onClick={() =>

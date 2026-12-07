@@ -15,7 +15,7 @@ import { PredictionsOff, PredictionsTerms } from './PredictionsTerms.tsx'
 import { Seen } from './Seen.tsx'
 import { useDark } from './theme.ts'
 import { Trade } from './Trade.tsx'
-import { usePool } from './usePool.ts'
+import { type Pool, usePool } from './usePool.ts'
 import './styles.css'
 
 const loadFund = () => import('./Fund.tsx').then((module) => ({ default: module.Fund }))
@@ -149,6 +149,7 @@ function Screens({ screen, onScreen, onConnect, session, predictionsSponsor, pre
     if (screen === 'Exit') setExitsOpened((opened) => (opened.includes(picked) ? opened : [...opened, picked]))
   }, [screen, picked])
 
+  const poolClosed = !pool.live ? "Trading isn't open right now, so don't send money yet." : pool.live.pool.paused ? 'The pool is paused, so it takes no deposits right now.' : undefined
   const lock = !predictionsSponsor ? (
     <p>Predictions are off right now, so there is nothing to fund.</p>
   ) : allowed ? undefined : (
@@ -203,6 +204,8 @@ function Screens({ screen, onScreen, onConnect, session, predictionsSponsor, pre
                 account={session.accounts[name]}
                 visible={showing('Fund', name)}
                 locked={name === 'predictions' ? lock : undefined}
+                closed={name === 'trading' ? poolClosed : undefined}
+                room={name === 'trading' ? poolRoom(pool) : undefined}
                 onOpenPlan={onFunding}
               />
             </Suspense>
@@ -226,6 +229,12 @@ function Screens({ screen, onScreen, onConnect, session, predictionsSponsor, pre
         ))}
     </>
   )
+}
+
+function poolRoom({ live }: Pool): bigint | undefined {
+  if (!live) return undefined
+  const left = live.pool.userCap - (live.user?.collateral ?? 0n) - live.aliasUsdc
+  return left > 0n ? left : 0n
 }
 
 const Loading = () => (

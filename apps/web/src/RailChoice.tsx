@@ -3,13 +3,12 @@ import type { RailId } from '@shhh/rails'
 import type { Connection } from '@solana/web3.js'
 import { useEffect, useMemo, useState } from 'react'
 import { SERVER_URL } from './config.ts'
-import { usd } from './format.ts'
+import { usd, usdUp } from './format.ts'
 import { FUND_LEVELS } from './plans.ts'
 import { type Plan, type Quote, readQuote } from './quote.ts'
 import { RailLogo } from './RailLogo.tsx'
 import { RAILS } from './rails.ts'
 
-const EXAMPLE = 50_000_000n
 const EXTRA_FEE: Partial<Record<RailId, string>> = { magicblock: ' + 0.0045 SOL' }
 
 type Offer = { fee: bigint; crowd: number | undefined }
@@ -18,7 +17,8 @@ type Props = {
   offered: RailId[]
   picked: RailId
   onPick: (rail: RailId) => void
-  deposit: bigint | undefined
+  deposit: bigint
+  onQuote: (quote: Quote) => void
   speed: PrivacyLevel
   recipient: Connection
   planFor: (quote: Quote, deposit: bigint, speed: PrivacyLevel) => Plan | string
@@ -33,7 +33,7 @@ async function readPools(): Promise<Partial<Record<RailId, number>>> {
   return (await response.json()) as Partial<Record<RailId, number>>
 }
 
-export function RailChoice({ name, offered, picked, onPick, deposit = EXAMPLE, speed, recipient, planFor, offerOf }: Props) {
+export function RailChoice({ name, offered, picked, onPick, deposit, onQuote, speed, recipient, planFor, offerOf }: Props) {
   const [quotes, setQuotes] = useState<Partial<Record<RailId, Quote>>>({})
   const [pools, setPools] = useState<Partial<Record<RailId, number>>>({})
 
@@ -42,7 +42,10 @@ export function RailChoice({ name, offered, picked, onPick, deposit = EXAMPLE, s
     for (const rail of offered) {
       readQuote(rail, recipient, 'USDC')
         .catch(() => readQuote(rail, recipient, 'USDC', false))
-        .then((quote) => setQuotes((now) => ({ ...now, [rail]: quote })), () => {})
+        .then((quote) => {
+          onQuote(quote)
+          setQuotes((now) => ({ ...now, [rail]: quote }))
+        }, () => {})
     }
   }, [])
 
@@ -70,7 +73,7 @@ export function RailChoice({ name, offered, picked, onPick, deposit = EXAMPLE, s
               {RAILS[rail].name}
               {rail === 'privacy-cash' && <small>Recommended</small>}
             </strong>
-            <span className="note">{offer ? `${usd(offer.fee)}${EXTRA_FEE[rail] ?? ''} fee` : found ? 'Amount too small' : ''}</span>
+            <span className="note">{offer ? `${usdUp(offer.fee)}${EXTRA_FEE[rail] ?? ''} fee` : found ? 'Amount too small' : ''}</span>
             <span className="more">{[pool !== undefined && `${compact(pool)} USDC pool`, offer?.crowd !== undefined && `hides among ${offer.crowd}`].filter(Boolean).join(', ')}</span>
           </label>
         )
