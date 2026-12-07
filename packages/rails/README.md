@@ -1,6 +1,6 @@
 # @nameless/rails
 
-One adapter per privacy rail behind `RailAdapter` (`id`, `name`, `hides`, `open`): `privacyCash`, `cloak`, `nimbus({ gatewayToken, assetsBaseUrl })`, `magicBlock`. All have `hides.link = true`. Notes per rail: `.research/privacy-rails.md`.
+One adapter per privacy rail behind `RailAdapter` (`id`, `name`, `hides`, `open`): `privacyCash`, `cloak`, `nimbus({ gatewayToken, assetsBaseUrl })`, `magicBlock`. All have `hides.link = true`.
 
 ## Every adapter
 
@@ -21,7 +21,7 @@ One adapter per privacy rail behind `RailAdapter` (`id`, `name`, `hides`, `open`
 | SDK (pinned) | `privacycash` 1.3.3 | `@cloak.dev/sdk` 0.2.23 | `@umbra-privacy/nimbus-solana-web` 0.6.0 | none: `payments.magicblock.app` API |
 | Key | SHA-256 of the plan signature | SHA-256 of the plan signature, then the SDK's spend key, UTXO keypair and `nk` | SHA-512 of the signature for plan `nimbus`: one account per owner and origin | none |
 | Owner also signs | Nothing | Viewing-key registration once per plan per session, at its first deposit or withdrawal; each withdrawal's relay request (valid 300 s, so a wallet owner must be at the tab for each chunk) | Registration on the first deposit | Nothing |
-| Fee | `/config`, which the SDK reads once per page load | Pool `PoolConfig` at call time (0.45 USDC + 0.3% on 2026-12-05) | Pool fee policy at call time (10 bps withdrawal, 0 deposit on 2026-12-05) | 0.1% |
+| Fee | `/config`, which the SDK reads once per page load | Pool `PoolConfig` at call time (0.45 USDC + 0.3%) | Pool fee policy at call time (10 bps withdrawal, 0 deposit) | 0.1% |
 | Min chunk | Rail config | 1 USDC | Relayer minimum (0) | 5 USDC parts |
 | Creates the recipient's USDC account | Yes | No: the recipient needs one | Yes, free while the relayer sponsors | Yes |
 

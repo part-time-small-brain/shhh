@@ -23,7 +23,7 @@ description: What the pool program guarantees, what it can't, and the risks you 
 | Risk | What it means |
 |---|---|
 | Upgrade key | The program is upgradeable by one key. Whoever holds it could replace the program and move funds. Check the authority of `82Rp5NUG8AbYtBqEtXX7dGrVSQiwBn8rFSHCD1BoFRu4` on an explorer |
-| Unaudited | Internal review only |
+| Unaudited | No external audit. Tested against Phoenix's mainnet programs, including a random-sequence solvency check |
 | Stale marks | A Phoenix mark older than 150 slots blocks orders, liquidations and withdrawals by accounts with open positions until it updates. Accounts with no position can still withdraw |
 | Phoenix | Funds sit in one Phoenix account. If Phoenix queues or blocks the pool's withdrawals, yours wait too. Phoenix can auto-deleverage or liquidate the pool; insurance absorbs it. If Phoenix turns on its deposit cooldown, the pool stops taking deposits and insurance top-ups so nobody can use one to hold up withdrawals; a paused pool then stays paused until Phoenix turns it off |
 | Insurance | It covers bad debt and Phoenix actions up to its balance. Below zero the pool pauses new orders and deposits, and the shortfall is shared: every withdrawal pays what you ask for and takes a share of it in proportion to your collateral (open PnL isn't counted), so leaving early doesn't push the loss onto whoever leaves last. Margin you add during a shortfall is shared the same way |

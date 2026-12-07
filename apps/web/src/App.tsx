@@ -46,7 +46,7 @@ export function App() {
           <Logo size={40} />
           <div>
             <h1>nameless</h1>
-            <p className="tagline">Trade Phoenix perps from a shared pool. Privacy from the public, not from the law.</p>
+            <p className="tagline">Private trading on Solana: perps on Phoenix, predictions on World. Privacy from the public, not from the law.</p>
           </div>
         </div>
         {main && (

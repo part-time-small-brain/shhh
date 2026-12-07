@@ -65,7 +65,7 @@ RUST_LOG=warn KORA_API_KEY=... KORA_SPONSOR_PRIVATE_KEY='[..secret bytes..]' \
 
 ## Predictions
 
-World prediction markets for a separate private account (core `deriveAliases(...).predictions`). The World key stays here; the browser never sees it. A second Kora (`kora/kora-world.toml`, its own sponsor key) pays fees and rent, so the pool sponsor's policy and allowlist stay unchanged. Specification: `.research/venues.md` (Decision and build handoff).
+World prediction markets for a separate private account (core `deriveAliases(...).predictions`). The World key stays here; the browser never sees it. A second Kora (`kora/kora-world.toml`, its own sponsor key) pays fees and rent, so the pool sponsor's policy and allowlist stay unchanged.
 
 | Route | Request | Reply |
 |---|---|---|
@@ -99,7 +99,7 @@ World prediction markets for a separate private account (core `deriveAliases(...
 - Compute limit: World sets its own (600–700k observed), and the check takes anything up to the app's 1.4M; the priority fee and loaded-data limit must match the app's exactly. v1 charges the priority fee as a flat lamport amount, so World's limit doesn't change what the sponsor pays.
 - No platform fee and no payback: the sponsor pays every predictions transaction. Watch `sponsor-balance-low` with `"sponsor":"predictions"`.
 - World's input amount sits inside its route actions, which aren't decoded; the browser shows `inAmount` and signs only its own order.
-- Not verified on mainnet: World `/order` with these parameters, Kora signing a transaction Lander still has to sign, the inner programs of World's USDC → CASH route (add a program to `kora-world.toml` only after reading why Kora refused it), and where auto-redemption sends an outcome account's rent. `.research/checks.md` P1–P4.
+- Not yet exercised on mainnet: World `/order` with these parameters, Kora signing a transaction Lander still has to sign, the inner programs of World's USDC → CASH route (add a program to `kora-world.toml` only after reading why Kora refused it), and where auto-redemption sends an outcome account's rent.
 
 ## Crowd
 
@@ -116,7 +116,7 @@ World prediction markets for a separate private account (core `deriveAliases(...
 
 ## Geofence
 
-With `COUNTRY_HEADER`, every route but `/health` and CORS preflights answers 451 for US, CA, GB, CU, IR, KP, SY, RU, BY ([Phoenix's terms](https://www.phoenix.trade/terms-of-service), updated 2026-11-23), `XX` (unknown), `T1` (Tor), or a missing header. `/predictions/*` also answers 451 for every country on [World's list](https://docs.world.xyz/countries) (read 2026-12-07): AU, BE, BI, CF, CD, ET, FR, DE, IQ, IT, JP, LB, LY, MM, NL, NI, PL, SG, SO, SS, SD, TW, TH, UM, VE, YE, ZW; for the US territories Cloudflare reports apart from the US (PR, GU, VI, AS, MP); and for IN, where World's own jurisdiction check refused access (2026-12-03) though its list doesn't name it.
+With `COUNTRY_HEADER`, every route but `/health` and CORS preflights answers 451 for US, CA, GB, CU, IR, KP, SY, RU, BY ([Phoenix's terms](https://www.phoenix.trade/terms-of-service)), `XX` (unknown), `T1` (Tor), or a missing header. `/predictions/*` also answers 451 for every country on [World's list](https://docs.world.xyz/countries: AU, BE, BI, CF, CD, ET, FR, DE, IQ, IT, JP, LB, LY, MM, NL, NI, PL, SG, SO, SS, SD, TW, TH, UM, VE, YE, ZW; for the US territories Cloudflare reports apart from the US (PR, GU, VI, AS, MP); and for IN, where World's own jurisdiction check refused access though its list doesn't name it.
 
 - Crimea, Donetsk, Luhansk and the occupied parts of Kherson and Zaporizhzhia can report as UA and get through: only the web app's attestation covers them.
 - Won't start with a Kora var or `WORLD_API_KEY` but no `COUNTRY_HEADER` (unless `GEOFENCE=off`), or with `COUNTRY_HEADER` but no `TRUST_PROXY=1`.

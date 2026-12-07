@@ -1,6 +1,6 @@
 # @nameless/web
 
-The landing page and the trading app: connect, derive the private account (alias), fund it through a privacy rail, trade SOL and BTC perps from the pool, exit to a fresh wallet. Loads zero third-party scripts. Rail behaviour, refusals and who sees what: [`packages/rails/README.md`](../../packages/rails/README.md).
+The landing page and the trading app: connect, derive the private account (alias), fund it through a privacy rail, trade SOL and BTC perps from the pool, exit to a fresh wallet. World prediction markets run from a second private account through `apps/server`'s predictions routes. Loads zero third-party scripts. Rail behaviour, refusals and who sees what: [`packages/rails/README.md`](../../packages/rails/README.md).
 
 ## Routes
 
@@ -92,11 +92,11 @@ Each chunk counts comparable USDC deposits into the plan's rail (at least its gr
 | Rail | Crowd | Note |
 |---|---|---|
 | Privacy Cash | its USDC pool | biggest crowd |
-| Cloak | about $1,400 USDC (2026-12-05) | mostly red; Cloak learns the link |
-| Nimbus | about 96,000 USDC (2026-12-05) | Nimbus learns the link |
-| MagicBlock | about 2,750 USDC in its vault (2026-12-05) | always 0 bits: its one arrival is within a fee of the deposit |
+| Cloak | tiny | mostly red; Cloak learns the link |
+| Nimbus | small | Nimbus learns the link |
+| MagicBlock | tiny | always 0 bits: its one arrival is within a fee of the deposit |
 
-Under the score sits the operator checklist (`threat-model.md` §7.3, copy in `src/railCopy.ts`); passed checks (lines ending in ": yes") fold under "Operator checklist".
+Under the score sits the operator checklist (copy in `src/railCopy.ts`); passed checks (lines ending in ": yes") fold under "Operator checklist".
 
 ## What the chain sees
 

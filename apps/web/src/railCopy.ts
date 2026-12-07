@@ -9,9 +9,9 @@ const PROOF: Record<RailId, string> = {
   magicblock: "No proof: MagicBlock's API encrypts where the money goes, so this app can't check it, and its enclave (an Intel TDX TEE) decrypts it and schedules the payouts: you trust MagicBlock's API, hardware and operator",
 }
 const CROWD = {
-  cloak: "Cloak's crowd is tiny (about $1,400 USDC in the pool on 2026-12-05): timing and amounts narrow you down much more than on Privacy Cash",
-  nimbus: "Nimbus's crowd is small (about 96,000 USDC in its pool on 2026-12-05): timing and amounts narrow you down more than on Privacy Cash",
-  magicblock: "MagicBlock's crowd is tiny (about $2,750 in its USDC vault and some 20 deposits a day in early December 2026)",
+  cloak: "Cloak's crowd is tiny: timing and amounts narrow you down much more than on Privacy Cash",
+  nimbus: "Nimbus's crowd is small: timing and amounts narrow you down more than on Privacy Cash",
+  magicblock: "MagicBlock's crowd is tiny: few deposits a day",
 }
 const PRIVACY_CASH_RELAYER =
   'The Privacy Cash relayer sees your IP and both sides: a VPN hides your IP from it, but our region rule applies to where you are, not where a VPN exits'
