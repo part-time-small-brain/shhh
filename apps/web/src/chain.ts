@@ -30,6 +30,7 @@ import {
   type Signature,
 } from '@solana/kit'
 import { ALIAS_RPC_URL, SERVER_URL } from './config.ts'
+import { errorText } from './format.ts'
 import { answerWithin } from './plans.ts'
 import type { MainWallet } from './wallet.ts'
 
@@ -39,6 +40,7 @@ const RAIL_LOOKUP_TABLES = Object.values(RAIL_META).flatMap((rail) => rail.looku
 const RAIL_TABLE_AUTHORITIES = Object.values(RAIL_META).flatMap((rail) => (rail.lookupTableAuthority ? [rail.lookupTableAuthority] : []))
 const CONFIRM_POLL_MS = 1_000
 const SERVER_WAIT_MS = 10_000
+export const MAYBE_SENT = 'It may still have gone through: check your balance before trying again'
 
 export const bytes = (data: readonly [string, string]) => Uint8Array.from(atob(data[0]), (char) => char.charCodeAt(0))
 export const tokenAmount = (data: Uint8Array) => new DataView(data.buffer, data.byteOffset).getBigUint64(64, true)
@@ -194,11 +196,15 @@ export async function sponsorSigner() {
 }
 
 export async function confirmed(signature: Signature, lastValidBlockHeight: bigint, describe = explain) {
+  const read = <T>(answer: Promise<T>) =>
+    answer.catch((error: unknown) => {
+      throw new Error(`could not confirm ${signature}: ${errorText(error)}. ${MAYBE_SENT}`)
+    })
   for (;;) {
-    const [status] = (await aliasRpc.getSignatureStatuses([signature]).send()).value
+    const [status] = (await read(aliasRpc.getSignatureStatuses([signature]).send())).value
     if (status?.err) throw new Error(describe(JSON.stringify(status.err, (_, v) => (typeof v === 'bigint' ? Number(v) : v))))
     if (status?.confirmationStatus === 'confirmed' || status?.confirmationStatus === 'finalized') return
-    if ((await aliasRpc.getBlockHeight({ commitment: 'confirmed' }).send()) > lastValidBlockHeight) {
+    if ((await read(aliasRpc.getBlockHeight({ commitment: 'confirmed' }).send())) > lastValidBlockHeight) {
       throw new Error(`transaction ${signature} expired without landing`)
     }
     await new Promise((resolve) => setTimeout(resolve, CONFIRM_POLL_MS))

@@ -142,7 +142,7 @@
 .app .chart .liquidation b { color: #f2c14e; }
 .app .no-chart { padding: var(--head) var(--gutter); color: #c9cfcd; }
 
-.app .accounts { position: absolute; z-index: 1; top: var(--head); left: var(--gutter); }
+.app .accounts { position: absolute; z-index: 1; top: var(--head); left: calc(var(--gutter) - 12px); padding: 0 12px; background: var(--ground); }
 .app .accounts ~ div .fund main { padding-top: calc(var(--head) + 68px); }
 .app .questions { max-height: min(460px, 60vh); overflow-y: auto; border-top: 1px solid var(--rule); }
 .app .questions section { padding: 16px 0 6px; border-bottom: 1px solid var(--rule); }

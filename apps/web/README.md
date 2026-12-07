@@ -67,7 +67,7 @@ Funding, SOL gas and rail exit plans all run through `src/usePlans.ts` (withdraw
 
 - **Speeds.** Quickly (`fast`): one chunk 1–3 min after the deposit lands. Quietly (`max`): 5 over a few hours. The tab must stay open until the last chunk. Cloak funding offers Quickly only (the wallet signs each withdrawal request, valid 300 s); every other rail and every exit offers both. No max button.
 - **Quote.** `quote.ts` reads the rail's fees and crowd without a signature, so each chunk, its fee, arrival and score show before the wallet signs anything. No score, no deposit button. Starting a plan reads the fees again over the depositor's RPC, so this check adds no request on the recipient's RPC just before the deposit, and stops before any signature if one rose (`assertStillQuoted`). Quotes load only while Fund is on screen and expire after 10 minutes.
-- **Accounts.** The predictions alias has its own journals (`shhh-funding-predictions`, `shhh-exit-gas-predictions`, `shhh-exit-predictions`). Funding and gas plans record the alias they pay (`planHash`) and refuse any other, or none: plans from before this can't continue. Its Exit loads only when picked, since reading its balance shows the alias RPC both aliases.
+- **Accounts.** The predictions alias has its own journals (`shhh-funding-predictions`, `shhh-exit-gas-predictions`, `shhh-exit-predictions`). Funding and gas plans record the alias they pay (`planHash`) and refuse any other. Its Exit loads only when picked, since reading its balance shows the alias RPC both aliases.
 - **Screens.** Fund, Trade, Predictions and Exit stay mounted and only hide: unmounting one stops its withdrawals.
 - **Journal.** IndexedDB, one tab at a time. Ops are keyed `<plan>:deposit`, `<plan>:withdraw-<i>`; the deposit op records the rail and a salted hash of the depositor, never its address. A resumed plan reopens its recorded rail; one from another wallet refuses to run.
 - **Timing.** Each withdrawal waits its own gap after the previous one landed (`nextStep`), so overdue chunks never go back to back. The fee is read when each chunk is sent; a rail balance below its gross means wait and retry.
@@ -93,7 +93,7 @@ Marks come from Phoenix's perp asset map (alias RPC), the account the program re
 
 ## Predictions
 
-The tab shows when `/predictions/sponsor` names a fee payer. `world.ts` checks every World order and Jupiter swap with the sdk's refusals before the alias signs it. A price lasts 40 s on screen. The first one also sets up the alias's USDC account. Open bets come from World, balances from the alias RPC.
+The tab shows when `/predictions/sponsor` names a fee payer. The user first attests they are not a resident, citizen or company of World's restricted countries, which geofencing can't see; funding the predictions account waits for that too. `world.ts` checks every World order and Jupiter swap with the sdk's refusals before the alias signs it. A price lasts 40 s on screen. The first one also sets up the alias's USDC account. Open bets come from World, balances from the alias RPC.
 
 ## Privacy score
 

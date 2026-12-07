@@ -3,7 +3,7 @@ import { openJournal, planMagicBlock, type RailId } from '@shhh/rails'
 import { ata, createAta, lockCloseAuthority, openUser, poolKeys, USDC_MINT } from '@shhh/sdk'
 import type { Address } from '@solana/kit'
 import { Connection, PublicKey } from '@solana/web3.js'
-import { useEffect, useMemo, useState } from 'react'
+import { type ReactNode, useEffect, useMemo, useState } from 'react'
 import type { Account, AccountName } from './accounts.ts'
 import { AmountInput, amountProblem } from './AmountInput.tsx'
 import { runningSponsor, sendSponsored, sponsorSigner } from './chain.ts'
@@ -87,9 +87,9 @@ function totals(plan: Plan) {
   return { arrives, fee: gross - arrives, left: plan.deposit - gross, crowd: Math.round(2 ** weakest), word: SCORE_WORDS[level(weakest)] }
 }
 
-type Props = { main: MainWallet; account: Account; visible: boolean; onOpenPlan: (account: AccountName, open: boolean) => void }
+type Props = { main: MainWallet; account: Account; visible: boolean; locked?: ReactNode; onOpenPlan: (account: AccountName, open: boolean) => void }
 
-export function Fund({ main, account, visible, onOpenPlan }: Props) {
+export function Fund({ main, account, visible, locked, onOpenPlan }: Props) {
   const alias = account.signer.address
   const forPredictions = account.name === 'predictions'
   const [amount, setAmount] = useState('40')
@@ -117,7 +117,7 @@ export function Fund({ main, account, visible, onOpenPlan }: Props) {
   useEffect(() => onOpenPlan(account.name, !idle), [account.name, idle, onOpenPlan])
 
   useEffect(() => {
-    if (!visible) return
+    if (!visible || locked) return
     let live = true
     let again: ReturnType<typeof setTimeout> | undefined
     setReview(undefined)
@@ -141,7 +141,7 @@ export function Fund({ main, account, visible, onOpenPlan }: Props) {
       live = false
       clearTimeout(again)
     }
-  }, [rail, alias, quoteRound, visible])
+  }, [rail, alias, quoteRound, visible, Boolean(locked)])
 
   const deposit = parseAmount(amount, 6)
   const speeds = LEVELS.filter((option) => FUND_LEVELS[rail].includes(option.level))
@@ -167,13 +167,15 @@ export function Fund({ main, account, visible, onOpenPlan }: Props) {
     requote()
   }
 
+  const form = idle && !locked
   const paying = funding.plans.some((plan) => plan.next.kind === 'withdraw')
 
   return (
     <div className="fund">
       <main>
         <PlanList flow={funding} from="your wallet" to="your private account" keyOwner="your wallet" />
-        {idle && choosingRail && (
+        {idle && locked}
+        {form && choosingRail && (
           <>
             <StepTitle>Who should carry it?</StepTitle>
             <fieldset>
@@ -192,7 +194,7 @@ export function Fund({ main, account, visible, onOpenPlan }: Props) {
             </button>
           </>
         )}
-        {idle && !choosingRail && !review && (
+        {form && !choosingRail && !review && (
           <>
             <h1>
               <label htmlFor={`amount-${account.name}`}>Move</label>{' '}
@@ -243,7 +245,7 @@ export function Fund({ main, account, visible, onOpenPlan }: Props) {
             </div>
           </>
         )}
-        {idle && review && (
+        {form && review && (
           <>
             <StepTitle>Here's who sees what.</StepTitle>
             <dl className="rows">
@@ -305,7 +307,7 @@ export function Fund({ main, account, visible, onOpenPlan }: Props) {
         )}
         {status && <p className="status">{status}</p>}
       </main>
-      <FundCrowd plan={idle ? chosen : undefined} sending={review !== undefined} open={!idle} paying={paying} />
+      <FundCrowd plan={form ? chosen : undefined} sending={review !== undefined} open={!idle} paying={paying} />
     </div>
   )
 }

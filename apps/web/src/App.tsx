@@ -11,7 +11,9 @@ import { errorText, short } from './format.ts'
 import { DOCS_URL } from './landing/copy.ts'
 import { Welcome } from './landing/Welcome.tsx'
 import { checkConnect } from './owner.ts'
+import { refreshEvery } from './plans.ts'
 import { Predictions } from './Predictions.tsx'
+import { PredictionsTerms } from './PredictionsTerms.tsx'
 import { Seen } from './Seen.tsx'
 import { StepTitle } from './StepTitle.tsx'
 import { useDark } from './theme.ts'
@@ -26,6 +28,7 @@ const Exit = lazy(() => import('./Exit.tsx').then((module) => ({ default: module
 const ownerRpc = createSolanaRpc(OWNER_RPC_URL)
 const SCREENS = ['Fund', 'Trade', 'Predictions', 'Exit'] as const
 type Screen = (typeof SCREENS)[number]
+const PREDICTIONS_RETRY_MS = 60_000
 type Accounts = Record<AccountName, Account>
 
 export function App() {
@@ -49,6 +52,10 @@ export function App() {
   useEffect(() => {
     if (main) void loadFund()
   }, [main])
+  useEffect(
+    () => (accounts && !predictionsSponsor ? refreshEvery(() => runningSponsor('/predictions/sponsor'), PREDICTIONS_RETRY_MS, (sponsor) => setPredictionsSponsor(sponsor)) : undefined),
+    [accounts, predictionsSponsor],
+  )
 
   async function run(step: () => Promise<void>) {
     setError(undefined)
@@ -91,7 +98,16 @@ export function App() {
       </header>
 
       {main && accounts && (
-        <Screens screen={screen} onScreen={setScreen} main={main} funder={funder} accounts={accounts} predictionsSponsor={predictionsSponsor} onFunding={noteFunding} />
+        <Screens
+          screen={screen}
+          onScreen={setScreen}
+          main={main}
+          funder={funder}
+          accounts={accounts}
+          predictionsSponsor={predictionsSponsor}
+          predictionsFunding={funding.predictions === true}
+          onFunding={noteFunding}
+        />
       )}
       {!inside && (
         <Welcome dark={dark} onEntered={accounts && enter}>
@@ -168,7 +184,6 @@ export function App() {
                   onClick={() =>
                     run(async () => {
                       setAccounts(accountsOf(await deriveAliases(main, ORIGIN, 0, lookupTables)))
-                      void runningSponsor('/predictions/sponsor').then(setPredictionsSponsor, () => {})
                     })
                   }
                 >
@@ -199,12 +214,14 @@ type ScreensProps = {
   funder: Address | undefined
   accounts: Accounts
   predictionsSponsor: Address | undefined
+  predictionsFunding: boolean
   onFunding: (account: AccountName, open: boolean) => void
 }
 
-function Screens({ screen, onScreen, main, funder, accounts, predictionsSponsor, onFunding }: ScreensProps) {
+function Screens({ screen, onScreen, main, funder, accounts, predictionsSponsor, predictionsFunding, onFunding }: ScreensProps) {
   const [picked, setPicked] = useState<AccountName>('trading')
   const [exitsOpened, setExitsOpened] = useState<readonly AccountName[]>(['trading'])
+  const [allowed, setAllowed] = useState(false)
   const pool = usePool(accounts.trading.signer.address)
   const showing = (on: Screen, account: AccountName) => screen === on && picked === account
 
@@ -213,9 +230,20 @@ function Screens({ screen, onScreen, main, funder, accounts, predictionsSponsor,
     if (screen === 'Exit') setExitsOpened((opened) => (opened.includes(picked) ? opened : [...opened, picked]))
   }, [screen, picked])
 
+  const lock = !predictionsSponsor ? (
+    <p>Predictions are off right now, so there is nothing to fund.</p>
+  ) : allowed ? undefined : (
+    <>
+      <p>First confirm on the Predictions screen that you may use them.</p>
+      <button className="wide" onClick={() => onScreen('Predictions')}>
+        Go to Predictions
+      </button>
+    </>
+  )
+
   return (
     <>
-      {(screen === 'Exit' || (screen === 'Fund' && predictionsSponsor)) && (
+      {(screen === 'Exit' || (screen === 'Fund' && (predictionsSponsor || predictionsFunding || picked === 'predictions'))) && (
         <fieldset className="markets accounts">
           <legend>Account</legend>
           {ACCOUNT_NAMES.map((name) => (
@@ -229,7 +257,7 @@ function Screens({ screen, onScreen, main, funder, accounts, predictionsSponsor,
       {ACCOUNT_NAMES.map((name) => (
         <div key={name} hidden={!showing('Fund', name)}>
           <Suspense fallback={<Loading />}>
-            <Fund main={main} account={accounts[name]} visible={showing('Fund', name)} onOpenPlan={onFunding} />
+            <Fund main={main} account={accounts[name]} visible={showing('Fund', name)} locked={name === 'predictions' ? lock : undefined} onOpenPlan={onFunding} />
           </Suspense>
         </div>
       ))}
@@ -238,15 +266,18 @@ function Screens({ screen, onScreen, main, funder, accounts, predictionsSponsor,
       </div>
       {predictionsSponsor && (
         <div hidden={screen !== 'Predictions'}>
-          <Predictions
-            alias={accounts.predictions.signer}
-            sponsor={predictionsSponsor}
-            visible={screen === 'Predictions'}
-            onFund={() => {
-              setPicked('predictions')
-              onScreen('Fund')
-            }}
-          />
+          {!allowed && <PredictionsTerms onConfirm={() => setAllowed(true)} />}
+          {allowed && (
+            <Predictions
+              alias={accounts.predictions.signer}
+              sponsor={predictionsSponsor}
+              visible={screen === 'Predictions'}
+              onFund={() => {
+                setPicked('predictions')
+                onScreen('Fund')
+              }}
+            />
+          )}
         </div>
       )}
       {exitsOpened.map((name) => (

@@ -10,8 +10,9 @@ import {
   type Signature,
   type TransactionPartialSigner,
 } from '@solana/kit'
-import { aliasRpc, bytes, confirmed, json, tokenAmount } from './chain.ts'
+import { aliasRpc, bytes, confirmed, json, MAYBE_SENT, tokenAmount } from './chain.ts'
 import { SERVER_URL } from './config.ts'
+import { errorText } from './format.ts'
 
 export type Category = 'crypto' | 'sports'
 export type Side = 'yes' | 'no'
@@ -25,6 +26,7 @@ export type WorldMarket = {
   yesAsk?: string | null
   noBid?: string | null
   noAsk?: string | null
+  rulesPrimary: string
   closeTime: number
   status: string
   accounts: Record<string, { yesMint: Address; noMint: Address; isInitialized: boolean }>
@@ -54,13 +56,16 @@ async function ask<T>(route: string, query: Record<string, string>): Promise<T> 
 }
 
 async function send(route: string, transaction: string, lastValidBlockHeight: bigint): Promise<void> {
-  const response = await fetch(`${SERVER_URL}/predictions/${route}`, {
+  const reply = await fetch(`${SERVER_URL}/predictions/${route}`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ transaction }),
   })
-  const { signature, error } = await json<{ signature?: string; error?: string }>(response)
-  if (!signature) throw new Error(response.status < 500 ? error : `${error}. It may still have gone through: check your bets and balance before trying again`)
+    .then(async (response) => ({ status: response.status, ...(await json<{ signature?: string; error?: string }>(response)) }))
+    .catch((error: unknown) => ({ status: 0, signature: undefined, error: errorText(error) }))
+  const { status, signature, error } = reply
+  const notSent = status === 503 || (status >= 400 && status < 500)
+  if (!signature) throw new Error(notSent ? error : `${error}. ${MAYBE_SENT}`)
   await confirmed(signature as Signature, lastValidBlockHeight, String)
 }
 

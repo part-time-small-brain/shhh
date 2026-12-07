@@ -35,7 +35,8 @@ type Props = { alias: TransactionPartialSigner; sponsor: Address; visible: boole
 const shares = (atoms: bigint) => (Number(atoms / 10_000n) / 100).toLocaleString('en-US')
 const closes = (market: WorldMarket) => new Date(market.closeTime * 1000).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 const atomsOf = (value: string) => BigInt(/^\d+/.exec(value)?.[0] ?? '0')
-const outcomeName = (market: WorldMarket, side: Side) => (side === 'yes' ? market.yesSubTitle : market.noSubTitle) || side
+const SIDES = { yes: 'Yes', no: 'No' }
+const DONE = { buy: 'Bet placed', sell: 'Sold', 'cash-out': 'Now in USDC' }
 
 export function Predictions({ alias, sponsor, visible, onFund }: Props) {
   const [category, setCategory] = useState<Category>('crypto')
@@ -51,10 +52,36 @@ export function Predictions({ alias, sponsor, visible, onFund }: Props) {
 
   useEffect(() => {
     setEvents(undefined)
-    return visible ? refreshEvery(() => openEvents(category), EVENTS_REFRESH_MS, setEvents) : undefined
+    return visible
+      ? refreshEvery(
+          () => openEvents(category),
+          EVENTS_REFRESH_MS,
+          (next) => next && setEvents(next),
+        )
+      : undefined
   }, [category, visible])
-  useEffect(() => (visible ? refreshEvery(() => holdings(alias.address), ACCOUNT_REFRESH_MS, setMoney) : undefined), [alias.address, visible, busy])
-  useEffect(() => (visible ? refreshEvery(() => openBets(alias.address), ACCOUNT_REFRESH_MS, setBets) : undefined), [alias.address, visible, busy])
+  useEffect(
+    () =>
+      visible
+        ? refreshEvery(
+            () => holdings(alias.address),
+            ACCOUNT_REFRESH_MS,
+            (next) => next && setMoney(next),
+          )
+        : undefined,
+    [alias.address, visible, busy],
+  )
+  useEffect(
+    () =>
+      visible
+        ? refreshEvery(
+            () => openBets(alias.address),
+            ACCOUNT_REFRESH_MS,
+            (next) => next && setBets(next),
+          )
+        : undefined,
+    [alias.address, visible, busy],
+  )
   useEffect(() => {
     if (!deal) return
     const timer = setTimeout(() => setDeal(undefined), OFFER_MS)
@@ -81,16 +108,16 @@ export function Predictions({ alias, sponsor, visible, onFund }: Props) {
       setStatus(undefined)
     })
 
-  const take = ({ subject, offer }: Deal) =>
+  const take = ({ kind, subject, offer }: Deal) =>
     step('Sending', async () => {
       setDeal(undefined)
       await accept(offer, alias)
-      setStatus(`Done: ${subject}.`)
+      setStatus(`${DONE[kind]}: ${subject}.`)
     })
 
+  const market = events?.flatMap((open) => open.markets).find(({ ticker }) => ticker === picked?.market.ticker) ?? picked?.market
   const spend = parseAmount(stake, 6)
   const buying = deal?.kind === 'buy' ? deal : undefined
-  const other = deal?.kind === 'buy' ? undefined : deal
 
   return (
     <>
@@ -130,7 +157,7 @@ export function Predictions({ alias, sponsor, visible, onFund }: Props) {
               </div>
             </>
           )}
-          {picked && (
+          {picked && market && (
             <>
               <div className="foot">
                 <button
@@ -149,6 +176,7 @@ export function Predictions({ alias, sponsor, visible, onFund }: Props) {
                     id="stake"
                     label="Dollars to bet"
                     value={stake}
+                    disabled={busy}
                     onChange={(value) => {
                       setStake(value)
                       setDeal(undefined)
@@ -158,32 +186,39 @@ export function Predictions({ alias, sponsor, visible, onFund }: Props) {
                   <select
                     aria-label="Outcome"
                     value={side}
+                    disabled={busy}
                     onChange={(event) => {
                       setSide(event.target.value as Side)
                       setDeal(undefined)
                     }}
                   >
-                    <option value="yes">{outcomeName(picked.market, 'yes')}</option>
-                    <option value="no">{outcomeName(picked.market, 'no')}</option>
+                    <option value="yes">Yes</option>
+                    <option value="no">No</option>
                   </select>
                   .
                 </StepTitle>
                 <p>
                   <strong>{picked.question}</strong>
                   <br />
-                  Closes {closes(picked.market)}.
+                  {market.yesSubTitle && `Yes means: ${market.yesSubTitle}. `}Closes {closes(market)}.
                 </p>
+                <details>
+                  <summary>How it settles</summary>
+                  <p>{market.rulesPrimary}</p>
+                </details>
               </div>
               <div className="foot">
                 {buying ? (
                   <p>
-                    You pay {usd(buying.offer.pays)} for {shares(buying.offer.gets)} shares, at least {shares(buying.offer.atLeast)}. Each pays $1 if you're right and nothing if
-                    you're not.
+                    You pay {usd(buying.offer.pays)} for {shares(buying.offer.gets)} {buying.subject} shares, at least {shares(buying.offer.atLeast)}. Each pays $1 if you're right
+                    and nothing if you're not. A cancelled question can pay both sides a part.
                   </p>
                 ) : (
                   <p>
                     {amountProblem(stake) ??
-                      (money && spend && spend > money.usdc ? `Your predictions account has ${usd(money.usdc)}.` : "Next you'll see World's price before you sign.")}
+                      (money && spend && spend > money.usdc
+                        ? `Your predictions account has ${usd(money.usdc)}.`
+                        : `Next you'll see World's price before you bet.${money?.isSetUp === false ? ' The first time, this also sets up your account on-chain, which we pay for.' : ''}`)}
                   </p>
                 )}
                 {money && spend && spend > money.usdc ? (
@@ -192,16 +227,16 @@ export function Predictions({ alias, sponsor, visible, onFund }: Props) {
                   </button>
                 ) : buying ? (
                   <button className="wide hot" disabled={busy} onClick={() => void take(buying)}>
-                    Bet {usd(buying.offer.pays)}
+                    Bet {usd(buying.offer.pays)} on {buying.subject}
                   </button>
                 ) : (
                   <button
                     className="wide"
                     disabled={busy || !money || !spend}
                     onClick={() => {
-                      const { yesMint, noMint } = picked.market.accounts[CASH_MINT]!
+                      const { yesMint, noMint } = market.accounts[CASH_MINT]!
                       const mint = side === 'yes' ? yesMint : noMint
-                      void quote('buy', `bet on ${outcomeName(picked.market, side)}`, () => quoteTrade(alias.address, sponsor, USDC_MINT, mint, spend!))
+                      void quote('buy', SIDES[side], () => quoteTrade(alias.address, sponsor, USDC_MINT, mint, spend!))
                     }}
                   >
                     See the price
@@ -216,7 +251,7 @@ export function Predictions({ alias, sponsor, visible, onFund }: Props) {
             </p>
           )}
         </main>
-        <Odds market={picked?.market} />
+        <Odds market={market} />
       </div>
 
       <div className="page">
@@ -250,7 +285,7 @@ export function Predictions({ alias, sponsor, visible, onFund }: Props) {
                           <button
                             className="secondary small"
                             disabled={busy}
-                            onClick={() => void quote('sell', `sold ${bet.marketTitle}`, () => quoteTrade(alias.address, sponsor, bet.outcomeMint, USDC_MINT, atomsOf(bet.size)))}
+                            onClick={() => void quote('sell', bet.marketTitle, () => quoteTrade(alias.address, sponsor, bet.outcomeMint, USDC_MINT, atomsOf(bet.size)))}
                           >
                             Sell
                           </button>
@@ -264,6 +299,8 @@ export function Predictions({ alias, sponsor, visible, onFund }: Props) {
               </table>
             </div>
           )}
+          {status && <p className="status">{status}</p>}
+          {deal?.kind === 'sell' && <Confirm deal={deal} busy={busy} onTake={() => void take(deal)} />}
         </section>
       </div>
       <div className="night">
@@ -281,24 +318,14 @@ export function Predictions({ alias, sponsor, visible, onFund }: Props) {
               </div>
             </dl>
             {money && money.cash > 0n && (
-              <button disabled={busy} onClick={() => void quote('cash-out', 'winnings turned into USDC', () => quoteCashOut(alias.address, sponsor, money.cash))}>
+              <button disabled={busy} onClick={() => void quote('cash-out', 'winnings', () => quoteCashOut(alias.address, sponsor, money.cash))}>
                 Turn winnings into USDC
               </button>
             )}
-            {other && (
-              <div className="warn">
-                <p>
-                  {other.kind === 'sell' ? `Sell ${shares(other.offer.pays)} shares` : `Swap ${usd(other.offer.pays)} of CASH`} for {usd(other.offer.gets)}, at least{' '}
-                  {usd(other.offer.atLeast)}.
-                </p>
-                <button disabled={busy} onClick={() => void take(other)}>
-                  {other.kind === 'sell' ? 'Sell' : 'Swap'}
-                </button>
-              </div>
-            )}
+            {deal?.kind === 'cash-out' && <Confirm deal={deal} busy={busy} onTake={() => void take(deal)} />}
             <p className="hint">
-              Everyone can see this account's bets, not whose it is. World, its router and Jupiter see the account and each trade, never your wallet. Our RPC provider can tell that
-              this and your trading account are used together. World pays winners on its own after a question settles.
+              Everyone can see this account's bets, not whose it is. World, its router and Jupiter see the account and each trade, never your wallet. Our server and our RPC
+              provider can tell that this and your trading account are used together. World pays winners on its own after a question settles.
             </p>
           </div>
         </section>
@@ -313,5 +340,18 @@ function Question({ market, alone, onPick }: { market: WorldMarket; alone: boole
       <span>{alone ? `Closes ${closes(market)}` : market.yesSubTitle || market.title}</span>
       <strong>{percent(chance(market)!)}</strong>
     </button>
+  )
+}
+
+function Confirm({ deal: { kind, subject, offer }, busy, onTake }: { deal: Deal; busy: boolean; onTake: () => void }) {
+  return (
+    <div className="warn">
+      <p>
+        {kind === 'sell' ? `${subject}: sell ${shares(offer.pays)} shares` : `Swap ${usd(offer.pays)} of CASH`} for {usd(offer.gets)}, at least {usd(offer.atLeast)}.
+      </p>
+      <button disabled={busy} onClick={onTake}>
+        {kind === 'sell' ? 'Sell' : 'Swap'}
+      </button>
+    </div>
   )
 }
