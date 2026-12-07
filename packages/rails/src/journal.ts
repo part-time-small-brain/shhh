@@ -157,7 +157,7 @@ export async function assertRecipient(plan: readonly Op[], to: string): Promise<
   const deposit = plan.find((op) => op.action.kind === 'deposit')?.action
   if (deposit?.kind !== 'deposit' || !deposit.toHash) throw new Error('this plan has no recorded recipient: it cannot pay out from here')
   if (deposit.toHash !== (await planHash(deposit.plan, to))) {
-    throw new Error('this plan pays another recipient: continue it from the tab that started it')
+    throw new Error('this plan pays another recipient: enter the account it started paying')
   }
 }
 

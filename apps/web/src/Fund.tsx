@@ -37,7 +37,7 @@ async function hasUsdcAccount(alias: Address): Promise<boolean> {
 }
 
 const openSession = async (main: MainWallet, { signer, other }: Account, plan: string, rail: RailId) => {
-  const refused = await fundingRefusal(RAILS[rail], () => hasUsdcAccount(signer.address))
+  const refused = await fundingRefusal(rail, () => hasUsdcAccount(signer.address))
   if (refused) throw new Error(refused)
   return openRail(rail, mainRailOwner(main), { connections: { owner, recipient }, keepOut: [signer.address, other], plan, token: 'USDC' })
 }
