@@ -25,7 +25,7 @@ description: The packages, what runs where, and which hosts each part talks to.
 | Browser | Private account derivation, guard, OFAC check, planner, score, rail SDKs and proofs, plan journal | The private account's key (tab only), plan ids (IndexedDB) |
 | `api` service | Sponsor checks, `/crowd`, `/phoenix`, `/predictions/*`, geofence | Kora's API key, World's API key and an RPC URL, no signing key. IPs in memory for rate limits, quoted predictions messages for 90 s |
 | `kora` | Signs pool transactions as fee payer | The pool sponsor key |
-| `kora-world` | Signs World trades, Jupiter cash-outs and predictions USDC accounts as fee payer | The predictions sponsor key |
+| `kora-world` | Signs World trades, Jupiter swaps and predictions USDC and CASH accounts as fee payer | The predictions sponsor key |
 | `liquidator` | Liquidation bot | The liquidator key |
 | Solana | Pool program, Phoenix, rail programs | All funds |
 
@@ -34,7 +34,7 @@ description: The packages, what runs where, and which hosts each part talks to.
 | From | To | For |
 |---|---|---|
 | Browser | Wallet RPC, private-account RPC, exit RPC (three providers) | Reads and sends, one side each |
-| Browser | Our API | Sponsor, crowd sizes, Phoenix account list, World markets and orders, Jupiter cash-outs |
+| Browser | Our API | Sponsor, crowd sizes, Phoenix account list, World markets and orders, Jupiter swaps |
 | Browser | `api.cloak.ag`, `storage.googleapis.com` | Cloak relay and proving files |
 | Browser | `*.api-v2.umbraprivacy.com` | Nimbus services and proving keys |
 | Browser | `payments.magicblock.app` | MagicBlock builds the transfer |
@@ -42,7 +42,7 @@ description: The packages, what runs where, and which hosts each part talks to.
 | API | `perp-api.phoenix.trade` | Phoenix's account snapshot, cached 10 minutes, and price candles, cached 30 seconds |
 | API | `api.world.xyz`, `quote-api.world.xyz`, `lander.world.xyz` | World markets, orders (with the predictions private account) and landing, with our World key |
 | API | `www.shieldedsol.com` | Each rail's public USDC pool size, every 10 minutes at most |
-| API | `api.jup.ag` | Jupiter's CASH → USDC route for the predictions private account |
+| API | `api.jup.ag` | Jupiter's USDC ↔ CASH route for the predictions private account |
 | API, liquidator | Server RPC | Crowd indexing, user accounts, liquidations |
 
 Rail SDKs load only with the funding and exit cards. The app itself loads no third-party scripts; Privacy Cash's circuits and Nimbus's files are served from our own host.

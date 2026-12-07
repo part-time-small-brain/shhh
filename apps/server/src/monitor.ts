@@ -3,7 +3,7 @@ import { decodePool } from '@shhh/sdk'
 import type { Address } from '@solana/kit'
 
 const HTTP_TIMEOUT_MS = 5_000
-const BRIEF = new Set(['health', 'read rpc'])
+const isBrief = (key: string) => key.startsWith('health') || key === 'read rpc'
 const RECOVERED_PERCENT = 120n
 
 type Alert = { key: string; title: string; text: string }
@@ -13,7 +13,7 @@ type Opened = { title: string; at: number; messageId: number | undefined }
 export type Reads = { balance(account: Address): Promise<bigint>; pool(): Promise<Uint8Array> }
 export type MonitorConfig = {
   webhookUrl: string | undefined
-  healthUrl: string | undefined
+  health: readonly { name: string; url: string }[]
   stateFile: string | undefined
   watched: { role: string; account: Address; lowLamports: bigint }[]
 }
@@ -87,14 +87,14 @@ export function monitor(reads: Reads, config: MonitorConfig, log: Log) {
     }
   }
 
-  async function healthAlerts(url: string): Promise<Alert[]> {
+  async function healthAlerts({ name, url }: { name: string; url: string }): Promise<Alert[]> {
     try {
       const res = await fetch(url, { signal: AbortSignal.timeout(HTTP_TIMEOUT_MS) })
-      if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      if (!res.ok) throw new Error(`HTTP ${res.status} ${(await res.text()).slice(0, 200)}`.trim())
       if (((await res.json()) as { ok?: unknown } | null)?.ok !== true) throw new Error('no ok: true in the body')
       return []
     } catch (error) {
-      return [{ key: 'health', title: 'API down', text: `${url}: ${errorText(error)}` }]
+      return [{ key: name === 'API' ? 'health' : `health ${name}`, title: `${name} down`, text: `${url}: ${errorText(error)}` }]
     }
   }
 
@@ -120,14 +120,14 @@ export function monitor(reads: Reads, config: MonitorConfig, log: Log) {
 
   return async function tick() {
     failedReads = []
-    const checks = [balanceAlerts(), poolAlerts(), config.healthUrl === undefined ? [] : healthAlerts(config.healthUrl)]
+    const checks = [balanceAlerts(), poolAlerts(), ...config.health.map(healthAlerts)]
     const alerts = (await Promise.all(checks)).flat()
     if (failedReads.length > 0) alerts.push({ key: 'read rpc', title: "Can't read from the RPC", text: failedReads.join('\n') })
     const previous = seen
     const beforeThat = earlier
     earlier = previous
     seen = new Set(alerts.map((alert) => alert.key))
-    const fresh = alerts.filter((alert) => !open.has(alert.key) && (!BRIEF.has(alert.key) || previous.has(alert.key) || beforeThat.has(alert.key)))
+    const fresh = alerts.filter((alert) => !open.has(alert.key) && (!isBrief(alert.key) || previous.has(alert.key) || beforeThat.has(alert.key)))
     for (const alert of fresh) {
       log('alert', alert)
       const sent = await notify(`🔴 shhh · ${alert.title}\n${alert.text}`)

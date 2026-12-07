@@ -18,6 +18,7 @@ describe('typedAmount', () => {
     expect(type('1djfnvj')).toBe('1')
     expect(type('-4 0$')).toBe('40')
     expect(typedAmount('1 djfnvj', '12')).toBe('12')
+    expect(['$40', '40 ', '40.50 USDC'].map((pasted) => typedAmount(pasted, ''))).toEqual(['40', '40', '40.50'])
   })
 
   it('never turns a comma into a bigger amount', () => {

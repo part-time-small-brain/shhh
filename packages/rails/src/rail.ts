@@ -56,3 +56,9 @@ export class RailError extends Error {
     super(message)
   }
 }
+
+export class ReloadNeeded extends RailError {
+  constructor(message: string) {
+    super('failed', message)
+  }
+}

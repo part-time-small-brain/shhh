@@ -15,7 +15,7 @@ import { PredictionsOff, PredictionsTerms } from './PredictionsTerms.tsx'
 import { Seen } from './Seen.tsx'
 import { useDark } from './theme.ts'
 import { Trade } from './Trade.tsx'
-import { type Pool, usePool } from './usePool.ts'
+import { depositRoom, type Pool, usePool } from './usePool.ts'
 import './styles.css'
 
 const loadFund = () => import('./Fund.tsx').then((module) => ({ default: module.Fund }))
@@ -149,7 +149,7 @@ function Screens({ screen, onScreen, onConnect, session, predictionsSponsor, pre
     if (screen === 'Exit') setExitsOpened((opened) => (opened.includes(picked) ? opened : [...opened, picked]))
   }, [screen, picked])
 
-  const poolClosed = !pool.live ? "Trading isn't open right now, so don't send money yet." : pool.live.pool.paused ? 'The pool is paused, so it takes no deposits right now.' : undefined
+  const poolClosed = closedReason(pool)
   const lock = !predictionsSponsor ? (
     <p>Predictions are off right now, so there is nothing to fund.</p>
   ) : allowed ? undefined : (
@@ -233,8 +233,14 @@ function Screens({ screen, onScreen, onConnect, session, predictionsSponsor, pre
 
 function poolRoom({ live }: Pool): bigint | undefined {
   if (!live) return undefined
-  const left = live.pool.userCap - (live.user?.collateral ?? 0n) - live.aliasUsdc
+  const left = depositRoom(live) - live.aliasUsdc
   return left > 0n ? left : 0n
+}
+
+function closedReason({ live, pollError }: Pool): string | undefined {
+  if (!live) return pollError ? "Trading isn't open right now, so don't send money yet." : 'Checking that trading is open…'
+  if (live.pool.paused) return 'The pool is paused, so it takes no deposits right now.'
+  return depositRoom(live) === 0n ? 'The pool has no room for more from you right now.' : undefined
 }
 
 const Loading = () => (

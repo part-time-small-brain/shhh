@@ -11,10 +11,10 @@
 |---|---|---|
 | `web` | Caddy: the `api` service on `API_HOST` | the tunnel only |
 | `api` | `apps/server` with the sponsor, `/phoenix`, `/crowd` and `/predictions/*` | `web` |
-| `liquidator` | `apps/server` with only the liquidator, so its key stays out of the internet-facing process | outbound only, own network |
+| `liquidator` | `apps/server` with only the liquidator, so its key stays out of the internet-facing process | outbound only but for the monitor, own network |
 | `kora` | Kora 3.0.0 with `apps/server/kora/kora.toml`: the pool sponsor | `api` only (internal network, plus egress for the RPC) |
 | `kora-world` | The same image with `kora-world.toml` and its own key (`KORA_WORLD_SPONSOR_PRIVATE_KEY`): the predictions sponsor | `api` only, like `kora` |
-| `monitor` | `apps/server` with only the [monitor](#alerts-and-logs): public addresses, `RPC_URL` and `ALERT_WEBHOOK_URL`, no keys. Keeps its open alerts on the `monitor-data` volume | outbound only, own network |
+| `monitor` | `apps/server` with only the [monitor](#alerts-and-logs): public addresses, `RPC_URL` and `ALERT_WEBHOOK_URL`, no keys. Keeps its open alerts on the `monitor-data` volume | outbound only, own network and the liquidator's |
 | `logs` | Dozzle: logs of the containers labelled `shhh.logs=on` (all of the above and `tunnel`) | the tunnel only, behind Cloudflare Access |
 | `docker` | wollomatic socket-proxy. Allows only `GET` on `_ping`, `version`, `info`, `events`, the container list and each container's `json`, `logs` and `stats` (plus `HEAD /_ping`); refuses every other path and method (exec, attach, archive, export, any write), so container files and secrets can't be read through it | `logs` only (internal network, `SP_ALLOWFROM=logs`) |
 | `tunnel` | cloudflared | outbound only |
@@ -56,7 +56,7 @@ Nothing watches the monitor itself, and it runs on the same host, so it can't re
 | `Liquidator low on SOL` | Below 0.05 SOL; resolves at 0.06 SOL |
 | `Pool insurance below zero` | The pool paused itself: `pnpm admin fund-insurance`, then `pnpm admin unpause` |
 | `Pool paused` | Paused with insurance at or above zero |
-| `API down` | `https://$API_HOST/health` not `{ ok: true }` within 5 s in two of the last three minutes |
+| `API down`, `Liquidator down` | Its `/health` not `{ ok: true }` within 5 s in two of the last three minutes. `/health` answers 503 naming the part when Kora hasn't answered or the liquidator hasn't finished a pass for 3 minutes |
 | `Can't read from the RPC` | Some RPC read failed or took over 5 s in two of the last three minutes; lists the reads that failed |
 
 Telegram: create a bot with @BotFather `/newbot`, add it to the alerts chat and read the chat id from `https://api.telegram.org/bot<token>/getUpdates`, then set `ALERT_WEBHOOK_URL` in Infisical to `https://api.telegram.org/bot<token>/sendMessage?chat_id=<id>`. A Slack or Discord webhook URL works too.
@@ -92,7 +92,7 @@ Every `VITE_*` value ships in the public bundle. Headers are in each app's `publ
 
 ## Before going live
 
-1. Fund the Kora sponsor key: about 0.5 SOL covers ~89 new accounts with their USDC accounts. Fund the predictions sponsor key separately: each trade costs it 0.000065 SOL in fees (50,000 priority plus three signatures), a first buy in a market about 0.0033 SOL more in rent (outcome account and World's user settings, estimated, unverified), each USDC setup 0.002 SOL.
+1. Fund the Kora sponsor key: about 0.5 SOL covers ~89 new accounts with their USDC accounts. Fund the predictions sponsor key separately: each trade costs it 0.000065 SOL in fees (50,000 priority plus three signatures), a first buy in a market about 0.0033 SOL more in rent (outcome account and World's user settings, estimated, unverified), each set-up (USDC and CASH accounts) 0.003 SOL.
 2. Fund the liquidator key with a little SOL and open its own pool account (`pnpm user open` in `scripts/`; without it the liquidator crash-loops).
 3. Restrict every RPC key in the web bundle to `app.shhh.markets`.
 4. Bridge networks are isolated: on the host, `docker exec shhh-web-1 wget -T3 -qO- http://<kora egress IP>:8080/` must time out.

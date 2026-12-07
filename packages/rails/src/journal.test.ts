@@ -176,6 +176,17 @@ describe('journal', () => {
       expect((await opOf(journal, 'a'))?.claim?.delta).toBe(1n - GROSS)
     })
 
+    it('never takes an empty reading for a payment whose fee moved, since the rail may just not show the funds', async () => {
+      const name = freshName()
+      const journal = await openJournal(name)
+      await journal.add([planned('a')])
+      const { amount } = planned('a').action
+      const held = { railBalance: amount + 10n, delta: -(amount + 8n) }
+      await journal.run('a', held, async () => Promise.reject(new Error('lost'))).catch(() => {})
+      expect(await journal.settle('a', { railBalance: 0n, recipient })).toBe('unknown')
+      expect(await journal.settle('a', { railBalance: 2n, recipient })).toBe('done')
+    })
+
     it('marks an unchanged balance failed only once the tx can no longer land', async () => {
       const journal = await lost(freshName())
       expect(await journal.settle('a', { railBalance: claim.railBalance, recipient })).toBe('unknown')

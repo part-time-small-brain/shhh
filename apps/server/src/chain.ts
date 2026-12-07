@@ -28,6 +28,7 @@ export type Clients = { rpc: Rpc<SolanaRpcApiMainnet>; rpcSubscriptions: RpcSubs
 
 const SIMULATION_LIFETIME = { blockhash: '11111111111111111111111111111111' as Blockhash, lastValidBlockHeight: 0n }
 const RECONNECT_MS = 2_000
+const CONFIRM_MS = 30_000
 
 const bytes = (data: readonly [string, string]) => new Uint8Array(Buffer.from(data[0], 'base64'))
 
@@ -60,7 +61,7 @@ export function rpcChain({ rpc, rpcSubscriptions }: Clients, signer: Transaction
       const transaction = await signTransactionMessageWithSigners(poolTransaction(signer, blockhash, instructions))
       assertIsSendableTransaction(transaction)
       assertIsTransactionWithBlockhashLifetime(transaction)
-      await sendAndConfirm(transaction, { commitment: 'confirmed' })
+      await sendAndConfirm(transaction, { commitment: 'confirmed', abortSignal: AbortSignal.timeout(CONFIRM_MS) })
       return getSignatureFromTransaction(transaction)
     },
   }

@@ -13,7 +13,7 @@ const HEALTH = 'https://api.example/health'
 const SOL = 1_000_000_000n
 const CONFIG: MonitorConfig = {
   webhookUrl: HOOK,
-  healthUrl: undefined,
+  health: [],
   stateFile: undefined,
   watched: [
     { role: 'Pool sponsor', account: SPONSOR, lowLamports: SOL / 2n },
@@ -251,14 +251,14 @@ describe('monitor', () => {
 
   it('stays quiet through a deploy: single bad /health checks two good ones apart', async () => {
     const down = async () => new Response('', { status: 502 })
-    const { posted, play } = run([{}, { health: down }, {}, {}, { health: down }, {}], { ...CONFIG, healthUrl: HEALTH })
+    const { posted, play } = run([{}, { health: down }, {}, {}, { health: down }, {}], { ...CONFIG, health: [{ name: 'API', url: HEALTH }] })
     await play()
     expect(posted).toEqual([])
   })
 
   it('alerts a flapping API once: two failures in three checks are enough', async () => {
     const down = async () => new Response('', { status: 502 })
-    const { texts, play } = run([{ health: down }, {}, { health: down }, {}, { health: down }], { ...CONFIG, healthUrl: HEALTH })
+    const { texts, play } = run([{ health: down }, {}, { health: down }, {}, { health: down }], { ...CONFIG, health: [{ name: 'API', url: HEALTH }] })
     await play()
     expect(texts()).toEqual(['🔴 shhh · API down'])
   })
@@ -269,7 +269,7 @@ describe('monitor', () => {
     ['JSON without ok: true', async () => Response.json({ status: 'up' }), 'Error: no ok: true in the body'],
     ['a refused connection', async () => Promise.reject(new TypeError('fetch failed')), 'TypeError: fetch failed'],
   ])('alerts the API down after two checks with %s, holds it through a flap, and resolves it after two good ones', async (_, down, error) => {
-    const { posted, play } = run([{ health: down }, { health: down }, {}, { health: down }, {}, {}], { ...CONFIG, healthUrl: HEALTH })
+    const { posted, play } = run([{ health: down }, { health: down }, {}, { health: down }, {}, {}], { ...CONFIG, health: [{ name: 'API', url: HEALTH }] })
     await play()
     expect(posted.map((body) => body.text)).toEqual([
       expect.stringContaining(`🔴 shhh · API down\n${HEALTH}: ${error}`),
@@ -283,7 +283,7 @@ describe('monitor', () => {
       new Promise<Response>((_, reject) => {
         if (init?.signal?.aborted) reject(init.signal.reason)
       })
-    const { logs, play } = run([{}, {}], { ...CONFIG, webhookUrl: undefined, healthUrl: HEALTH })
+    const { logs, play } = run([{}, {}], { ...CONFIG, webhookUrl: undefined, health: [{ name: 'API', url: HEALTH }] })
     vi.stubGlobal('fetch', vi.fn(hang))
     await play()
     expect(timeout).toHaveBeenCalledWith(5_000)
