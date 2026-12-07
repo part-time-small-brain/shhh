@@ -76,7 +76,7 @@ export function App() {
         <span className="brand">shhh.markets</span>
         <nav aria-label="Screens">
           {SCREENS.map((name) => (
-            <button key={name} aria-current={name === screen ? 'page' : undefined} onClick={() => open(name)}>
+            <button key={name} aria-current={name === (connecting === 'open' ? next : screen) ? 'page' : undefined} onClick={() => open(name)}>
               {name}
               {name === 'Fund' && (funding.trading || funding.predictions) && ' (in progress)'}
             </button>
