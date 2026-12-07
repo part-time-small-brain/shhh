@@ -1,11 +1,11 @@
-import { type AliasSigner, type PrivacyLevel, sameProvider } from '@shhh/core'
+import type { AliasSigner, PrivacyLevel } from '@shhh/core'
 import { openJournal, type RailId } from '@shhh/rails'
 import { ata, createAta, lockCloseAuthority, openUser, poolKeys, USDC_MINT } from '@shhh/sdk'
 import type { Address } from '@solana/kit'
 import { Connection, PublicKey } from '@solana/web3.js'
 import { useEffect, useState } from 'react'
 import { sendSponsored, sponsorSigner } from './chain.ts'
-import { ALIAS_RPC_URL, NIMBUS_GATEWAY_TOKEN, OWNER_RPC_URL } from './config.ts'
+import { ALIAS_RPC_URL, NIMBUS_GATEWAY_TOKEN, OWNER_RPC_URL, SHARED_RPC_PROVIDER } from './config.ts'
 import { errorText } from './format.ts'
 import { PlanList } from './PlanList.tsx'
 import { PlanForm } from './PlanForm.tsx'
@@ -52,7 +52,7 @@ export function Fund({ main, aliasSigner }: { main: MainWallet; aliasSigner: Ali
     token: 'USDC',
     owner: { address: main.address, rpc: owner },
     recipient,
-    sharedRpc: sameProvider(OWNER_RPC_URL, ALIAS_RPC_URL) ? SHARED_RPC.fund : undefined,
+    sharedRpc: SHARED_RPC_PROVIDER ? SHARED_RPC.fund : undefined,
     to: alias,
     open: (plan, planRail) => openSession(main, alias, plan, planRail),
   })

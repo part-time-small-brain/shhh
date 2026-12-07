@@ -1,3 +1,5 @@
+import { sameProvider } from '@shhh/core'
+
 const env = import.meta.env
 
 function required(name: string, value: string | undefined): string {
@@ -9,6 +11,7 @@ export const SERVER_URL = env.VITE_SERVER_URL ?? 'http://localhost:8787'
 export const ALIAS_RPC_URL = required('VITE_ALIAS_RPC_URL', env.VITE_ALIAS_RPC_URL)
 export const OWNER_RPC_URL = required('VITE_OWNER_RPC_URL', env.VITE_OWNER_RPC_URL)
 export const EXIT_RPC_URL: string | undefined = env.VITE_EXIT_RPC_URL
+export const SHARED_RPC_PROVIDER = sameProvider(OWNER_RPC_URL, ALIAS_RPC_URL)
 export const NIMBUS_GATEWAY_TOKEN: string | undefined = env.VITE_NIMBUS_GATEWAY_TOKEN || undefined
 export const ORIGIN = window.location.origin
 export const KEY_BASE_PATH = new URL(`${env.BASE_URL}circuit2/transaction2`, ORIGIN).href

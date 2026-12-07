@@ -6,7 +6,8 @@ import type { Plan } from './usePlans.ts'
 
 const PASSED_CHECK = /: yes$/
 
-const weakestBits = (plan: Plan) => Math.min(...(plan.bits ?? [0]))
+const bitsAt = (plan: Plan, i: number) => (plan.sharedRpc ? 0 : (plan.bits?.[i] ?? 0))
+const weakestBits = (plan: Plan) => (plan.sharedRpc ? 0 : Math.min(...(plan.bits ?? [0])))
 
 export const planLevel = (plan: Plan) => level(weakestBits(plan))
 
@@ -52,7 +53,7 @@ export function PlanPreview({ plan, checklist }: { plan: Plan; checklist: string
                 <td>after {Math.round(chunk.atMs / 60_000)} min</td>
                 <td>{usd(chunk.amount)}</td>
                 <td>{usd(gross(chunk.amount) - chunk.amount)}</td>
-                <td className={level(plan.bits?.[i] ?? 0)}>~{Math.round(2 ** (plan.bits?.[i] ?? 0))} deposits</td>
+                <td className={level(bitsAt(plan, i))}>~{Math.round(2 ** bitsAt(plan, i))} deposits</td>
               </tr>
             ))}
           </tbody>

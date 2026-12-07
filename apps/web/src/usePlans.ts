@@ -30,6 +30,22 @@ async function crowd(rail: RailId): Promise<{ windowMs: number; deposits: Deposi
   return { windowMs: body.windowMs, deposits: body.deposits.map(([amount, at]) => ({ amount: BigInt(amount), at })) }
 }
 
+export async function draftPlan(
+  id: string,
+  railId: RailId,
+  session: Pick<RailSession, 'terms' | 'arrived'>,
+  deposit: bigint,
+  chunksFor: (terms: RailTerms) => Chunk[],
+  scored: boolean,
+  sharedRpc: string | undefined,
+): Promise<Plan> {
+  const terms = await session.terms()
+  const chunks = chunksFor(terms)
+  const sent = session.arrived ? chunks.reduce((sum, chunk) => sum + grossFor(chunk.amount, terms.fee), 0n) : deposit
+  const bits = scored ? await score(railId, sent, chunks, terms, Boolean(sharedRpc)) : undefined
+  return { id, rail: railId, deposit: sent, chunks, terms, bits, sharedRpc }
+}
+
 async function score(rail: RailId, deposit: bigint, chunks: Chunk[], terms: RailTerms, sharedProvider: boolean): Promise<number[]> {
   const { windowMs, deposits } = await crowd(rail)
   const now = Date.now()
@@ -110,11 +126,7 @@ export function usePlans(journalReady: Promise<Journal>, rail: PlanRail) {
     const id = crypto.randomUUID()
     const session = Object.assign(await rail.open(id, railId), { rail: railId })
     sessions.current.set(id, session)
-    const terms = await session.terms()
-    const chunks = chunksFor(terms)
-    const sent = session.arrived ? chunks.reduce((sum, chunk) => sum + grossFor(chunk.amount, terms.fee), 0n) : deposit
-    const bits = scored ? await score(railId, sent, chunks, terms, Boolean(rail.sharedRpc)) : undefined
-    setDraft({ id, rail: railId, deposit: sent, chunks, terms, bits, sharedRpc: rail.sharedRpc })
+    setDraft(await draftPlan(id, railId, session, deposit, chunksFor, scored, rail.sharedRpc))
   }
 
   async function start(plan: Plan) {
@@ -205,6 +217,7 @@ export function usePlans(journalReady: Promise<Journal>, rail: PlanRail) {
     status,
     busy,
     format,
+    sharedRpc: rail.sharedRpc,
     clearDraft: () => setDraft(undefined),
     preview: (railId: RailId, deposit: bigint, chunksFor: (terms: RailTerms) => Chunk[], scored = true) =>
       step('Preparing', () => preview(railId, deposit, chunksFor, scored)),

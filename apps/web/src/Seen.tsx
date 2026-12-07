@@ -1,14 +1,13 @@
-import { sameProvider, walletLinks } from '@shhh/core'
+import { walletLinks } from '@shhh/core'
 import { userAccount } from '@shhh/sdk'
 import type { Address } from '@solana/kit'
 import { useState } from 'react'
 import { aliasRpc } from './chain.ts'
-import { ALIAS_RPC_URL, OWNER_RPC_URL } from './config.ts'
+import { SHARED_RPC_PROVIDER } from './config.ts'
 import { errorText } from './format.ts'
-import { type History, history, linkedSignatures, poolAccountHistory, type SeenTx, summarize, verdict, walletSince, withLiquidations } from './seen.ts'
+import { type History, history, linkedSignatures, poolAccountHistory, type SeenTx, SHARED_PROVIDER_REASON, summarize, verdict, walletSince, withLiquidations } from './seen.ts'
 
 const SHOWN = 20
-const SHARED_PROVIDER = sameProvider(ALIAS_RPC_URL, OWNER_RPC_URL)
 
 type View = { wallet: History; account: History; result: ReturnType<typeof verdict> }
 
@@ -27,7 +26,7 @@ export function Seen({ main, alias, ownerRpc }: { main: Address; alias: Address;
       const account = withLiquidations(own, poolAccount, pda)
       const wallet = await history(ownerRpc, main, walletSince(account))
       const shared = linkedSignatures(wallet, account, await walletLinks(main), await walletLinks(alias))
-      setView({ wallet, account, result: verdict(wallet, account, shared) })
+      setView({ wallet, account, result: verdict(wallet, account, shared, SHARED_RPC_PROVIDER) })
       setStatus(undefined)
     } catch (error) {
       setStatus(`Could not read the chain: ${errorText(error)}`)
@@ -47,15 +46,14 @@ export function Seen({ main, alias, ownerRpc }: { main: Address; alias: Address;
         </span>
         What the chain sees
       </h2>
-      {SHARED_PROVIDER && (
+      {SHARED_RPC_PROVIDER && (
         <p className="warn">
-          One RPC provider serves both your wallet and your private account in this app: it sees both from the same IP and
-          can link them, whatever this panel says about the chain. The rest of the app already sends it both, so this panel
-          reads both histories through it too.
+          {SHARED_PROVIDER_REASON} The rest of the app already sends it both, so this panel reads both histories through it
+          too.
         </p>
       )}
       <p>
-        {!SHARED_PROVIDER &&
+        {!SHARED_RPC_PROVIDER &&
           "Your wallet's history is read on your wallet's RPC and your private account's on its own, so no provider gets both addresses from this panel. "}
         The check covers your private account's whole history and your wallet's back to an hour
         before it, up to 300 transactions each for the address and for its USDC account. Both RPCs must keep full history:

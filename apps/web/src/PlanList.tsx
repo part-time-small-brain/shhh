@@ -48,6 +48,7 @@ export function PlanList({
           </p>
         )}
         {needs && next.kind !== 'settle' && <p>{needs}</p>}
+        {flow.sharedRpc && (next.kind === 'deposit' || next.kind === 'withdraw') && <p className="warn">{flow.sharedRpc}</p>}
         {next.kind === 'deposit' && depositOp && (
           <>
             <button disabled={busy || needs !== undefined} onClick={() => flow.depositAgain(id, depositOp.action.amount)}>

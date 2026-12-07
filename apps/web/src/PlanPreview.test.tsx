@@ -13,13 +13,13 @@ const plan = (sharedRpc?: string): Plan => ({
   deposit: 100_000_000n,
   chunks: [{ amount: 50_000_000n, atMs: 600_000 }],
   terms: { minWithdrawal: 0n, fee: () => 0n },
-  bits: [sharedRpc ? 0 : 8],
+  bits: [8],
   sharedRpc,
 })
 const render = (shown: Plan) => renderToStaticMarkup(<PlanPreview plan={shown} checklist={FUND_CHECKLISTS['privacy-cash']} />)
 
 describe('PlanPreview', () => {
-  it('scores red with the reason, and drops the different-providers check, when one RPC provider serves both sides', () => {
+  it('scores red with the reason whatever the crowd bits, and drops the different-providers check, when one RPC provider serves both sides', () => {
     const html = render(plan(SHARED_RPC.fund))
     expect(html).toContain('<span class="badge red">red</span>')
     expect(html).toContain(`Privacy score: red. ${SHARED_RPC.fund}`)

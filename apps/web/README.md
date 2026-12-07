@@ -100,11 +100,11 @@ Under the score sits the operator checklist (copy in `src/railCopy.ts`); passed 
 
 ## What the chain sees
 
-On request, reads the latest 300 transactions of the alias and its pool account (alias RPC) and of the main wallet (owner RPC), each merged with its USDC account's, so with two providers neither gets both sides. When both RPCs share a provider it still reads, under a warning that the provider can link the two whatever the verdict.
+On request, reads the latest 300 transactions of the alias and its pool account (alias RPC) and of the main wallet (owner RPC), each merged with its USDC account's, so with two providers neither gets both sides. When both RPCs share a provider it still reads, under a warning that the provider can link the two, and the verdict is red.
 
 | Verdict | When |
 |---|---|
-| Red | A transaction holds both sides (accounts, lookup-table accounts or token-account owners) |
+| Red | A transaction holds both sides (accounts, lookup-table accounts or token-account owners), or both RPCs share a provider (the reason, then `On-chain:` and what the chain shows) |
 | Yellow | Not both histories read completely, a transaction unreadable or undated, or a deposit into a rail on one side and a receipt from it on the other under an hour apart |
 | Green | Everything else |
 

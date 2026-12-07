@@ -10,6 +10,10 @@ const HOUR = 3_600_000
 const LIQUIDATE = discriminator('liquidate')
 // liquidate's accounts: liquidator, liquidator's user account, then the liquidated user account
 const LIQUIDATED_ACCOUNT = 2
+export const SHARED_PROVIDER_REASON =
+  'One RPC provider serves both your wallet and your private account in this app: it sees both from the same IP and can link them, whatever the chain shows.'
+
+type Verdict = { level: 'green' | 'yellow' | 'red'; text: string }
 
 export type SeenTx = {
   signature: string
@@ -84,7 +88,13 @@ function railHop(from: History, to: History): string | undefined {
   })
 }
 
-export function verdict(wallet: History, account: History, shared: readonly string[]): { level: 'green' | 'yellow' | 'red'; text: string } {
+export function verdict(wallet: History, account: History, shared: readonly string[], sharedProvider: boolean): Verdict {
+  const result = onChain(wallet, account, shared)
+  if (!sharedProvider || result.level === 'red') return result
+  return { level: 'red', text: `${SHARED_PROVIDER_REASON} On-chain: ${result.text}` }
+}
+
+function onChain(wallet: History, account: History, shared: readonly string[]): Verdict {
   if (shared.length > 0) {
     return {
       level: 'red',

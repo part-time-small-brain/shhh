@@ -41,8 +41,8 @@ The panel at the bottom of the app reads your accounts' history, the private acc
 
 | Verdict | When |
 |---|---|
-| Red | A transaction holds both sides: accounts, lookup-table accounts or token-account owners |
+| Red | A transaction holds both sides: accounts, lookup-table accounts or token-account owners. Or one RPC provider serves both sides: the reason comes first, then what the chain shows |
 | Yellow | Not everything was read, a transaction was unreadable or undated, or a rail deposit on one side and a receipt from the same rail on the other landed under an hour apart |
 | Green | None of the above, back to the private account's first transaction |
 
-When both RPCs share a provider, a warning above the panel says that provider can link the two whatever the panel shows. Green means no shared transaction in what was read. It doesn't mean amounts can't link the two.
+When both RPCs share a provider, a warning above the panel says that provider can link the two, and the verdict is red. Green means no shared transaction in what was read. It doesn't mean amounts can't link the two.

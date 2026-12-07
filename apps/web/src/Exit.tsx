@@ -5,7 +5,7 @@ import { type Address, address, createSolanaRpc, isAddress } from '@solana/kit'
 import { Connection, PublicKey } from '@solana/web3.js'
 import { useEffect, useState } from 'react'
 import { assertFreshExit } from './chain.ts'
-import { ALIAS_RPC_URL, EXIT_RPC_URL, NIMBUS_GATEWAY_TOKEN, OWNER_RPC_URL } from './config.ts'
+import { ALIAS_RPC_URL, EXIT_RPC_URL, NIMBUS_GATEWAY_TOKEN, OWNER_RPC_URL, SHARED_RPC_PROVIDER } from './config.ts'
 import { errorText, sol, usd } from './format.ts'
 import { GAS, gasChunks, gasDeposit } from './gas.ts'
 import { destinationPayers } from './owner.ts'
@@ -28,7 +28,7 @@ const NEEDS_DESTINATION =
 
 const owner = new Connection(OWNER_RPC_URL, 'confirmed')
 const aliasRpc = new Connection(ALIAS_RPC_URL, 'confirmed')
-const GAS_SHARED_RPC = sameProvider(OWNER_RPC_URL, ALIAS_RPC_URL) ? SHARED_RPC.fund : undefined
+const GAS_SHARED_RPC = SHARED_RPC_PROVIDER ? SHARED_RPC.fund : undefined
 const gasJournal = openJournal('shhh-exit-gas')
 const exitJournal = openJournal('shhh-exit')
 
@@ -151,9 +151,10 @@ function ExitFlow({ main, funder, alias, exitRpc, sharedRpc }: Props & { exitRpc
               <p className="warn">
                 This step can itself link your wallet to your private account: both transfers are public, and every shhh
                 exit receives exactly {sol(GAS)}. Privacy Cash's relayer sees both your wallet and your private account in
-                this step, whatever the wait. Privacy score: not measured, since we only track Privacy Cash's USDC
-                deposits. Right away is red: anyone can match the two by timing. A 30 to 90 minute wait makes the match
-                weaker, not safe.{GAS_SHARED_RPC && ` ${GAS_SHARED_RPC}`}
+                this step, whatever the wait.{' '}
+                {GAS_SHARED_RPC
+                  ? `Privacy score: red. ${GAS_SHARED_RPC}`
+                  : "Privacy score: not measured, since we only track Privacy Cash's USDC deposits. Right away is red: anyone can match the two by timing. A 30 to 90 minute wait makes the match weaker, not safe."}
               </p>
               <div className="row">
                 <button

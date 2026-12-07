@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { Logo } from '../Logo.tsx'
 import { APP_PATH, Link } from '../router.tsx'
-import { DOCS_URL, FAQ, FLOW, HERO, NAV, PUBLIC, RAILS, SAFETY, STEPS, WATCHERS } from './copy.ts'
+import { DOCS_URL, FAQ, FLOW, HERO, HOSTED_SCORE, NAV, PUBLIC, RAILS, SAFETY, STEPS, WATCHERS } from './copy.ts'
 import './landing.css'
 
 export function Landing() {
@@ -55,6 +55,7 @@ export function Landing() {
         </Block>
 
         <Block id="rails" kicker="Rails" title="Four rails, each with its trade-off shown">
+          <p>{HOSTED_SCORE}</p>
           <div className="grid">
             {RAILS.map((rail) => (
               <article key={rail.name} className="card">

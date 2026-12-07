@@ -45,6 +45,9 @@ export const STEPS = [
   },
 ]
 
+export const HOSTED_SCORE =
+  'On our hosted app one RPC provider (Helius) serves every side, so every plan scores red. A self-hosted app with a separate provider per side gets the crowd-based scores below.'
+
 export const RAILS = [
   {
     name: 'Privacy Cash',
@@ -90,7 +93,7 @@ export const PUBLIC = [
 export const WATCHERS = [
   ['Our servers', 'Never your wallet. The sponsor sees your private account and your IP, and logs neither (IPs held in memory for rate limits only)'],
   ['The rail', 'Your IP and both sides of what it relays. Cloak, Umbra and MagicBlock learn which wallet funded which private account'],
-  ['Each RPC provider', 'Your IP with the side it serves: your wallet, your private account, or an exit’s destination. One provider serving two sides can link them, and the privacy score turns red'],
+  ['Each RPC provider', 'Your IP with the side it serves: your wallet, your private account, or an exit’s destination. On our hosted app one provider (Helius) serves every side, so it can link them and every plan scores red'],
   ['Screening services', 'Cloak’s (likely Range) and Umbra’s (CipherOwl) get your wallet and your private account. MagicBlock says it screens with Range'],
   ['Proving-file hosts', 'Your IP when Cloak’s files load from Google, or Umbra’s from its asset host'],
   ['Phoenix', 'One trader: the pool'],
