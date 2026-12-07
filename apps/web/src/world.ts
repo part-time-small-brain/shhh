@@ -7,12 +7,10 @@ import {
   getBase64Encoder,
   getTransactionDecoder,
   partiallySignTransactionMessageWithSigners,
-  type Signature,
   type TransactionPartialSigner,
 } from '@solana/kit'
-import { aliasRpc, bytes, confirmed, json, MAYBE_SENT, tokenAmount } from './chain.ts'
+import { aliasRpc, bytes, confirmed, json, postTransaction, tokenAmount } from './chain.ts'
 import { SERVER_URL } from './config.ts'
-import { errorText } from './format.ts'
 
 const BALANCE_TRIES = 8
 const BALANCE_RETRY_MS = 1_000
@@ -62,17 +60,7 @@ async function ask<T>(route: string, query: Record<string, string>): Promise<T> 
 }
 
 async function send(route: string, transaction: string, lastValidBlockHeight: bigint): Promise<void> {
-  const reply = await fetch(`${SERVER_URL}/predictions/${route}`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ transaction }),
-  })
-    .then(async (response) => ({ status: response.status, ...(await json<{ signature?: string; error?: string }>(response)) }))
-    .catch((error: unknown) => ({ status: 0, signature: undefined, error: errorText(error) }))
-  const { status, signature, error } = reply
-  const notSent = status === 503 || (status >= 400 && status < 500)
-  if (!signature) throw new Error(notSent ? error : `${error}. ${MAYBE_SENT}`)
-  await confirmed(signature as Signature, lastValidBlockHeight, String)
+  await confirmed(await postTransaction(`/predictions/${route}`, transaction), lastValidBlockHeight, String)
 }
 
 export const tradable = (market: WorldMarket) => market.status === 'active' && market.accounts[CASH_MINT]?.isInitialized === true && chance(market) !== undefined

@@ -219,15 +219,23 @@ export async function sendSponsored(instructions: Instruction[]): Promise<string
   const { value: blockhash } = await aliasRpc.getLatestBlockhash({ commitment: 'confirmed' }).send()
   const message = poolTransaction(await sponsorSigner(), blockhash, instructions)
   const transaction = await partiallySignTransactionMessageWithSigners(message)
-  const response = await fetch(`${SERVER_URL}/sponsor`, {
+  const signature = await postTransaction('/sponsor', getBase64EncodedWireTransaction(transaction), explain)
+  await confirmed(signature, blockhash.lastValidBlockHeight)
+  return signature
+}
+
+export async function postTransaction(route: string, transaction: string, describe: (message: string) => string = String): Promise<Signature> {
+  const reply = await fetch(`${SERVER_URL}${route}`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ transaction: getBase64EncodedWireTransaction(transaction) }),
+    body: JSON.stringify({ transaction }),
   })
-  const body = await json<{ signature?: string; error?: string }>(response)
-  if (!body.signature) throw new Error(explain(body.error ?? `sponsor answered ${response.status}`))
-  await confirmed(body.signature as Signature, blockhash.lastValidBlockHeight)
-  return body.signature
+    .then(async (response) => ({ status: response.status, ...(await json<{ signature?: string; error?: string }>(response)) }))
+    .catch((error: unknown) => ({ status: 0, signature: undefined, error: errorText(error) }))
+  const { status, signature, error = `server answered ${status}` } = reply
+  const notSent = status === 503 || (status >= 400 && status < 500)
+  if (!signature) throw new Error(notSent ? describe(error) : `${error}. ${MAYBE_SENT}`)
+  return signature as Signature
 }
 
 function explain(message: string): string {
