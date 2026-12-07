@@ -10,6 +10,7 @@ import {
   TRANSACTION_CONFIG,
   USDC_MINT,
   type WorldOrder,
+  type WorldRequest,
   MAX_TRADE_SLIPPAGE_BPS,
   worldOrderRefusal,
 } from '@shhh/sdk'
@@ -80,6 +81,28 @@ async function signedBy(transaction: Transaction, signer: Address): Promise<bool
   const signature = transaction.signatures[signer]
   return Boolean(signature) && verifySignature(await getPublicKeyFromAddress(signer), signature!, transaction.messageBytes)
 }
+
+export const orderParams = ({ alias, inputMint, outputMint, amount }: WorldRequest, sponsor: Address) => ({
+  userPublicKey: alias,
+  inputMint,
+  outputMint,
+  amount: amount.toString(),
+  transactionVersion: 'v1',
+  sponsor,
+  sponsorExec: 'false',
+  outcomeAccountRentRecipient: sponsor,
+  slippageBps: MAX_TRADE_SLIPPAGE_BPS.toString(),
+  prioritizationFeeLamports: TRANSACTION_CONFIG.priorityFeeLamports.toString(),
+})
+
+export const cashOutParams = (alias: Address, amount: bigint, sponsor: Address) => ({
+  inputMint: CASH_MINT,
+  outputMint: USDC_MINT,
+  amount: amount.toString(),
+  taker: alias,
+  payer: sponsor,
+  slippageBps: CASH_OUT_SLIPPAGE_BPS,
+})
 
 export function predictionsService({ world, jupiter, kora, sponsor, account, log }: Deps) {
   const requests = windowed(LIMITS.perAddressPerMinute, 60_000)
@@ -191,19 +214,7 @@ export function predictionsService({ world, jupiter, kora, sponsor, account, log
       const event = await world.event(String(market.body.eventTicker))
       if (!CATEGORIES.has(String(event.body.category))) return refused('this market is not offered here')
     }
-    const { status, body } = await world.order({
-      userPublicKey: alias,
-      inputMint,
-      outputMint,
-      amount: amount.toString(),
-      transactionVersion: 'v1',
-      sponsor,
-      sponsorExec: 'false',
-      outcomeAccountRentRecipient: sponsor,
-      slippageBps: MAX_TRADE_SLIPPAGE_BPS.toString(),
-      predictionMarketSlippageBps: MAX_TRADE_SLIPPAGE_BPS.toString(),
-      prioritizationFeeLamports: TRANSACTION_CONFIG.priorityFeeLamports.toString(),
-    })
+    const { status, body } = await world.order(orderParams({ alias, inputMint, outputMint, amount }, sponsor))
     if (status === 400) return { status: 400, body: { error: String(body.msg ?? 'World refused the order'), code: body.code } }
     if (status !== 200) return { status: 502, body: { error: 'World orders unavailable' } }
     const worldOrder = body as WorldOrder
@@ -231,14 +242,7 @@ export function predictionsService({ world, jupiter, kora, sponsor, account, log
     const amount = amountOf(query.get('amount'))
     if (!isAddress(alias) || !amount) return refused('send alias and a whole CASH amount')
     if (!(await usdcLocked(alias))) return refused(NEEDS_SETUP)
-    const { status, body } = await jupiter.build({
-      inputMint: CASH_MINT,
-      outputMint: USDC_MINT,
-      amount: amount.toString(),
-      taker: alias,
-      payer: sponsor,
-      slippageBps: CASH_OUT_SLIPPAGE_BPS,
-    })
+    const { status, body } = await jupiter.build(cashOutParams(alias, amount, sponsor))
     if (status === 400) return refused(String(body.error ?? 'Jupiter refused the swap'))
     if (status !== 200) return { status: 502, body: { error: 'Jupiter swaps unavailable' } }
     const build = body as JupiterBuild

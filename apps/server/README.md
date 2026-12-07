@@ -99,12 +99,14 @@ World prediction markets for a separate private account (core `deriveAliases(...
 | Co-signs per alias | 10 a minute |
 | Buys | 20 an hour per IP (an IPv6 /64, like every limit here) and 100 an hour in total. A first buy in a market costs the sponsor about 0.0033 SOL of rent (the outcome account, which World returns to the sponsor when it empties, plus World's user settings, 0.0012 SOL, which the owner can close back to itself), so these bound what an attacker can take. Sells are never capped |
 | USDC set-ups | 3 an hour per IP and 20 an hour in total |
-| Slippage | Orders ask World for at most 5% (`slippageBps`, `predictionMarketSlippageBps`) and any order whose minimum received is more than 5% under its quote is refused |
+| Slippage | Orders ask World for at most 5% (`slippageBps`, which covers both legs) and any order whose minimum received is more than 5% under its quote is refused |
 | Setups per IP | 3 an hour |
 
 - Compute limit: World sets its own (600–700k observed), and the check takes anything up to the app's 1.4M; the priority fee and loaded-data limit must match the app's exactly. v1 charges the priority fee as a flat lamport amount, so World's limit doesn't change what the sponsor pays.
 - No platform fee and no payback: the sponsor pays every predictions transaction. Watch `sponsor-balance-low` with `"sponsor":"predictions"`.
 - World's input amount sits inside its route actions, which aren't decoded; the browser shows `inAmount` and signs only its own order.
+- With a new `WORLD_API_KEY`, run `pnpm check:world` in this folder, or `docker compose exec api secrets-env ./node_modules/.bin/tsx src/check-world.ts` on the server: it lists markets, asks World for a real buy and sell order and Jupiter for a cash-out, and runs the sponsor's checks on each. It signs and sends nothing. A refused key or rate limit also logs `upstream-refused`.
+- World's own USDC buys on mainnet (7 December 2026) use the router swap, compute and loaded-data settings the check expects.
 - Not yet exercised on mainnet: World `/order` with these parameters, Kora signing a transaction Lander still has to sign, the inner programs of World's USDC → CASH route (add a program to `kora-world.toml` only after reading why Kora refused it), and where auto-redemption sends an outcome account's rent.
 
 ## Crowd

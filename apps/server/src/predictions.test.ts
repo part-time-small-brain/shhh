@@ -141,7 +141,6 @@ describe('predictions orders', () => {
       sponsorExec: 'false',
       outcomeAccountRentRecipient: sponsor,
       slippageBps: '500',
-      predictionMarketSlippageBps: '500',
       prioritizationFeeLamports: '50000',
     }])
     const transaction = await signed(String(quoted.body.transaction))

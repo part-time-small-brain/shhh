@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "start": "tsx src/main.ts",
+    "check:world": "tsx src/check-world.ts",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },

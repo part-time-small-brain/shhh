@@ -5,27 +5,29 @@ const JUPITER_API = 'https://api.jup.ag/swap/v2'
 const TIMEOUT_MS = 15_000
 
 export type Upstream = { status: number; body: Record<string, unknown> }
+type Log = (event: string, data: Record<string, unknown>) => void
 type Get = (path: string, params?: Record<string, string>) => Promise<Upstream>
 
-function getter(base: string, apiKey: string | undefined, http: typeof fetch): Get {
+function getter(base: string, apiKey: string | undefined, http: typeof fetch, log: Log = () => {}): Get {
   return async (path, params = {}) => {
     const response = await http(`${base}${path}?${new URLSearchParams(params)}`, {
       headers: apiKey ? { 'x-api-key': apiKey } : {},
       signal: AbortSignal.timeout(TIMEOUT_MS),
     })
+    if ([401, 403, 429].includes(response.status)) log('upstream-refused', { host: new URL(base).host, status: response.status })
     const body = (await response.json().catch(() => ({}))) as Record<string, unknown>
     return { status: response.status, body }
   }
 }
 
-export function worldApi(apiKey: string, http: typeof fetch = fetch) {
-  const metadata = getter(WORLD_API, apiKey, http)
+export function worldApi(apiKey: string, http: typeof fetch = fetch, log?: Log) {
+  const metadata = getter(WORLD_API, apiKey, http, log)
   return {
     events: (params: Record<string, string>) => metadata('/events', params),
     market: (mint: string) => metadata(`/market/by-mint/${encodeURIComponent(mint)}`),
     event: (ticker: string) => metadata(`/event/${encodeURIComponent(ticker)}`),
     positions: (wallet: string) => metadata('/positions', { wallet }),
-    order: (params: Record<string, string>) => getter(WORLD_ORDER_API, apiKey, http)('/order', params),
+    order: (params: Record<string, string>) => getter(WORLD_ORDER_API, apiKey, http, log)('/order', params),
     async land(transaction: string): Promise<string> {
       const response = await http(LANDER_URL, {
         method: 'POST',
