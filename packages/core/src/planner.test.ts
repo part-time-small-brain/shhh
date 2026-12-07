@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { grossFor, planFunding, planSweep, type PrivacyLevel, type RailTerms } from './planner.ts'
 
 const USDC = 1_000_000n
-// Privacy Cash SDK withdrawSPL.ts:66-67, with /config values read 2026-12-04: float math, fee taken out of the request
+// Privacy Cash SDK withdrawSPL.ts:66-67, with its /config values: float math, fee taken out of the request
 const PRIVACY_CASH: RailTerms = {
   minWithdrawal: 2n * USDC,
   fee: (gross) => BigInt(Math.floor(Number(gross) * 0.0035 + 1e6 * 0.4091491035163644)),

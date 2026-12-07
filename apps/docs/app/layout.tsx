@@ -5,7 +5,7 @@ import "./global.css";
 
 export const metadata: Metadata = {
   title: { template: "%s · nameless docs", default: "nameless docs" },
-  description: "nameless: private perps on Solana.",
+  description: "nameless: private trading on Solana. Perps on Phoenix, prediction markets on World.",
   referrer: "no-referrer",
 };
 

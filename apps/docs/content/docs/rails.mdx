@@ -5,12 +5,12 @@ description: The four privacy rails, what each hides, who learns the link, and t
 
 Every rail pays the private account (or, on exit, a fresh wallet) so that no transaction we know of holds both sides. None hides the link from the rail itself, and every crowd is small enough that amounts and timing matter.
 
-| Rail | Funding levels | Exit | Learns wallet → private account | Crowd (2026-12-05) | Score |
+| Rail | Funding levels | Exit | Learns wallet → private account | Crowd | Score |
 |---|---|---|---|---|---|
 | [Privacy Cash](#privacy-cash) | Fast, Balanced, Max | yes | its relayer sees both sides | its USDC pool, the largest | depends on the crowd |
-| [Cloak](#cloak) | Fast, Balanced | yes | Cloak | about $1,400 USDC | mostly red |
-| [Umbra (Nimbus)](#umbra-nimbus) | Fast, Balanced, Max | yes | Umbra's services | about 96,000 USDC | small crowd |
-| [MagicBlock](#magicblock) | Fast, Balanced, Max | yes | MagicBlock | about $2,750 USDC | always red |
+| [Cloak](#cloak) | Fast, Balanced | yes | Cloak | tiny | mostly red |
+| [Umbra (Nimbus)](#umbra-nimbus) | Fast, Balanced, Max | yes | Umbra's services | small | small crowd |
+| [MagicBlock](#magicblock) | Fast, Balanced, Max | yes | MagicBlock | tiny | always red |
 
 Every exit offers all three levels. Every rail moves USDC; Privacy Cash also moves the SOL for the exit's [SOL step](/quickstart#7-exit).
 
@@ -37,7 +37,7 @@ A fee change after the page loaded fails payouts until you reload.
 | Who learns the link | Cloak. Your wallet registers the plan's viewing key, which lets Cloak read every note of the plan, and signs every payout request naming the private account |
 | Screening | Each payout asks Cloak for a screening quote naming both sides; its screening provider (likely Range) gets both |
 | On-chain | Each payout carries the relay's screening quote, with a 32-byte field we couldn't decode. Whether it reveals your wallet is unchecked until our first mainnet run |
-| Fee | Read from Cloak's pool config per payout: 0.45 USDC + 0.3% on 2026-12-05. Minimum payout 1 USDC |
+| Fee | Read from Cloak's pool config per payout: 0.45 USDC + 0.3%. Minimum payout 1 USDC |
 | SOL your depositing wallet needs besides the deposit | 0.004 |
 | Creates the recipient's USDC account | No |
 
@@ -53,7 +53,7 @@ A fee change after the page loaded fails payouts until you reload.
 | Proof | Made in your browser, with proving keys from `assets.api-v2.umbraprivacy.com` checked against pinned hashes |
 | Who learns the link | Umbra. Its context service gets your Nimbus identity and each payout's recipient and amount; three guardian nodes each get a share of every viewing key; its relayer sees every payout |
 | Screening | CipherOwl and OFAC, on the depositing wallet and each recipient |
-| Fee | Read from Nimbus's on-chain fee policy: 0.1% per payout, 0 on deposit (2026-12-05) |
+| Fee | Read from Nimbus's on-chain fee policy: 0.1% per payout, 0 on deposit |
 | SOL your depositing wallet needs besides the deposit | 0.003 |
 | Creates the recipient's USDC account | Yes, while its relayer sponsors it |
 

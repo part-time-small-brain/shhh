@@ -2,51 +2,94 @@
 
 [![ci](https://github.com/part-time-small-brain/nameless/actions/workflows/ci.yml/badge.svg)](https://github.com/part-time-small-brain/nameless/actions/workflows/ci.yml)
 
-Private perps on Solana. Fund through a privacy rail, trade Phoenix perps from a shared pool. No transaction ties your trades to your wallet on-chain, and Phoenix's order book shows one trader: the pool.
+Private trading on Solana. Fund a private account through a privacy rail, then trade from it without tying the trades to your wallet on-chain. Two venues are built in: perps on Phoenix, through a shared pool, and prediction markets on World. The same private account, rails and guard can carry more.
 
-Status: in development for the Solana Perps and Prediction Markets hackathon. Nothing is live yet. Not audited.
+[Docs](apps/docs/content/docs) (served at `/docs` on the app's host) · [Architecture](apps/docs/content/docs/developers/architecture.mdx) · [Security model](apps/docs/content/docs/developers/security.mdx) · [Privacy model](apps/docs/content/docs/privacy-model.mdx)
 
-User and developer docs: [`apps/docs`](apps/docs/content/docs), served at `/docs/` on the app's host.
+The pool program is not audited. Deposits are capped.
+
+## The problem
+
+Every trade on Solana is public and tied to the wallet that made it. Anyone can follow a wallet from its exchange withdrawal to every position it opens, and copy, front-run or target it. Privacy pools exist, but nothing connects them to trading: once funds leave a pool into a wallet, that wallet is public again, and a venue's order book shows every account.
 
 ## How it works
 
-1. Connect your wallet. Your browser checks it against OFAC's sanctioned Solana addresses, a list pinned in the app and refreshed before each deploy ([`packages/core`](packages/core/README.md)), so none of our servers sees it. It then derives a private account (alias) from one signature, signed twice.
-2. Pick a rail and a privacy level and see its fees, timing and privacy score. The rail pays the alias so there is no direct on-chain link to your wallet (Cloak: none we know of; its withdrawals carry a field we haven't decoded); amounts and timing can still narrow it, and the score says by how much.
-3. The alias deposits into the pool program and trades Phoenix perps (SOL, BTC). All pool trades go through one Phoenix account. Fees and rent are sponsored; the alias holds SOL only to pay its own deposit into a rail on exit.
-4. Withdraw from the pool, then exit through a rail to a fresh wallet, or straight to it (that links the alias to the wallet on-chain).
+1. **Private account.** Your wallet signs one message, twice. The signature becomes a private account (alias) that lives only in your browser tab. Your browser checks your wallet against OFAC's sanctioned addresses first, so none of our servers sees it.
+2. **Fund through a rail.** Pick a rail and a privacy level (Fast, Balanced, Max) and see every payment, its fee, when it lands and a privacy score before you confirm. The rail pays the private account later, in round amounts on every rail but MagicBlock, so no transaction we know of holds both sides.
+3. **Trade on a venue.** Trading needs no SOL: our sponsors pay fees and rent. On the perps pool, small flat fees pay that back.
+4. **Exit.** Withdraw, then exit through a rail to a fresh wallet; a rail exit needs a little SOL in the private account, which your wallet sends through Privacy Cash. Exits to your wallet, its funder, or anything seen this session are blocked.
 
-The pool program holds the funds. Only your alias can withdraw them, and withdrawals can't be paused.
+A transaction guard checks every transaction the app signs: the main wallet never pays for, signs, funds or receives anything from a private account.
+
+## Venues
+
+| Venue | How the private account trades | What the venue sees |
+|---|---|---|
+| Perps on Phoenix (SOL, BTC) | Deposits into our pool program, which trades for everyone through one Phoenix account and keeps each account's collateral, positions, margin, funding and liquidations on-chain | One trader: the pool |
+| Predictions on World (crypto, sports) | A second private account, from the same signature with a different key, trades YES and NO directly; its own capped sponsor co-signs only checked World and Jupiter transactions | An account it can't tie to your wallet, whose fees our sponsor pays |
+
+The private account, rails, exit checks and transaction guard work the same for every venue. Each venue adds its own pieces: the transactions its private account signs, the checks its sponsor runs before co-signing, and, where the venue would otherwise show every account, a program like the pool.
+
+## How Solana fits
+
+| Piece | What it does |
+|---|---|
+| Pool program (`programs/pool`) | Pinocchio program that owns one Phoenix account. Only a private account can withdraw its own free collateral; withdrawals can't be paused. Every instruction that touches Phoenix reconciles with it first, so if Phoenix liquidates or auto-deleverages the pool, insurance absorbs it and users' positions don't change. Rounding always favours the pool |
+| Phoenix | Perps venue, reached by CPI with the pool PDA signing. Its on-chain mark price and funding drive margin; a stale mark freezes orders and liquidations |
+| Ember | Swaps USDC to Phoenix's collateral token and back inside deposits and withdrawals |
+| World and Jupiter | World builds prediction market orders; Jupiter turns winnings (CASH) back into USDC |
+| Kora | Two self-hosted fee payers, one per venue, behind servers that decode every transaction before it is signed |
+| Privacy rails | Privacy Cash, Cloak, Umbra (Nimbus) and MagicBlock, one adapter each |
+| Transaction v1 | One app-wide compute, priority fee and loaded-data policy for every transaction, so fees don't fingerprint users |
 
 ## Rails
 
-| Rail | Funding | Exit | Who learns wallet → alias | Score |
-|---|---|---|---|---|
-| Privacy Cash | Fast, Balanced, Max | yes | its relayer sees both sides | depends on its crowd, the largest |
-| Cloak | Fast, Balanced | yes | Cloak (it reads every note of a plan) | mostly red, tiny crowd |
-| Umbra (Nimbus) | Fast, Balanced, Max | yes | Umbra's context service and guardians | small crowd; off until the app is built with Umbra's gateway token |
-| MagicBlock | Fast, Balanced, Max | yes | MagicBlock's API and enclave | always red: the parts add up to the deposit minus 0.1% |
+| Rail | Funding | Exit | Who learns wallet → private account |
+|---|---|---|---|
+| Privacy Cash | Fast, Balanced, Max | yes | its relayer sees both sides |
+| Cloak | Fast, Balanced | yes | Cloak |
+| Umbra (Nimbus) | Fast, Balanced, Max | yes | Umbra; off until the app is built with Umbra's gateway token |
+| MagicBlock | Fast, Balanced, Max | yes | MagicBlock; always scores red, since the parts add up to the deposit minus 0.1% |
 
-Details per rail, including every host each one talks to: [`packages/rails`](packages/rails/README.md).
+Every host each rail talks to: [`packages/rails`](packages/rails/README.md). It gives privacy from the public, not from the rails, our sponsors or the law.
 
 ## What stays public
 
 | What | Who can see it |
 |---|---|
 | Your wallet's deposit into a rail | everyone; analytics firms label it as privacy-pool exposure |
-| The alias's collateral and positions in the pool program | everyone; who owns the alias is hidden |
+| The private account's collateral and positions | everyone; who owns it is hidden |
 | The pool's total position on Phoenix | everyone |
-| The exit: the alias's deposit into a rail, or its direct transfer to the wallet you name | everyone |
-| The SOL your wallet sends through Privacy Cash so the alias can pay a rail exit's fee | everyone; it can link the two by amount and timing |
+| The predictions account's trades on World | everyone; who owns it is hidden |
+| The exit: a rail deposit, or a direct transfer to the wallet you name | everyone |
 
-## Develop
+## Repo
 
-See [AGENTS.md](AGENTS.md). Deploying: [deploy/README.md](deploy/README.md).
+| Path | What |
+|---|---|
+| `programs/pool` | Pool program (Rust, Pinocchio, `phoenix-rise`) with LiteSVM tests against Phoenix's mainnet programs |
+| `testdata/vectors.json` | Program ↔ SDK contract: seeds, discriminators, errors, layouts, shared math cases |
+| `packages/sdk` | Instruction builders, decoders, margin and fee math, World and Jupiter transaction checks |
+| `packages/core` | Private account derivation, transaction guard, privacy planner and score, exit checks, OFAC check |
+| `packages/rails` | One adapter per privacy rail |
+| `apps/server` | Sponsors, liquidation bot, World proxy, crowd sizes, geofence |
+| `apps/web` | Landing page and app |
+| `apps/docs` | User and developer docs |
+| `scripts` | Admin and smoke-test CLIs |
+| `deploy` | Docker Compose stack |
+
+## Run it
 
 ```bash
 pnpm install
-pnpm -r typecheck
-pnpm -r test
+pnpm -r typecheck && pnpm -r test
+
+cargo test -p pool --lib
+POOL_ADMIN=CFupopDymBDnia6zh8vRxY6oKJp8WPaKahv4ooFebyEw cargo build-sbf --arch v3 --manifest-path programs/pool/Cargo.toml
+PHOENIX_MAINNET_BPF_PROGRAMS=1 cargo test -p pool --test '*'
 ```
+
+App, server and docs: [running locally](apps/docs/content/docs/developers/running-locally.mdx). Deploying: [deploy/README.md](deploy/README.md). Contributing: [AGENTS.md](AGENTS.md).
 
 ## License
 

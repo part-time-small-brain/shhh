@@ -4,9 +4,14 @@ Rules for every human and AI agent working in this repo. Short on purpose. Read 
 
 ## What this is
 
-Private perps on Solana. The user keeps their own wallet, funds a browser-derived alias through a privacy rail (Privacy Cash, Cloak, Umbra or MagicBlock) so no direct on-chain link ties the two (amounts and timing can still narrow it), deposits into our pool program, and trades Phoenix perps through the pool's single Phoenix account. The program holds the funds; no admin or keeper action can move them. The upgrade authority could, and the app says so.
+Private trading on Solana. The user keeps their own wallet, funds a browser-derived private account (alias) through a privacy rail (Privacy Cash, Cloak, Umbra or MagicBlock) so no direct on-chain link ties the two (amounts and timing can still narrow it), and trades from the alias on a venue. Two venues today:
 
-Design, build plan, research and open checks live in `.research/` (start with `BRIEF.md`, then `design.md`, then `plan.md`). It is tracked while the repo is private. Before the repo goes public, remove it from history (`git filter-repo --path .research --invert-paths`) or republish with fresh history; `git rm` alone leaves it in old commits.
+- Perps on Phoenix: the alias deposits into our pool program, which trades through its single Phoenix account. The program holds the funds; no admin or keeper action can move them. The upgrade authority could, and the app says so.
+- Prediction markets on World: a second, separate alias trades World's markets directly, sponsored by its own capped signer.
+
+The alias, rails, exit checks and guard are the same for every venue; each venue adds its own signing, sponsor checks and, where needed, a program like the pool.
+
+Public docs live in `apps/docs`. Local notes and research go in gitignored `.docs/` and `.research/`.
 
 ## Layout
 
@@ -16,8 +21,8 @@ Each folder has a README saying what goes there.
 |---|---|---|
 | `programs/pool` | Pool program: UserAccount per alias, margin, fees, funding, liquidation, insurance, Phoenix CPI | Rust, Pinocchio 0.9.3, `phoenix-rise` 0.15.0 |
 | `testdata/` | Cross-language vectors (PDAs, encodings, margin cases). Rust and TS both test against them | JSON |
-| `packages/sdk` | Pool PDAs, instruction builders, account decoders, error codes, Phoenix account snapshot, v1 transaction policy | TypeScript |
-| `packages/core` | Alias derivation, tx guard, privacy level planner, privacy score, OFAC address check | TypeScript |
+| `packages/sdk` | Pool PDAs, instruction builders, account decoders, error codes, Phoenix account snapshot, v1 transaction policy, World and Jupiter transaction checks | TypeScript |
+| `packages/core` | Alias derivation (perps and predictions), tx guard, privacy level planner, privacy score, OFAC address check | TypeScript |
 | `packages/rails` | One adapter per privacy rail behind `RailAdapter` | TypeScript |
 | `apps/server` | Kora sponsor, liquidation bot, cached crowd sizes, geofence, World predictions proxy and sponsor | TypeScript, Node |
 | `apps/web` | Trading app | TypeScript, React, Vite |
@@ -38,9 +43,9 @@ POOL_ADMIN=CFupopDymBDnia6zh8vRxY6oKJp8WPaKahv4ooFebyEw cargo build-sbf --arch v
 PHOENIX_MAINNET_BPF_PROGRAMS=1 cargo test -p pool --test '*'
 ```
 
-The integration tests load `target/deploy/pool.so` (build it first, with `POOL_ADMIN` set to the LiteSVM fixture payer as above; mainnet builds set the real admin) and fetch Phoenix's mainnet programs, so they run locally only. CI runs the unit tests. The tests set Phoenix's deposit cooldown to mainnet's value (0 slots on 2026-12-04).
+The integration tests load `target/deploy/pool.so` (build it first, with `POOL_ADMIN` set to the LiteSVM fixture payer as above; mainnet builds set the real admin) and fetch Phoenix's mainnet programs, so they run locally only. CI runs the unit tests. The tests set Phoenix's deposit cooldown to mainnet's value (0 slots).
 
-Toolchain: Node 24, pnpm, Rust and Solana toolchain versions per `.research/solana-programs.md`. Program tests run in LiteSVM against Phoenix's mainnet programs (see `Ellipsis-Labs/rise-public/rust/litesvm-test`).
+Toolchain: Node 24, pnpm, Rust 1.95, Solana CLI 4.x with `cargo build-sbf --arch v3`. Program tests run in LiteSVM against Phoenix's mainnet programs (see `Ellipsis-Labs/rise-public/rust/litesvm-test`).
 
 ## Code rules
 
@@ -77,7 +82,7 @@ Toolchain: Node 24, pnpm, Rust and Solana toolchain versions per `.research/sola
 6. Every order updates the user's position from the actual Phoenix fill, not the requested size or price. `reduce_only` applies to the user's position and is never forwarded to Phoenix.
 7. Invariant, tested with random sequences including simulated ADL: pool Phoenix equity == Σ user equity + insurance (balance and positions) + protocol fees, exactly.
 8. Every instruction that touches Phoenix starts with `phoenix::sync` (absorb anything Phoenix did to the pool into insurance) and ends with `phoenix::finish` (record Phoenix's state). Never trade on unreconciled books.
-9. Every CPI uses PDA seeds from `.research/plan.md`; every account passed in is checked (owner, key, seeds) before use.
+9. Every CPI uses the PDA seeds in `testdata/vectors.json`; every account passed in is checked (owner, key, seeds) before use.
 10. A change to accounts, instructions, errors or margin math updates `testdata/vectors.json` and `packages/sdk` in the same PR.
 
 ## Review cycle (every change, no exceptions)
@@ -95,8 +100,7 @@ Then get a fresh-context review of the whole package with the same questions. Fi
 
 - Same bar as code: short, decisive, for a purpose. Tables and bullets over prose. No filler, no repeating other docs; link instead.
 - README and any public docs describe current behaviour. Change code and its doc in the same change.
-- Local notes go in gitignored `.docs/`. Research goes in `.research/`, tracked only while the repo is private. Never publish either through generated docs, build contexts or a public repo.
-- When a check in `.research/checks.md` runs, record the result and date there and update `design.md` / `plan.md` if it changes them.
+- Local notes and research go in gitignored `.docs/` and `.research/`. Never publish either through generated docs, build contexts or the repo.
 
 ## Safety
 

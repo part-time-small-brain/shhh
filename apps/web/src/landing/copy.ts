@@ -7,9 +7,9 @@ export const NAV = [
 ]
 
 export const HERO = {
-  status: 'In development · not live yet · not audited · capped deposits',
-  title: 'Trade Phoenix perps without tying the trades to your wallet',
-  lede: 'Fund a private account through a privacy rail and trade SOL and BTC perps from a shared pool. Phoenix sees one trader: the pool.',
+  status: 'Not audited · capped deposits',
+  title: 'Trade on Solana without tying the trades to your wallet',
+  lede: 'Fund a private account through a privacy rail, then trade from it: perps on Phoenix from a shared pool, prediction markets on World from a second private account.',
   tagline: 'Privacy from the public, not from the law.',
 }
 
@@ -21,7 +21,7 @@ export const FLOW = {
   alias: [
     { name: 'Private account', note: 'Derived in your browser, lives in the tab' },
     { name: 'Pool program', note: 'Holds collateral and positions per account' },
-    { name: 'Phoenix', note: 'Sees one trader: the pool' },
+    { name: 'Venues', note: 'Phoenix sees one trader, the pool. World sees a second private account' },
   ],
   gap: 'No transaction links the two sides directly (Cloak: none we know of yet). Amounts and timing can still narrow the link; every plan’s score says by how much.',
 }
@@ -36,8 +36,8 @@ export const STEPS = [
     text: 'Pick a rail and a level: Fast, Balanced or Max. Before you confirm you see every payment, its fee, when it lands and a privacy score.',
   },
   {
-    title: 'Trade SOL and BTC perps',
-    text: 'Your private account deposits into the pool and trades through its one shared Phoenix account. Our sponsor pays fees and rent, so trading needs no SOL.',
+    title: 'Trade perps and predictions',
+    text: 'Your private account trades SOL and BTC perps through the pool’s one shared Phoenix account. A second private account trades World prediction markets. Our sponsors pay fees and rent, so trading needs no SOL.',
   },
   {
     title: 'Exit to a fresh wallet',
@@ -57,7 +57,7 @@ export const RAILS = [
     name: 'Cloak',
     levels: 'Fast, Balanced to fund; all three to exit',
     learns: 'Cloak reads every note of a plan',
-    crowd: 'Tiny: about 1,400 USDC (2026-12-05)',
+    crowd: 'Tiny',
     score: 'Mostly red',
     tone: 'red',
   },
@@ -65,7 +65,7 @@ export const RAILS = [
     name: 'Umbra (Nimbus)',
     levels: 'Fast, Balanced, Max',
     learns: 'Umbra’s context service and guardians',
-    crowd: 'Small: about 96,000 USDC (2026-12-05)',
+    crowd: 'Small',
     score: 'Narrows you down more than Privacy Cash',
     off: 'Off until the app is built with Umbra’s gateway token',
   },
@@ -73,7 +73,7 @@ export const RAILS = [
     name: 'MagicBlock',
     levels: 'Fast, Balanced, Max',
     learns: 'MagicBlock’s API and enclave',
-    crowd: 'Tiny: about 2,750 USDC in its vault (2026-12-05)',
+    crowd: 'Tiny',
     score: 'Always red: the parts add up to the deposit minus 0.1%',
     tone: 'red',
   },
@@ -99,7 +99,7 @@ export const WATCHERS = [
 export const SAFETY = [
   {
     title: 'Only you can withdraw',
-    text: 'The pool program holds the funds. Only your private account can withdraw them, withdrawals can’t be paused, and no admin or keeper action moves them. One key could: the program’s upgrade authority, which can replace its code. Today the app sends withdrawals through our sponsor, so they wait while it is down.',
+    text: 'The pool program holds the funds. Only your private account can withdraw them, withdrawals can’t be paused, and no admin or keeper action moves them. One key could: the program’s upgrade authority, which can replace its code. The app sends withdrawals through our sponsor, so they wait while it is down.',
   },
   {
     title: 'Caps',
@@ -138,7 +138,7 @@ export const FAQ = [
   {
     question: 'What if the site goes down?',
     answer:
-      'The funds stay in the pool program, and it never pauses withdrawals. Today the app sends withdrawals through our sponsor, so they wait while it is down or out of SOL.',
+      'The funds stay in the pool program, and it never pauses withdrawals. The app sends withdrawals through our sponsor, so they wait while it is down or out of SOL.',
   },
   {
     question: 'Which wallets work?',
