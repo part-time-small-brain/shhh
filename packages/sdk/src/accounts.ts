@@ -82,7 +82,8 @@ export function decodePool(data: Uint8Array) {
     depositFee: read.u64(pool('deposit_fee')),
     withdrawFee: read.u64(pool('withdraw_fee')),
     orderFee: read.u64(pool('order_fee')),
-    setupFee: read.u64(pool('setup_fee')),
+    chargeRent: read.u8(pool('charge_rent')) !== 0,
+    rentReceiver: read.pubkey(pool('rent_receiver')),
     markets,
   }
 }
@@ -100,6 +101,9 @@ export function decodeUserAccount(data: Uint8Array) {
   return {
     version: read.u8(user('version')),
     setupPending: read.u8(user('setup_pending')) !== 0,
+    rentPaid: read.u8(user('rent_paid')) !== 0,
+    rentPaidWithUsdcAccount: read.u8(user('rent_paid')) === 2,
+    createdSlot: read.u64(user('created_slot')),
     owner: read.pubkey(user('owner')),
     collateral: read.i64(user('collateral')),
     positions,

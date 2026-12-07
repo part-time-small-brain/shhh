@@ -12,9 +12,9 @@ Discriminator: first 8 bytes of `sha256("global:<name>")`. Arguments are Borsh. 
 | Instruction | Discriminator | Signer | Does |
 |---|---|---|---|
 | `init_pool` | `74e9c7cc739fab24` | admin (pinned at build from `POOL_ADMIN`) | Creates the pool with caps, linked to its Phoenix trader |
-| `set_config` | `6c9e9aafd4623442` | admin | `Caps`, `Paused`, `AddMarket`, `DisableMarket`, `ProtocolFee`, `Admin` (the new admin co-signs) or `Fees` (flat deposit, withdraw, order and setup fees) |
-| `open_user` | `14b0d35e65c41949` | private account, payer | Creates the private account's pool account; its first deposit pays the setup fee |
-| `deposit` | `f223c68952e1f2b6` | private account | USDC → Ember → the pool's Phoenix margin; credits the amount minus the deposit fee (and the setup fee on the first deposit), refused if that leaves nothing; enforces caps; refused while Phoenix's deposit cooldown is on |
+| `set_config` | `6c9e9aafd4623442` | admin | `Caps`, `Paused`, `AddMarket`, `DisableMarket`, `ProtocolFee`, `Admin` (the new admin co-signs), `Fees` (flat deposit, withdraw and order fees; whether first deposits pay the account's rent) or `RentReceiver` (where rent the sponsor paid goes back to) |
+| `open_user` | `14b0d35e65c41949` | private account, payer | Creates the private account's pool account and records the slot. If the sponsor paid its rent, its first deposit pays it back through the setup fee |
+| `deposit` | `f223c68952e1f2b6` | private account | USDC → Ember → the pool's Phoenix margin; credits the amount minus the deposit fee (and, on the first deposit, the setup fee: the account's rent plus its USDC account's if the pool is that account's close authority, at Phoenix's SOL mark, rounded up to the cent plus one cent; a stale SOL mark holds first deposits), refused if that leaves nothing; enforces caps; refused while Phoenix's deposit cooldown is on |
 | `withdraw` | `b712469c946da122` | private account | Free collateral out to any USDC account; pays exactly the amount and debits it plus the withdraw fee. While insurance is below zero it debits `ceil(amount × total collateral / (total collateral + insurance))` and the difference refills insurance |
 | `place_market_order` | `5a76c0fcc0632791` | private account | Phoenix market order signed by the pool PDA; limit clamped to 5% of the mark |
 | `liquidate` | `dfb3e27d302e274a` | anyone with a pool account | Closes an unhealthy account's position in one market |
@@ -22,6 +22,7 @@ Discriminator: first 8 bytes of `sha256("global:<name>")`. Arguments are Borsh. 
 | `claim_fees` | `52fbe99c0c34b8ca` | admin | Pays out protocol fees; refused while insurance is below zero |
 | `reconcile` | `3d18c5b4c3a98a69` | none | Absorbs Phoenix's changes into insurance; pauses if insurance is below zero |
 | `close_insurance_position` | `862162dffc3cc122` | anyone | Settles and closes insurance's position in a market within 1% of the mark |
+| `close_account` | `7dff950e6e224818` | the owner, or anyone once abandoned | Closes an empty pool account (no collateral, no position). Rent goes to the owner if the owner paid it (at open, or through the setup fee), else to the rent receiver. The owner's USDC account closes too if it's empty, the pool is its close authority and its rent was in the setup fee or paid by the sponsor. Abandoned: sponsor-paid, never deposited and opened at least 1,512,000 slots (about 7 days) ago |
 
 Orders and liquidations need a 1,400,000 compute-unit limit. Mainnet passes 1 `global_trader_index` and 1 `active_trader_buffer` account.
 
@@ -30,7 +31,7 @@ Orders and liquidations need a 1,400,000 compute-unit limit. Mainnet passes 1 `g
 | Account | Seeds (program) | Size | Holds |
 |---|---|---|---|
 | Pool | `["pool"]` (pool) → `AqQeFmqEcDgkAdH7KWRojZ2qX1paE7ZmL9ggPEefquDH`, bump 251 | 1,352 | Admin, Phoenix trader, insurance, total collateral, protocol fees, caps, protocol and flat fees, up to 8 markets and their books |
-| UserAccount | `["user", private account]` (pool) | 376 | Owner, collateral, up to 8 positions, whether the setup fee is still due |
+| UserAccount | `["user", private account]` (pool) | 376 | Owner, collateral, up to 8 positions, whether the setup fee is still due and was paid, the slot it was opened |
 | Pool's Phoenix trader | `["trader", pool, [0, 0]]` (Phoenix) | Phoenix's | The pool's single Phoenix account |
 
 Amounts are in Phoenix quote lots: 1 quote lot = 1 USDC atom (10⁻⁶ USDC). Positions mirror Phoenix's `TraderPosition` (`base_lots`, `virtual_quote_lots`, `funding_snapshot`).
@@ -46,7 +47,7 @@ Amounts are in Phoenix quote lots: 1 quote lot = 1 USDC atom (10⁻⁶ USDC). Po
 | Initial margin | At least 2× maintenance, at most 100% |
 | Liquidation fee | At most 1% |
 | Protocol fee | At most 0.1% (10 bps), rounded up |
-| Flat fees | Deposit, withdraw and order at most $0.05 each, setup at most $2; all go to protocol fees |
+| Flat fees | Deposit, withdraw and order at most $0.05 each; the setup fee is the account's rent at the SOL mark plus up to $0.02; all go to protocol fees |
 | Markets, positions per account | 8 each |
 
 Markets can be added within these bounds and disabled; their parameters never change. Reduce-only orders still go through while the pool is paused or the market disabled. After any order, equity must stay at or above zero, and above initial margin if the order added risk.
@@ -69,3 +70,4 @@ Markets can be added within these bounds and disabled; their parameters never ch
 | 6011 | `PositionSlotsFull` | All 8 position slots are in use |
 | 6012 | `PhoenixDepositCooldown` | Deposit or `fund_insurance` while Phoenix's deposit cooldown is on |
 | 6013 | `AmountBelowFee` | Deposit at or below its fees |
+| 6014 | `AccountNotEmpty` | `close_account` on an account with collateral or an open position |

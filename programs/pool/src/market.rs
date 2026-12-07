@@ -11,6 +11,7 @@ use crate::state::{MAX_MARKETS, Pool, UserAccount};
 
 pub const MAX_MARK_AGE_SLOTS: u64 = 150;
 pub const PRICE_BAND_BPS: u64 = 500;
+const SOL: &str = "SOL";
 
 const _: () = assert!(PRICE_BAND_BPS <= crate::instructions::set_config::MIN_MM_BPS as u64);
 
@@ -110,6 +111,25 @@ pub fn margin(
         result.maintenance += requirement(notional, config.mm_bps);
     }
     Ok(result)
+}
+
+pub fn sol_rent_fee(perp_asset_map: &AccountInfo, lamports: u64, slot: u64) -> Result<u64, ProgramError> {
+    phoenix_owned(perp_asset_map)?;
+    let data = perp_asset_map.try_borrow_data()?;
+    let map = PerpAssetMap::try_from_account_bytes(&data).map_err(|_| PoolError::InvalidAccount)?;
+    let metadata = map
+        .find_by_symbol(SOL)
+        .map_err(|_| PoolError::InvalidAccount)?
+        .ok_or(PoolError::MarketDisabled)?
+        .metadata;
+    let params = metadata.static_market_params();
+    let price = metadata.oracle_price().mark_price.price;
+    if price.ticks.as_inner() == 0 || slot.saturating_sub(price.slot) > MAX_MARK_AGE_SLOTS {
+        return Err(PoolError::StaleMark.into());
+    }
+    let mark = i128::from(price.ticks.as_inner()) * i128::from(params.tick_size.as_inner());
+    let mark = i64::try_from(mark).map_err(|_| PoolError::MathOverflow)?;
+    Ok(math::rent_fee(lamports, mark, params.base_lot_decimals)?)
 }
 
 pub fn taker_fees(orderbook: &AccountInfo, expected: &Pubkey) -> Result<u64, ProgramError> {

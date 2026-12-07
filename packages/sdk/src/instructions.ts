@@ -137,10 +137,14 @@ export function setPaused(admin: TransactionSigner, keys: PoolKeys, paused: bool
   return setConfig(admin, keys, [u8(1), u8(paused ? 1 : 0)])
 }
 
-export type Fees = { deposit: bigint; withdraw: bigint; order: bigint; setup: bigint }
+export type Fees = { deposit: bigint; withdraw: bigint; order: bigint; chargeRent: boolean }
 
 export function setFees(admin: TransactionSigner, keys: PoolKeys, fees: Fees): Instruction {
-  return setConfig(admin, keys, [u8(6), u64(fees.deposit), u64(fees.withdraw), u64(fees.order), u64(fees.setup)])
+  return setConfig(admin, keys, [u8(6), u64(fees.deposit), u64(fees.withdraw), u64(fees.order), u8(fees.chargeRent ? 1 : 0)])
+}
+
+export function setRentReceiver(admin: TransactionSigner, keys: PoolKeys, receiver: Address): Instruction {
+  return setConfig(admin, keys, [u8(7), key.encode(receiver)])
 }
 
 export function setAdmin(admin: TransactionSigner, keys: PoolKeys, next: TransactionSigner): Instruction {
@@ -212,7 +216,8 @@ async function moneyAccounts(keys: PoolKeys, phoenix: PhoenixAccounts, usdcAccou
     writable(PHOENIX_GLOBAL_CONFIG),
     writable(keys.trader),
     writable(phoenix.globalVault),
-    ...(out ? [writable(phoenix.perpAssetMap), writable(phoenix.withdrawQueue)] : []),
+    out ? writable(phoenix.perpAssetMap) : readonly(phoenix.perpAssetMap),
+    ...(out ? [writable(phoenix.withdrawQueue)] : []),
     ...tail(phoenix),
   ]
 }
@@ -360,6 +365,26 @@ export async function closeInsurancePosition(
     'close_insurance_position',
     [u8(marketIndex), ...tailArgs(phoenix)],
     [signer(caller, AccountRole.READONLY_SIGNER), ...(await marketAccounts(keys, phoenix, orderbook))],
+  )
+}
+
+export async function closeAccount(
+  closer: TransactionSigner,
+  owner: Address,
+  destination: Address,
+  keys: PoolKeys,
+): Promise<Instruction> {
+  return ix(
+    'close_account',
+    [],
+    [
+      signer(closer, AccountRole.READONLY_SIGNER),
+      writable(await userAccount(owner)),
+      readonly(keys.pool),
+      writable(destination),
+      writable(await ata(owner, USDC_MINT)),
+      readonly(TOKEN_PROGRAM),
+    ],
   )
 }
 

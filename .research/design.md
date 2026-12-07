@@ -31,7 +31,7 @@ Exit: A withdraws from the pool (Phoenix → Ember → A) ──▶ A deposits i
 
 - Non-custodial: all collateral sits on the pool's Phoenix account, controlled only by the program. Only the alias that owns a UserAccount can withdraw its free collateral. Admin and keeper actions cannot move user funds. Withdrawals cannot be paused; one fails only if the user lacks free collateral, the mark is stale while they hold a position, or Phoenix queues it.
 - The upgrade authority could change the program. It is one disclosed key and the app says so (Squads multisig after the hackathon).
-- The liquidation bot (our server, or anyone) only calls `liquidate`.
+- The liquidation bot (our server, or anyone) only calls `liquidate`, `reconcile`, and `close_account` on accounts that never deposited, 7 days after opening (rent to the rent receiver).
 - The sponsor (Kora) pays SOL fees and rent so aliases never hold SOL.
 
 ## What the hackathon version hides
@@ -95,7 +95,8 @@ One way: $1,000 costs $3.91 / $4.73 / $5.55; $10,000 costs $35.41 / $36.23 / $37
 - Admin: set caps, pause new orders and deposits (not while insurance is negative to unpause), add or disable a market within fixed bounds, set the protocol fee (max 10 bps) and flat fees (deposit/withdraw/order ≤ $0.05, setup ≤ $2), hand the admin role to a key that co-signs. Never withdrawals, never funds.
 - Phoenix acting on the pool (ADL, its own liquidation or backstop, fee changes): every instruction compares Phoenix's account with the state recorded after the last instruction. Size and cost-basis changes go to a per-market insurance position, unexplained collateral changes to the insurance balance. Users' positions never change. Anyone can call `reconcile` (absorb now) and `close_insurance_position` (flatten it at market). Insurance below zero pauses the pool.
 - Protocol fee: ceil(fill × fee_bps), accrued in the pool, claimed by the admin.
-- Flat fees pay back the sponsor's SOL: deposit, withdraw and order fees (each ≤ $0.05) and a one-time setup fee (≤ $2) charged on an account's first deposit, all into `protocol_fees`. Launch: $0.01 deposit and withdraw, order and setup 0. A withdrawal pays exactly what is asked and debits the fee on top.
+- Flat fees pay back the sponsor's SOL: deposit, withdraw and order fees (each ≤ $0.05, launch $0.01 each) and a one-time setup fee on an account's first deposit equal to its rent (plus its USDC account's if the pool holds that account's close authority) at Phoenix's SOL mark, rounded up to the cent plus one cent, all into `protocol_fees`. A withdrawal pays exactly what is asked and debits the fee on top.
+- `close_account`: the owner closes an empty account any time and gets the rent back if they paid the setup fee; anyone closes an account that never deposited 7 days after it opened, rent to the admin-set rent receiver (the sponsor); accounts whose owner paid the rent, at open or through the setup fee, are never abandoned. The owner's USDC account closes with it only if its rent follows the same payer. The liquidator does this automatically.
 - Accounts carry a version byte and reserved space (Pool 224 bytes, UserAccount 64) for upgrades without migration.
 
 ## Honest limits

@@ -1,5 +1,7 @@
 import {
+  closeAccount,
   decodePool,
+  isAbandoned,
   liquidate,
   type PhoenixAccounts,
   type Pool,
@@ -12,6 +14,7 @@ import type { Address, Instruction, TransactionSigner } from '@solana/kit'
 
 export type Chain = {
   pool(): Promise<Uint8Array>
+  slot(): Promise<bigint>
   simulate(instructions: Instruction[]): Promise<{ err: unknown; poolAfter: Uint8Array | null }>
   send(instructions: Instruction[]): Promise<string>
 }
@@ -25,6 +28,8 @@ export type Context = {
 }
 
 const NOT_LIQUIDATABLE = 6003
+const INVALID_ACCOUNT = 6008
+const NO_RECEIVER = '11111111111111111111111111111111'
 
 function customError(err: unknown): number | undefined {
   const failure = (err as { InstructionError?: [unknown, { Custom?: number | bigint }] } | null)?.InstructionError
@@ -53,8 +58,10 @@ const describe = (err: unknown) => {
 async function trySend(chain: Chain, context: Context, event: string, data: Record<string, unknown>, instructions: Instruction[]) {
   try {
     context.log(event, { ...data, signature: await chain.send(instructions) })
+    return true
   } catch (error) {
     context.log(`${event}-failed`, { ...data, error: error instanceof Error ? error.message : String(error) })
+    return false
   }
 }
 
@@ -85,6 +92,21 @@ export async function tick(chain: Chain, context: Context): Promise<void> {
       } else if (customError(err) !== NOT_LIQUIDATABLE) {
         context.log('liquidate-skipped', { ...data, error: describe(err) })
       }
+    }
+  }
+
+  if (pool.rentReceiver === NO_RECEIVER) return
+  const slot = await chain.slot()
+  for (const [account, user] of context.users) {
+    if (user.owner === context.signer.address || !isAbandoned(user, slot)) continue
+    const instructions = [await closeAccount(context.signer, user.owner, pool.rentReceiver, context.keys)]
+    const { err } = await chain.simulate(instructions)
+    if (err === null) {
+      if (await trySend(chain, context, 'close-abandoned', { user: account }, instructions)) context.users.delete(account)
+    } else if (customError(err) === INVALID_ACCOUNT) {
+      context.users.delete(account)
+    } else {
+      context.log('close-abandoned-skipped', { user: account, error: describe(err) })
     }
   }
 }

@@ -1,4 +1,5 @@
 import { type Address, getAddressDecoder } from '@solana/kit'
+import vectors from '../../../testdata/vectors.json' with { type: 'json' }
 import type { Pool, Position, UserAccount } from './accounts.ts'
 
 export const PERP_ASSET_MAP_FIRST_ENTRY = 64
@@ -95,9 +96,50 @@ export function margin(user: UserAccount, pool: Pool, markets: ReadonlyMap<numbe
   return { equity, initial, maintenance, free: payable(afterFee < 0n ? 0n : afterFee, pool) }
 }
 
-export function depositCredit(amount: bigint, pool: Pick<Pool, 'depositFee' | 'setupFee'>, user: UserAccount | null) {
-  const fee = pool.depositFee + (!user || user.setupPending ? pool.setupFee : 0n)
+export const USER_ACCOUNT_RENT_LAMPORTS = 3_507_840n
+export const TOKEN_ACCOUNT_RENT_LAMPORTS = 2_039_280n
+const CENT = 10_000n
+
+export function rentFee(lamports: bigint, mark: bigint, baseLotDecimals: number): bigint {
+  if (mark <= 0n) throw new Error('no SOL price to charge rent at')
+  const scale = 10n ** BigInt(Math.abs(baseLotDecimals))
+  const [numerator, denominator] =
+    baseLotDecimals >= 0 ? [lamports * mark * scale, 1_000_000_000n] : [lamports * mark, 1_000_000_000n * scale]
+  const unit = denominator * CENT
+  return ((numerator + unit - 1n) / unit + 1n) * CENT
+}
+
+export function setupFee(
+  pool: Pick<Pool, 'chargeRent'>,
+  user: Pick<UserAccount, 'setupPending' | 'rentPaid'> | null,
+  sol: MarketData,
+  usdcAccountLockedToPool: boolean,
+): bigint {
+  if (!pool.chargeRent || (user && (!user.setupPending || user.rentPaid))) return 0n
+  const lamports = USER_ACCOUNT_RENT_LAMPORTS + (usdcAccountLockedToPool ? TOKEN_ACCOUNT_RENT_LAMPORTS : 0n)
+  return rentFee(lamports, markOf(sol), sol.baseLotDecimals)
+}
+
+export function depositCredit(amount: bigint, pool: Pick<Pool, 'depositFee'>, setup: bigint): bigint {
+  const fee = pool.depositFee + setup
   return amount > fee ? amount - fee : 0n
+}
+
+export const ABANDONED_AFTER_SLOTS = BigInt(vectors.abandonedAfterSlots)
+
+export function isAbandoned(user: UserAccount, slot: bigint): boolean {
+  return (
+    user.setupPending &&
+    !user.rentPaid &&
+    user.collateral === 0n &&
+    user.positions.length === 0 &&
+    user.createdSlot > 0n &&
+    slot >= user.createdSlot + ABANDONED_AFTER_SLOTS
+  )
+}
+
+export function closeDestination(pool: Pick<Pool, 'rentReceiver'>, user: Pick<UserAccount, 'owner' | 'rentPaid'>) {
+  return user.rentPaid ? user.owner : pool.rentReceiver
 }
 
 export function payable(debit: bigint, pool: Pick<Pool, 'insurance' | 'totalCollateral'>): bigint {

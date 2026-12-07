@@ -10,6 +10,10 @@ pub const USER_SEED: &[u8] = b"user";
 pub const MAX_MARKETS: usize = 8;
 pub const MAX_POSITIONS: usize = 8;
 pub const VERSION: u8 = 1;
+pub const ABANDONED_AFTER_SLOTS: u64 = 1_512_000;
+pub const RENT_FROM_SPONSOR: u8 = 0;
+pub const RENT_FROM_OWNER: u8 = 1;
+pub const RENT_FROM_OWNER_WITH_USDC_ACCOUNT: u8 = 2;
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Pod, Zeroable)]
@@ -68,8 +72,10 @@ pub struct Pool {
     pub deposit_fee: u64,
     pub withdraw_fee: u64,
     pub order_fee: u64,
-    pub setup_fee: u64,
-    pub _reserved: [u64; 28],
+    pub charge_rent: u8,
+    pub _pad2: [u8; 7],
+    pub rent_receiver: Pubkey,
+    pub _reserved: [u64; 24],
 }
 
 #[repr(C)]
@@ -79,11 +85,13 @@ pub struct UserAccount {
     pub version: u8,
     pub bump: u8,
     pub setup_pending: u8,
-    pub _pad: [u8; 5],
+    pub rent_paid: u8,
+    pub _pad: [u8; 4],
     pub owner: Pubkey,
     pub collateral: i64,
     pub positions: [Position; MAX_POSITIONS],
-    pub _reserved: [u8; 64],
+    pub created_slot: u64,
+    pub _reserved: [u64; 7],
 }
 
 const _: () = assert!(size_of::<MarketConfig>() == 64);
@@ -172,7 +180,8 @@ mod tests {
                 ("deposit_fee", offset_of!(Pool, deposit_fee)),
                 ("withdraw_fee", offset_of!(Pool, withdraw_fee)),
                 ("order_fee", offset_of!(Pool, order_fee)),
-                ("setup_fee", offset_of!(Pool, setup_fee)),
+                ("charge_rent", offset_of!(Pool, charge_rent)),
+                ("rent_receiver", offset_of!(Pool, rent_receiver)),
             ],
         );
         assert_layout(
@@ -213,9 +222,11 @@ mod tests {
                 ("version", offset_of!(UserAccount, version)),
                 ("bump", offset_of!(UserAccount, bump)),
                 ("setup_pending", offset_of!(UserAccount, setup_pending)),
+                ("rent_paid", offset_of!(UserAccount, rent_paid)),
                 ("owner", offset_of!(UserAccount, owner)),
                 ("collateral", offset_of!(UserAccount, collateral)),
                 ("positions", offset_of!(UserAccount, positions)),
+                ("created_slot", offset_of!(UserAccount, created_slot)),
             ],
         );
         assert_layout(
@@ -227,6 +238,14 @@ mod tests {
                 ("virtual_quote_lots", offset_of!(Position, virtual_quote_lots)),
                 ("funding_snapshot", offset_of!(Position, funding_snapshot)),
             ],
+        );
+    }
+
+    #[test]
+    fn abandonment_delay_matches_vectors() {
+        assert_eq!(
+            vectors()["abandonedAfterSlots"].as_u64().unwrap(),
+            ABANDONED_AFTER_SLOTS
         );
     }
 

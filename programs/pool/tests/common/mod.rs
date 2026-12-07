@@ -215,6 +215,7 @@ impl Harness {
             AccountMeta::new(*PHOENIX_GLOBAL_CONFIGURATION, false),
             AccountMeta::new(self.pool_trader, false),
             AccountMeta::new(parse_pubkey(&addresses.global_vault).unwrap(), false),
+            AccountMeta::new_readonly(parse_pubkey(&addresses.perp_asset_map).unwrap(), false),
         ]
     }
 
@@ -229,10 +230,7 @@ impl Harness {
         let addresses = &self.context.fixture.addresses;
         let (gti, atb, tail) = self.tail();
         let mut accounts = self.money_accounts(alias, user, destination);
-        accounts.push(AccountMeta::new(
-            parse_pubkey(&addresses.perp_asset_map).unwrap(),
-            false,
-        ));
+        accounts[17].is_writable = true;
         accounts.push(AccountMeta::new(
             parse_pubkey(&addresses.withdraw_queue).unwrap(),
             false,
@@ -313,15 +311,69 @@ impl Harness {
         deposit: u64,
         withdraw: u64,
         order: u64,
-        setup: u64,
+        charge_rent: u8,
     ) -> Instruction {
         self.ix(
             "set_config",
-            &(6u8, deposit, withdraw, order, setup),
+            &(6u8, deposit, withdraw, order, charge_rent),
             vec![
                 AccountMeta::new_readonly(admin, true),
                 AccountMeta::new(self.pool, false),
             ],
+        )
+    }
+
+    pub fn set_rent_receiver(&self, admin: Pubkey, receiver: Pubkey) -> Instruction {
+        self.ix(
+            "set_config",
+            &(7u8, receiver.to_bytes()),
+            vec![
+                AccountMeta::new_readonly(admin, true),
+                AccountMeta::new(self.pool, false),
+            ],
+        )
+    }
+
+    pub fn close_account(
+        &self,
+        closer: Pubkey,
+        owner: Pubkey,
+        destination: Pubkey,
+        user_usdc: Pubkey,
+    ) -> Instruction {
+        self.ix(
+            "close_account",
+            &(),
+            vec![
+                AccountMeta::new_readonly(closer, true),
+                AccountMeta::new(user_pda(&self.program_id, &owner), false),
+                AccountMeta::new_readonly(self.pool, false),
+                AccountMeta::new(destination, false),
+                AccountMeta::new(user_usdc, false),
+                AccountMeta::new_readonly(SPL_TOKEN_PROGRAM_ID, false),
+            ],
+        )
+    }
+
+    pub fn lock_close_authority(&mut self, token_account: &Pubkey) {
+        let mut account = self.context.svm.get_account(token_account).unwrap();
+        account.data[129..133].copy_from_slice(&1u32.to_le_bytes());
+        account.data[133..165].copy_from_slice(self.pool.as_ref());
+        self.context.svm.set_account(*token_account, account).unwrap();
+    }
+
+    pub fn sol_mark_and_decimals(&self) -> (i64, i8) {
+        let data = self
+            .context
+            .account_data(&parse_pubkey(&self.context.fixture.addresses.perp_asset_map).unwrap());
+        let map =
+            phoenix_rise::accounts::perp_asset_map::PerpAssetMap::try_from_account_bytes(&data).unwrap();
+        let metadata = map.find_by_symbol("SOL").unwrap().unwrap().metadata;
+        let params = metadata.static_market_params();
+        let ticks = metadata.oracle_price().mark_price.price.ticks.as_inner();
+        (
+            (ticks * params.tick_size.as_inner()) as i64,
+            params.base_lot_decimals,
         )
     }
 

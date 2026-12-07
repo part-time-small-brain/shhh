@@ -39,6 +39,9 @@ export function rpcChain({ rpc, rpcSubscriptions }: Clients, signer: Transaction
       if (!value) throw new Error('pool not initialized')
       return bytes(value.data)
     },
+    async slot() {
+      return await rpc.getSlot({ commitment: 'confirmed' }).send()
+    },
     async simulate(instructions) {
       const transaction = compileTransaction(poolTransaction(signer, SIMULATION_LIFETIME, instructions))
       const { value } = await rpc

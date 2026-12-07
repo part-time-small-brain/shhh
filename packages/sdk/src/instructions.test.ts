@@ -6,6 +6,7 @@ import {
   addMarket,
   ata,
   claimFees,
+  closeAccount,
   closeInsurancePosition,
   createAta,
   deposit,
@@ -21,6 +22,7 @@ import {
   setAdmin,
   setCaps,
   setFees,
+  setRentReceiver,
   setPaused,
   setProtocolFee,
   splineCollection,
@@ -63,6 +65,7 @@ async function fundInsuranceAccounts(funder: string) {
     ['2zskx2iyCvb6Stg7RBZkt1f6MrF4dpYtMG3yMvKwqtUZ', WRITABLE],
     [keys.trader, WRITABLE],
     [phoenix.globalVault, WRITABLE],
+    [phoenix.perpAssetMap, READONLY],
   ]
 }
 const phoenixTail = [
@@ -110,6 +113,7 @@ describe('every builder matches the account roles documented in vectors.json', a
       addMarket(admin, keys, { index: 0, symbol: 'SOL', orderbook: SOL_BOOK, imBps: 2000, mmBps: 1000, liqFeeBps: 50 }),
     fund_insurance: () => fundInsurance(admin, keys, phoenix, 1n),
     claim_fees: () => claimFees(admin, keys, phoenix, destination, 1n),
+    close_account: () => closeAccount(alias, alias.address, destination, keys),
     reconcile: async () => reconcile(keys),
     close_insurance_position: () => closeInsurancePosition(admin, keys, phoenix, 0, SOL_BOOK),
   }
@@ -139,8 +143,11 @@ describe('admin instructions', () => {
     expect(hex(setPaused(admin, keys, false).data)).toBe(`${config}0100`)
     expect(hex(setProtocolFee(admin, keys, 10).data)).toBe(`${config}040a00`)
     expect(hex(setAdmin(admin, keys, alias).data)).toBe(`${config}05`)
-    expect(hex(setFees(admin, keys, { deposit: 10_000n, withdraw: 20_000n, order: 0n, setup: 1_000_000n }).data)).toBe(
-      `${config}061027000000000000204e000000000000000000000000000040420f0000000000`,
+    expect(hex(setFees(admin, keys, { deposit: 10_000n, withdraw: 20_000n, order: 0n, chargeRent: true }).data)).toBe(
+      `${config}061027000000000000204e000000000000000000000000000001`,
+    )
+    expect(hex(setRentReceiver(admin, keys, alias.address).data)).toBe(
+      `${config}07${Buffer.from(getAddressEncoder().encode(alias.address)).toString('hex')}`,
     )
     expect(metas(setAdmin(admin, keys, alias))).toEqual([
       [admin.address, READONLY_SIGNER],
@@ -270,6 +277,21 @@ describe('user instructions', () => {
     expect(ix.accounts).toHaveLength(vectors.instructions.place_market_order.accounts.length)
   })
 
+  it('closes the owner account with its USDC account into the given destination', async () => {
+    const keys = await poolKeys()
+    const destination = address('So11111111111111111111111111111111111111112')
+    const ix = await closeAccount(sponsor, alias.address, destination, keys)
+    expect(hex(ix.data)).toBe(vectors.discriminators.close_account)
+    expect(metas(ix)).toEqual([
+      [sponsor.address, READONLY_SIGNER],
+      [await userAccount(alias.address), WRITABLE],
+      [keys.pool, READONLY],
+      [destination, WRITABLE],
+      [await ata(alias.address, USDC_MINT), WRITABLE],
+      ['TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA', READONLY],
+    ])
+  })
+
   it('liquidates into the liquidator own user account, never the target', async () => {
     const keys = await poolKeys()
     const target = await userAccount(alias.address)
@@ -313,9 +335,14 @@ describe('decoders', () => {
     view.setBigInt64(slot + 8, -250n, true)
     view.setBigInt64(slot + 16, 1_000n, true)
     data[10] = 1
+    data[11] = 1
+    view.setBigUint64(312, 42n, true)
     expect(decodeUserAccount(data)).toEqual({
       version: 0,
       setupPending: true,
+      rentPaid: true,
+      rentPaidWithUsdcAccount: false,
+      createdSlot: 42n,
       owner: alias.address,
       collateral: -5n,
       positions: [{ marketIndex: 1, baseLots: -250n, virtualQuoteLots: 1_000n, fundingSnapshot: 0n }],
@@ -329,11 +356,19 @@ describe('decoders', () => {
     expect(decodePool(blank(vectors.accounts.Pool)).markets).toEqual([])
   })
 
-  it('reads the four flat fees from the pool', () => {
+  it('reads the flat fees, the rent switch and the rent receiver from the pool', () => {
     const data = blank(vectors.accounts.Pool)
     const view = new DataView(data.buffer)
-    ;[10_000n, 20_000n, 5_000n, 1_000_000n].forEach((fee, i) => view.setBigUint64(1096 + 8 * i, fee, true))
-    const { depositFee, withdrawFee, orderFee, setupFee } = decodePool(data)
-    expect([depositFee, withdrawFee, orderFee, setupFee]).toEqual([10_000n, 20_000n, 5_000n, 1_000_000n])
+    ;[10_000n, 20_000n, 5_000n].forEach((fee, i) => view.setBigUint64(1096 + 8 * i, fee, true))
+    data[1120] = 1
+    data.set(getAddressEncoder().encode(alias.address), 1128)
+    const { depositFee, withdrawFee, orderFee, chargeRent, rentReceiver } = decodePool(data)
+    expect([depositFee, withdrawFee, orderFee, chargeRent, rentReceiver]).toEqual([
+      10_000n,
+      20_000n,
+      5_000n,
+      true,
+      alias.address,
+    ])
   })
 })
