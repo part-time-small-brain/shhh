@@ -3,7 +3,7 @@ import type { RailId } from '@shhh/rails'
 import type { Connection } from '@solana/web3.js'
 import { useEffect, useMemo, useState } from 'react'
 import { SERVER_URL } from './config.ts'
-import { usd } from './format.ts'
+import { usd, usdUp } from './format.ts'
 import { FUND_LEVELS } from './plans.ts'
 import { type Plan, type Quote, readQuote } from './quote.ts'
 import { RailLogo } from './RailLogo.tsx'
@@ -73,7 +73,7 @@ export function RailChoice({ name, offered, picked, onPick, deposit, onQuote, sp
               {RAILS[rail].name}
               {rail === 'privacy-cash' && <small>Recommended</small>}
             </strong>
-            <span className="note">{offer ? `${usd(offer.fee)}${EXTRA_FEE[rail] ?? ''} fee` : found ? 'Amount too small' : ''}</span>
+            <span className="note">{offer ? `${usdUp(offer.fee)}${EXTRA_FEE[rail] ?? ''} fee` : found ? 'Amount too small' : ''}</span>
             <span className="more">{[pool !== undefined && `${compact(pool)} USDC pool`, offer?.crowd !== undefined && `hides among ${offer.crowd}`].filter(Boolean).join(', ')}</span>
           </label>
         )

@@ -1,6 +1,7 @@
 import { grossFor } from '@shhh/core'
 import { type Journal, type Op, RailError, type RailSession } from '@shhh/rails'
 import type { Address } from '@solana/kit'
+import { errorText } from './format.ts'
 import { arrivalCheck, byPlan, nextStep } from './plans.ts'
 
 const RETRY_MS = 30_000
@@ -35,12 +36,25 @@ export async function runWithdrawals(plan: string, { journal, session, name, to,
       await sleep(Math.min(next.waitMs, RETRY_MS))
       continue
     }
-    const gross = grossFor(next.op.action.amount, (await session.terms()).fee)
+    const read = async <T>(call: Promise<T>): Promise<{ value: T } | undefined> => {
+      try {
+        return { value: await call }
+      } catch (error) {
+        show(`Couldn't reach ${name} (${errorText(error)}). Trying again shortly. Keep this tab open.`)
+        await sleep(RETRY_MS)
+        return undefined
+      }
+    }
+    const terms = await read(session.terms())
+    if (!terms) continue
+    const gross = grossFor(next.op.action.amount, terms.value.fee)
     if (session.arrived) {
       const deposit = planOps.find((op) => op.action.kind === 'deposit')?.claim?.signed?.signature
       if (!deposit) throw new Error('the deposit has no recorded signature to check arrivals against')
       const expected = next.op.action.amount
-      const arrived = await session.arrived(to, deposit)
+      const seen = await read(session.arrived(to, deposit))
+      if (!seen) continue
+      const arrived = seen.value
       const check = arrivalCheck(expected, arrived.amount, next.waitMs)
       if (check === 'waiting') {
         show(`${name} has paid ${format(arrived.amount)} of ${format(expected)} so far. Checking again shortly.`)
@@ -53,7 +67,9 @@ export async function runWithdrawals(plan: string, { journal, session, name, to,
       })
       continue
     }
-    const balance = await session.balance()
+    const held = await read(session.balance())
+    if (!held) continue
+    const balance = held.value
     if (balance < gross) {
       show(`Waiting for ${name} to show the funds for the next withdrawal. Keep this tab open.`)
       await sleep(RETRY_MS)

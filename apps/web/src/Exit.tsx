@@ -232,7 +232,7 @@ function ExitFlow({ main, funder, account: { name, signer: alias, other }, exitR
                 className="wide"
                 placeholder="fresh wallet address"
                 value={destination}
-                disabled={checking}
+                disabled={checking || exit.busy}
                 onChange={(event) => {
                   setDestination(event.target.value)
                   setChecked(undefined)

@@ -9,7 +9,7 @@ import { AmountInput, amountProblem } from './AmountInput.tsx'
 import { runningSponsor, sendSponsored, sponsorSigner } from './chain.ts'
 import { ALIAS_RPC_URL, NIMBUS_GATEWAY_TOKEN, OWNER_RPC_URL } from './config.ts'
 import { Crowd } from './Crowd.tsx'
-import { errorText, parseAmount, usd } from './format.ts'
+import { errorText, parseAmount, usd, usdUp } from './format.ts'
 import { PlanList } from './PlanList.tsx'
 import { FUND_LEVELS, fundingRefusal, offeredRails, ONE_BALANCE_PER_WALLET, PAYS_OUT_ITSELF, usdcAccountSetup } from './plans.ts'
 import { type Plan, type Quote, quotedPlan, readQuote } from './quote.ts'
@@ -94,9 +94,9 @@ function totals(plan: Plan) {
   return { arrives, fee: gross - arrives, left: plan.deposit - gross, crowd: Math.round(2 ** weakest), word: SCORE_WORDS[level(weakest)] }
 }
 
-type Props = { main: MainWallet; account: Account; visible: boolean; locked?: ReactNode; onOpenPlan: (account: AccountName, open: boolean) => void }
+type Props = { main: MainWallet; account: Account; visible: boolean; locked?: ReactNode; closed?: string | undefined; room?: bigint | undefined; onOpenPlan: (account: AccountName, open: boolean) => void }
 
-export function Fund({ main, account, visible, locked, onOpenPlan }: Props) {
+export function Fund({ main, account, visible, locked, closed, room, onOpenPlan }: Props) {
   const alias = account.signer.address
   const forPredictions = account.name === 'predictions'
   const [amount, setAmount] = useState('')
@@ -197,7 +197,7 @@ export function Fund({ main, account, visible, locked, onOpenPlan }: Props) {
   return (
     <div className="fund">
       <main>
-        <PlanList flow={funding} from="your wallet" to="your private account" keyOwner="your wallet" />
+        <PlanList flow={funding} from="your wallet" to="your private account" keyOwner="your wallet" holdDeposits={Boolean(locked || closed)} />
         {idle && locked}
         {form && choosingRail && (
           <>
@@ -234,7 +234,7 @@ export function Fund({ main, account, visible, locked, onOpenPlan }: Props) {
                   <label key={option} className="choice">
                     <input type="radio" name={`speed-${account.name}`} checked={option === speed} onChange={() => setSpeed(option)} />
                     <strong>{label}</strong>
-                    <span className="note">{typeof offer === 'object' && `${usd(totals(offer).fee)} fee`}</span>
+                    <span className="note">{typeof offer === 'object' && `${usdUp(totals(offer).fee)} fee`}</span>
                     <span className="more">{typeof offer === 'string' ? offer : spacing(rail, option)}</span>
                   </label>
                 )
@@ -264,7 +264,11 @@ export function Fund({ main, account, visible, locked, onOpenPlan }: Props) {
                   ? `Can't quote this yet: ${quoteError}. Trying again shortly.`
                   : amountProblem(amount) ?? (quote ? chosen && arrivalText(chosen) : 'Reading fees and the crowd…')}
               </p>
-              <button className="wide" disabled={!chosen || !ready || setup !== 'ready'} onClick={() => setReview(chosen)}>
+              {closed && <p>{closed}</p>}
+              {!closed && room !== undefined && chosen && totals(chosen).arrives > room && (
+                <p className="warn">The pool takes {usd(room)} more from you. The rest would sit in your private account, and taking it out costs fees.</p>
+              )}
+              <button className="wide" disabled={!chosen || !ready || setup !== 'ready' || Boolean(closed)} onClick={() => setReview(chosen)}>
                 Continue
               </button>
             </div>
@@ -296,7 +300,7 @@ export function Fund({ main, account, visible, locked, onOpenPlan }: Props) {
               </div>
             </dl>
             <p>
-              You send {usd(review.deposit)}, {usd(totals(review).fee)} of it in fees. {arrivalText(review)} {spacing(review.rail, speed)}.
+              You send {usd(review.deposit)}, {usdUp(totals(review).fee)} of it in fees. {arrivalText(review)} {spacing(review.rail, speed)}.
             </p>
             <details>
               <summary>Every payment and the fine print</summary>
@@ -306,7 +310,7 @@ export function Fund({ main, account, visible, locked, onOpenPlan }: Props) {
                     <tr key={i}>
                       <td>{usd(chunk.amount)}</td>
                       <td>{PAYS_OUT_ITSELF[review.rail] ? `within ${minutes(chunk)}` : `after ${minutes(chunk)}`}</td>
-                      <td>{usd(grossFor(chunk.amount, review.terms.fee) - chunk.amount)} fee</td>
+                      <td>{usdUp(grossFor(chunk.amount, review.terms.fee) - chunk.amount)} fee</td>
                       <td>{PAYS_OUT_ITSELF[review.rail] ? 'no crowd' : `blends in with ~${Math.round(2 ** review.bits![i]!)}`}</td>
                     </tr>
                   ))}
@@ -320,7 +324,7 @@ export function Fund({ main, account, visible, locked, onOpenPlan }: Props) {
               </ul>
             </details>
             <div className="foot">
-              <button className="wide hot" disabled={busy || !ready} onClick={() => void send(review)}>
+              <button className="wide hot" disabled={busy || !ready || Boolean(closed)} onClick={() => void send(review)}>
                 Sign and send {usd(review.deposit)}
               </button>
               <p>{FUND_APPROVALS[review.rail]}</p>
