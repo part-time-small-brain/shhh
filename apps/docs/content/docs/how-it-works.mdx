@@ -12,7 +12,7 @@ description: The private account, privacy rails and levels, the privacy score, t
 | Key | SHA-256 of the signature seeds the private account's keypair |
 | Where it lives | Only in the tab. No server sees it. Sign again to get it back |
 
-The key depends on the site's origin: localhost and the live site give different accounts. The origin in the message is text, so a phishing page can copy it; only wallets that check the sign-in domain protect you.
+The key depends on the site's origin: localhost and the production site give different accounts. The origin in the message is text, so a phishing page can copy it; only wallets that check the sign-in domain protect you.
 
 Every transaction the private account signs passes a guard that refuses any transaction containing your wallet or its USDC account.
 
@@ -60,7 +60,7 @@ The private account holds no SOL to trade. Our server checks each pool transacti
 
 | Rule | Value |
 |---|---|
-| Instructions | Pool `open_user`, `deposit`, `withdraw`, `place_market_order`; plus the private account's own USDC account with `open_user` |
+| Instructions | Pool `open_user`, `deposit`, `withdraw`, `place_market_order`; plus, with `open_user` only, creating the private account's own USDC account and locking its close authority to the pool |
 | Signers | The sponsor (fee payer) and exactly one private account |
 | Per IP | 30 requests a minute, 3 new pool accounts an hour |
 | Per private account | 10 requests a minute |

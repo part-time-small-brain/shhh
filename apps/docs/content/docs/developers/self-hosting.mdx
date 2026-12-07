@@ -16,7 +16,7 @@ description: The Docker Compose stack behind a Cloudflare tunnel, its services, 
 ## Run
 
 1. Copy `deploy/env.example` to `deploy/.env` and fill it: hosts, subnet, secrets folder, three RPC URLs on three providers.
-2. Run the Infisical agent with `deploy/infisical/agent-config.yaml` to write the five secret files (`RPC_URL`, `KORA_API_KEY`, `KORA_SPONSOR_PRIVATE_KEY`, `LIQUIDATOR_KEYPAIR`, `TUNNEL_TOKEN`).
+2. Run the Infisical agent with `deploy/infisical/agent-config.yaml` (fill in the project id) to write the five secret files (`RPC_URL`, `KORA_API_KEY`, `KORA_SPONSOR_PRIVATE_KEY`, `LIQUIDATOR_KEYPAIR`, `TUNNEL_TOKEN`).
 3. Point the tunnel's two public hostnames at `http://web:80`.
 4. From `deploy/`: `docker compose --env-file .env up -d --build`.
 
@@ -26,9 +26,10 @@ The RPC URLs and the Nimbus token are baked into the public web bundle: restrict
 
 | Path on `APP_HOST` | Served |
 |---|---|
-| `/docs/…` | This site's static export. Directories redirect to their trailing slash; `_next/static` cached for a year, the rest `no-cache`; unknown paths get the docs 404 page |
+| `/docs/…` | This site's static export. `/docs` and directories redirect to their trailing slash; `_next/static` cached for a year, the rest `no-cache`; unknown paths get the docs 404 page |
 | `/assets/…` | The app's hashed files, cached for a year |
-| everything else | The app, falling back to its `index.html` |
+| `/`, `/app`, everything else | One single-page build: the landing page at `/`, the app at `/app`, falling back to its `index.html` (`no-cache`) |
+| Any error | `Cache-Control: no-store`, so a missing hashed file isn't cached for a year |
 
 Caddy trusts only the tunnel's fixed IP for `CF-Connecting-IP` and `CF-IPCountry`, and writes no access or error logs.
 

@@ -54,15 +54,15 @@ Markets can be added within these bounds and disabled; their parameters never ch
 
 | Code | Name | When |
 |---|---|---|
-| 6000 | `Paused` | New order or deposit while paused |
+| 6000 | `Paused` | New order or deposit while paused; `claim_fees` while insurance is below zero |
 | 6001 | `CapExceeded` | Deposit over the account or pool cap |
-| 6002 | `InsufficientMargin` | Order or withdrawal would leave too little margin |
+| 6002 | `InsufficientMargin` | Order or withdrawal would leave too little margin; `claim_fees` above the accrued fees |
 | 6003 | `NotLiquidatable` | Account is healthy, or has no position in that market |
 | 6004 | `PhoenixWithdrawQueued` | Phoenix didn't pay the pool's withdrawal at once |
 | 6005 | `MarketDisabled` | Market off, missing or not in Phoenix's asset map |
 | 6006 | `StaleMark` | Phoenix's mark is older than 150 slots, or zero |
 | 6007 | `SlippageExceeded` | Nothing filled within the limit |
 | 6008 | `InvalidAccount` | An account failed its owner, key or seed check |
-| 6009 | `Unauthorized` | Wrong admin, or the signer doesn't own the pool account |
+| 6009 | `Unauthorized` | Wrong admin, or the signer doesn't own the pool account (for `liquidate`, the liquidator's own) |
 | 6010 | `MathOverflow` | Checked arithmetic overflowed |
 | 6011 | `PositionSlotsFull` | All 8 position slots are in use |

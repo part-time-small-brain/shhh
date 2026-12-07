@@ -10,7 +10,7 @@ You need a Solana wallet in the browser that signs messages deterministically (s
 ## 1. Connect
 
 1. Confirm you are not in, or a resident or citizen of, the US, Canada, the UK, Cuba, Iran, North Korea, Syria, Crimea, Donetsk or Luhansk, and not hiding where you are. If you can't, the app stops.
-2. Pick your wallet. Your browser checks it, the accounts it shares and the wallet that funded it against OFAC's sanctioned Solana addresses. None of our servers sees your wallet.
+2. Pick your wallet. Your browser checks it, the accounts it shares and the wallet that funded it against OFAC's sanctioned Solana addresses. The funder is the fee payer of your wallet's oldest transaction; a wallet with 10,000 or more transactions can't be checked and is refused. None of our servers sees your wallet.
 
 **Your wallet signs:** nothing. It only connects.
 
@@ -30,11 +30,11 @@ Click **Sign and create**. The app derives the private account from the signatur
 | Rail | Your wallet signs |
 |---|---|
 | Privacy Cash | The plan's key message (twice), then the deposit |
-| Cloak | The plan's key message, the deposit, Cloak's viewing-key registration, and each withdrawal request as it comes |
-| Umbra (Nimbus) | Its key message, a one-time registration, then the deposit |
+| Cloak | The plan's key message (twice), Cloak's viewing-key registration, the deposit, then each withdrawal request as it comes |
+| Umbra (Nimbus) | Its key message (twice), a one-time registration, then the deposit |
 | MagicBlock | One transfer |
 
-Each payment lands as a round amount that differs from your deposit. On Privacy Cash, Cloak and Nimbus, what isn't paid out stays in the rail under that plan; **Withdraw what's left** sends a round amount of it later.
+Each payment lands as a round amount that differs from your deposit. On Privacy Cash and Cloak, what isn't paid out stays in the rail under that plan; **Withdraw what's left** sends a round amount of it later. Nimbus keeps one balance per wallet, so a later Nimbus plan can spend it.
 
 ## 4. Deposit to the pool
 

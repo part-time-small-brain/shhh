@@ -32,7 +32,7 @@ The integration tests are a mainnet-fork harness in LiteSVM:
 | Settings | Phoenix's deposit cooldown set to mainnet's value (0 slots on 2026-12-04) |
 | Coverage | Deposits, withdrawals, orders, liquidation, insurance, stale marks, and a random-sequence solvency invariant with simulated auto-deleveraging |
 
-They fetch mainnet programs, so they run locally only. CI runs the unit tests, typecheck, TypeScript tests and the web and docs builds.
+They fetch mainnet programs, so they run locally only. CI runs `cargo fmt --check`, clippy, the unit tests, typecheck, TypeScript tests and the web and docs builds.
 
 ## App
 
