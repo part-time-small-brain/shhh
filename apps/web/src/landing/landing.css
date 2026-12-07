@@ -1,0 +1,87 @@
+.landing { --wide: 1120px; }
+.landing main { max-width: var(--wide); padding: 0 24px; }
+.landing section { background: none; border: 0; border-radius: 0; padding: 88px 0 0; margin: 0; scroll-margin-top: 72px; }
+.landing h1 { font-size: 52px; line-height: 1.06; letter-spacing: -1.6px; margin: 18px 0 20px; }
+.landing h2 { display: block; font-size: 34px; line-height: 1.15; letter-spacing: -0.8px; margin: 0 0 28px; max-width: 720px; }
+.landing h3 { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 17px; font-weight: 700; letter-spacing: 0; text-transform: none; color: var(--text); margin: 0 0 10px; }
+.landing p { color: var(--muted); }
+.landing td { white-space: normal; vertical-align: top; }
+.landing td:first-child { color: var(--text); width: 42%; }
+.landing .table-scroll { margin-bottom: 16px; }
+.landing .table-scroll + h3 { margin-top: 36px; }
+
+.landing .lnav { position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: 24px; max-width: var(--wide); margin: 0 auto; padding: 12px 24px; background: rgba(10, 12, 16, 0.85); backdrop-filter: blur(10px); }
+.landing .lnav nav { display: flex; gap: 22px; margin-right: auto; font-size: 14px; color: var(--muted); }
+.landing .lnav nav a:hover, .landing .lfoot a:hover { color: var(--text); }
+.landing .lbrand { display: inline-flex; align-items: center; gap: 10px; font-weight: 700; font-size: 18px; letter-spacing: -0.3px; }
+
+.landing .cta { display: inline-flex; align-items: center; justify-content: center; height: 38px; padding: 0 16px; border-radius: 10px; background: var(--accent-strong); color: #fff; font-weight: 600; font-size: 14px; white-space: nowrap; transition: background 0.15s, border-color 0.15s; }
+.landing .cta:hover { background: #6582ff; }
+.landing .cta.big { height: 48px; padding: 0 22px; font-size: 16px; border-radius: 12px; }
+.landing .cta.ghost { background: transparent; border: 1px solid var(--line-2); color: var(--text); }
+.landing .cta.ghost:hover { border-color: var(--accent); }
+.landing .actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 28px; }
+
+.landing .hero { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 56px; align-items: center; }
+.landing .hero { padding-top: 72px; }
+.landing .pill { display: inline-block; margin: 0; padding: 4px 12px; border: 1px solid rgba(242, 193, 78, 0.45); border-radius: 999px; background: rgba(242, 193, 78, 0.1); font-size: 13px; font-weight: 600; }
+.landing .pill { color: var(--yellow); }
+.landing .lede { font-size: 18px; max-width: 560px; }
+.landing .strong { color: var(--text); font-weight: 600; }
+
+.landing .flow { margin: 0; padding: 22px; background: var(--card); border: 1px solid var(--line); border-radius: 16px; }
+.landing .flow figcaption { margin-bottom: 14px; font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.landing .flow ol { list-style: none; margin: 0; padding: 0; }
+.landing .flow li { position: relative; display: flex; flex-direction: column; padding: 10px 14px; margin-bottom: 14px; background: var(--card-2); border: 1px solid var(--line-2); border-radius: 10px; }
+.landing .flow li:last-child { margin-bottom: 0; }
+.landing .flow li + li::before { content: ''; position: absolute; left: 22px; top: -15px; height: 14px; border-left: 2px solid var(--line-2); }
+.landing .flow li span { font-size: 13px; color: var(--muted); }
+.landing .flow-gap { margin: 14px 0; padding: 10px 14px; border: 1px dashed rgba(115, 144, 255, 0.5); border-radius: 10px; background: rgba(115, 144, 255, 0.07); font-size: 13px; color: var(--text); }
+
+.landing .how { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; list-style: none; margin: 0; padding: 0; }
+.landing .kicker { margin: 0 0 8px; font-size: 13px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); }
+.landing .how li, .landing .card { padding: 20px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; }
+.landing .how .num { display: inline-grid; place-items: center; width: 30px; height: 30px; margin-bottom: 14px; border-radius: 50%; background: rgba(115, 144, 255, 0.15); color: var(--accent); font-weight: 700; font-size: 14px; }
+.landing .how p, .landing .card p { margin: 0; font-size: 15px; }
+
+.landing .grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+.landing .grid.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.landing .card.wide { grid-column: span 2; }
+.landing .card dl { margin: 0; font-size: 14px; }
+.landing .card dt { margin-top: 10px; font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.landing .card dd { margin: 2px 0 0; }
+.landing .card .note { margin-top: 12px; font-size: 13px; color: var(--yellow); }
+
+.landing .faq { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 48px; margin: 0; }
+.landing .faq div { padding: 18px 0; border-top: 1px solid var(--line); }
+.landing .faq dt { font-weight: 700; font-size: 17px; margin-bottom: 6px; }
+.landing .faq dd { margin: 0; color: var(--muted); }
+
+.landing .final { padding: 96px 0; text-align: center; }
+.landing .final h2 { margin: 0 auto; }
+.landing .final .actions { justify-content: center; }
+
+.landing .lfoot { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 28px; max-width: var(--wide); margin: 0 auto; padding: 28px 24px 40px; border-top: 1px solid var(--line); font-size: 14px; color: var(--muted); }
+.landing .lfoot .lbrand { font-size: 15px; color: var(--text); }
+.landing .lfoot a { margin-left: auto; }
+
+@media (max-width: 960px) {
+  .landing .hero { grid-template-columns: 1fr; gap: 40px; }
+  .landing .how, .landing .grid, .landing .grid.three { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .landing .faq { grid-template-columns: 1fr; }
+  .landing .lnav nav { display: none; }
+  .landing .lnav .cta { margin-left: auto; }
+}
+
+@media (max-width: 600px) {
+  .landing main { padding: 0 16px; }
+  .landing .lnav { padding: 10px 16px; }
+  .landing section { padding-top: 64px; }
+  .landing .hero { padding-top: 40px; }
+  .landing h1 { font-size: 36px; letter-spacing: -1px; }
+  .landing h2 { font-size: 26px; }
+  .landing .lede { font-size: 16px; }
+  .landing .how, .landing .grid, .landing .grid.three { grid-template-columns: 1fr; }
+  .landing .card.wide { grid-column: auto; }
+  .landing .actions .cta { flex: 1; }
+}
