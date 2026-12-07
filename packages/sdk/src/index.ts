@@ -11,6 +11,7 @@ export const POOL_ERRORS = {
   6009: 'Unauthorized',
   6010: 'MathOverflow',
   6011: 'PositionSlotsFull',
+  6012: 'PhoenixDepositCooldown',
 } as const
 
 export * from './accounts.ts'

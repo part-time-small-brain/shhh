@@ -1,5 +1,5 @@
 use borsh::BorshDeserialize;
-use phoenix_rise::accounts::orderbook::OrderbookHeader;
+use phoenix_rise::accounts::orderbook::Orderbook;
 use phoenix_rise::ix::constants::PHOENIX_PROGRAM_ID;
 use pinocchio::ProgramResult;
 use pinocchio::account_info::AccountInfo;
@@ -35,6 +35,7 @@ pub enum ConfigChange {
     ProtocolFee {
         fee_bps: u16,
     },
+    Admin,
 }
 
 #[inline(never)]
@@ -83,22 +84,31 @@ pub fn process(accounts: &[AccountInfo], args: &[u8]) -> ProgramResult {
             if state.markets.iter().any(|m| &m.phoenix_market == orderbook.key()) {
                 return Err(ProgramError::InvalidArgument);
             }
-            let slot = state
+            let index = usize::from(index);
+            if state
                 .markets
-                .get_mut(usize::from(index))
-                .ok_or(ProgramError::InvalidArgument)?;
-            if slot.phoenix_market != [0; 32] {
+                .get(index)
+                .ok_or(ProgramError::InvalidArgument)?
+                .phoenix_market
+                != [0; 32]
+            {
                 return Err(ProgramError::InvalidArgument);
             }
             if !orderbook.is_owned_by(&PHOENIX_PROGRAM_ID.to_bytes()) {
                 return Err(PoolError::InvalidAccount.into());
             }
-            let book = orderbook.try_borrow_data()?;
-            let header: OrderbookHeader = bytemuck::try_pod_read_unaligned(
-                book.get(..size_of::<OrderbookHeader>())
-                    .ok_or(PoolError::InvalidAccount)?,
-            )
-            .map_err(|_| PoolError::InvalidAccount)?;
+            let data = orderbook.try_borrow_data()?;
+            let header = Orderbook::try_from_account_bytes(&data)
+                .map_err(|_| PoolError::InvalidAccount)?
+                .header;
+            if state
+                .markets
+                .iter()
+                .any(|m| m.phoenix_market != [0; 32] && m.asset_id == header.asset_id)
+            {
+                return Err(PoolError::InvalidAccount.into());
+            }
+            let slot = &mut state.markets[index];
             *slot = MarketConfig {
                 symbol,
                 phoenix_market: *orderbook.key(),
@@ -123,6 +133,13 @@ pub fn process(accounts: &[AccountInfo], args: &[u8]) -> ProgramResult {
                 return Err(ProgramError::InvalidArgument);
             }
             state.fee_bps = fee_bps;
+        }
+        ConfigChange::Admin => {
+            let [new_admin] = rest else {
+                return Err(ProgramError::NotEnoughAccountKeys);
+            };
+            checks::signer(new_admin)?;
+            state.admin = *new_admin.key();
         }
     }
     Ok(())

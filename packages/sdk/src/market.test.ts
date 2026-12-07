@@ -8,6 +8,7 @@ import {
   type MarketData,
   margin,
   PERP_ASSET_MAP_ENTRY,
+  payable,
   PERP_ASSET_MAP_FIRST_ENTRY,
   PERP_ASSET_MAP_STRIDE,
   closeOrder,
@@ -32,6 +33,8 @@ function entry(orderbook: string, markTicks: bigint, tickSize: bigint, funding: 
 }
 
 const pool = {
+  insurance: 0n,
+  totalCollateral: 0n,
   markets: [
     { index: 0, imBps: 2000, mmBps: 1000 },
     { index: 1, imBps: 2000, mmBps: 1000 },
@@ -98,6 +101,19 @@ describe('margin like the program', () => {
   it('lets a flat account withdraw all collateral and never reports negative free collateral', () => {
     expect(margin(user(500n, []), pool, new Map()).free).toBe(500n)
     expect(margin(user(10n, [position(0, 10n, -1_000n)]), pool, new Map([[0, marketAt(50n)]])).free).toBe(0n)
+  })
+
+  it('offers only what the program pays out while insurance is negative', () => {
+    const deficit = { insurance: -2_000n, totalCollateral: 10_000n }
+    expect(payable(1_250n, deficit)).toBe(1_000n)
+    expect(payable(1_000n, { insurance: 5n, totalCollateral: 10_000n })).toBe(1_000n)
+    expect(payable(1_000n, { insurance: -10_000n, totalCollateral: 10_000n })).toBe(0n)
+    for (const free of [1n, 7n, 999n, 1_249n, 1_251n]) {
+      const offered = payable(free, deficit)
+      const debit = (offered * deficit.totalCollateral + 7_999n) / 8_000n
+      expect(debit).toBeLessThanOrEqual(free)
+    }
+    expect(margin(user(1_250n, []), { ...pool, ...deficit }, new Map()).free).toBe(1_000n)
   })
 
   it('refuses to price a position without market data instead of treating it as zero', () => {

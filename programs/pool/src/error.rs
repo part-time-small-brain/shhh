@@ -15,6 +15,7 @@ pub enum PoolError {
     Unauthorized = 6009,
     MathOverflow = 6010,
     PositionSlotsFull = 6011,
+    PhoenixDepositCooldown = 6012,
 }
 
 impl From<PoolError> for ProgramError {

@@ -321,3 +321,71 @@ fn fees_cannot_be_claimed_while_insurance_is_negative() {
         .err;
     assert_eq!(err, custom(0, PoolError::Paused));
 }
+
+#[test]
+fn withdrawals_stay_open_while_paused_and_pay_pro_rata_while_insurance_is_negative() {
+    let (mut h, payer, a, b) = setup();
+    let users = [a, b];
+    let long = h.order(a, BTC, "BTC", true, 100, false);
+    h.context.send_instructions(long, "payer", "long");
+    let pause = h.set_paused(payer, 1);
+    h.context.send_instructions(vec![pause], "payer", "admin-pause");
+    let usdc_a = parse_pubkey(&h.context.actor("taker0").fake_usdc_token_account).unwrap();
+    let usdc_b = parse_pubkey(&h.context.actor("taker1").fake_usdc_token_account).unwrap();
+    let with_position = h.withdraw(a, user_pda(&h.program_id, &a), usdc_a, DEPOSIT / 10);
+    h.context
+        .send_instructions(vec![with_position], "payer", "withdraw-while-admin-paused");
+
+    let mark = h.mark("BTC") as u64;
+    h.simulate_phoenix_close("BTC", -100, 100 * mark * 9 / 10);
+    h.context
+        .send_instructions(vec![h.reconcile()], "payer", "reconcile-loss");
+    let pool = h.pool_state();
+    assert!(pool.insurance < 0);
+    let gap = h.equity_gap(&users, &["BTC", "SOL"]);
+
+    let amount = DEPOSIT / 2;
+    let usdc_before = h.context.token_amount(&usdc_b);
+    let flat = h.withdraw(b, user_pda(&h.program_id, &b), usdc_b, amount);
+    h.context
+        .send_instructions(vec![flat], "payer", "withdraw-with-negative-insurance");
+
+    assert_eq!(h.context.token_amount(&usdc_b), usdc_before + amount);
+    let debit = DEPOSIT as i64 - h.user_state(&b).collateral;
+    let (claims, backed) = (
+        i128::from(pool.total_collateral),
+        i128::from(pool.total_collateral + pool.insurance),
+    );
+    assert!(i128::from(debit) * backed >= i128::from(amount) * claims);
+    assert!(i128::from(debit - 1) * backed < i128::from(amount) * claims);
+    let after = h.pool_state();
+    assert_eq!(after.insurance, pool.insurance + debit - amount as i64);
+    assert_eq!(after.total_collateral, pool.total_collateral - debit);
+    assert_eq!(h.equity_gap(&users, &["BTC", "SOL"]), gap);
+
+    let everything = h.withdraw(
+        b,
+        user_pda(&h.program_id, &b),
+        usdc_b,
+        (DEPOSIT as i64 - debit) as u64,
+    );
+    let err = h
+        .context
+        .try_send_instructions_with_metadata(vec![everything], "payer")
+        .unwrap_err()
+        .err;
+    assert_eq!(err, custom(0, PoolError::InsufficientMargin));
+}
+
+#[test]
+fn an_undecodable_unrelated_market_does_not_freeze_traders() {
+    let (mut h, _, a, _) = setup();
+    h.garble_market_symbol("ETH");
+    let open = h.order(a, BTC, "BTC", true, 10, false);
+    h.context
+        .send_instructions(open, "payer", "order-next-to-a-garbled-market");
+    let usdc = parse_pubkey(&h.context.actor("taker0").fake_usdc_token_account).unwrap();
+    let withdraw = h.withdraw(a, user_pda(&h.program_id, &a), usdc, 1);
+    h.context
+        .send_instructions(vec![withdraw], "payer", "withdraw-with-position");
+}

@@ -18,6 +18,7 @@ import {
   placeMarketOrder,
   poolKeys,
   reconcile,
+  setAdmin,
   setCaps,
   setPaused,
   setProtocolFee,
@@ -136,6 +137,12 @@ describe('admin instructions', () => {
     expect(hex(setPaused(admin, keys, true).data)).toBe(`${config}0101`)
     expect(hex(setPaused(admin, keys, false).data)).toBe(`${config}0100`)
     expect(hex(setProtocolFee(admin, keys, 10).data)).toBe(`${config}040a00`)
+    expect(hex(setAdmin(admin, keys, alias).data)).toBe(`${config}05`)
+    expect(metas(setAdmin(admin, keys, alias))).toEqual([
+      [admin.address, READONLY_SIGNER],
+      [keys.pool, WRITABLE],
+      [alias.address, READONLY_SIGNER],
+    ])
     expect(metas(setPaused(admin, keys, true))).toEqual([
       [admin.address, READONLY_SIGNER],
       [keys.pool, WRITABLE],

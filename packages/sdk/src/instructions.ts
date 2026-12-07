@@ -137,6 +137,10 @@ export function setPaused(admin: TransactionSigner, keys: PoolKeys, paused: bool
   return setConfig(admin, keys, [u8(1), u8(paused ? 1 : 0)])
 }
 
+export function setAdmin(admin: TransactionSigner, keys: PoolKeys, next: TransactionSigner): Instruction {
+  return setConfig(admin, keys, [u8(5)], [signer(next, AccountRole.READONLY_SIGNER)])
+}
+
 export type MarketParams = {
   index: number
   symbol: string
