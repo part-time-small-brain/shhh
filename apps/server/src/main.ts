@@ -1,6 +1,7 @@
 import { createServer } from 'node:http'
 import { loadPhoenixAccounts, type PhoenixAccounts, poolKeys, type UserAccount, userAccount } from '@shhh/sdk'
 import { type Address, address, createKeyPairSignerFromBytes, createSolanaRpc, createSolanaRpcSubscriptions } from '@solana/kit'
+import { candleReader } from './candles.ts'
 import { type Clients, rpcChain, watchUsers } from './chain.ts'
 import { CROWD_VAULTS, crowdTracker } from './crowd.ts'
 import { handler, predicting, sponsoring } from './http.ts'
@@ -110,7 +111,7 @@ function startServer() {
   let sponsor: Awaited<ReturnType<typeof connectSponsor>> | undefined
   let predictions: Awaited<ReturnType<typeof connectPredictions>> | undefined
   const env = process.env
-  createServer(handler(env, { sponsor: () => sponsor, crowds, phoenix, predictions: () => predictions })).listen(port)
+  createServer(handler(env, { sponsor: () => sponsor, crowds, phoenix, candles: candleReader(), predictions: () => predictions })).listen(port)
   if (sponsoring(env)) void connectSponsor().then((ready) => (sponsor = ready))
   if (predicting(env)) void connectPredictions().then((ready) => (predictions = ready))
   log('server-started', { port, sponsor: sponsoring(env), predictions: predicting(env), geofence: env.COUNTRY_HEADER ?? 'off' })
