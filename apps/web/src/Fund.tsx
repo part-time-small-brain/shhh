@@ -3,7 +3,7 @@ import { openJournal, planMagicBlock, type RailId } from '@shhh/rails'
 import { ata, createAta, lockCloseAuthority, openUser, poolKeys, USDC_MINT } from '@shhh/sdk'
 import type { Address } from '@solana/kit'
 import { Connection, PublicKey } from '@solana/web3.js'
-import { type ReactNode, useEffect, useMemo, useState } from 'react'
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import type { Account, AccountName } from './accounts.ts'
 import { AmountInput, amountProblem } from './AmountInput.tsx'
 import { runningSponsor, sendSponsored, sponsorSigner } from './chain.ts'
@@ -24,6 +24,7 @@ import type { MainWallet } from './wallet.ts'
 
 const QUOTE_RETRY_MS = 20_000
 const QUOTE_AGE_MS = 10 * 60_000
+const EXAMPLE = 50_000_000n
 const owner = new Connection(OWNER_RPC_URL, 'confirmed')
 const recipient = new Connection(ALIAS_RPC_URL, 'confirmed')
 const journals = { trading: openJournal('shhh-funding'), predictions: openJournal('shhh-funding-predictions') }
@@ -105,6 +106,7 @@ export function Fund({ main, account, visible, locked, onOpenPlan }: Props) {
   const [review, setReview] = useState<Plan>()
   const [quote, setQuote] = useState<Quote>()
   const [quoteError, setQuoteError] = useState<string>()
+  const known = useRef(new Map<RailId, { quote: Quote; at: number }>())
   const [quoteRound, setQuoteRound] = useState(0)
   const [setup, setSetup] = useState<'ready' | 'sponsor'>()
   const [settingUp, setSettingUp] = useState(false)
@@ -118,7 +120,20 @@ export function Fund({ main, account, visible, locked, onOpenPlan }: Props) {
     open: (plan, planRail) => openSession(main, account, plan, planRail),
   })
   const { busy, idle, ready, status } = funding
-  const requote = () => setQuoteRound((round) => round + 1)
+  const keep = (read: Quote) => read.crowd && known.current.set(read.rail, { quote: read, at: Date.now() })
+  const planned = useRef(new Map<string, Plan>())
+  const requote = () => {
+    planned.current.clear()
+    setQuoteRound((round) => round + 1)
+  }
+
+  // payment sizes are random: every place that shows a plan must show the same one
+  function planOnce(from: Quote, amountIn: bigint, level: PrivacyLevel): Plan | string {
+    const key = `${from.rail}:${amountIn}:${level}`
+    const made = planned.current.get(key) ?? tryPlan(from, amountIn, level)
+    if (typeof made === 'object' && made.bits) planned.current.set(key, made)
+    return made
+  }
 
   useEffect(() => onOpenPlan(account.name, !idle), [account.name, idle, onOpenPlan])
 
@@ -127,12 +142,14 @@ export function Fund({ main, account, visible, locked, onOpenPlan }: Props) {
     let live = true
     let again: ReturnType<typeof setTimeout> | undefined
     setReview(undefined)
-    setQuote(undefined)
+    const last = known.current.get(rail)
+    setQuote(last && Date.now() - last.at < QUOTE_AGE_MS ? last.quote : undefined)
     setSetup(undefined)
     setQuoteError(undefined)
     Promise.all([readQuote(rail, recipient, 'USDC'), usdcAccountSetup(rail, () => hasUsdcAccount(alias))]).then(
       ([nextQuote, nextSetup]) => {
         if (!live) return
+        keep(nextQuote)
         setQuote(nextQuote)
         setSetup(nextSetup)
         again = setTimeout(requote, QUOTE_AGE_MS)
@@ -153,9 +170,10 @@ export function Fund({ main, account, visible, locked, onOpenPlan }: Props) {
   const speeds = LEVELS.filter((option) => FUND_LEVELS[rail].includes(option.level))
   const speed = speeds.some((option) => option.level === picked) ? picked : 'fast'
   const plans = useMemo(
-    () => new Map(quote && deposit ? FUND_LEVELS[quote.rail].map((option) => [option, tryPlan(quote, deposit, option)] as const) : []),
+    () => new Map(quote && deposit ? FUND_LEVELS[quote.rail].map((option) => [option, planOnce(quote, deposit, option)] as const) : []),
     [quote, deposit],
   )
+  const example = useMemo(() => (quote && !deposit ? planOnce(quote, EXAMPLE, speed) : undefined), [quote, deposit, speed])
   const plan = review ?? plans.get(speed)
   const chosen = typeof plan === 'object' ? plan : undefined
   const name = RAILS[chosen?.rail ?? rail].name
@@ -189,10 +207,11 @@ export function Fund({ main, account, visible, locked, onOpenPlan }: Props) {
               offered={offeredRails(NIMBUS_GATEWAY_TOKEN).filter((id) => !forPredictions || !ONE_BALANCE_PER_WALLET[id])}
               picked={rail}
               onPick={setRail}
-              deposit={deposit || undefined}
+              deposit={deposit || EXAMPLE}
+              onQuote={keep}
               speed={picked}
               recipient={recipient}
-              planFor={tryPlan}
+              planFor={planOnce}
               offerOf={offerOf}
             />
             <button className="wide" onClick={() => setChoosingRail(false)}>
@@ -313,15 +332,15 @@ export function Fund({ main, account, visible, locked, onOpenPlan }: Props) {
         )}
         {status && <p className="status">{status}</p>}
       </main>
-      <FundCrowd plan={form ? chosen : undefined} sending={review !== undefined} open={!idle} paying={paying} />
+      <FundCrowd plan={form ? (chosen ?? (typeof example === 'object' ? example : undefined)) : undefined} unread={quoteError !== undefined} sending={review !== undefined} open={!idle} paying={paying} />
     </div>
   )
 }
 
-function FundCrowd({ plan, sending, open, paying }: { plan: Plan | undefined; sending: boolean; open: boolean; paying: boolean }) {
+function FundCrowd({ plan, unread, sending, open, paying }: { plan: Plan | undefined; unread: boolean; sending: boolean; open: boolean; paying: boolean }) {
   if (open && !paying) return <Crowd others={0} payments={[]} title="Not done yet" text="The plan on this page says what happens next." />
   if (open) return <Crowd others={0} payments={[]} title="On its way" text="Each payment goes out on its own time. You can trade with what has landed." />
-  if (!plan) return <Crowd others={0} payments={[]} title="?" text="How many recent deposits you blend in with." />
+  if (!plan) return <Crowd others={0} payments={[]} title="?" text={unread ? "We can't count the crowd right now." : 'How many recent deposits you blend in with.'} />
   const { arrives, crowd, word } = totals(plan)
   if (PAYS_OUT_ITSELF[plan.rail]) return <Crowd others={0} payments={[]} title="0" text={`${word} privacy. The amounts match your deposit, so there's no crowd to hide in.`} />
   if (!sending) return <Crowd others={crowd - 1} payments={[]} title={String(crowd)} text={`${word} privacy. That's about how many recent deposits you blend in with, after penalties for short waits.`} />
