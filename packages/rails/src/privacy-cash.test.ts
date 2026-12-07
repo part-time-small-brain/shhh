@@ -243,6 +243,20 @@ describe('privacy cash adapter', () => {
     expect(sent.map((gross, i) => gross - BigInt(Math.floor(Number(gross) * 0.0035 + 1e6 * fees[i]!)))).toEqual(chunks.map((c) => c.amount))
   })
 
+  it('lands exact amounts from two plans at once while the fee moves between their withdrawals', async () => {
+    const [first, second] = [await open(), await open()]
+    const started = first.withdrawTo(aliasAddress, 20n * USDC)
+    sdk.rent += 0.05
+    expect(await Promise.all([started, second.withdrawTo(aliasAddress, 30n * USDC)])).toEqual(['sig', 'sig'])
+  })
+
+  it('refuses a deposit whose payouts the SDK would then get wrong', async () => {
+    const session = await open()
+    sdk.rate = 0.004
+    await expect(session.deposit(100n * USDC, async () => {})).rejects.toThrow('reload')
+    expect(sdk.depositSPL).not.toHaveBeenCalled()
+  })
+
   it('lands an exact SOL gas withdrawal under the SOL fee schedule, never through the USDC call', async () => {
     sdk.notes = [30_000_000n]
     sdk.withdraw.mockImplementation(async (params) => {

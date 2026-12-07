@@ -8,10 +8,10 @@ type Strand = { side: number; across: number; luck: number; points: { x: number;
 type Box = { left: number; top: number; right: number; bottom: number }
 
 type Light = { x: number; y: number }
-export type Size = { width: number; height: number; narrow: boolean }
+export type Size = { width: number; height: number; narrow: boolean; text?: number }
 export type Portrait = { paths: Path2D[]; light: Layer[]; dark: Layer[]; step: number; lines: Record<'neck' | 'face' | 'hand', Line[]>; strands: Strand[] }
 
-export const REST: Light = { x: -0.5, y: -0.52 }
+const REST: Light = { x: -0.5, y: -0.52 }
 
 // The artwork lives in a 1440 by 900 space
 const LIPS = { x: 1020, y: 434 }
@@ -63,7 +63,17 @@ function readStrands(curves: number[][]): Strand[] {
   })
 }
 
-export async function loadPortrait(): Promise<Portrait> {
+let loading: Promise<Portrait> | undefined
+
+export function loadPortrait(): Promise<Portrait> {
+  loading ??= readPortrait().catch((error: unknown) => {
+    loading = undefined
+    throw error
+  })
+  return loading
+}
+
+async function readPortrait(): Promise<Portrait> {
   const file = (await (await fetch('/portrait.json')).json()) as File
   return {
     paths: file.paths.map((path) => new Path2D(path)),
@@ -75,9 +85,8 @@ export async function loadPortrait(): Promise<Portrait> {
   }
 }
 
-function layout({ width, height, narrow }: Size) {
+function layout({ width, height, narrow, text = 320 + Math.min(180, width * 0.23) + (width < 360 ? 40 : 0) }: Size) {
   if (narrow) {
-    const text = 320 + Math.min(180, width * 0.23) + (width < 360 ? 40 : 0)
     const scale = Math.max(0.12, Math.min(width / 720, (height - text) / 1060))
     return { scale, x: width / 2, bottom: 885 }
   }
@@ -85,7 +94,7 @@ function layout({ width, height, narrow }: Size) {
   return { scale, x: Math.max(width * 0.707, width - 560 * scale), bottom: 900 }
 }
 
-export function lightFrom(cursorX: number, cursorY: number, size: Size): Light {
+function lightFrom(cursorX: number, cursorY: number, size: Size): Light {
   const { scale, x } = layout(size)
   const reach = (distance: number) => Math.max(-1, Math.min(1, distance / (430 * scale)))
   return { x: reach(cursorX - x), y: 0.8 * reach(cursorY - (size.height - 520 * scale)) }
@@ -156,7 +165,7 @@ export function drawPortrait(
   c.setTransform(ratio, 0, 0, ratio, 0, 0)
   c.fillStyle = rgb(dark ? INK : FOG)
   c.fillRect(0, 0, width, height)
-  const ground = stage.narrow ? c.createLinearGradient(0, height * 0.5, 0, height * 0.62) : c.createLinearGradient(width * 0.36, 0, width * 0.56, 0)
+  const ground = stage.narrow ? c.createLinearGradient(0, stage.text ?? height * 0.5, 0, (stage.text ?? height * 0.5) + height * 0.12) : c.createLinearGradient(width * 0.36, 0, width * 0.56, 0)
   const strength = dark ? 0.5 : 1
   const groundColor = (alpha: number) => `rgba(${(dark ? FOG : INK).join()},${alpha * strength})`
   ground.addColorStop(0, groundColor(Math.min(1, (closer - 1) / 2)))
@@ -199,4 +208,25 @@ export function drawOpening(c: CanvasRenderingContext2D, width: number, height: 
   c.quadraticCurveTo(width / 2, height / 2 + tall, width / 2 - wide, height / 2)
 }
 
-export const follow = (light: Light, aim: Light): Light => ({ x: light.x + (aim.x - light.x) * 0.09, y: light.y + (aim.y - light.y) * 0.09 })
+export function followPointer(sizeNow: () => Size) {
+  let light = REST
+  let aim = REST
+  const onMove = (event: PointerEvent) => {
+    if (event.pointerType !== 'touch') aim = lightFrom(event.clientX, event.clientY, sizeNow())
+  }
+  const onLeave = () => {
+    aim = REST
+  }
+  window.addEventListener('pointermove', onMove, { passive: true })
+  document.documentElement.addEventListener('pointerleave', onLeave)
+  return {
+    light() {
+      light = { x: light.x + (aim.x - light.x) * 0.09, y: light.y + (aim.y - light.y) * 0.09 }
+      return light
+    },
+    stop() {
+      window.removeEventListener('pointermove', onMove)
+      document.documentElement.removeEventListener('pointerleave', onLeave)
+    },
+  }
+}

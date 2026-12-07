@@ -2,7 +2,7 @@ import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { CAPTIONS, SCENE_ALT } from './copy.ts'
 import { ease, NARROW } from './draw.ts'
 import { drawPayments } from './payments.ts'
-import { drawOpening, drawPortrait, follow, lightFrom, loadPortrait, type Portrait, REST } from './portrait.ts'
+import { drawOpening, drawPortrait, followPointer, loadPortrait, type Portrait } from './portrait.ts'
 
 const captionAt = (scrolled: number, progress: number) => (scrolled < 0.4 ? -1 : progress < 0.2 ? 0 : progress < 0.45 ? 1 : progress < 0.76 ? 2 : 3)
 
@@ -21,13 +21,13 @@ export function Scene({ dark, children }: { dark: boolean; children: ReactNode }
     const still = window.matchMedia('(prefers-reduced-motion: reduce)')
     const narrow = window.matchMedia(NARROW)
     let portrait: Portrait | undefined
-    let light = REST
-    let aim = REST
     let drawn = ''
     let frame = 0
     const sizeNow = () => ({ width: canvas.current!.clientWidth, height: canvas.current!.clientHeight, narrow: narrow.matches })
+    const pointer = followPointer(sizeNow)
 
     function draw(time: number) {
+      if (!canvas.current) return
       frame = requestAnimationFrame(draw)
       const size = sizeNow()
       const { width, height } = size
@@ -44,7 +44,7 @@ export function Scene({ dark, children }: { dark: boolean; children: ReactNode }
       hero.current!.style.visibility = visible < 0.02 ? 'hidden' : 'visible'
       setCaption(current)
       if (top < -length) return
-      light = follow(light, aim)
+      const light = pointer.light()
       const view = [width, height, ratio, scrolled, darkNow.current, portrait !== undefined, light.x.toFixed(3), light.y.toFixed(3)].join()
       if (view === drawn && (open === 0 || still.matches)) return
       drawn = view
@@ -66,14 +66,6 @@ export function Scene({ dark, children }: { dark: boolean; children: ReactNode }
       }
     }
 
-    const onMove = (event: PointerEvent) => {
-      if (event.pointerType !== 'touch') aim = lightFrom(event.clientX, event.clientY, sizeNow())
-    }
-    const onLeave = () => {
-      aim = REST
-    }
-    window.addEventListener('pointermove', onMove, { passive: true })
-    document.documentElement.addEventListener('pointerleave', onLeave)
     frame = requestAnimationFrame(draw)
     loadPortrait().then(
       (loaded) => {
@@ -83,8 +75,7 @@ export function Scene({ dark, children }: { dark: boolean; children: ReactNode }
     )
     return () => {
       cancelAnimationFrame(frame)
-      window.removeEventListener('pointermove', onMove)
-      document.documentElement.removeEventListener('pointerleave', onLeave)
+      pointer.stop()
     }
   }, [])
 

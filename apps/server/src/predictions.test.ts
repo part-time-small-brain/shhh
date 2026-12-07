@@ -102,6 +102,7 @@ function setup({ category = 'crypto', initialized = true, order = worldOrder, ko
         ? { status: 200, body: { status: 'active', eventTicker: 'EV', accounts: { [CASH_MINT]: { yesMint: YES, noMint: NO, isInitialized: initialized } } } }
         : { status: 404, body: {} },
     event: async () => ({ status: 200, body: { category } }),
+    positions: async (wallet) => (wallet === alias ? { status: 200, body: { positions: [{ outcomeMint: YES }], internal: 1 } } : { status: 500, body: { msg: 'down' } }),
     order: async (params) => {
       orders.push(params)
       const reply = order(params)
@@ -280,6 +281,15 @@ describe('predictions orders', () => {
     for (let i = 0; i < 30; i++) expect((await service.events(new URLSearchParams({ category: 'crypto' }), IP)).status).toBe(200)
     expect((await service.order(buyQuery(), IP)).status).toBe(429)
     expect((await service.order(buyQuery(), '198.51.100.1')).status).toBe(200)
+  })
+})
+
+describe('predictions positions', () => {
+  it('asks World only for an address and passes on nothing but its positions', async () => {
+    const { service } = setup()
+    expect((await service.positions(new URLSearchParams({ alias }), IP)).body).toEqual({ positions: [{ outcomeMint: YES }] })
+    expect((await service.positions(new URLSearchParams({ alias: '../events' }), IP)).status).toBe(400)
+    expect(await service.positions(new URLSearchParams({ alias: stranger }), IP)).toEqual({ status: 502, body: { error: 'World positions unavailable' } })
   })
 })
 

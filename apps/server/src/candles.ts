@@ -24,6 +24,7 @@ export function candleReader(request: typeof fetch = fetch, now = Date.now) {
     if (cached && now() - cached.at < REFRESH_MS) return cached.candles
     const candles = load(symbol)
     cache.set(symbol, { at: now(), candles })
+    candles.catch(() => cache.delete(symbol))
     return candles
   }
 }

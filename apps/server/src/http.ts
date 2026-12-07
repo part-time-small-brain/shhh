@@ -66,6 +66,7 @@ export function handler(env: Env, deps: Deps) {
     const routes: Record<string, () => Promise<Reply>> = {
       'GET /predictions/sponsor': async () => ({ status: 200, body: { feePayer: predictions.feePayer } }),
       'GET /predictions/events': () => predictions.events(query, ip),
+      'GET /predictions/positions': () => predictions.positions(query, ip),
       'GET /predictions/order': () => predictions.order(query, ip),
       'POST /predictions/trade': () => posted(predictions.trade),
       'GET /predictions/cash-out': () => predictions.cashOutQuote(query, ip),

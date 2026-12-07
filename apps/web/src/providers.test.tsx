@@ -28,13 +28,13 @@ function configure(urls: { owner: string; alias: string; exit?: string }) {
 async function exitPage(urls: { owner: string; alias: string; exit: string }) {
   configure(urls)
   const { Exit } = await import('./Exit.tsx')
-  return renderToStaticMarkup(<Exit main={{ address: MAIN } as never} funder={undefined} alias={{ address: ALIAS } as never} />)
+  return renderToStaticMarkup(<Exit main={{ address: MAIN } as never} funder={undefined} account={{ name: 'trading', signer: { address: ALIAS }, other: MAIN } as never} />)
 }
 
 async function seenPanel(urls: { owner: string; alias: string }) {
   configure(urls)
   const { Seen } = await import('./Seen.tsx')
-  return renderToStaticMarkup(<Seen main={MAIN} alias={ALIAS} ownerRpc={{} as never} />)
+  return renderToStaticMarkup(<Seen main={MAIN} account={{ name: 'trading', signer: { address: ALIAS } } as never} ownerRpc={{} as never} />)
 }
 
 beforeEach(() => vi.resetModules())

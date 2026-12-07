@@ -1,0 +1,150 @@
+import { ata, CASH_MINT, cashOutRefusal, poolTransaction, predictionsSetup, TOKEN_2022_PROGRAM, USDC_MINT, type WorldOrder, worldOrderRefusal } from '@shhh/sdk'
+import {
+  type Address,
+  createNoopSigner,
+  getAddressEncoder,
+  getBase64EncodedWireTransaction,
+  getBase64Encoder,
+  getTransactionDecoder,
+  partiallySignTransactionMessageWithSigners,
+  type Signature,
+  type TransactionPartialSigner,
+} from '@solana/kit'
+import { aliasRpc, bytes, confirmed, json, MAYBE_SENT, tokenAmount } from './chain.ts'
+import { SERVER_URL } from './config.ts'
+import { errorText } from './format.ts'
+
+export type Category = 'crypto' | 'sports'
+export type Side = 'yes' | 'no'
+
+type Rules = { template: string; tokens: Record<string, { type: 'string'; value: string } | { type: 'timestamp'; value: number }> }
+
+export type WorldMarket = {
+  ticker: string
+  title: string
+  yesSubTitle: string
+  noSubTitle: string
+  yesBid?: string | null
+  yesAsk?: string | null
+  noBid?: string | null
+  noAsk?: string | null
+  rulesPrimary?: Rules
+  rulesSecondary?: Rules
+  closeTime: number
+  status: string
+  accounts: Record<string, { yesMint: Address; noMint: Address; isInitialized: boolean }>
+}
+
+export type WorldEvent = { ticker: string; title: string; subtitle: string; markets?: WorldMarket[] | null }
+
+export type Bet = {
+  marketTitle: string
+  outcome: string
+  outcomeMint: Address
+  size: string
+  costBasisUsd: string
+  marketValueUsd?: string | null
+  status: string
+}
+
+export type Offer = { pays: bigint; gets: bigint; atLeast: bigint; route: 'trade' | 'cash-out'; transaction: string; lastValidBlockHeight: bigint }
+
+type Quoted = Pick<WorldOrder, 'inAmount' | 'outAmount' | 'minOutAmount'> & { transaction: string; lastValidBlockHeight: number }
+
+async function ask<T>(route: string, query: Record<string, string>): Promise<T> {
+  const response = await fetch(`${SERVER_URL}/predictions/${route}?${new URLSearchParams(query)}`)
+  const body = await json<T & { error?: string }>(response)
+  if (!response.ok) throw new Error(body.error ?? `server answered ${response.status}`)
+  return body
+}
+
+async function send(route: string, transaction: string, lastValidBlockHeight: bigint): Promise<void> {
+  const reply = await fetch(`${SERVER_URL}/predictions/${route}`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ transaction }),
+  })
+    .then(async (response) => ({ status: response.status, ...(await json<{ signature?: string; error?: string }>(response)) }))
+    .catch((error: unknown) => ({ status: 0, signature: undefined, error: errorText(error) }))
+  const { status, signature, error } = reply
+  const notSent = status === 503 || (status >= 400 && status < 500)
+  if (!signature) throw new Error(notSent ? error : `${error}. ${MAYBE_SENT}`)
+  await confirmed(signature as Signature, lastValidBlockHeight, String)
+}
+
+export const tradable = (market: WorldMarket) => market.status === 'active' && market.accounts[CASH_MINT]?.isInitialized === true && chance(market) !== undefined
+
+export function chance(market: WorldMarket): number | undefined {
+  const quotes = [market.yesBid, market.yesAsk].flatMap((quote) => (quote ? [Number(quote)] : []))
+  return quotes.length ? quotes.reduce((total, quote) => total + quote, 0) / quotes.length : undefined
+}
+
+export const localTime = (seconds: number) => new Date(seconds * 1000).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+
+export function rulesText({ rulesPrimary, rulesSecondary }: WorldMarket): string {
+  const filled = ({ template, tokens }: Rules) =>
+    template.replace(/\{(\w+)\}/g, (placeholder, key: string) => {
+      const token = tokens[key]
+      return token ? (token.type === 'timestamp' ? localTime(token.value) : token.value) : placeholder
+    })
+  return [rulesPrimary, rulesSecondary].flatMap((rules) => (rules ? [filled(rules)] : [])).join(' ')
+}
+
+export const percent = (probability: number) => (probability < 0.01 ? '<1%' : probability > 0.99 ? '>99%' : `${Math.round(probability * 100)}%`)
+
+export async function openEvents(category: Category): Promise<{ event: WorldEvent; markets: WorldMarket[] }[]> {
+  const { events } = await ask<{ events: WorldEvent[] }>('events', { category, limit: '40' })
+  return events.map((event) => ({ event, markets: (event.markets ?? []).filter(tradable) })).filter(({ markets }) => markets.length > 0)
+}
+
+export const openBets = async (alias: Address) => (await ask<{ positions: Bet[] }>('positions', { alias })).positions
+
+export async function holdings(alias: Address): Promise<{ usdc: bigint; cash: bigint; isSetUp: boolean }> {
+  const usdcAccount = await ata(alias, USDC_MINT)
+  const { value } = await aliasRpc
+    .getMultipleAccounts([usdcAccount, await ata(alias, CASH_MINT, TOKEN_2022_PROGRAM)], { encoding: 'base64', commitment: 'confirmed' })
+    .send()
+  const [usdc, cash] = value.map((info) => info && bytes(info.data))
+  const locked = [1, 0, 0, 0, ...getAddressEncoder().encode(usdcAccount)]
+  return {
+    usdc: usdc ? tokenAmount(usdc) : 0n,
+    cash: cash ? tokenAmount(cash) : 0n,
+    isSetUp: Boolean(usdc) && locked.every((byte, i) => usdc![129 + i] === byte),
+  }
+}
+
+export async function setUpPredictions(alias: TransactionPartialSigner, sponsor: Address): Promise<void> {
+  const { value: blockhash } = await aliasRpc.getLatestBlockhash({ commitment: 'confirmed' }).send()
+  const message = poolTransaction(createNoopSigner(sponsor), blockhash, await predictionsSetup(alias, sponsor))
+  await send('setup', getBase64EncodedWireTransaction(await partiallySignTransactionMessageWithSigners(message)), blockhash.lastValidBlockHeight)
+}
+
+const offer = (quote: Quoted, route: Offer['route']): Offer => ({
+  pays: BigInt(quote.inAmount),
+  gets: BigInt(quote.outAmount),
+  atLeast: BigInt(quote.minOutAmount),
+  route,
+  transaction: quote.transaction,
+  lastValidBlockHeight: BigInt(quote.lastValidBlockHeight),
+})
+
+export async function quoteTrade(alias: Address, sponsor: Address, inputMint: Address, outputMint: Address, amount: bigint): Promise<Offer> {
+  const order = await ask<WorldOrder & Quoted>('order', { alias, inputMint, outputMint, amount: amount.toString() })
+  const refusal = worldOrderRefusal(order, { alias, inputMint, outputMint, amount }, sponsor)
+  if (refusal) throw new Error(`refused World's order: ${refusal}`)
+  return offer(order, 'trade')
+}
+
+export async function quoteCashOut(alias: Address, sponsor: Address, amount: bigint): Promise<Offer> {
+  const quote = await ask<Quoted>('cash-out', { alias, amount: amount.toString() })
+  const refusal = await cashOutRefusal(new Uint8Array(getBase64Encoder().encode(quote.transaction)), sponsor, alias, amount)
+  if (refusal) throw new Error(`refused Jupiter's swap: ${refusal}`)
+  return offer(quote, 'cash-out')
+}
+
+export async function accept({ route, transaction, lastValidBlockHeight }: Offer, alias: TransactionPartialSigner): Promise<void> {
+  const decoded = getTransactionDecoder().decode(getBase64Encoder().encode(transaction))
+  const [signatures] = await alias.signTransactions([decoded as Parameters<typeof alias.signTransactions>[0][number]])
+  const signed = { ...decoded, signatures: { ...decoded.signatures, ...signatures } }
+  await send(route, getBase64EncodedWireTransaction(signed), lastValidBlockHeight)
+}

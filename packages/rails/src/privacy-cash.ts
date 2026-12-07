@@ -74,11 +74,16 @@ function termsOf(config: Config, token: RailToken): RailTerms {
   }
 }
 
-// The SDK reads its config once per page load, but the USDC fee follows the SOL price
-async function updateSdkFee(live: Config) {
-  for (const key of ['withdraw_fee_rate', 'withdraw_rent_fee'] as const) {
+async function assertSdkFees(live: Config, token: RailToken) {
+  for (const key of token === 'SOL' ? (['withdraw_fee_rate', 'withdraw_rent_fee'] as const) : (['withdraw_fee_rate'] as const)) {
     if ((await getConfig(key)) !== live[key]) throw new Error('Privacy Cash changed its fees: reload this page to continue')
   }
+}
+
+const oneFeeAtATime = serializer()
+
+// The SDK reads its config once per page load, but the USDC fee follows the SOL price
+async function setSdkUsdcFee(live: Config) {
   const fees = await getConfig('rent_fees')
   fees.usdc = live.rent_fees.usdc
 }
@@ -117,18 +122,19 @@ export const privacyCash: RailAdapter = {
       return total(await utxoAmounts())
     }
 
-    const terms = () =>
+    const checkedConfig = () =>
       beforeSending(async () => {
         const live = await liveConfig()
-        await updateSdkFee(live)
-        return termsOf(live, token)
+        await assertSdkFees(live, token)
+        return live
       })
 
     return {
-      terms,
+      terms: async () => termsOf(await checkedConfig(), token),
       balance,
 
       async deposit(amount, onSigned) {
+        await checkedConfig()
         const baseUnits = units(amount)
         const fresh = noteReader(connections.owner, async () => {
           throw new RailError('failed', 'this plan already has rail notes; deposit under a new plan')
@@ -152,13 +158,17 @@ export const privacyCash: RailAdapter = {
       },
 
       async withdrawTo(to, amount) {
-        const gross = await grossTo(to, amount, ownerLinks, terms)
+        const live = await checkedConfig()
+        const gross = await grossTo(to, amount, ownerLinks, async () => termsOf(live, token))
         const baseUnits = units(gross)
         const amounts = await utxoAmounts()
         // withdrawSPL spends at most the two largest notes and silently sends less if they fall short
         const [first = 0n, second = 0n] = amounts
         if (first + second < gross) throw new RailError('failed', 'the two largest rail notes do not cover this withdrawal')
-        const result = await rail(() => serial(() => asset.withdraw(sdk, baseUnits, new PublicKey(to))), 'refused')
+        const result = await oneFeeAtATime(async () => {
+          await setSdkUsdcFee(live)
+          return rail(() => serial(() => asset.withdraw(sdk, baseUnits, new PublicKey(to))), 'refused')
+        })
         if (result.isPartial || BigInt(result.received) !== amount) {
           throw new RailError('unknown', `rail sent ${result.received} instead of ${amount} in ${result.tx}`, result.tx)
         }

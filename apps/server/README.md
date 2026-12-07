@@ -70,7 +70,8 @@ World prediction markets for a separate private account (core `deriveAliases(...
 | Route | Request | Reply |
 |---|---|---|
 | `GET /predictions/sponsor` | – | `{ feePayer }`, `null` when predictions are off here |
-| `GET /predictions/events` | `category` (`crypto` or `sports`), optional `limit`, `cursor`, `seriesTicker` | World's `/api/v1/events` with `status=active&withNestedMarkets=true`, events of that category only |
+| `GET /predictions/events` | `category` (`crypto` or `sports`), optional `limit`, `cursor`, `seriesTicker` | World's `/api/v1/events` with `status=active&withNestedMarkets=true&sortBy=volume24h`, events of that category only |
+| `GET /predictions/positions` | `alias` | `{ positions }` from World's `/api/v1/positions`: open bets only, resolved ones drop out |
 | `GET /predictions/order` | `alias`, `inputMint`, `outputMint`, `amount` (atoms): USDC → outcome to buy, outcome → USDC to sell | World's `/order` reply (`inAmount`, `outAmount`, `minOutAmount`, `transaction`, `lastValidBlockHeight`, …); 400 naming `/predictions/setup` until the alias's USDC account is set up |
 | `POST /predictions/trade` | `{ transaction }`: that order, partially signed by the alias | `{ signature }` once Kora co-signed and World's Lander took it |
 | `GET /predictions/cash-out` | `alias`, `amount` (CASH atoms) | `{ transaction, inAmount, outAmount, minOutAmount, lastValidBlockHeight }`: Jupiter's CASH → USDC route, compiled here |
