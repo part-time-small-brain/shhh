@@ -1,4 +1,4 @@
-import { CASH_MINT, USDC_MINT } from '@shhh/sdk'
+import { CASH_MINT } from '@shhh/sdk'
 import type { Address, TransactionPartialSigner } from '@solana/kit'
 import { useEffect, useState } from 'react'
 import { AmountInput, amountProblem } from './AmountInput.tsx'
@@ -18,7 +18,8 @@ import {
   openBets,
   openEvents,
   percent,
-  quoteCashOut,
+  placeBet,
+  quoteSwap,
   quoteTrade,
   setUpPredictions,
   type Side,
@@ -31,7 +32,7 @@ const ACCOUNT_REFRESH_MS = 20_000
 const OFFER_MS = 40_000
 const SHOWN_MARKETS = 4
 
-type Deal = { kind: 'buy' | 'sell' | 'cash-out'; subject: string; offer: Offer }
+type Deal = { kind: 'buy' | 'sell' | 'cash-out'; subject: string; offer: Offer; mint?: Address }
 type Props = { alias: TransactionPartialSigner | undefined; sponsor: Address; visible: boolean; onConnect: () => void; onFund: () => void }
 
 const shares = (atoms: bigint) => (Number(atoms / 10_000n) / 100).toLocaleString('en-US')
@@ -102,19 +103,24 @@ export function Predictions({ alias, sponsor, visible, onConnect, onFund }: Prop
     }
   }
 
-  const quote = (kind: Deal['kind'], subject: string, read: (alias: Address) => Promise<Offer>) =>
+  const quote = (kind: Deal['kind'], subject: string, read: (alias: Address) => Promise<Offer>, mint?: Address) =>
     step('Asking for a price', async () => {
       if (!alias) return
       setDeal(undefined)
       if (!(await holdings(alias.address)).isSetUp) await setUpPredictions(alias, sponsor)
-      setDeal({ kind, subject, offer: await read(alias.address) })
+      setDeal({ kind, subject, offer: await read(alias.address), ...(mint && { mint }) })
       setStatus(undefined)
     })
 
-  const take = ({ kind, subject, offer }: Deal) =>
+  const take = ({ kind, subject, offer, mint }: Deal) =>
     step('Sending', async () => {
       setDeal(undefined)
-      if (alias) await accept(offer, alias)
+      if (!alias) return
+      const moved = mint ? await placeBet(alias, sponsor, mint, offer) : await accept(offer, alias)
+      if (moved && mint) {
+        setDeal({ kind, subject, offer: moved, mint })
+        return setStatus('The price moved, so nothing was bet. Here is the new one.')
+      }
       setStatus(`${DONE[kind]}: ${subject}.`)
     })
 
@@ -220,8 +226,8 @@ export function Predictions({ alias, sponsor, visible, onConnect, onFund }: Prop
                 ) : (
                   <p>
                     {(listed ? amountProblem(stake) : "World isn't listing this question right now.") ??
-                      (money && spend && spend > money.usdc
-                        ? `Your predictions account has ${usd(money.usdc)}.`
+                      (money && spend && spend > money.usdc + money.cash
+                        ? `Your predictions account has ${usd(money.usdc + money.cash)}.`
                         : `Next you'll see World's price before you bet.${money?.isSetUp === false ? ' The first time, this also sets up your account on-chain, which we pay for.' : ''}`)}
                   </p>
                 )}
@@ -229,7 +235,7 @@ export function Predictions({ alias, sponsor, visible, onConnect, onFund }: Prop
                   <button className="wide hot" onClick={onConnect}>
                     Connect wallet
                   </button>
-                ) : money && spend && spend > money.usdc ? (
+                ) : money && spend && spend > money.usdc + money.cash ? (
                   <button className="wide" onClick={onFund}>
                     Add money
                   </button>
@@ -244,7 +250,7 @@ export function Predictions({ alias, sponsor, visible, onConnect, onFund }: Prop
                     onClick={() => {
                       const { yesMint, noMint } = market.accounts[CASH_MINT]!
                       const mint = side === 'yes' ? yesMint : noMint
-                      void quote('buy', SIDES[side], (address) => quoteTrade(address, sponsor, USDC_MINT, mint, spend!))
+                      void quote('buy', SIDES[side], (address) => quoteTrade(address, sponsor, CASH_MINT, mint, spend!), mint)
                     }}
                   >
                     See the price
@@ -297,7 +303,7 @@ export function Predictions({ alias, sponsor, visible, onConnect, onFund }: Prop
                                 disabled={busy}
                                 onClick={() =>
                                   void quote('sell', `${bet.outcome === 'yes' ? 'Yes' : 'No'} on ${bet.marketTitle}`, (address) =>
-                                    quoteTrade(address, sponsor, bet.outcomeMint, USDC_MINT, atomsOf(bet.size)),
+                                    quoteTrade(address, sponsor, bet.outcomeMint, CASH_MINT, atomsOf(bet.size)),
                                   )
                                 }
                               >
@@ -323,23 +329,24 @@ export function Predictions({ alias, sponsor, visible, onConnect, onFund }: Prop
               <div>
                 <dl className="stats">
                   <div>
-                    <dt>In your predictions account</dt>
+                    <dt>USDC</dt>
                     <dd>{money ? usd(money.usdc) : '–'}</dd>
                   </div>
                   <div>
-                    <dt>Winnings, paid in CASH</dt>
+                    <dt>CASH, from bets and for bets</dt>
                     <dd>{money ? usd(money.cash) : '–'}</dd>
                   </div>
                 </dl>
                 {money && money.cash > 0n && (
-                  <button disabled={busy} onClick={() => void quote('cash-out', 'winnings', (address) => quoteCashOut(address, sponsor, money.cash))}>
-                    Turn winnings into USDC
+                  <button disabled={busy} onClick={() => void quote('cash-out', 'your CASH', (address) => quoteSwap(address, sponsor, CASH_MINT, money.cash))}>
+                    Turn CASH into USDC
                   </button>
                 )}
                 {deal?.kind === 'cash-out' && <Confirm deal={deal} busy={busy} onTake={() => void take(deal)} />}
                 <p className="hint">
                   Everyone can see this account's bets, not whose it is. World, its router and Jupiter see the account and each trade, never your wallet. Our server and our RPC
-                  provider can tell that this and your trading account are used together. World pays winners on its own after a question settles.
+                  provider can tell that this and your trading account are used together. World trades in CASH, a dollar stablecoin: betting swaps your USDC into it first, and
+                  winners are paid in it on their own. Turn it into USDC before you exit.
                 </p>
               </div>
             </section>
