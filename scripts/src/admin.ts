@@ -12,6 +12,7 @@ import {
   poolKeys,
   setAdmin,
   setCaps,
+  setFees,
   setPaused,
   setProtocolFee,
   USDC_MINT,
@@ -21,6 +22,7 @@ import { bps, fetchDecoded, loadSigner, main, print, submit, usdcAtoms } from '.
 
 const USER_CAP = 50_000_000n
 const POOL_CAP = 500_000_000n
+const FEES = { deposit: 10_000n, withdraw: 10_000n, order: 0n, setup: 0n }
 const MARKETS: MarketParams[] = [
   {
     index: 0,
@@ -41,8 +43,9 @@ const MARKETS: MarketParams[] = [
 ]
 const USAGE = `usage: pnpm admin <command> [--send]
   status
-  init                       pool token accounts, init_pool ($50 user / $500 pool caps), SOL and BTC markets, paused
+  init                       pool token accounts, init_pool ($50 user / $500 pool caps), SOL and BTC markets, $0.01 deposit and withdraw fees, paused
   fee <bps>                  protocol fee, 0-10
+  fees <deposit> <withdraw> <order> <setup>   flat fees in USDC (each at most 0.05, setup at most 2)
   caps <user usdc> <pool usdc>
   pause | unpause
   fund-insurance <usdc>      from the keypair's USDC account
@@ -70,10 +73,14 @@ main(async () => {
       await createAta(signer, keys.pool, CANONICAL_MINT),
       initPool(signer, keys, USER_CAP, POOL_CAP),
       ...MARKETS.map((market) => addMarket(signer, keys, market)),
+      setFees(signer, keys, FEES),
       setPaused(signer, keys, true),
     )
   } else if (command === 'fee' && args.length === 1) {
     instructions.push(setProtocolFee(signer, keys, bps(args[0] ?? '')))
+  } else if (command === 'fees' && args.length === 4) {
+    const [deposit, withdraw, order, setup] = args.map((arg) => usdcAtoms(arg))
+    instructions.push(setFees(signer, keys, { deposit: deposit!, withdraw: withdraw!, order: order!, setup: setup! }))
   } else if (command === 'caps' && args.length === 2) {
     instructions.push(setCaps(signer, keys, usdcAtoms(args[0] ?? ''), usdcAtoms(args[1] ?? '')))
   } else if ((command === 'pause' || command === 'unpause') && args.length === 0) {

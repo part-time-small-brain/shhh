@@ -165,8 +165,9 @@ Then, from `scripts/` (each command simulates first; add `--send` once the simul
 ```bash
 export RPC_URL=<helius mainnet rpc> KEYPAIR=<admin keypair>
 pnpm admin status
-pnpm admin init                  # pool USDC + canonical ATAs, init_pool ($50 / $500 caps), AddMarket SOL 0 + BTC 1 (im 2000, mm 1000, liq fee 50), paused
+pnpm admin init                  # pool USDC + canonical ATAs, init_pool ($50 / $500 caps), AddMarket SOL 0 + BTC 1 (im 2000, mm 1000, liq fee 50), $0.01 deposit and withdraw fees, paused
 pnpm admin fee <bps>             # 0-10
+pnpm admin fees <dep> <wd> <order> <setup>  # flat fees in USDC; launch 0.01 0.01 0 0. After upgrading an existing pool, run `fees 0.01 0.01 0 0` before deploying a server without the sponsor budget
 pnpm admin fund-insurance <usdc> # from KEYPAIR's USDC ATA; works while paused
 pnpm admin unpause
 ```

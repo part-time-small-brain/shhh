@@ -154,14 +154,32 @@ pub fn process(accounts: &[AccountInfo], args: &[u8]) -> ProgramResult {
     let pool_mut = Pool::load_mut(&mut pool_data)?;
     let mut user_data = user.try_borrow_mut_data()?;
     let user_state = UserAccount::load_mut(&mut user_data)?;
-    let amount = i64::try_from(args.amount).map_err(|_| PoolError::MathOverflow)?;
+    let setup = if user_state.setup_pending != 0 {
+        pool_mut.setup_fee
+    } else {
+        0
+    };
+    let fee = pool_mut
+        .deposit_fee
+        .checked_add(setup)
+        .ok_or(PoolError::MathOverflow)?;
+    if args.amount <= fee {
+        return Err(PoolError::AmountBelowFee.into());
+    }
+    let credited = i64::try_from(args.amount - fee).map_err(|_| PoolError::MathOverflow)?;
+    let fee = i64::try_from(fee).map_err(|_| PoolError::MathOverflow)?;
+    user_state.setup_pending = 0;
     user_state.collateral = user_state
         .collateral
-        .checked_add(amount)
+        .checked_add(credited)
         .ok_or(PoolError::MathOverflow)?;
     pool_mut.total_collateral = pool_mut
         .total_collateral
-        .checked_add(amount)
+        .checked_add(credited)
+        .ok_or(PoolError::MathOverflow)?;
+    pool_mut.protocol_fees = pool_mut
+        .protocol_fees
+        .checked_add(fee)
         .ok_or(PoolError::MathOverflow)?;
     if i128::from(user_state.collateral) > i128::from(pool_mut.user_cap)
         || i128::from(pool_mut.total_collateral) > i128::from(pool_mut.pool_cap)

@@ -12,10 +12,10 @@ Discriminator: first 8 bytes of `sha256("global:<name>")`. Arguments are Borsh. 
 | Instruction | Discriminator | Signer | Does |
 |---|---|---|---|
 | `init_pool` | `74e9c7cc739fab24` | admin (pinned at build from `POOL_ADMIN`) | Creates the pool with caps, linked to its Phoenix trader |
-| `set_config` | `6c9e9aafd4623442` | admin | `Caps`, `Paused`, `AddMarket`, `DisableMarket`, `ProtocolFee` or `Admin` (the new admin co-signs) |
-| `open_user` | `14b0d35e65c41949` | private account, payer | Creates the private account's pool account |
-| `deposit` | `f223c68952e1f2b6` | private account | USDC → Ember → the pool's Phoenix margin; credits collateral; enforces caps; refused while Phoenix's deposit cooldown is on |
-| `withdraw` | `b712469c946da122` | private account | Free collateral out to any USDC account. While insurance is below zero it debits `ceil(amount × total collateral / (total collateral + insurance))` and the difference refills insurance |
+| `set_config` | `6c9e9aafd4623442` | admin | `Caps`, `Paused`, `AddMarket`, `DisableMarket`, `ProtocolFee`, `Admin` (the new admin co-signs) or `Fees` (flat deposit, withdraw, order and setup fees) |
+| `open_user` | `14b0d35e65c41949` | private account, payer | Creates the private account's pool account; its first deposit pays the setup fee |
+| `deposit` | `f223c68952e1f2b6` | private account | USDC → Ember → the pool's Phoenix margin; credits the amount minus the deposit fee (and the setup fee on the first deposit), refused if that leaves nothing; enforces caps; refused while Phoenix's deposit cooldown is on |
+| `withdraw` | `b712469c946da122` | private account | Free collateral out to any USDC account; pays exactly the amount and debits it plus the withdraw fee. While insurance is below zero it debits `ceil(amount × total collateral / (total collateral + insurance))` and the difference refills insurance |
 | `place_market_order` | `5a76c0fcc0632791` | private account | Phoenix market order signed by the pool PDA; limit clamped to 5% of the mark |
 | `liquidate` | `dfb3e27d302e274a` | anyone with a pool account | Closes an unhealthy account's position in one market |
 | `fund_insurance` | `3ad825a2c9321442` | anyone | Adds USDC to insurance; open while paused; refused while Phoenix's deposit cooldown is on |
@@ -29,8 +29,8 @@ Orders and liquidations need a 1,400,000 compute-unit limit. Mainnet passes 1 `g
 
 | Account | Seeds (program) | Size | Holds |
 |---|---|---|---|
-| Pool | `["pool"]` (pool) → `AqQeFmqEcDgkAdH7KWRojZ2qX1paE7ZmL9ggPEefquDH`, bump 251 | 1,352 | Admin, Phoenix trader, insurance, total collateral, protocol fees, caps, fee, up to 8 markets and their books |
-| UserAccount | `["user", private account]` (pool) | 376 | Owner, collateral, up to 8 positions |
+| Pool | `["pool"]` (pool) → `AqQeFmqEcDgkAdH7KWRojZ2qX1paE7ZmL9ggPEefquDH`, bump 251 | 1,352 | Admin, Phoenix trader, insurance, total collateral, protocol fees, caps, protocol and flat fees, up to 8 markets and their books |
+| UserAccount | `["user", private account]` (pool) | 376 | Owner, collateral, up to 8 positions, whether the setup fee is still due |
 | Pool's Phoenix trader | `["trader", pool, [0, 0]]` (Phoenix) | Phoenix's | The pool's single Phoenix account |
 
 Amounts are in Phoenix quote lots: 1 quote lot = 1 USDC atom (10⁻⁶ USDC). Positions mirror Phoenix's `TraderPosition` (`base_lots`, `virtual_quote_lots`, `funding_snapshot`).
@@ -46,6 +46,7 @@ Amounts are in Phoenix quote lots: 1 quote lot = 1 USDC atom (10⁻⁶ USDC). Po
 | Initial margin | At least 2× maintenance, at most 100% |
 | Liquidation fee | At most 1% |
 | Protocol fee | At most 0.1% (10 bps), rounded up |
+| Flat fees | Deposit, withdraw and order at most $0.05 each, setup at most $2; all go to protocol fees |
 | Markets, positions per account | 8 each |
 
 Markets can be added within these bounds and disabled; their parameters never change. Reduce-only orders still go through while the pool is paused or the market disabled. After any order, equity must stay at or above zero, and above initial margin if the order added risk.
@@ -67,3 +68,4 @@ Markets can be added within these bounds and disabled; their parameters never ch
 | 6010 | `MathOverflow` | Checked arithmetic overflowed |
 | 6011 | `PositionSlotsFull` | All 8 position slots are in use |
 | 6012 | `PhoenixDepositCooldown` | Deposit or `fund_insurance` while Phoenix's deposit cooldown is on |
+| 6013 | `AmountBelowFee` | Deposit at or below its fees |

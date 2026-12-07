@@ -137,6 +137,12 @@ export function setPaused(admin: TransactionSigner, keys: PoolKeys, paused: bool
   return setConfig(admin, keys, [u8(1), u8(paused ? 1 : 0)])
 }
 
+export type Fees = { deposit: bigint; withdraw: bigint; order: bigint; setup: bigint }
+
+export function setFees(admin: TransactionSigner, keys: PoolKeys, fees: Fees): Instruction {
+  return setConfig(admin, keys, [u8(6), u64(fees.deposit), u64(fees.withdraw), u64(fees.order), u64(fees.setup)])
+}
+
 export function setAdmin(admin: TransactionSigner, keys: PoolKeys, next: TransactionSigner): Instruction {
   return setConfig(admin, keys, [u8(5)], [signer(next, AccountRole.READONLY_SIGNER)])
 }

@@ -256,8 +256,10 @@ pub fn process(accounts: &[AccountInfo], args: &[u8]) -> ProgramResult {
     let increases_risk = position.base_lots.unsigned_abs() > before.unsigned_abs()
         || (before != 0 && position.base_lots.signum() == -before.signum());
     let fee = i64::try_from(fill.fee).map_err(|_| PoolError::MathOverflow)?;
-    let protocol_fee = i64::try_from(math::requirement(i128::from(fill.quote_lots), pool_state.fee_bps))
-        .map_err(|_| PoolError::MathOverflow)?;
+    let protocol_fee = math::requirement(i128::from(fill.quote_lots), pool_state.fee_bps)
+        .checked_add(i128::from(pool_state.order_fee))
+        .and_then(|fee| i64::try_from(fee).ok())
+        .ok_or(PoolError::MathOverflow)?;
     let trade = realized
         .checked_sub(fee)
         .and_then(|value| value.checked_sub(protocol_fee))

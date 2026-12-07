@@ -9,14 +9,14 @@ description: The hand-written TypeScript client for the pool program.
 |---|---|
 | `POOL_PROGRAM`, `PHOENIX_PROGRAM`, `USDC_MINT`, `CANONICAL_MINT` | Pinned addresses |
 | `poolKeys()`, `userAccount(alias)`, `ata(owner, mint)` | Pool PDA, its Phoenix trader, the pool's token accounts; a private account's pool account; associated token accounts |
-| `initPool`, `setCaps`, `setPaused`, `addMarket`, `setProtocolFee`, `setAdmin` | Admin instructions |
+| `initPool`, `setCaps`, `setPaused`, `addMarket`, `setProtocolFee`, `setFees`, `setAdmin` | Admin instructions |
 | `openUser`, `deposit`, `withdraw`, `placeMarketOrder` | Private-account instructions |
 | `liquidate`, `reconcile`, `fundInsurance`, `claimFees`, `closeInsurancePosition` | Keeper, insurance and fee instructions |
 | `createAta`, `lockCloseAuthority` | The private account's USDC account, with its close authority locked to the pool (Set up for Cloak) |
 | `decodePool`, `decodeUserAccount`, `USER_ACCOUNT_FILTERS` | Account decoders and a `getProgramAccounts` filter |
-| `POOL_ERRORS` | Error codes 6000–6012 by name |
+| `POOL_ERRORS` | Error codes 6000–6013 by name |
 | `decodeMarketEntry`, `findMarketEntries`, `markOf`, `isStale` | Read marks and funding from Phoenix's perp asset map, byte for byte as the program does |
-| `margin`, `payable`, `requirement`, `liquidationMark`, `unrealizedPnl`, `limitTicks`, `closeOrder` | Margin math (`free` is what a withdrawal can pay, after any insurance shortfall), liquidation price, order limits, close orders |
+| `depositCredit`, `margin`, `payable`, `requirement`, `liquidationMark`, `unrealizedPnl`, `limitTicks`, `closeOrder` | Margin math (`free` is what a withdrawal can pay after its fee and any insurance shortfall; `depositCredit` is what a deposit credits after its fees), liquidation price, order limits, close orders |
 | `loadPhoenixAccounts()` | Phoenix's global accounts from `perp-api.phoenix.trade`, checked against the pinned program, config and mints |
 | `poolTransaction(feePayer, blockhash, instructions)` | The app-wide v1 transaction policy |
 
