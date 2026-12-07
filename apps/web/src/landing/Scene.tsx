@@ -27,6 +27,7 @@ export function Scene({ dark, children }: { dark: boolean; children: ReactNode }
     const pointer = followPointer(sizeNow)
 
     function draw(time: number) {
+      if (!canvas.current) return
       frame = requestAnimationFrame(draw)
       const size = sizeNow()
       const { width, height } = size

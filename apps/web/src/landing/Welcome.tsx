@@ -23,6 +23,7 @@ export function Welcome({ dark, onEntered, children }: { dark: boolean; onEntere
     let enteredAt = 0
 
     function draw(time: number) {
+      if (!canvas.current) return
       frame = requestAnimationFrame(draw)
       const { dark: isDark, onEntered: entered } = now.current
       if (entered && !enteredAt) enteredAt = time
