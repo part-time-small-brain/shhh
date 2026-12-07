@@ -1,0 +1,114 @@
+import { decodePool } from '@shhh/sdk'
+import type { Address } from '@solana/kit'
+
+const HTTP_TIMEOUT_MS = 5_000
+const BRIEF = new Set(['health'])
+
+type Alert = { key: string; title: string; text: string }
+type Log = (event: string, data: Record<string, unknown>) => void
+type Opened = { title: string; at: number; messageId: number | undefined }
+
+export type Reads = { balance(account: Address): Promise<bigint>; pool(): Promise<Uint8Array> }
+export type MonitorConfig = {
+  webhookUrl: string | undefined
+  healthUrl: string | undefined
+  watched: { role: string; account: Address; lowLamports: bigint }[]
+}
+
+const errorText = (error: unknown) => (error instanceof Error ? `${error.name}: ${error.message}` : String(error))
+const sol = (lamports: bigint) => `${(Number(lamports) / 1e9).toFixed(3)} SOL`
+
+export function monitor(reads: Reads, config: MonitorConfig, log: Log) {
+  if (config.webhookUrl !== undefined && !URL.canParse(config.webhookUrl)) throw new Error('ALERT_WEBHOOK_URL is not a URL')
+  const open = new Map<string, Opened>()
+  let seen = new Set<string>()
+  const held = (...keys: string[]) => keys.filter((key) => open.has(key)).map((key) => ({ key, title: '', text: '' }))
+
+  async function balanceAlerts(): Promise<Alert[]> {
+    const alerts = await Promise.all(
+      config.watched.map(async ({ role, account, lowLamports }) => {
+        const key = `balance ${account}`
+        try {
+          const lamports = await reads.balance(account)
+          if (lamports >= lowLamports) return []
+          return [{ key, title: `${role} low on SOL`, text: `${account}: ${sol(lamports)}, below ${sol(lowLamports)}. Top it up` }]
+        } catch (error) {
+          log('monitor-read-failed', { account, error: errorText(error) })
+          return held(key)
+        }
+      }),
+    )
+    return alerts.flat()
+  }
+
+  async function poolAlerts(): Promise<Alert[]> {
+    try {
+      const { insurance, paused } = decodePool(await reads.pool())
+      if (insurance < 0n) {
+        const usdc = (Number(insurance) / 1e6).toFixed(2)
+        const text = `Insurance ${usdc} USDC: orders and deposits are paused. Run pnpm admin fund-insurance, then pnpm admin unpause`
+        return [{ key: 'insurance', title: 'Pool insurance below zero', text }]
+      }
+      return paused ? [{ key: 'paused', title: 'Pool paused', text: 'Orders and deposits are refused until pnpm admin unpause' }] : []
+    } catch (error) {
+      log('monitor-read-failed', { account: 'pool', error: errorText(error) })
+      return held('insurance', 'paused')
+    }
+  }
+
+  async function healthAlerts(url: string): Promise<Alert[]> {
+    try {
+      const res = await fetch(url, { signal: AbortSignal.timeout(HTTP_TIMEOUT_MS) })
+      if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      if (((await res.json()) as { ok?: unknown } | null)?.ok !== true) throw new Error('no ok: true in the body')
+      return []
+    } catch (error) {
+      return [{ key: 'health', title: 'API down', text: `${url}: ${errorText(error)}` }]
+    }
+  }
+
+  async function notify(text: string, replyTo?: number): Promise<{ messageId: number | undefined } | undefined> {
+    if (!config.webhookUrl) return { messageId: undefined }
+    const reply = replyTo === undefined ? {} : { reply_parameters: { message_id: replyTo, allow_sending_without_reply: true } }
+    try {
+      const res = await fetch(config.webhookUrl, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ text, content: text, ...reply }),
+        signal: AbortSignal.timeout(HTTP_TIMEOUT_MS),
+      })
+      if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      const sent = (await res.json().catch(() => null)) as { result?: { message_id?: unknown } } | null
+      const messageId = sent?.result?.message_id
+      return { messageId: typeof messageId === 'number' ? messageId : undefined }
+    } catch (error) {
+      log('alert-webhook-failed', { error: errorText(error) })
+      return undefined
+    }
+  }
+
+  return async function tick() {
+    const checks = [balanceAlerts(), poolAlerts(), config.healthUrl === undefined ? [] : healthAlerts(config.healthUrl)]
+    const alerts = (await Promise.all(checks)).flat()
+    const fresh = alerts.filter((alert) => !open.has(alert.key) && (!BRIEF.has(alert.key) || seen.has(alert.key)))
+    seen = new Set(alerts.map((alert) => alert.key))
+    for (const alert of fresh) {
+      log('alert', alert)
+      const sent = await notify(`🔴 shhh · ${alert.title}\n${alert.text}`)
+      if (sent) open.set(alert.key, { title: alert.title, at: Date.now(), messageId: sent.messageId })
+    }
+    for (const [key, opened] of open) {
+      if (seen.has(key)) continue
+      const lasted = duration(Date.now() - opened.at)
+      log('alert-resolved', { key, title: opened.title, lasted })
+      if (await notify(`✅ shhh · Resolved: ${opened.title}\nLasted ${lasted}`, opened.messageId)) open.delete(key)
+    }
+  }
+}
+
+function duration(ms: number): string {
+  const min = Math.round(ms / 60_000)
+  if (min < 60) return `${min} min`
+  const h = Math.floor(min / 60)
+  return h < 24 ? `${h} h ${min % 60} min` : `${Math.floor(h / 24)} d ${h % 24} h`
+}

@@ -1,0 +1,212 @@
+import { address, getBase16Encoder } from '@solana/kit'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import vectors from '../../../testdata/vectors.json' with { type: 'json' }
+import { type MonitorConfig, monitor, type Reads } from './monitor.ts'
+
+const SPONSOR = address('4Nd1mBQtrMJVYVfKf2PJy9NZUZdTAsp7D4xWLs4gDB4T')
+const LIQUIDATOR = address('CFupopDymBDnia6zh8vRxY6oKJp8WPaKahv4ooFebyEw')
+const HOOK = 'https://api.telegram.org/botTOKEN/sendMessage?chat_id=1'
+const HEALTH = 'https://api.example/health'
+const SOL = 1_000_000_000n
+const CONFIG: MonitorConfig = {
+  webhookUrl: HOOK,
+  healthUrl: undefined,
+  watched: [
+    { role: 'Pool sponsor', account: SPONSOR, lowLamports: SOL / 2n },
+    { role: 'Liquidator', account: LIQUIDATOR, lowLamports: SOL / 20n },
+  ],
+}
+
+function pool({ insurance = 0n, paused = false } = {}) {
+  const data = new Uint8Array(vectors.accounts.Pool.size)
+  data.set(getBase16Encoder().encode(vectors.accounts.Pool.discriminator))
+  const view = new DataView(data.buffer)
+  view.setBigInt64(80, insurance, true)
+  view.setUint8(9, paused ? 1 : 0)
+  return data
+}
+
+type Step = { sponsor?: bigint | Error; pool?: Uint8Array | Error; health?: () => Promise<Response>; hook?: () => Response }
+
+function run(steps: Step[], config = CONFIG, minutesPerTick = 1) {
+  let step: Step = {}
+  const posted: Record<string, unknown>[] = []
+  const logs: [string, Record<string, unknown>][] = []
+  const value = <T>(x: T | Error) => (x instanceof Error ? Promise.reject(x) : Promise.resolve(x))
+  const reads: Reads = {
+    balance: (account) => value(account === SPONSOR ? (step.sponsor ?? SOL) : SOL),
+    pool: () => value(step.pool ?? pool()),
+  }
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string, init?: RequestInit) => {
+      if (url === HEALTH) return (step.health ?? (async () => Response.json({ ok: true })))()
+      posted.push(JSON.parse(String(init?.body)))
+      return step.hook?.() ?? new Response('ok')
+    }),
+  )
+  const tick = monitor(reads, config, (event, data) => logs.push([event, data]))
+  return {
+    posted,
+    logs,
+    texts: () => posted.map((body) => String(body.text).split('\n')[0]),
+    async play() {
+      for (const next of steps) {
+        step = next
+        now += minutesPerTick * 60_000
+        await tick()
+      }
+    },
+  }
+}
+
+let now = 0
+beforeEach(() => {
+  now = 1_800_000_000_000
+  vi.spyOn(Date, 'now').mockImplementation(() => now)
+})
+afterEach(() => {
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+})
+
+describe('monitor', () => {
+  it('alerts a sponsor one lamport under its floor once, and resolves it with how long it lasted, threaded under the Telegram message', async () => {
+    let id = 40
+    const telegram = () => Response.json({ ok: true, result: { message_id: ++id } })
+    const { posted, play } = run(
+      [
+        { sponsor: SOL / 2n, hook: telegram },
+        { sponsor: SOL / 2n - 1n, hook: telegram },
+        { sponsor: 0n, hook: telegram },
+        { sponsor: SOL, hook: telegram },
+      ],
+      CONFIG,
+      47,
+    )
+    await play()
+    expect(posted).toEqual([
+      {
+        text: `🔴 shhh · Pool sponsor low on SOL\n${SPONSOR}: 0.500 SOL, below 0.500 SOL. Top it up`,
+        content: `🔴 shhh · Pool sponsor low on SOL\n${SPONSOR}: 0.500 SOL, below 0.500 SOL. Top it up`,
+      },
+      {
+        text: '✅ shhh · Resolved: Pool sponsor low on SOL\nLasted 1 h 34 min',
+        content: '✅ shhh · Resolved: Pool sponsor low on SOL\nLasted 1 h 34 min',
+        reply_parameters: { message_id: 41, allow_sending_without_reply: true },
+      },
+    ])
+  })
+
+  it('retries an alert and its resolution until the webhook takes them, and posts each once', async () => {
+    const down = () => new Response('', { status: 502 })
+    const { posted, logs, play } = run([
+      { sponsor: 0n, hook: down },
+      { sponsor: 0n },
+      { sponsor: 0n },
+      { hook: down },
+      {},
+      {},
+    ])
+    await play()
+    expect(posted.map((body) => [String(body.text).split('\n')[0], Object.keys(body)])).toEqual([
+      ['🔴 shhh · Pool sponsor low on SOL', ['text', 'content']],
+      ['🔴 shhh · Pool sponsor low on SOL', ['text', 'content']],
+      ['✅ shhh · Resolved: Pool sponsor low on SOL', ['text', 'content']],
+      ['✅ shhh · Resolved: Pool sponsor low on SOL', ['text', 'content']],
+    ])
+    expect(logs.filter(([event]) => event === 'alert-webhook-failed')).toEqual([
+      ['alert-webhook-failed', { error: 'Error: HTTP 502' }],
+      ['alert-webhook-failed', { error: 'Error: HTTP 502' }],
+    ])
+  })
+
+  it('never resolves an alert that cleared before any post of it got through', async () => {
+    const { texts, play } = run([{ sponsor: 0n, hook: () => new Response('', { status: 500 }) }, {}, {}])
+    await play()
+    expect(texts()).toEqual(['🔴 shhh · Pool sponsor low on SOL'])
+  })
+
+  it('holds open alerts through failed RPC reads without resolving them or raising new ones', async () => {
+    const down = new Error('429 Too Many Requests')
+    const { posted, logs, play } = run([
+      { sponsor: 0n, pool: pool({ paused: true }) },
+      { sponsor: down, pool: down },
+      { sponsor: down, pool: down },
+      {},
+    ])
+    await play()
+    expect(posted.slice(2).map((body) => body.text)).toEqual([
+      '✅ shhh · Resolved: Pool sponsor low on SOL\nLasted 3 min',
+      '✅ shhh · Resolved: Pool paused\nLasted 3 min',
+    ])
+    expect(logs).toContainEqual(['monitor-read-failed', { account: 'pool', error: 'Error: 429 Too Many Requests' }])
+    const quiet = run([{ sponsor: down, pool: down }])
+    await quiet.play()
+    expect(quiet.texts()).toEqual([])
+  })
+
+  it('alerts negative insurance instead of the pause it causes, then the pause until the admin unpauses', async () => {
+    const { posted, texts, play } = run([
+      { pool: pool({ insurance: -1_250_000n, paused: true }) },
+      { pool: pool({ insurance: 0n, paused: true }) },
+      { pool: pool() },
+    ])
+    await play()
+    expect(posted[0]?.text).toBe(
+      '🔴 shhh · Pool insurance below zero\nInsurance -1.25 USDC: orders and deposits are paused. Run pnpm admin fund-insurance, then pnpm admin unpause',
+    )
+    expect(texts()).toEqual([
+      '🔴 shhh · Pool insurance below zero',
+      '🔴 shhh · Pool paused',
+      '✅ shhh · Resolved: Pool insurance below zero',
+      '✅ shhh · Resolved: Pool paused',
+    ])
+  })
+
+  it('stays quiet through a deploy: a single bad /health between good ones', async () => {
+    const { posted, play } = run(
+      [{}, { health: async () => new Response('', { status: 502 }) }, {}, { health: async () => Promise.reject(new TypeError('fetch failed')) }, {}],
+      { ...CONFIG, healthUrl: HEALTH },
+    )
+    await play()
+    expect(posted).toEqual([])
+  })
+
+  it.each([
+    ['an error status', async () => new Response('', { status: 502 }), 'Error: HTTP 502'],
+    ['a page that is not /health', async () => new Response('<!doctype html>'), 'SyntaxError'],
+    ['JSON without ok: true', async () => Response.json({ status: 'up' }), 'Error: no ok: true in the body'],
+    ['a refused connection', async () => Promise.reject(new TypeError('fetch failed')), 'TypeError: fetch failed'],
+  ])('alerts the API down after two checks with %s and resolves it on the next ok', async (_, down, error) => {
+    const { posted, play } = run([{ health: down }, { health: down }, { health: down }, {}], { ...CONFIG, healthUrl: HEALTH })
+    await play()
+    expect(posted.map((body) => body.text)).toEqual([
+      expect.stringContaining(`🔴 shhh · API down\n${HEALTH}: ${error}`),
+      '✅ shhh · Resolved: API down\nLasted 2 min',
+    ])
+  })
+
+  it('gives up on a hanging /health after 5 s', async () => {
+    const timeout = vi.spyOn(AbortSignal, 'timeout').mockImplementation(() => AbortSignal.abort(new DOMException('timed out', 'TimeoutError')))
+    const hang = (_: string, init?: RequestInit) =>
+      new Promise<Response>((_, reject) => {
+        if (init?.signal?.aborted) reject(init.signal.reason)
+      })
+    const { logs, play } = run([{}, {}], { ...CONFIG, webhookUrl: undefined, healthUrl: HEALTH })
+    vi.stubGlobal('fetch', vi.fn(hang))
+    await play()
+    expect(timeout).toHaveBeenCalledWith(5_000)
+    expect(logs).toContainEqual(['alert', { key: 'health', title: 'API down', text: `${HEALTH}: TimeoutError: timed out` }])
+  })
+
+  it('only logs without a webhook, and refuses a webhook that is not a URL without printing it', async () => {
+    const { logs, play } = run([{ sponsor: 0n }, {}], { ...CONFIG, webhookUrl: undefined })
+    await play()
+    expect(fetch).not.toHaveBeenCalled()
+    expect(logs.map(([event]) => event)).toEqual(['alert', 'alert-resolved'])
+    expect(() => run([], { ...CONFIG, webhookUrl: 'api.telegram.org/botSECRET/sendMessage' })).toThrow(
+      expect.objectContaining({ message: expect.not.stringContaining('SECRET') }),
+    )
+  })
+})

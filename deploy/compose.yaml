@@ -5,12 +5,14 @@ x-app: &app
   platform: linux/amd64
   build: { context: .., dockerfile: deploy/Dockerfile, target: app }
   restart: unless-stopped
+  labels: [dozzle=on]
 
 x-kora: &kora
   image: shhh-kora
   platform: linux/amd64
   build: { context: .., dockerfile: deploy/Dockerfile, target: kora }
   restart: unless-stopped
+  labels: [dozzle=on]
   networks: [kora, kora-egress]
 
 services:
@@ -44,11 +46,23 @@ services:
     secrets: [RPC_URL, LIQUIDATOR_KEYPAIR]
     networks: [liquidator]
 
+  monitor:
+    <<: *app
+    command: [./node_modules/.bin/tsx, src/main.ts, monitor]
+    environment:
+      - HEALTH_URL=https://${API_HOST:?}/health
+      - SPONSOR_ADDRESS
+      - PREDICTIONS_SPONSOR_ADDRESS
+      - LIQUIDATOR_ADDRESS
+      - SPONSOR_LOW_BALANCE_LAMPORTS
+    secrets: [RPC_URL, ALERT_WEBHOOK_URL]
+
   web:
     image: shhh-web
     platform: linux/amd64
     build: { context: .., dockerfile: deploy/Dockerfile, target: web }
     restart: unless-stopped
+    labels: [dozzle=on]
     environment: ["API_HOST=${API_HOST:?}", "TUNNEL_IP=${SUBNET:?}.86"]
     depends_on: [api]
 
@@ -59,13 +73,35 @@ services:
     environment: [TUNNEL_TOKEN_FILE=/run/secrets/TUNNEL_TOKEN]
     secrets: [TUNNEL_TOKEN]
     depends_on: [web]
-    networks: { default: { ipv4_address: "${SUBNET:?}.86" } }
+    networks: { default: { ipv4_address: "${SUBNET:?}.86" }, ops: {} }
+
+  logs:
+    image: amir20/dozzle:v11.4.2@sha256:08cd5230e21e364241f3dcf26191f293166f7835654eb7e41168b9c685f0947b
+    restart: unless-stopped
+    environment:
+      DOZZLE_REMOTE_HOST: tcp://docker:2375|shhh
+      DOZZLE_FILTER: label=dozzle=on
+      DOZZLE_NO_ANALYTICS: "true"
+      DOZZLE_AUTH_PROVIDER: forward-proxy
+      DOZZLE_AUTH_HEADER_USER: Cf-Access-Authenticated-User-Email
+      DOZZLE_AUTH_HEADER_EMAIL: Cf-Access-Authenticated-User-Email
+    depends_on: [docker]
+    networks: [ops, socket]
+
+  docker:
+    image: tecnativa/docker-socket-proxy:v0.5.0@sha256:1f5038b54f06c3e18422902cf00ba21803d1c97805aae032e5e6673d532d3459
+    restart: unless-stopped
+    environment: [CONTAINERS=1, INFO=1]
+    volumes: [/var/run/docker.sock:/var/run/docker.sock:ro]
+    networks: [socket]
 
 networks:
   default: { ipam: { config: [{ subnet: "${SUBNET:?}.0/24", ip_range: "${SUBNET:?}.128/25" }] } }
   kora: { internal: true }
   kora-egress: {}
   liquidator: {}
+  ops: {}
+  socket: { internal: true }
 
 secrets:
   RPC_URL: { file: "${SECRETS_ROOT:?}/RPC_URL" }
@@ -76,3 +112,4 @@ secrets:
   JUPITER_API_KEY: { file: "${SECRETS_ROOT:?}/JUPITER_API_KEY" }
   LIQUIDATOR_KEYPAIR: { file: "${SECRETS_ROOT:?}/LIQUIDATOR_KEYPAIR" }
   TUNNEL_TOKEN: { file: "${SECRETS_ROOT:?}/TUNNEL_TOKEN" }
+  ALERT_WEBHOOK_URL: { file: "${SECRETS_ROOT:?}/ALERT_WEBHOOK_URL" }
