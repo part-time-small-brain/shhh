@@ -14,9 +14,9 @@
 | `liquidator` | `apps/server` with only the liquidator, so its key stays out of the internet-facing process | outbound only, own network |
 | `kora` | Kora 3.0.0 with `apps/server/kora/kora.toml`: the pool sponsor | `api` only (internal network, plus egress for the RPC) |
 | `kora-world` | The same image with `kora-world.toml` and its own key (`KORA_WORLD_SPONSOR_PRIVATE_KEY`): the predictions sponsor | `api` only, like `kora` |
-| `monitor` | `apps/server` with only the [monitor](#alerts-and-logs): public addresses, `RPC_URL` and `ALERT_WEBHOOK_URL`, no keys | outbound only |
-| `logs` | Dozzle: logs of the services labelled `dozzle=on` (all of the above) | the tunnel only, behind Cloudflare Access |
-| `docker` | Docker socket proxy, read-only, containers and info only | `logs` only (internal network) |
+| `monitor` | `apps/server` with only the [monitor](#alerts-and-logs): public addresses, `RPC_URL` and `ALERT_WEBHOOK_URL`, no keys. Keeps its open alerts on the `monitor-data` volume | outbound only, own network |
+| `logs` | Dozzle: logs of the containers labelled `shhh.logs=on` (all of the above and `tunnel`) | the tunnel only, behind Cloudflare Access |
+| `docker` | wollomatic socket-proxy. Allows only `GET` on `_ping`, `version`, `info`, `events`, the container list and each container's `json`, `logs` and `stats` (plus `HEAD /_ping`); refuses every other path and method (exec, attach, archive, export, any write), so container files and secrets can't be read through it | `logs` only (internal network, `SP_ALLOWFROM=logs`) |
 | `tunnel` | cloudflared | outbound only |
 
 `api`, `liquidator` and `monitor` share the `app` image: `apps/server` and its production dependencies only (`pnpm deploy --prod`), plus `testdata/`.
@@ -26,7 +26,7 @@
 1. Clone to `C:\Users\<you>\shhh` (`git clone --config core.autocrlf=false git@github.com:part-time-small-brain/shhh.git`) and copy `env.example` to `deploy\.env`.
 2. Create `C:\shhh-secrets`, then lock it down like `C:\infisical` (the agent's client secret): the Infisical agent service writes as SYSTEM, Docker Desktop reads as `<you>`: `icacls C:\shhh-secrets /inheritance:r /grant:r 'SYSTEM:(OI)(CI)F' '<you>:(OI)(CI)R'`
 3. Append the templates in `infisical/agent-config.yaml` to the host's shared Infisical agent config (`C:\infisical\agent-config.yaml`) and add the agent's machine identity to the shhh Infisical project (read, `prod`). The agent writes the nine secret files to `SECRETS_ROOT` (`WORLD_API_KEY`, `JUPITER_API_KEY` and `ALERT_WEBHOOK_URL` may be empty: no predictions, keyless Jupiter, log-only alerts).
-4. Point the tunnel's public hostname `API_HOST` at `http://web:80`, and `logs.shhh.markets` at `http://logs:8080` (see [Alerts and logs](#alerts-and-logs)). Set `SPONSOR_ADDRESS`, `PREDICTIONS_SPONSOR_ADDRESS` and `LIQUIDATOR_ADDRESS` in `.env`.
+4. Point the tunnel's public hostname `API_HOST` at `http://web:80`, and `logs.shhh.markets` at `http://logs:8080` (see [Alerts and logs](#alerts-and-logs)). Set `SPONSOR_ADDRESS` and `LIQUIDATOR_ADDRESS` in `.env` (compose refuses to start without them), and `PREDICTIONS_SPONSOR_ADDRESS` when predictions are on.
 5. `docker compose --env-file .env up -d --build` from `deploy`.
 6. Register autodeploy every 5 minutes, as the logged-in Windows user running Docker Desktop:
 
@@ -46,7 +46,9 @@ Deploys wait for green CI: a commit deploys only once both CI jobs (`typescript`
 
 ## Alerts and logs
 
-`monitor` checks every minute and posts `{ text, content }` to `ALERT_WEBHOOK_URL` once per alert, then once when it resolves (with how long it lasted, as a reply on Telegram). A failed post is retried the next minute; a failed RPC read skips that check for the minute.
+`monitor` checks every minute and posts `{ text, content }` to `ALERT_WEBHOOK_URL` once per alert, then once when it resolves (with how long it lasted, as a reply on Telegram). A failed post is retried the next minute. A failed RPC read keeps any alert it would resolve open; two failed checks in a row with nothing open raise `Can't read …`. Open alerts survive restarts and deploys (`monitor-data` volume).
+
+The monitor runs on the same host, so it can't report the host or Docker going down: add an external uptime check on `https://api.shhh.markets/health`.
 
 | Alert | When |
 |---|---|
@@ -55,10 +57,13 @@ Deploys wait for green CI: a commit deploys only once both CI jobs (`typescript`
 | `Pool insurance below zero` | The pool paused itself: `pnpm admin fund-insurance`, then `pnpm admin unpause` |
 | `Pool paused` | Paused with insurance at or above zero |
 | `API down` | `https://$API_HOST/health` not `{ ok: true }` within 5 s, two minutes in a row |
+| `Can't read Pool sponsor balance` (and the others), `Can't read the pool` | The RPC read failed or took over 5 s two minutes in a row |
 
 Telegram: create a bot with @BotFather `/newbot`, add it to the alerts chat and read the chat id from `https://api.telegram.org/bot<token>/getUpdates`, then set `ALERT_WEBHOOK_URL` in Infisical to `https://api.telegram.org/bot<token>/sendMessage?chat_id=<id>`. A Slack or Discord webhook URL works too.
 
 Logs: in Cloudflare Zero Trust, add a self-hosted Access application on `logs.shhh.markets` with an Allow policy listing the team's emails, and on the tunnel's `logs.shhh.markets` route turn on Protect with Access (validate the Access token). Dozzle takes the user from `Cf-Access-Authenticated-User-Email` and trusts it, so never route it without Access.
+
+The host runs other stacks with their own Dozzle and socket proxy on the same Docker daemon, and a socket proxy sees every container on it. `DOZZLE_FILTER=label=shhh.logs=on` is what scopes this Dozzle to shhh; the label is shhh's own, so another stack's Dozzle filtering on its own label doesn't list shhh containers. Neither proxy can read container files.
 
 ## Cloudflare Pages
 

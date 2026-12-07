@@ -1,8 +1,9 @@
+import { readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { decodePool } from '@shhh/sdk'
 import type { Address } from '@solana/kit'
 
 const HTTP_TIMEOUT_MS = 5_000
-const BRIEF = new Set(['health'])
+const brief = (key: string) => key === 'health' || key.startsWith('read ')
 
 type Alert = { key: string; title: string; text: string }
 type Log = (event: string, data: Record<string, unknown>) => void
@@ -12,17 +13,42 @@ export type Reads = { balance(account: Address): Promise<bigint>; pool(): Promis
 export type MonitorConfig = {
   webhookUrl: string | undefined
   healthUrl: string | undefined
+  stateFile: string | undefined
   watched: { role: string; account: Address; lowLamports: bigint }[]
 }
 
 const errorText = (error: unknown) => (error instanceof Error ? `${error.name}: ${error.message}` : String(error))
 const sol = (lamports: bigint) => `${(Number(lamports) / 1e9).toFixed(3)} SOL`
 
+function loadOpen(file: string | undefined): [string, Opened][] {
+  if (!file) return []
+  try {
+    const saved = Object.entries(JSON.parse(readFileSync(file, 'utf8')) as Record<string, Partial<Opened>>)
+    return saved.filter((entry): entry is [string, Opened] => typeof entry[1]?.title === 'string' && typeof entry[1].at === 'number')
+  } catch {
+    return []
+  }
+}
+
 export function monitor(reads: Reads, config: MonitorConfig, log: Log) {
   if (config.webhookUrl !== undefined && !URL.canParse(config.webhookUrl)) throw new Error('ALERT_WEBHOOK_URL is not a URL')
-  const open = new Map<string, Opened>()
+  const open = new Map<string, Opened>(loadOpen(config.stateFile))
   let seen = new Set<string>()
   const held = (...keys: string[]) => keys.filter((key) => open.has(key)).map((key) => ({ key, title: '', text: '' }))
+  const unreadable = (what: string, error: unknown, ...keys: string[]): Alert[] => {
+    log('monitor-read-failed', { what, error: errorText(error) })
+    const holding = held(...keys)
+    return holding.length > 0 ? holding : [{ key: `read ${what}`, title: `Can't read ${what}`, text: errorText(error) }]
+  }
+  const save = () => {
+    if (!config.stateFile) return
+    try {
+      writeFileSync(`${config.stateFile}.tmp`, JSON.stringify(Object.fromEntries(open)))
+      renameSync(`${config.stateFile}.tmp`, config.stateFile)
+    } catch (error) {
+      log('monitor-state-failed', { error: errorText(error) })
+    }
+  }
 
   async function balanceAlerts(): Promise<Alert[]> {
     const alerts = await Promise.all(
@@ -33,8 +59,7 @@ export function monitor(reads: Reads, config: MonitorConfig, log: Log) {
           if (lamports >= lowLamports) return []
           return [{ key, title: `${role} low on SOL`, text: `${account}: ${sol(lamports)}, below ${sol(lowLamports)}. Top it up` }]
         } catch (error) {
-          log('monitor-read-failed', { account, error: errorText(error) })
-          return held(key)
+          return unreadable(`${role} balance`, error, key)
         }
       }),
     )
@@ -51,8 +76,7 @@ export function monitor(reads: Reads, config: MonitorConfig, log: Log) {
       }
       return paused ? [{ key: 'paused', title: 'Pool paused', text: 'Orders and deposits are refused until pnpm admin unpause' }] : []
     } catch (error) {
-      log('monitor-read-failed', { account: 'pool', error: errorText(error) })
-      return held('insurance', 'paused')
+      return unreadable('the pool', error, 'insurance', 'paused')
     }
   }
 
@@ -90,18 +114,22 @@ export function monitor(reads: Reads, config: MonitorConfig, log: Log) {
   return async function tick() {
     const checks = [balanceAlerts(), poolAlerts(), config.healthUrl === undefined ? [] : healthAlerts(config.healthUrl)]
     const alerts = (await Promise.all(checks)).flat()
-    const fresh = alerts.filter((alert) => !open.has(alert.key) && (!BRIEF.has(alert.key) || seen.has(alert.key)))
+    const fresh = alerts.filter((alert) => !open.has(alert.key) && (!brief(alert.key) || seen.has(alert.key)))
     seen = new Set(alerts.map((alert) => alert.key))
     for (const alert of fresh) {
       log('alert', alert)
       const sent = await notify(`🔴 shhh · ${alert.title}\n${alert.text}`)
-      if (sent) open.set(alert.key, { title: alert.title, at: Date.now(), messageId: sent.messageId })
+      if (!sent) continue
+      open.set(alert.key, { title: alert.title, at: Date.now(), messageId: sent.messageId })
+      save()
     }
     for (const [key, opened] of open) {
       if (seen.has(key)) continue
       const lasted = duration(Date.now() - opened.at)
       log('alert-resolved', { key, title: opened.title, lasted })
-      if (await notify(`✅ shhh · Resolved: ${opened.title}\nLasted ${lasted}`, opened.messageId)) open.delete(key)
+      if (!(await notify(`✅ shhh · Resolved: ${opened.title}\nLasted ${lasted}`, opened.messageId))) continue
+      open.delete(key)
+      save()
     }
   }
 }

@@ -1,3 +1,6 @@
+import { mkdtempSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { address, getBase16Encoder } from '@solana/kit'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import vectors from '../../../testdata/vectors.json' with { type: 'json' }
@@ -11,6 +14,7 @@ const SOL = 1_000_000_000n
 const CONFIG: MonitorConfig = {
   webhookUrl: HOOK,
   healthUrl: undefined,
+  stateFile: undefined,
   watched: [
     { role: 'Pool sponsor', account: SPONSOR, lowLamports: SOL / 2n },
     { role: 'Liquidator', account: LIQUIDATOR, lowLamports: SOL / 20n },
@@ -21,8 +25,9 @@ function pool({ insurance = 0n, paused = false } = {}) {
   const data = new Uint8Array(vectors.accounts.Pool.size)
   data.set(getBase16Encoder().encode(vectors.accounts.Pool.discriminator))
   const view = new DataView(data.buffer)
-  view.setBigInt64(80, insurance, true)
-  view.setUint8(9, paused ? 1 : 0)
+  const offset = (name: string) => Number(vectors.accounts.Pool.fields.find(([field]) => field === name)?.[2])
+  view.setBigInt64(offset('insurance'), insurance, true)
+  view.setUint8(offset('paused'), paused ? 1 : 0)
   return data
 }
 
@@ -140,10 +145,52 @@ describe('monitor', () => {
       '✅ shhh · Resolved: Pool sponsor low on SOL\nLasted 3 min',
       '✅ shhh · Resolved: Pool paused\nLasted 3 min',
     ])
-    expect(logs).toContainEqual(['monitor-read-failed', { account: 'pool', error: 'Error: 429 Too Many Requests' }])
+    expect(logs).toContainEqual(['monitor-read-failed', { what: 'the pool', error: 'Error: 429 Too Many Requests' }])
     const quiet = run([{ sponsor: down, pool: down }])
     await quiet.play()
     expect(quiet.texts()).toEqual([])
+  })
+
+  it('alerts a read that fails two checks in a row, and resolves it once the read works', async () => {
+    const down = new Error('fetch failed')
+    const { posted, play } = run([
+      { sponsor: down, pool: down },
+      { sponsor: SOL, pool: pool() },
+      { sponsor: down, pool: down },
+      { sponsor: down, pool: down },
+      { pool: down },
+      {},
+    ])
+    await play()
+    expect(posted.map((body) => body.text)).toEqual([
+      "🔴 shhh · Can't read Pool sponsor balance\nError: fetch failed",
+      "🔴 shhh · Can't read the pool\nError: fetch failed",
+      "✅ shhh · Resolved: Can't read Pool sponsor balance\nLasted 1 min",
+      "✅ shhh · Resolved: Can't read the pool\nLasted 2 min",
+    ])
+  })
+
+  it('keeps open alerts across a restart: no second post, and the resolution still threads under the first', async () => {
+    const stateFile = join(mkdtempSync(join(tmpdir(), 'shhh-monitor-')), 'open.json')
+    const telegram = () => Response.json({ ok: true, result: { message_id: 7 } })
+    const config = { ...CONFIG, stateFile }
+    const before = run([{ sponsor: 0n, hook: telegram }], config)
+    await before.play()
+    const after = run([{ sponsor: 0n }, {}], config)
+    await after.play()
+    expect(before.texts()).toEqual(['🔴 shhh · Pool sponsor low on SOL'])
+    expect(after.posted).toEqual([expect.objectContaining({ text: expect.stringContaining('Resolved: Pool sponsor low on SOL\nLasted 2 min'), reply_parameters: { message_id: 7, allow_sending_without_reply: true } })])
+    const again = run([{}], config)
+    await again.play()
+    expect(again.posted).toEqual([])
+  })
+
+  it.each([['not JSON', '{"balance'], ['the wrong shape', '[1, {"title": 2}]']])('starts empty from a state file that is %s', async (_, content) => {
+    const stateFile = join(mkdtempSync(join(tmpdir(), 'shhh-monitor-')), 'open.json')
+    writeFileSync(stateFile, content)
+    const { texts, play } = run([{ sponsor: 0n }, {}], { ...CONFIG, stateFile })
+    await play()
+    expect(texts()).toEqual(['🔴 shhh · Pool sponsor low on SOL', '✅ shhh · Resolved: Pool sponsor low on SOL'])
   })
 
   it('alerts negative insurance instead of the pause it causes, then the pause until the admin unpauses', async () => {
@@ -198,6 +245,26 @@ describe('monitor', () => {
     await play()
     expect(timeout).toHaveBeenCalledWith(5_000)
     expect(logs).toContainEqual(['alert', { key: 'health', title: 'API down', text: `${HEALTH}: TimeoutError: timed out` }])
+  })
+
+  it('gives up on a hanging webhook after 5 s and posts the alert again on the next check', async () => {
+    const timeout = vi.spyOn(AbortSignal, 'timeout').mockImplementation(() => AbortSignal.abort(new DOMException('timed out', 'TimeoutError')))
+    const { posted, logs, play } = run([{ sponsor: 0n }, { sponsor: 0n }])
+    const hang = vi.fn(
+      (_: string, init?: RequestInit) =>
+        new Promise<Response>((_, reject) => {
+          if (init?.signal?.aborted) reject(init.signal.reason)
+        }),
+    )
+    vi.stubGlobal('fetch', hang)
+    await play()
+    expect(timeout).toHaveBeenCalledWith(5_000)
+    expect(hang).toHaveBeenCalledTimes(2)
+    expect(posted).toEqual([])
+    expect(logs.filter(([event]) => event === 'alert-webhook-failed')).toEqual([
+      ['alert-webhook-failed', { error: 'TimeoutError: timed out' }],
+      ['alert-webhook-failed', { error: 'TimeoutError: timed out' }],
+    ])
   })
 
   it('only logs without a webhook, and refuses a webhook that is not a URL without printing it', async () => {

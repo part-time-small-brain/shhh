@@ -17,7 +17,7 @@ const log = (event: string, data: Record<string, unknown>) =>
   console.log(JSON.stringify({ at: new Date().toISOString(), event, ...data }))
 
 const SPONSOR_RETRY_MS = 10_000
-const LOW_BALANCE_LAMPORTS = BigInt(process.env.SPONSOR_LOW_BALANCE_LAMPORTS ?? 500_000_000)
+const LOW_BALANCE_LAMPORTS = BigInt(process.env.SPONSOR_LOW_BALANCE_LAMPORTS || 500_000_000)
 const BALANCE_CHECK_MS = 5 * 60_000
 
 async function connectKora(url: string, name: string): Promise<{ kora: Kora; feePayer: Address }> {
@@ -140,6 +140,8 @@ async function startLiquidator(clients: Clients, secret: string) {
 
 const LIQUIDATOR_LOW_LAMPORTS = 50_000_000n
 const MONITOR_TICK_MS = 60_000
+const MONITOR_RPC_TIMEOUT_MS = 5_000
+const rpcTimeout = () => ({ abortSignal: AbortSignal.timeout(MONITOR_RPC_TIMEOUT_MS) })
 
 async function startMonitor({ rpc }: Clients) {
   const { pool } = await poolKeys()
@@ -151,14 +153,14 @@ async function startMonitor({ rpc }: Clients) {
   ] as const
   const watched = roles.flatMap(([role, account, lowLamports]) => (account ? [{ role, account: address(account), lowLamports }] : []))
   const reads = {
-    balance: async (account: Address) => (await rpc.getBalance(account).send()).value,
+    balance: async (account: Address) => (await rpc.getBalance(account).send(rpcTimeout())).value,
     pool: async () => {
-      const { value } = await rpc.getAccountInfo(pool, { encoding: 'base64' }).send()
+      const { value } = await rpc.getAccountInfo(pool, { encoding: 'base64' }).send(rpcTimeout())
       if (!value) throw new Error('pool not initialized')
       return new Uint8Array(Buffer.from(value.data[0], 'base64'))
     },
   }
-  const check = monitor(reads, { webhookUrl: env.ALERT_WEBHOOK_URL, healthUrl: env.HEALTH_URL, watched }, log)
+  const check = monitor(reads, { webhookUrl: env.ALERT_WEBHOOK_URL, healthUrl: env.HEALTH_URL, stateFile: env.MONITOR_STATE_FILE, watched }, log)
   log('monitor-started', { watched: watched.map(({ role }) => role), health: env.HEALTH_URL ?? 'off', webhook: Boolean(env.ALERT_WEBHOOK_URL) })
   for (;;) {
     await check()

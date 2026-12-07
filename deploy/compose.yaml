@@ -5,14 +5,14 @@ x-app: &app
   platform: linux/amd64
   build: { context: .., dockerfile: deploy/Dockerfile, target: app }
   restart: unless-stopped
-  labels: [dozzle=on]
+  labels: [shhh.logs=on]
 
 x-kora: &kora
   image: shhh-kora
   platform: linux/amd64
   build: { context: .., dockerfile: deploy/Dockerfile, target: kora }
   restart: unless-stopped
-  labels: [dozzle=on]
+  labels: [shhh.logs=on]
   networks: [kora, kora-egress]
 
 services:
@@ -51,18 +51,21 @@ services:
     command: [./node_modules/.bin/tsx, src/main.ts, monitor]
     environment:
       - HEALTH_URL=https://${API_HOST:?}/health
-      - SPONSOR_ADDRESS
+      - SPONSOR_ADDRESS=${SPONSOR_ADDRESS:?}
       - PREDICTIONS_SPONSOR_ADDRESS
-      - LIQUIDATOR_ADDRESS
+      - LIQUIDATOR_ADDRESS=${LIQUIDATOR_ADDRESS:?}
       - SPONSOR_LOW_BALANCE_LAMPORTS
+      - MONITOR_STATE_FILE=/data/open-alerts.json
     secrets: [RPC_URL, ALERT_WEBHOOK_URL]
+    volumes: [monitor-data:/data]
+    networks: [monitor]
 
   web:
     image: shhh-web
     platform: linux/amd64
     build: { context: .., dockerfile: deploy/Dockerfile, target: web }
     restart: unless-stopped
-    labels: [dozzle=on]
+    labels: [shhh.logs=on]
     environment: ["API_HOST=${API_HOST:?}", "TUNNEL_IP=${SUBNET:?}.86"]
     depends_on: [api]
 
@@ -72,6 +75,7 @@ services:
     command: tunnel --no-autoupdate run
     environment: [TUNNEL_TOKEN_FILE=/run/secrets/TUNNEL_TOKEN]
     secrets: [TUNNEL_TOKEN]
+    labels: [shhh.logs=on]
     depends_on: [web]
     networks: { default: { ipv4_address: "${SUBNET:?}.86" }, ops: {} }
 
@@ -80,7 +84,7 @@ services:
     restart: unless-stopped
     environment:
       DOZZLE_REMOTE_HOST: tcp://docker:2375|shhh
-      DOZZLE_FILTER: label=dozzle=on
+      DOZZLE_FILTER: label=shhh.logs=on
       DOZZLE_NO_ANALYTICS: "true"
       DOZZLE_AUTH_PROVIDER: forward-proxy
       DOZZLE_AUTH_HEADER_USER: Cf-Access-Authenticated-User-Email
@@ -89,9 +93,14 @@ services:
     networks: [ops, socket]
 
   docker:
-    image: tecnativa/docker-socket-proxy:v0.5.0@sha256:1f5038b54f06c3e18422902cf00ba21803d1c97805aae032e5e6673d532d3459
+    image: wollomatic/socket-proxy:1.14.0@sha256:fead157c4de4092461267092be49c993c2e6dd296a54c89ed04b8c870016b045
     restart: unless-stopped
-    environment: [CONTAINERS=1, INFO=1]
+    user: "65534:0"
+    environment:
+      SP_LISTENIP: 0.0.0.0
+      SP_ALLOWFROM: logs
+      SP_ALLOW_GET: (/v[0-9.]+)?/(_ping|version|info|events|containers/json|containers/[a-zA-Z0-9][a-zA-Z0-9_.-]*/(json|logs|stats))
+      SP_ALLOW_HEAD: (/v[0-9.]+)?/_ping
     volumes: [/var/run/docker.sock:/var/run/docker.sock:ro]
     networks: [socket]
 
@@ -100,8 +109,12 @@ networks:
   kora: { internal: true }
   kora-egress: {}
   liquidator: {}
-  ops: {}
+  monitor: {}
+  ops: { internal: true }
   socket: { internal: true }
+
+volumes:
+  monitor-data: {}
 
 secrets:
   RPC_URL: { file: "${SECRETS_ROOT:?}/RPC_URL" }
