@@ -10,6 +10,7 @@ import {
   TRANSACTION_CONFIG,
   USDC_MINT,
   type WorldOrder,
+  MAX_TRADE_SLIPPAGE_BPS,
   worldOrderRefusal,
 } from '@nameless/sdk'
 import {
@@ -33,7 +34,14 @@ import type { Jupiter, World } from './world.ts'
 const CATEGORIES = new Set(['crypto', 'sports'])
 const BUILT_TTL_MS = 90_000
 const CASH_OUT_SLIPPAGE_BPS = '50'
-const LIMITS = { perAddressPerMinute: 30, perAliasPerMinute: 10, buysPerAddressPerHour: 20, setupsPerAddressPerHour: 3 }
+const LIMITS = {
+  perAddressPerMinute: 30,
+  perAliasPerMinute: 10,
+  buysPerAddressPerHour: 20,
+  setupsPerAddressPerHour: 3,
+  buysPerHour: 100,
+  setupsPerHour: 20,
+}
 const U64_MAX = 2n ** 64n - 1n
 const CLOSE_AUTHORITY_OFFSET = 129
 const NEEDS_SETUP = "set up the private account's USDC account first (POST /predictions/setup)"
@@ -78,6 +86,8 @@ export function predictionsService({ world, jupiter, kora, sponsor, account, log
   const aliases = windowed(LIMITS.perAliasPerMinute, 60_000)
   const buys = windowed(LIMITS.buysPerAddressPerHour, 3_600_000)
   const setups = windowed(LIMITS.setupsPerAddressPerHour, 3_600_000)
+  const allBuys = windowed(LIMITS.buysPerHour, 3_600_000)
+  const allSetups = windowed(LIMITS.setupsPerHour, 3_600_000)
   const built = new Map<string, Built>()
 
   const admit = (ip: string) => {
@@ -101,7 +111,7 @@ export function predictionsService({ world, jupiter, kora, sponsor, account, log
       return { status: 200, body: { signature: await send() } }
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
-      log(error instanceof Refused ? 'predictions-refused' : 'predictions-error', { error: message })
+      log(error instanceof Refused ? 'predictions-refused' : 'predictions-error', {})
       if (!(error instanceof Refused)) return { status: 502, body: { error: 'sponsor unavailable' } }
       aliases.add(alias, -1)
       release()
@@ -118,14 +128,22 @@ export function predictionsService({ world, jupiter, kora, sponsor, account, log
     if (!(await signedBy(signedTransaction!, entry.alias))) return refused('the private account has not signed this transaction')
     const bucket = addressBucket(ip)
     if (entry.buying && !buys.fits(bucket)) return { status: 429, body: { error: 'too many buys from this address' } }
+    if (entry.buying && !allBuys.fits('all')) return { status: 503, body: { error: 'too many buys right now, try again later' } }
     return signed(
       entry.alias,
       () => {
-        if (entry.buying) buys.add(bucket)
+        if (entry.buying) {
+          buys.add(bucket)
+          allBuys.add('all')
+        }
         if (!built.delete(key)) throw new Refused('this quote was already used')
         return send(transaction)
       },
-      () => entry.buying && buys.add(bucket, -1),
+      () => {
+        if (!entry.buying) return
+        buys.add(bucket, -1)
+        allBuys.add('all', -1)
+      },
     )
   }
 
@@ -173,6 +191,8 @@ export function predictionsService({ world, jupiter, kora, sponsor, account, log
       sponsor,
       sponsorExec: 'false',
       outcomeAccountRentRecipient: sponsor,
+      slippageBps: MAX_TRADE_SLIPPAGE_BPS.toString(),
+      predictionMarketSlippageBps: MAX_TRADE_SLIPPAGE_BPS.toString(),
       prioritizationFeeLamports: TRANSACTION_CONFIG.priorityFeeLamports.toString(),
     })
     if (status === 400) return { status: 400, body: { error: String(body.msg ?? 'World refused the order'), code: body.code } }
@@ -258,13 +278,18 @@ export function predictionsService({ world, jupiter, kora, sponsor, account, log
     if (await usdcLocked(alias)) return refused("the private account's USDC account is already set up")
     const bucket = addressBucket(ip)
     if (!setups.fits(bucket)) return { status: 429, body: { error: 'too many new accounts from this address' } }
+    if (!allSetups.fits('all')) return { status: 503, body: { error: 'too many new accounts right now, try again later' } }
     return signed(
       alias,
       () => {
         setups.add(bucket)
+        allSetups.add('all')
         return sendThroughKora(transaction)
       },
-      () => setups.add(bucket, -1),
+      () => {
+        setups.add(bucket, -1)
+        allSetups.add('all', -1)
+      },
     )
   }
 
@@ -275,7 +300,7 @@ export function predictionsService({ world, jupiter, kora, sponsor, account, log
   }
 
   function prune() {
-    for (const limit of [requests, aliases, buys, setups]) limit.prune()
+    for (const limit of [requests, aliases, buys, setups, allBuys, allSetups]) limit.prune()
     const now = Date.now()
     for (const [key, entry] of built) if (entry.expires <= now) built.delete(key)
   }

@@ -91,7 +91,9 @@ World prediction markets for a separate private account (core `deriveAliases(...
 |---|---|
 | Requests per IP (IPv6 per /64), every predictions route but `/predictions/sponsor` | 30 a minute |
 | Co-signs per alias | 10 a minute |
-| Buys per IP | 20 an hour: a fresh alias's first buy pays World's user-settings rent (0.0012 SOL), which its owner can close back to itself, so this bounds that loss per address (an IPv6 /64, like every limit here). Sells are never capped |
+| Buys | 20 an hour per IP (an IPv6 /64, like every limit here) and 100 an hour in total. A first buy in a market costs the sponsor about 0.0033 SOL of rent (the outcome account, which World returns to the sponsor when it empties, plus World's user settings, 0.0012 SOL, which the owner can close back to itself), so these bound what an attacker can take. Sells are never capped |
+| USDC set-ups | 3 an hour per IP and 20 an hour in total |
+| Slippage | Orders ask World for at most 5% (`slippageBps`, `predictionMarketSlippageBps`) and any order whose minimum received is more than 5% under its quote is refused |
 | Setups per IP | 3 an hour |
 
 - Compute limit: World sets its own (600–700k observed), and the check takes anything up to the app's 1.4M; the priority fee and loaded-data limit must match the app's exactly. v1 charges the priority fee as a flat lamport amount, so World's limit doesn't change what the sponsor pays.

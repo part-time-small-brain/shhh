@@ -31,6 +31,7 @@ const CLOSE_EMPTY_TOKEN_ACCOUNT = 'e84b8c88fa4ee0bc'
 const CREATE_USER_SETTINGS_IDEMPOTENT = '8e643ffecb324361'
 const ROUTE_V2 = 'bb64facc31c4af14'
 const MAX_CASH_OUT_LOSS_BPS = 100n
+export const MAX_TRADE_SLIPPAGE_BPS = 500n
 
 export type WorldRequest = { alias: Address; inputMint: Address; outputMint: Address; amount: bigint }
 
@@ -99,6 +100,7 @@ export function worldOrderRefusal(order: WorldOrder, request: WorldRequest, spon
   if (order.platformFee) return 'the order carries a platform fee'
   const least = atoms(order.minOutAmount)
   if (least <= 0n || least > atoms(order.outAmount)) return 'the order has no sane minimum received'
+  if (least * 10_000n < atoms(order.outAmount) * (10_000n - MAX_TRADE_SLIPPAGE_BPS)) return 'the order allows too much slippage'
   const read = order.transaction ? readV1(new Uint8Array(getBase64Encoder().encode(order.transaction))) : undefined
   if (!read) return 'not a v1 transaction'
   const refusal = signerRefusal(read, sponsor, [request.alias, WORLD_LANDER]) ?? configRefusal(read, true)

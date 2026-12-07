@@ -119,6 +119,7 @@ describe('worldOrderRefusal', () => {
     ['a platform fee', { platformFee: { amount: '1', feeBps: 10, mode: 'outputMint' } }, 'platform fee'],
     ['a minimum above the quote', { minOutAmount: '1414802' }, 'minimum received'],
     ['a zero minimum', { minOutAmount: '0' }, 'minimum received'],
+    ['more than 5% slippage', { minOutAmount: '1344060' }, 'too much slippage'],
     ['a malformed amount', { inAmount: '1e6' }, 'another amount'],
     ['no transaction', { transaction: undefined }, 'not a v1'],
     ['a v0 transaction', { transaction: legacyTransaction([swap2()]) }, 'not a v1'],

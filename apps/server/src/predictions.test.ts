@@ -139,6 +139,8 @@ describe('predictions orders', () => {
       sponsor,
       sponsorExec: 'false',
       outcomeAccountRentRecipient: sponsor,
+      slippageBps: '500',
+      predictionMarketSlippageBps: '500',
       prioritizationFeeLamports: '50000',
     }])
     const transaction = await signed(String(quoted.body.transaction))
@@ -220,6 +222,19 @@ describe('predictions orders', () => {
     vi.advanceTimersByTime(61_000)
     expect((await tradeFrom(buyQuery())).status).toBe(429)
     expect((await tradeFrom(buyQuery({ inputMint: NO, outputMint: USDC_MINT }))).status).toBe(200)
+  })
+
+  it('caps sponsored buys at 100 an hour across every address, so rent for new outcome accounts is bounded', async () => {
+    vi.useFakeTimers()
+    const { service } = setup()
+    const buyFrom = async (ip: string) =>
+      service.trade(await signed(String((await service.order(buyQuery(), '198.51.100.7')).body.transaction)), ip)
+    for (let i = 0; i < 100; i++) {
+      if (i % 10 === 0) vi.advanceTimersByTime(61_000)
+      expect((await buyFrom(`203.0.113.${Math.floor(i / 20)}`)).status).toBe(200)
+    }
+    vi.advanceTimersByTime(61_000)
+    expect((await buyFrom('203.0.113.99')).status).toBe(503)
   })
 
   it.each<[string, Parameters<typeof setup>[0], URLSearchParams, string]>([
@@ -310,6 +325,16 @@ describe('predictions setup', () => {
       LIFETIME,
       instructions ?? (await predictionsSetup(createNoopSigner(alias), sponsor)),
     ))))
+
+  it('caps sponsored USDC account set-ups at 20 an hour across every address', async () => {
+    vi.useFakeTimers()
+    const { service } = setup({ usdc: null })
+    for (let i = 0; i < 20; i++) {
+      if (i % 10 === 0) vi.advanceTimersByTime(61_000)
+      expect((await service.setup(await setupTransaction(), `203.0.113.${Math.floor(i / 3)}`)).status).toBe(200)
+    }
+    expect((await service.setup(await setupTransaction(), '203.0.113.99')).status).toBe(503)
+  })
 
   it("sponsors the alias's own USDC account locked against closing, three times an hour per address", async () => {
     const { service, koraCalls } = setup({ usdc: null })

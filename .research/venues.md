@@ -177,7 +177,7 @@ Risks:
 
 **Built for the hackathon; clearance requested in parallel.** [World Terms §7](https://docs.world.xyz/terms-of-service) prohibits using mixers, obfuscation tools or other means to obscure fund origins or destinations in connection with its services. The maintainer decided (2026-12-07) to build the flow now and ask World in writing, during judging, to permit the exact rails for funding and exit. API access is not permission. If World does not permit it, take the private flow down for World; do not route around the restriction. World's geofence and eligibility rules apply regardless.
 
-Build a separate Predictions tab with its own browser-held alias, funding and balance. No Phoenix pool, shared collateral or on-chain program change. Trades, amounts, positions and payouts remain public under the prediction alias. Reusing the perps alias or transferring directly between aliases would link the two. See [launch checks](checks.md#later-world-predictions-launch-checks).
+Build a separate Predictions tab with its own browser-held alias, funding and balance. No Phoenix pool, shared collateral or on-chain program change. Trades, amounts, positions and payouts remain public under the prediction alias. Reusing the perps alias or transferring directly between aliases would link the two. See [launch checks](checks.md#world-predictions-launch-checks).
 
 | Verified read-only check | Result |
 |---|---|
