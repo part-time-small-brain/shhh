@@ -43,6 +43,7 @@ export interface RailAdapter {
   id: RailId
   name: string
   hides: { link: boolean; amount: boolean }
+  terms(recipient: Connection, token: RailToken): Promise<RailTerms>
   open(owner: RailOwner, options: RailOptions): Promise<RailSession>
 }
 

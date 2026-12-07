@@ -1,7 +1,7 @@
 import { grossFor, level } from '@shhh/core'
 import { usd } from './format.ts'
 import { RAILS } from './rails.ts'
-import type { Plan } from './usePlans.ts'
+import type { Plan } from './quote.ts'
 
 const PASSED_CHECK = /: yes$/
 

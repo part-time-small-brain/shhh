@@ -22,6 +22,7 @@ export const MAGICBLOCK_LEVELS: Record<PrivacyLevel, { split: number; minDelayMs
 }
 
 const fee = (gross: bigint) => gross - (gross * 1_000n) / 1_001n
+const TERMS = { minWithdrawal: PART, fee }
 
 export function planMagicBlock(deposit: bigint, level: PrivacyLevel): Chunk[] {
   const { split, maxDelayMs } = MAGICBLOCK_LEVELS[level]
@@ -34,6 +35,7 @@ export const magicBlock: RailAdapter = {
   id: 'magicblock',
   name: RAIL_META.magicblock.name,
   hides: { link: true, amount: false },
+  terms: async () => TERMS,
 
   async open(owner, options) {
     const { connections, token } = options
@@ -92,7 +94,7 @@ export const magicBlock: RailAdapter = {
     }
 
     return {
-      terms: async () => ({ minWithdrawal: PART, fee }),
+      terms: async () => TERMS,
       balance: async () => 0n,
 
       async withdrawTo() {

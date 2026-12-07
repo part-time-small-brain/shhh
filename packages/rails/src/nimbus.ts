@@ -66,6 +66,8 @@ export function nimbus({ gatewayToken, assetsBaseUrl }: { gatewayToken: string |
     id: 'nimbus',
     name: RAIL_META.nimbus.name,
     hides: { link: true, amount: false },
+    // only an open session can read the relayer's minimum
+    terms: async (recipient) => ({ minWithdrawal: 0n, fee: await withdrawalFee(recipient) }),
 
     async open(owner, options) {
       const { connections, origin, token } = options
@@ -179,12 +181,8 @@ export function nimbus({ gatewayToken, assetsBaseUrl }: { gatewayToken: string |
       }
 
       async function terms() {
-        const { withdrawBps } = await feePolicy(connections.recipient)
         const minimums = await beforeSending(() => fetchRelayMinimumAmounts(recipientSession.sdk))
-        return {
-          minWithdrawal: minimums.find((entry) => entry.mint === USDC)?.withdrawal ?? 0n,
-          fee: (gross: bigint) => gross - (gross * BPS) / (BPS + withdrawBps),
-        }
+        return { minWithdrawal: minimums.find((entry) => entry.mint === USDC)?.withdrawal ?? 0n, fee: await withdrawalFee(connections.recipient) }
       }
 
       return {
@@ -295,6 +293,11 @@ function refusalOf(error: unknown): RailError {
     return new RailError('refused', `the rail refused this: ${message}`)
   }
   return new RailError('failed', message)
+}
+
+async function withdrawalFee(recipient: Connection) {
+  const { withdrawBps } = await feePolicy(recipient)
+  return (gross: bigint) => gross - (gross * BPS) / (BPS + withdrawBps)
 }
 
 function feePolicy(connection: Connection) {

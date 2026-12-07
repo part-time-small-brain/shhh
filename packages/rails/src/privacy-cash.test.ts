@@ -267,6 +267,14 @@ describe('privacy cash adapter', () => {
     expect(sdk.withdrawSPL).not.toHaveBeenCalled()
   })
 
+  it('quotes the fees a session later charges without asking the owner to sign', async () => {
+    const quoted = await privacyCash.terms(recipientRpc as unknown as Connection, 'USDC')
+    expect(messages).toHaveLength(0)
+    const charged = await (await open()).terms()
+    expect(quoted.minWithdrawal).toBe(charged.minWithdrawal)
+    expect(quoted.fee(123_456_789n)).toBe(charged.fee(123_456_789n))
+  })
+
   it('maps a rail config outage before sending to failed', async () => {
     const session = await open()
     sdk.configDown = true

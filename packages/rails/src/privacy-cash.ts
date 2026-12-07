@@ -50,10 +50,24 @@ const TOKENS: Record<
   },
 }
 
+function railTerms(token: RailToken) {
+  return beforeSending(async () => {
+    const asset = TOKENS[token]
+    const rate = await getConfig('withdraw_fee_rate')
+    const { rent, min } = await asset.fees()
+    if (!rent || !min) throw new Error(`rail config has no ${token} fees`)
+    return {
+      minWithdrawal: BigInt(Math.round(min * asset.units)),
+      fee: (gross: bigint) => BigInt(Math.floor(Number(gross) * rate + asset.units * rent)),
+    }
+  })
+}
+
 export const privacyCash: RailAdapter = {
   id: 'privacy-cash',
   name: RAIL_META['privacy-cash'].name,
   hides: { link: true, amount: false },
+  terms: (_, token) => railTerms(token),
 
   async open(owner, options) {
     const { connections, keyBasePath, origin, plan, token } = options
@@ -83,17 +97,7 @@ export const privacyCash: RailAdapter = {
       return total(await utxoAmounts())
     }
 
-    function terms() {
-      return beforeSending(async () => {
-        const rate = await getConfig('withdraw_fee_rate')
-        const { rent, min } = await asset.fees()
-        if (!rent || !min) throw new Error(`rail config has no ${token} fees`)
-        return {
-          minWithdrawal: BigInt(Math.round(min * asset.units)),
-          fee: (gross: bigint) => BigInt(Math.floor(Number(gross) * rate + asset.units * rent)),
-        }
-      })
-    }
+    const terms = () => railTerms(token)
 
     return {
       terms,
