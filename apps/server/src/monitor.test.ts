@@ -174,7 +174,7 @@ describe('monitor', () => {
 
   it('raises one RPC alert for different reads failing in a row, and keeps it through a flap until two good checks', async () => {
     const down = new Error('fetch failed')
-    const { posted, play } = run([{ sponsor: down, pool: down }, {}, { pool: down }, { sponsor: down }, {}, { pool: down }, {}, {}])
+    const { posted, play } = run([{ sponsor: down }, {}, {}, { pool: down }, { sponsor: down }, {}, { pool: down }, {}, {}])
     await play()
     expect(posted.map((body) => body.text)).toEqual([
       "🔴 shhh · Can't read from the RPC\nPool sponsor balance: Error: fetch failed",
@@ -249,13 +249,18 @@ describe('monitor', () => {
     ])
   })
 
-  it('stays quiet through a deploy: a single bad /health between good ones', async () => {
-    const { posted, play } = run(
-      [{}, { health: async () => new Response('', { status: 502 }) }, {}, { health: async () => Promise.reject(new TypeError('fetch failed')) }, {}],
-      { ...CONFIG, healthUrl: HEALTH },
-    )
+  it('stays quiet through a deploy: single bad /health checks two good ones apart', async () => {
+    const down = async () => new Response('', { status: 502 })
+    const { posted, play } = run([{}, { health: down }, {}, {}, { health: down }, {}], { ...CONFIG, healthUrl: HEALTH })
     await play()
     expect(posted).toEqual([])
+  })
+
+  it('alerts a flapping API once: two failures in three checks are enough', async () => {
+    const down = async () => new Response('', { status: 502 })
+    const { texts, play } = run([{ health: down }, {}, { health: down }, {}, { health: down }], { ...CONFIG, healthUrl: HEALTH })
+    await play()
+    expect(texts()).toEqual(['🔴 shhh · API down'])
   })
 
   it.each([

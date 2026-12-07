@@ -40,6 +40,7 @@ export function monitor(reads: Reads, config: MonitorConfig, log: Log) {
   if (config.webhookUrl !== undefined && !URL.canParse(config.webhookUrl)) throw new Error('ALERT_WEBHOOK_URL is not a URL')
   const open = new Map<string, Opened>(loadOpen(config.stateFile, log))
   let seen = new Set<string>(open.keys())
+  let earlier = new Set<string>()
   let failedReads: string[] = []
   const unreadable = (what: string, error: unknown, ...keys: string[]): Alert[] => {
     log('monitor-read-failed', { what, error: errorText(error) })
@@ -123,8 +124,10 @@ export function monitor(reads: Reads, config: MonitorConfig, log: Log) {
     const alerts = (await Promise.all(checks)).flat()
     if (failedReads.length > 0) alerts.push({ key: 'read rpc', title: "Can't read from the RPC", text: failedReads.join('\n') })
     const previous = seen
+    const beforeThat = earlier
+    earlier = previous
     seen = new Set(alerts.map((alert) => alert.key))
-    const fresh = alerts.filter((alert) => !open.has(alert.key) && (!BRIEF.has(alert.key) || previous.has(alert.key)))
+    const fresh = alerts.filter((alert) => !open.has(alert.key) && (!BRIEF.has(alert.key) || previous.has(alert.key) || beforeThat.has(alert.key)))
     for (const alert of fresh) {
       log('alert', alert)
       const sent = await notify(`🔴 shhh · ${alert.title}\n${alert.text}`)

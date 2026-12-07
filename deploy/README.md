@@ -46,7 +46,7 @@ Deploys wait for green CI: a commit deploys only once both CI jobs (`typescript`
 
 ## Alerts and logs
 
-`monitor` checks every minute and posts `{ text, content }` to `ALERT_WEBHOOK_URL` once per alert, then once when it resolves (with how long it lasted, as a reply on Telegram). A failed post is retried the next minute. An alert resolves only after two good checks in a row; a failed RPC read holds its alerts open. Open alerts survive restarts and deploys (`monitor-data` volume).
+`monitor` checks every minute and posts the alert text to `ALERT_WEBHOOK_URL` once per alert, then once when it resolves (with how long it lasted, as a reply on Telegram). A failed post is retried the next minute, so a webhook that answers after the 5 s timeout can get a message twice. An alert resolves only after two good checks in a row; a failed RPC read holds its alerts open. Open alerts survive restarts and deploys (`monitor-data` volume).
 
 Nothing watches the monitor itself, and it runs on the same host, so it can't report itself, the host or Docker going down: add an external uptime check on `https://api.shhh.markets/health`.
 
@@ -56,8 +56,8 @@ Nothing watches the monitor itself, and it runs on the same host, so it can't re
 | `Liquidator low on SOL` | Below 0.05 SOL; resolves at 0.06 SOL |
 | `Pool insurance below zero` | The pool paused itself: `pnpm admin fund-insurance`, then `pnpm admin unpause` |
 | `Pool paused` | Paused with insurance at or above zero |
-| `API down` | `https://$API_HOST/health` not `{ ok: true }` within 5 s, two minutes in a row |
-| `Can't read from the RPC` | Some RPC read failed or took over 5 s two minutes in a row; lists the reads that failed |
+| `API down` | `https://$API_HOST/health` not `{ ok: true }` within 5 s in two of the last three minutes |
+| `Can't read from the RPC` | Some RPC read failed or took over 5 s in two of the last three minutes; lists the reads that failed |
 
 Telegram: create a bot with @BotFather `/newbot`, add it to the alerts chat and read the chat id from `https://api.telegram.org/bot<token>/getUpdates`, then set `ALERT_WEBHOOK_URL` in Infisical to `https://api.telegram.org/bot<token>/sendMessage?chat_id=<id>`. A Slack or Discord webhook URL works too.
 
