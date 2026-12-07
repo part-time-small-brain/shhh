@@ -5,14 +5,14 @@ description: The four privacy rails, what each hides, who learns the link, and t
 
 Every rail pays the private account (or, on exit, a fresh wallet) so that no transaction we know of holds both sides. None hides the link from the rail itself, and every crowd is small enough that amounts and timing matter.
 
-| Rail | Funding levels | Exit | Learns wallet → private account | Crowd | Score |
+| Rail | Funding speeds | Exit | Learns wallet → private account | Crowd | Score |
 |---|---|---|---|---|---|
-| [Privacy Cash](#privacy-cash) | Fast, Balanced, Max | yes | its relayer sees both sides | its USDC pool, the largest | depends on the crowd |
-| [Cloak](#cloak) | Fast, Balanced | yes | Cloak | tiny | mostly red |
-| [Umbra (Nimbus)](#umbra-nimbus) | Fast, Balanced, Max | yes | Umbra's services | small | small crowd |
-| [MagicBlock](#magicblock) | Fast, Balanced, Max | yes | MagicBlock | tiny | always red |
+| [Privacy Cash](#privacy-cash) | Quietly, Quickly | yes | its relayer sees both sides | its USDC pool, the largest | depends on the crowd |
+| [Cloak](#cloak) | Quickly | yes | Cloak | tiny | mostly red |
+| [Umbra (Nimbus)](#umbra-nimbus) | Quietly, Quickly | yes | Umbra's services | small | small crowd |
+| [MagicBlock](#magicblock) | Quietly, Quickly | yes | MagicBlock | tiny | always red |
 
-Every exit offers all three levels. Every rail moves USDC; Privacy Cash also moves the SOL for the exit's [SOL step](/quickstart#7-exit).
+Every exit offers both speeds. Every rail moves USDC; Privacy Cash also moves the SOL for the exit's [SOL step](/quickstart#7-exit).
 
 ## Privacy Cash
 
@@ -21,12 +21,12 @@ Every exit offers all three levels. Every rail moves USDC; Privacy Cash also mov
 | Kind | Pool: notes in a shielded pool, payouts by its relayer |
 | Proof | Made in your browser |
 | Who learns the link | Its relayer sees your IP and both sides, the deposit and every payout |
-| Fee | Its config's withdrawal rate plus a fixed rent fee, read once per page load |
+| Fee | Its config's withdrawal rate plus a rent fee that follows the SOL price, read before every payout |
 | SOL your depositing wallet needs besides the deposit | 0.002 |
 | Creates the recipient's USDC account | Yes |
 | Screening | Its relayer screens deposits |
 
-A fee change after the page loaded fails payouts until you reload.
+If Privacy Cash changes its rate or its SOL fee, payouts stop until you reload.
 
 ## Cloak
 
@@ -42,7 +42,7 @@ A fee change after the page loaded fails payouts until you reload.
 | Creates the recipient's USDC account | No |
 
 - **Set up for Cloak.** Cloak's relay doesn't create the private account's USDC account, and your wallet must not. Before funding, the app offers one sponsored transaction that opens your pool account, creates the USDC account and locks its close authority to the pool. It's public, and Cloak's crowd is tiny, so do it well before you deposit.
-- **Keep the tab open.** Your wallet signs each payout request (valid 300 seconds) as it comes. That's why funding offers Fast and Balanced only.
+- **Keep the tab open.** Your wallet signs each payout request (valid 300 seconds) as it comes. That's why funding offers Quickly only.
 - **Exit.** The fresh wallet needs a USDC account already.
 
 ## Umbra (Nimbus)
@@ -76,9 +76,8 @@ A fee change after the page loaded fails payouts until you reload.
 
 | Level | Equal parts (multiples of 5 USDC) | Paid |
 |---|---|---|
-| Fast | 2 | 2–10 min after the deposit |
-| Balanced | 3 | 30 min – 3 h after |
-| Max | 5 | 6–48 h after |
+| Quickly | 2 | 2–10 min after the deposit |
+| Quietly | 5 | 6–48 h after |
 
 - **Always red.** The parts add up to exactly the deposit minus 0.1%, so anyone can match the two by amount. The app offers it because you decide, and says so before you confirm.
 - **Tab can close.** MagicBlock pays on its own schedule; the app sums arrivals from its vault. Still short a day after the window, the plan ends as refused.

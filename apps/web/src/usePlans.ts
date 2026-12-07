@@ -1,17 +1,15 @@
-import { type Chunk, chunkBits, type Deposit, grossFor, planSweep, type RailTerms } from '@shhh/core'
+import { type Chunk, planSweep, type RailTerms } from '@shhh/core'
 import type { Journal, Op, RailId, RailSession, RailToken } from '@shhh/rails'
 import { ata, USDC_MINT } from '@shhh/sdk'
 import type { Address } from '@solana/kit'
 import { type Connection, PublicKey } from '@solana/web3.js'
 import { useEffect, useRef, useState } from 'react'
 import { tokenAmount } from './chain.ts'
-import { SERVER_URL } from './config.ts'
 import { errorText, sol, usd } from './format.ts'
 import { byPlan, depositShortfall, expectedLeft, foldedInto, nextStep, ownerHash, railOf, recordedRail } from './plans.ts'
+import { assertStillQuoted, type Plan, quotedPlan, readQuote } from './quote.ts'
 import { RAILS } from './rails.ts'
 import { runWithdrawals } from './withdrawals.ts'
-
-export type Plan = { id: string; rail: RailId; deposit: bigint; chunks: Chunk[]; terms: RailTerms; bits?: number[] | undefined }
 
 type PlanRail = {
   token: RailToken
@@ -19,25 +17,6 @@ type PlanRail = {
   recipient: Connection
   to: Address | undefined
   open(plan: string, rail: RailId): Promise<RailSession>
-}
-
-async function crowd(rail: RailId): Promise<{ windowMs: number; deposits: Deposit[] }> {
-  const response = await fetch(`${SERVER_URL}/crowd?rail=${rail}`)
-  if (response.status === 503) throw new Error('crowd data still loading on the server, try again in a few minutes')
-  if (!response.ok) throw new Error(`crowd data unavailable (${response.status})`)
-  const body = (await response.json()) as { windowMs: number; deposits: [string, number][] }
-  return { windowMs: body.windowMs, deposits: body.deposits.map(([amount, at]) => ({ amount: BigInt(amount), at })) }
-}
-
-async function score(rail: RailId, deposit: bigint, chunks: Chunk[], terms: RailTerms): Promise<number[]> {
-  const { windowMs, deposits } = await crowd(rail)
-  const now = Date.now()
-  return chunks.map((chunk) =>
-    chunkBits(
-      { gross: grossFor(chunk.amount, terms.fee), arrivesAt: now + chunk.atMs, depositAt: now, ownDeposit: deposit, sameToken: true, windowMs, fee: terms.fee },
-      deposits,
-    ),
-  )
 }
 
 export async function walletBalances(rpc: Connection, wallet: Address): Promise<{ lamports: bigint; usdc: bigint }> {
@@ -106,18 +85,16 @@ export function usePlans(journalReady: Promise<Journal>, rail: PlanRail) {
   }
 
   async function preview(railId: RailId, deposit: bigint, chunksFor: (terms: RailTerms) => Chunk[], scored: boolean) {
-    const id = crypto.randomUUID()
-    const session = Object.assign(await rail.open(id, railId), { rail: railId })
-    sessions.current.set(id, session)
-    const terms = await session.terms()
-    const chunks = chunksFor(terms)
-    const sent = session.arrived ? chunks.reduce((sum, chunk) => sum + grossFor(chunk.amount, terms.fee), 0n) : deposit
-    setDraft({ id, rail: railId, deposit: sent, chunks, terms, bits: scored ? await score(railId, sent, chunks, terms) : undefined })
+    const quote = await readQuote(railId, rail.recipient, rail.token, scored)
+    setDraft(quotedPlan(quote, deposit, chunksFor(quote.terms)))
   }
 
   async function start(plan: Plan) {
     destination()
     await assertFunded(plan.deposit, plan.rail)
+    assertStillQuoted(plan, await RAILS[plan.rail].terms(rail.owner.rpc, rail.token))
+    const session = Object.assign(await rail.open(plan.id, plan.rail), { rail: plan.rail })
+    sessions.current.set(plan.id, session)
     const journal = await journalReady
     await journal.remove((await foldedInto(plan.rail, await journal.resume(), rail.owner.address)).map((op) => op.id))
     await journal.add([

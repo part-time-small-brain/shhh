@@ -8,7 +8,7 @@ const PRIVACY_CASH: RailTerms = {
   fee: (gross) => BigInt(Math.floor(Number(gross) * 0.0035 + 1e6 * 0.4091491035163644)),
 }
 const NO_MINIMUM: RailTerms = { minWithdrawal: 0n, fee: (gross) => gross - (gross * 10_000n) / 10_010n }
-const LEVELS: PrivacyLevel[] = ['fast', 'balanced', 'max']
+const LEVELS: PrivacyLevel[] = ['fast', 'max']
 const DEPOSITS = [10n * USDC, 47_123_456n, 100n * USDC, 1_234_560_000n, 10_000n * USDC, 250_000n * USDC]
 
 function seeded(seed: number): () => number {
@@ -78,7 +78,6 @@ describe('planFunding', () => {
   it('fails the same way for every random draw when the deposit is too small for the level', () => {
     for (const random of randoms) {
       expect(planFunding(10n * USDC, 'fast', PRIVACY_CASH, random)).toHaveLength(1)
-      expect(() => planFunding(10n * USDC, 'balanced', PRIVACY_CASH, random)).toThrow('too small for balanced')
       expect(() => planFunding(10n * USDC, 'max', PRIVACY_CASH, random)).toThrow('too small for max')
       expect(() => planFunding(2n * USDC, 'fast', PRIVACY_CASH, random)).toThrow('too small for fast')
     }
@@ -93,7 +92,6 @@ describe('planFunding', () => {
     for (const random of randoms) {
       for (const [level, low, high] of [
         ['fast', minute, 3 * minute],
-        ['balanced', 2 * minute, 8 * minute],
         ['max', 30 * minute, 90 * minute],
       ] as const) {
         let previous = 0

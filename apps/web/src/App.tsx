@@ -5,9 +5,9 @@ import { lazy, Suspense, useEffect, useState } from 'react'
 import { lookupTables } from './chain.ts'
 import { ORIGIN, OWNER_RPC_URL } from './config.ts'
 import { errorText, short } from './format.ts'
-import { Logo } from './Logo.tsx'
 import { checkConnect } from './owner.ts'
 import { Seen } from './Seen.tsx'
+import { useDark } from './theme.ts'
 import { Trade } from './Trade.tsx'
 import { connect, type MainWallet, watchWallets } from './wallet.ts'
 import './styles.css'
@@ -15,7 +15,7 @@ import './styles.css'
 const Fund = lazy(() => import('./Fund.tsx').then((module) => ({ default: module.Fund })))
 const Exit = lazy(() => import('./Exit.tsx').then((module) => ({ default: module.Exit })))
 const ownerRpc = createSolanaRpc(OWNER_RPC_URL)
-const STEPS = ['Connect', 'Fund', 'Trade', 'Exit']
+const SCREENS = ['Fund', 'Trade', 'Exit'] as const
 
 export function App() {
   const [wallets, setWallets] = useState<Wallet[]>([])
@@ -25,6 +25,9 @@ export function App() {
   const [alias, setAlias] = useState<AliasSigner>()
   const [error, setError] = useState<string>()
   const [busy, setBusy] = useState(false)
+  const [screen, setScreen] = useState<(typeof SCREENS)[number]>('Fund')
+  const [dark, switchTheme] = useDark()
+  const [fundingOpen, setFundingOpen] = useState(false)
 
   useEffect(() => watchWallets(setWallets), [])
 
@@ -41,51 +44,35 @@ export function App() {
   }
 
   return (
-    <main>
+    <div className="app">
       <header>
-        <div className="brand">
-          <Logo size={40} />
-          <div>
-            <h1>shhh</h1>
-            <p className="tagline">Private trading on Solana: perps on Phoenix, predictions on World. Privacy from the public, not from the law.</p>
-          </div>
-        </div>
-        {main && (
-          <p className="ids">
-            <span>
-              wallet <code>{short(main.address)}</code>
-            </span>
-            {alias && (
-              <span>
-                private account <code>{short(alias.address)}</code>
-              </span>
-            )}
-          </p>
+        <span className="brand">shhh.markets</span>
+        {alias && (
+          <nav aria-label="Screens">
+            {SCREENS.map((name) => (
+              <button key={name} aria-current={name === screen ? 'page' : undefined} onClick={() => setScreen(name)}>
+                {name}
+                {name === 'Fund' && fundingOpen && ' (in progress)'}
+              </button>
+            ))}
+          </nav>
         )}
-        <ol className="steps">
-          {STEPS.map((label, i) => (
-            <li key={label} className={alias ? (i === 0 ? 'done' : 'current') : i === 0 ? 'current' : ''}>
-              {alias && i > 0 ? (
-                <a href={`#${label.toLowerCase()}`}>
-                  <span className="num">{i + 1}</span>
-                  {label}
-                </a>
-              ) : (
-                <span>
-                  <span className="num">{alias ? '✓' : i + 1}</span>
-                  {label}
-                </span>
-              )}
-            </li>
-          ))}
-        </ol>
+        <span className="tools">
+          {main && (
+            <span className="ids">
+              wallet {short(main.address)}
+              {alias && `, private account ${short(alias.address)}`}
+            </span>
+          )}
+          <button className="link" onClick={switchTheme}>
+            {dark ? 'Light mode' : 'Dark mode'}
+          </button>
+        </span>
       </header>
 
       {attested === undefined && (
-        <section>
-          <h2>
-            <span className="step">1</span>Before you connect
-          </h2>
+        <section className="start">
+          <h1>Before you connect.</h1>
           <p>
             I am not a resident or citizen of, or located in, the United States, Canada, the United Kingdom, Cuba, Iran, North
             Korea, Syria, Russia, Belarus, Crimea, Donetsk, Luhansk or the occupied parts of Kherson and Zaporizhzhia, and I am not
@@ -102,16 +89,14 @@ export function App() {
         </section>
       )}
       {attested === false && (
-        <section>
+        <section className="start">
           <p className="error">shhh is not available to you.</p>
         </section>
       )}
 
       {attested && !main && (
-        <section>
-          <h2>
-            <span className="step">1</span>Connect your wallet
-          </h2>
+        <section className="start">
+          <h1>Connect your wallet.</h1>
           <ul className="facts">
             <li>
               First, this browser checks your wallet, every account it shares and the wallet that funded it (the fee payer of its
@@ -145,10 +130,8 @@ export function App() {
       )}
 
       {main && !alias && (
-        <section>
-          <h2>
-            <span className="step">1</span>Create your private account
-          </h2>
+        <section className="start">
+          <h1>Create your private account.</h1>
           <p>
             Your wallet signs a message for <code>{new URL(ORIGIN).host}</code> twice. The signature becomes the key of a
             new account that lives only in this tab.
@@ -162,21 +145,27 @@ export function App() {
 
       {main && alias && (
         <>
-          <Suspense fallback={<section className="hint">Loading the privacy rail…</section>}>
-            <Fund main={main} aliasSigner={alias} />
-          </Suspense>
-          <Trade main={main} funder={funder} alias={alias} />
-          <Suspense fallback={<section className="hint">Loading the privacy rail…</section>}>
-            <Exit main={main} funder={funder} alias={alias} />
-          </Suspense>
-          <Seen main={main.address} alias={alias.address} ownerRpc={ownerRpc} />
+          <div hidden={screen !== 'Fund'}>
+            <Suspense fallback={<p className="hint">Loading…</p>}>
+              <Fund main={main} aliasSigner={alias} visible={screen === 'Fund'} onOpenPlan={setFundingOpen} />
+            </Suspense>
+          </div>
+          <div className="page" hidden={screen !== 'Trade'}>
+            <Trade main={main} funder={funder} alias={alias} />
+          </div>
+          <div className="page" hidden={screen !== 'Exit'}>
+            <Suspense fallback={<p className="hint">Loading…</p>}>
+              <Exit main={main} funder={funder} alias={alias} />
+            </Suspense>
+            <Seen main={main.address} alias={alias.address} ownerRpc={ownerRpc} />
+          </div>
         </>
       )}
       {error && (
-        <section>
+        <section className="start">
           <p className="error">{error}</p>
         </section>
       )}
-    </main>
+    </div>
   )
 }

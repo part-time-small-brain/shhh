@@ -492,7 +492,7 @@ describe('nimbus adapter', () => {
 
   it('lands every planned chunk exactly under the default withdrawal rate, from the recipient session, with fees out of the gross', async () => {
     const session = await open()
-    for (const level of ['fast', 'balanced', 'max'] as const) {
+    for (const level of ['fast', 'max'] as const) {
       for (const { amount } of planFunding(10_000n * UNIT, level, await session.terms())) {
         await expect(session.withdrawTo(alias, amount)).resolves.toBe(getBase58Decoder().decode(new Uint8Array(64).fill(7)))
         const [ctx, args, opts] = sdk.withdraw.mock.calls.at(-1)!

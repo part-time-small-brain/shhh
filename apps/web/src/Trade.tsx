@@ -160,9 +160,7 @@ export function Trade({ main, funder, alias }: { main: MainWallet; funder: Addre
   return (
     <>
       <section id="trade">
-        <h2>
-          <span className="step">3</span>Account
-        </h2>
+        <h2>Account</h2>
         <dl className="stats">
           <div>
             <dt>In your private account</dt>
@@ -232,9 +230,7 @@ export function Trade({ main, funder, alias }: { main: MainWallet; funder: Addre
       </section>
 
       <section>
-        <h2>
-          <span className="step">3</span>Trade
-        </h2>
+        <h2>Trade</h2>
         <div className="row">
           {tradable.map((candidate) => {
             const data = markets.get(candidate.index)
@@ -273,9 +269,7 @@ export function Trade({ main, funder, alias }: { main: MainWallet; funder: Addre
 
       {user && hasPositions && (
         <section>
-          <h2>
-            <span className="step">3</span>Positions
-          </h2>
+          <h2>Positions</h2>
           <div className="table-scroll">
             <table>
               <thead>

@@ -32,13 +32,11 @@ export function DirectExit({ main, funder, alias, phoenix, free, blocked, act }:
 
   return (
     <section id="exit">
-      <h2>
-        <span className="step">4</span>Exit to a fresh wallet
-      </h2>
+      <h2>Exit to a fresh wallet</h2>
       <p>Sends USDC from the pool straight to a wallet you name.</p>
       <p className="warn">
         On-chain this links your private account to that wallet. Your main wallet has no direct on-chain link to it;
-        amounts and timing can still narrow it, especially with Fast. Use a wallet that never touched your main wallet, let
+        amounts and timing can still narrow it, especially with Quickly. Use a wallet that never touched your main wallet, let
         funds rest first, and don't exit exactly what you deposited.
       </p>
       <div className="field">

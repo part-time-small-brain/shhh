@@ -24,7 +24,7 @@ The landing page and the trading app: connect, derive the private account (alias
 | `VITE_EXIT_RPC_URL` | no | A third provider: turns on the rail exit, which stays off if it shares a provider (core `sameProvider`) with either RPC above |
 | `VITE_NIMBUS_GATEWAY_TOKEN` | no | Umbra's token for this app (dev@umbraprivacy.com), public in the bundle. Adds Nimbus; unset, a saved Nimbus plan can't continue |
 
-The landing's light and dark modes follow the system until the user picks one (`theme.ts`, kept in `localStorage` per origin). Fonts ship with the build.
+Light and dark modes follow the system until the user picks one (`theme.ts`, kept in `localStorage` per origin). Fonts ship with the build.
 
 The alias is derived per origin: localhost and production give different accounts.
 
@@ -65,8 +65,9 @@ The rail exit asks for the gas step under 0.005 SOL (0.0055 with MagicBlock pick
 
 Funding, SOL gas and rail exit plans all run through `src/usePlans.ts` (withdrawals in `src/withdrawals.ts`).
 
-- **Levels.** Fast: one chunk 1–3 min after the deposit lands. Balanced: 3 chunks a few minutes apart. Max: 5 over a few hours. The tab must stay open until the last chunk. Cloak funding offers Fast and Balanced only (the wallet signs each withdrawal request, valid 300 s); every other rail and every exit offers all three. No max button.
-- **Preview.** Shows each chunk, its fee, arrival and score before anything is sent. No score, no deposit button.
+- **Speeds.** Quickly (`fast`): one chunk 1–3 min after the deposit lands. Quietly (`max`): 5 over a few hours. The tab must stay open until the last chunk. Cloak funding offers Quickly only (the wallet signs each withdrawal request, valid 300 s); every other rail and every exit offers both. No max button.
+- **Quote.** `quote.ts` reads the rail's fees and crowd without a signature, so each chunk, its fee, arrival and score show before the wallet signs anything. No score, no deposit button. Starting a plan reads the fees again over the depositor's RPC, so the recipient's RPC is not asked anything just before the deposit, and stops before any signature if one rose (`assertStillQuoted`). Quotes load only while Fund is on screen and expire after 10 minutes.
+- **Screens.** Fund, Trade and Exit stay mounted and only hide: unmounting one stops its withdrawals.
 - **Journal.** IndexedDB, one tab at a time. Ops are keyed `<plan>:deposit`, `<plan>:withdraw-<i>`; the deposit op records the rail and a salted hash of the depositor, never its address. A resumed plan reopens its recorded rail; one from another wallet refuses to run.
 - **Timing.** Each withdrawal waits its own gap after the previous one landed (`nextStep`), so overdue chunks never go back to back. The fee is read when each chunk is sent; a rail balance below its gross means wait and retry.
 - **Stuck deposit.** A `planned` or `failed` deposit offers Deposit again (same plan id) and Discard plan (only while no withdrawal was ever claimed).
