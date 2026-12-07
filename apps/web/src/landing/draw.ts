@@ -1,8 +1,8 @@
-export type Rgb = [number, number, number]
+type Rgb = [number, number, number]
 export const FOG: Rgb = [214, 218, 217]
 export const INK: Rgb = [17, 19, 18]
 export const HOT: Rgb = [255, 74, 28]
-export const NARROW = 760
+export const NARROW = '(max-width: 759px), (max-aspect-ratio: 1/1)'
 
 export const rgb = (color: Rgb) => `rgb(${color.join()})`
 

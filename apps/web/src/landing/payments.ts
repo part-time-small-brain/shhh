@@ -1,4 +1,6 @@
-import { blend, ease, FOG, HOT, INK, NARROW, rgb } from './draw.ts'
+import { LABELS } from './copy.ts'
+import { blend, ease, FOG, HOT, INK, rgb } from './draw.ts'
+import type { Size } from './portrait.ts'
 
 let seed = 7
 const random = () => {
@@ -15,13 +17,10 @@ const YOURS = [
   { offset: -0.25, lane: 5 },
 ]
 
-export type Labels = { deposit: string; service: string; accounts: string; pool: string; market: string }
-
 export function drawPayments(
   c: CanvasRenderingContext2D,
-  { width, height, travelled, shown, seconds, labels }: { width: number; height: number; travelled: number; shown: number; seconds: number; labels: Labels },
+  { size: { width, height, narrow }, travelled, shown, seconds }: { size: Size; travelled: number; shown: number; seconds: number },
 ) {
-  const narrow = width < NARROW
   const gap = narrow ? 30 : 38
   const count = Math.min(SHUFFLE.length, Math.ceil(height / gap) + 1)
   const lanes = Array.from({ length: count }, (_, i) => height / 2 + (i - Math.floor(count / 2)) * gap)
@@ -84,17 +83,17 @@ export function drawPayments(
   c.textAlign = 'center'
   c.textBaseline = 'middle'
   const label = (text: string, x: number, y: number, alpha = 1) => {
-    const size = c.measureText(text).width + 22
+    const wide = c.measureText(text).width + 22
     c.globalAlpha = shown * alpha
     c.fillStyle = rgb(INK)
-    c.fillRect(x - camera - size / 2, y - 16, size, 32)
+    c.fillRect(x - camera - wide / 2, y - 16, wide, 32)
     c.fillStyle = '#f1f3f2'
     c.fillText(text, x - camera, y + 1)
   }
-  label(labels.deposit, yours, meeting - 48, 1 - joined)
-  label(labels.service, 1.43 * unit, height * 0.1)
-  label(labels.accounts, 2.25 * unit, height * 0.1)
-  label(labels.pool, 3.02 * unit, height * 0.1)
-  label(labels.market, 3.72 * unit, meeting - 48)
+  label(LABELS.deposit, yours, meeting - 48, 1 - joined)
+  label(LABELS.service, 1.43 * unit, height * 0.1)
+  label(LABELS.accounts, 2.25 * unit, height * 0.1)
+  label(LABELS.pool, 3.02 * unit, height * 0.1)
+  label(LABELS.market, 3.72 * unit, meeting - 48)
   c.globalAlpha = 1
 }

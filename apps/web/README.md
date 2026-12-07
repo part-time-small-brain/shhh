@@ -24,7 +24,7 @@ The landing page and the trading app: connect, derive the private account (alias
 | `VITE_EXIT_RPC_URL` | no | A third provider: turns on the rail exit, which stays off if it shares a provider (core `sameProvider`) with either RPC above |
 | `VITE_NIMBUS_GATEWAY_TOKEN` | no | Umbra's token for this app (dev@umbraprivacy.com), public in the bundle. Adds Nimbus; unset, a saved Nimbus plan can't continue |
 
-Light and dark follow the system until the user picks one (`theme.ts`, kept in `localStorage` per origin). Fonts ship with the build.
+The landing's light and dark modes follow the system until the user picks one (`theme.ts`, kept in `localStorage` per origin). Fonts ship with the build.
 
 The alias is derived per origin: localhost and production give different accounts.
 

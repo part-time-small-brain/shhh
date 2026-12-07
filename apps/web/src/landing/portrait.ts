@@ -1,4 +1,4 @@
-import { FOG, INK, NARROW, rgb } from './draw.ts'
+import { FOG, INK, rgb } from './draw.ts'
 
 type LiveLayer = 'neck' | 'face' | 'hand' | 'hair'
 type Layer = [path: number | LiveLayer, fill: string | 0, stroke: string | 0, width: number, clip: number]
@@ -7,7 +7,8 @@ type Line = { x: number; n: number; y: Float32Array; nx: Float32Array; ny: Float
 type Strand = { side: number; across: number; luck: number; points: { x: number; y: number; nx: number; ny: number; along: number }[] }
 type Box = { left: number; top: number; right: number; bottom: number }
 
-export type Light = { x: number; y: number }
+type Light = { x: number; y: number }
+export type Size = { width: number; height: number; narrow: boolean }
 export type Portrait = { paths: Path2D[]; light: Layer[]; dark: Layer[]; step: number; lines: Record<'neck' | 'face' | 'hand', Line[]>; strands: Strand[] }
 
 export const REST: Light = { x: -0.5, y: -0.52 }
@@ -74,19 +75,20 @@ export async function loadPortrait(): Promise<Portrait> {
   }
 }
 
-function layout(width: number, height: number) {
-  if (width < NARROW) {
-    const scale = Math.max(0.3, Math.min(width / 720, (height - Math.max(400, 330 + width * 0.2)) / 1060))
+function layout({ width, height, narrow }: Size) {
+  if (narrow) {
+    const text = 320 + Math.min(180, width * 0.23) + (width < 360 ? 40 : 0)
+    const scale = Math.max(0.12, Math.min(width / 720, (height - text) / 1060))
     return { scale, x: width / 2, bottom: 885 }
   }
   const scale = Math.min(height / 900, width / 1250)
   return { scale, x: Math.max(width * 0.707, width - 560 * scale), bottom: 900 }
 }
 
-export function lightFrom(cursorX: number, cursorY: number, width: number, height: number): Light {
-  const { scale, x } = layout(width, height)
+export function lightFrom(cursorX: number, cursorY: number, size: Size): Light {
+  const { scale, x } = layout(size)
   const reach = (distance: number) => Math.max(-1, Math.min(1, distance / (430 * scale)))
-  return { x: reach(cursorX - x), y: 0.8 * reach(cursorY - (height - 520 * scale)) }
+  return { x: reach(cursorX - x), y: 0.8 * reach(cursorY - (size.height - 520 * scale)) }
 }
 
 function drawLines(c: CanvasRenderingContext2D, lines: Line[], step: number, light: Light, box: Box) {
@@ -142,9 +144,10 @@ function drawHair(c: CanvasRenderingContext2D, strands: Strand[], light: Light, 
 export function drawPortrait(
   c: CanvasRenderingContext2D,
   portrait: Portrait | undefined,
-  { width, height, ratio, zoom, light, dark }: { width: number; height: number; ratio: number; zoom: number; light: Light; dark: boolean },
+  { size: stage, ratio, zoom, light, dark }: { size: Size; ratio: number; zoom: number; light: Light; dark: boolean },
 ) {
-  const { scale, x, bottom } = layout(width, height)
+  const { width, height } = stage
+  const { scale, x, bottom } = layout(stage)
   const closer = (7 * Math.max(1, 0.8 / scale)) ** zoom
   const size = scale * closer
   const start = { x: x + (LIPS.x - MIDDLE) * scale, y: height - (bottom - LIPS.y) * scale }
@@ -153,7 +156,7 @@ export function drawPortrait(
   c.setTransform(ratio, 0, 0, ratio, 0, 0)
   c.fillStyle = rgb(dark ? INK : FOG)
   c.fillRect(0, 0, width, height)
-  const ground = width < NARROW ? c.createLinearGradient(0, height * 0.5, 0, height * 0.62) : c.createLinearGradient(width * 0.36, 0, width * 0.56, 0)
+  const ground = stage.narrow ? c.createLinearGradient(0, height * 0.5, 0, height * 0.62) : c.createLinearGradient(width * 0.36, 0, width * 0.56, 0)
   const strength = dark ? 0.5 : 1
   const groundColor = (alpha: number) => `rgba(${(dark ? FOG : INK).join()},${alpha * strength})`
   ground.addColorStop(0, groundColor(Math.min(1, (closer - 1) / 2)))
