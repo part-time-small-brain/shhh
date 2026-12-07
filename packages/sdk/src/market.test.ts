@@ -1,12 +1,20 @@
 import { address, getAddressEncoder } from '@solana/kit'
 import { describe, expect, it } from 'vitest'
+import vectors from '../../../testdata/vectors.json' with { type: 'json' }
 import type { Pool, Position, UserAccount } from './accounts.ts'
 import {
   decodeMarketEntry,
   findMarketEntries,
   liquidationMark,
   type MarketData,
+  ABANDONED_AFTER_SLOTS,
+  closeDestination,
+  isAbandoned,
   depositCredit,
+  rentFee,
+  setupFee,
+  TOKEN_ACCOUNT_RENT_LAMPORTS,
+  USER_ACCOUNT_RENT_LAMPORTS,
   margin,
   PERP_ASSET_MAP_ENTRY,
   payable,
@@ -51,6 +59,9 @@ const position = (marketIndex: number, baseLots: bigint, virtualQuoteLots: bigin
 const user = (collateral: bigint, positions: Position[], setupPending = false): UserAccount => ({
   version: 1,
   setupPending,
+  rentPaid: false,
+  rentPaidWithUsdcAccount: false,
+  createdSlot: 0n,
   owner: SOL,
   collateral,
   positions,
@@ -131,12 +142,43 @@ describe('margin like the program', () => {
     expect(margin(user(1_270n, []), deficit, new Map()).free).toBe(1_000n)
   })
 
-  it('credits deposits after the deposit fee, and the setup fee only on an account that has not paid it', () => {
-    const fees = { depositFee: 10n, setupFee: 1_000n }
-    expect(depositCredit(2_000n, fees, null)).toBe(990n)
-    expect(depositCredit(2_000n, fees, user(0n, [], true))).toBe(990n)
-    expect(depositCredit(2_000n, fees, user(0n, []))).toBe(1_990n)
-    expect(depositCredit(1_010n, fees, null)).toBe(0n)
+  it('prices rent at the SOL mark like the program, rounded up to the cent plus one cent', () => {
+    for (const [lamports, mark, decimals, fee] of vectors.rentFees.cases) {
+      expect(rentFee(BigInt(lamports ?? 0), BigInt(mark ?? 0), decimals ?? 0)).toBe(BigInt(fee ?? -1))
+    }
+    const rent = (bytes: number) => (BigInt(bytes) + 128n) * 6_960n
+    expect(USER_ACCOUNT_RENT_LAMPORTS).toBe(rent(vectors.accounts.UserAccount.size))
+    expect(TOKEN_ACCOUNT_RENT_LAMPORTS).toBe(rent(165))
+  })
+
+  it('charges the setup fee only when rent charging is on and the account has not paid it', () => {
+    const sol = { ...marketAt(65_000n), baseLotDecimals: 3 }
+    const on = { chargeRent: true }
+    expect(setupFee(on, null, sol, false)).toBe(240_000n)
+    expect(setupFee(on, { setupPending: true, rentPaid: false }, sol, true)).toBe(rentFee(5_547_120n, 65_000n, 3))
+    expect(setupFee(on, { setupPending: false, rentPaid: false }, sol, true)).toBe(0n)
+    expect(setupFee(on, { setupPending: true, rentPaid: true }, sol, true)).toBe(0n)
+    expect(() => rentFee(1n, 0n, 3)).toThrow()
+    expect(setupFee({ chargeRent: false }, null, sol, true)).toBe(0n)
+    expect(depositCredit(1_000_000n, { depositFee: 10_000n }, 240_000n)).toBe(750_000n)
+    expect(depositCredit(250_000n, { depositFee: 10_000n }, 240_000n)).toBe(0n)
+  })
+
+  it('treats only empty accounts that never deposited as abandoned, from seven days after opening', () => {
+    const fresh = { ...user(0n, [], true), createdSlot: 100n }
+    expect(isAbandoned(fresh, 100n + ABANDONED_AFTER_SLOTS - 1n)).toBe(false)
+    expect(isAbandoned(fresh, 100n + ABANDONED_AFTER_SLOTS)).toBe(true)
+    expect(isAbandoned({ ...fresh, setupPending: false }, 10n ** 12n)).toBe(false)
+    expect(isAbandoned({ ...fresh, collateral: 1n }, 10n ** 12n)).toBe(false)
+    expect(isAbandoned({ ...fresh, positions: [position(0, 1n, -1n)] }, 10n ** 12n)).toBe(false)
+    expect(isAbandoned({ ...fresh, createdSlot: 0n }, 10n ** 12n)).toBe(false)
+    expect(isAbandoned({ ...fresh, rentPaid: true }, 10n ** 12n)).toBe(false)
+  })
+
+  it('sends rent back to the owner only if the owner paid it', () => {
+    const pool = { rentReceiver: BTC }
+    expect(closeDestination(pool, { owner: SOL, rentPaid: true })).toBe(SOL)
+    expect(closeDestination(pool, { owner: SOL, rentPaid: false })).toBe(BTC)
   })
 
   it('refuses to price a position without market data instead of treating it as zero', () => {

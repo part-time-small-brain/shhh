@@ -17,6 +17,7 @@ pub enum PoolError {
     PositionSlotsFull = 6011,
     PhoenixDepositCooldown = 6012,
     AmountBelowFee = 6013,
+    AccountNotEmpty = 6014,
 }
 
 impl From<PoolError> for ProgramError {

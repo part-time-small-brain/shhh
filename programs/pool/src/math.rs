@@ -20,6 +20,30 @@ fn div_ceil(numerator: i128, denominator: i128) -> i128 {
     -div_floor(-numerator, denominator)
 }
 
+pub const CENT: u64 = 10_000;
+const LAMPORTS_PER_SOL: i128 = 1_000_000_000;
+
+pub fn rent_fee(lamports: u64, mark: i64, base_lot_decimals: i8) -> Result<u64, PoolError> {
+    if mark <= 0 {
+        return Err(PoolError::StaleMark);
+    }
+    let overflow = PoolError::MathOverflow;
+    let scale = 10i128
+        .checked_pow(u32::from(base_lot_decimals.unsigned_abs()))
+        .ok_or(overflow)?;
+    let value = i128::from(lamports)
+        .checked_mul(i128::from(mark))
+        .ok_or(overflow)?;
+    let (numerator, denominator) = if base_lot_decimals >= 0 {
+        (value.checked_mul(scale).ok_or(overflow)?, LAMPORTS_PER_SOL)
+    } else {
+        (value, LAMPORTS_PER_SOL.checked_mul(scale).ok_or(overflow)?)
+    };
+    let cent = denominator.checked_mul(i128::from(CENT)).ok_or(overflow)?;
+    let cents = div_ceil(numerator, cent) + 1;
+    u64::try_from(cents * i128::from(CENT)).map_err(|_| overflow)
+}
+
 pub fn withdrawal_debit(amount: u64, total_collateral: i64, insurance: i64) -> Result<i64, PoolError> {
     let amount = i128::from(amount);
     if insurance >= 0 {
@@ -151,6 +175,22 @@ mod tests {
         let mut flip = position(3, -1_000);
         assert_eq!(apply_fill(&mut flip, -4, 1_301).unwrap(), -25);
         assert_eq!((flip.base_lots, flip.virtual_quote_lots), (-1, 326));
+    }
+
+    #[test]
+    fn rent_is_priced_at_the_sol_mark_rounded_up_to_the_cent_plus_one_cent() {
+        let vectors: serde_json::Value =
+            serde_json::from_str(include_str!("../../../testdata/vectors.json")).unwrap();
+        for case in vectors["rentFees"]["cases"].as_array().unwrap() {
+            let [lamports, mark, decimals, fee] = [0, 1, 2, 3].map(|i| case[i].as_i64().unwrap());
+            assert_eq!(
+                rent_fee(lamports as u64, mark, decimals as i8).unwrap(),
+                fee as u64,
+                "{case}"
+            );
+        }
+        assert!(rent_fee(1, 0, 3).is_err());
+        assert!(rent_fee(1, -5, 3).is_err());
     }
 
     #[test]

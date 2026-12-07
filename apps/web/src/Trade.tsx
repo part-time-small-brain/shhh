@@ -14,6 +14,7 @@ import {
   placeMarketOrder,
   poolKeys,
   requirement,
+  setupFee,
   USDC_MINT,
   unrealizedPnl,
   withdraw,
@@ -113,11 +114,13 @@ export function Trade({ main, funder, alias }: { main: MainWallet; funder: Addre
   const notional = baseLots && marketData ? baseLots * markOf(marketData) : undefined
   const usdcAmount = parseAmount(amount, 6)
   const depositRoom = pool.userCap - (user && user.collateral > 0n ? user.collateral : 0n)
-  const credit = usdcAmount ? depositCredit(usdcAmount, pool, user ?? null) : 0n
-  const setupFee = !user || user.setupPending ? pool.setupFee : 0n
+  const solIndex = pool.markets.find((candidate) => candidate.symbol === 'SOL')?.index
+  const sol = solIndex === undefined ? undefined : markets.get(solIndex)
+  const setup = sol ? setupFee(pool, user ?? null, sol, true) : 0n
+  const credit = usdcAmount ? depositCredit(usdcAmount, pool, setup) : 0n
   const fees: [bigint, string][] = [
     [pool.depositFee, 'per deposit'],
-    [setupFee, 'once on your first deposit'],
+    [setup, 'once on your first deposit'],
     [pool.withdrawFee, 'per withdrawal'],
     [pool.orderFee, 'per order'],
   ]

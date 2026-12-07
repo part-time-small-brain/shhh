@@ -30,10 +30,11 @@ enum PoolInstruction {
     ClaimFees,
     Reconcile,
     CloseInsurancePosition,
+    CloseAccount,
 }
 
 impl PoolInstruction {
-    const ALL: [(Self, &'static str); 11] = [
+    const ALL: [(Self, &'static str); 12] = [
         (Self::InitPool, "global:init_pool"),
         (Self::SetConfig, "global:set_config"),
         (Self::OpenUser, "global:open_user"),
@@ -45,6 +46,7 @@ impl PoolInstruction {
         (Self::ClaimFees, "global:claim_fees"),
         (Self::Reconcile, "global:reconcile"),
         (Self::CloseInsurancePosition, "global:close_insurance_position"),
+        (Self::CloseAccount, "global:close_account"),
     ];
 
     fn from_tag(tag: &[u8]) -> Option<Self> {
@@ -74,6 +76,7 @@ pub fn process_instruction(_program_id: &Pubkey, accounts: &[AccountInfo], data:
         PoolInstruction::CloseInsurancePosition => {
             instructions::close_insurance_position::process(accounts, args)
         }
+        PoolInstruction::CloseAccount => instructions::close_account::process(accounts, args),
     }
 }
 

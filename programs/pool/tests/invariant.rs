@@ -63,7 +63,7 @@ fn random_sequences_keep_the_pool_solvent() {
         let market = h.add_market(payer, BTC, "BTC", 2_000, 1_000);
         let sol = h.add_market(payer, SOL, "SOL", 2_000, 1_000);
         let fee = h.set_fee(payer, 5);
-        let flat = h.set_fees(payer, 10_000, WITHDRAW_FEE, 5_000, 1_000_000);
+        let flat = h.set_fees(payer, 10_000, WITHDRAW_FEE, 5_000, 1);
         h.context
             .send_instructions(vec![init, market, sol, fee, flat], "payer", "init");
         h.prime_market();

@@ -13,7 +13,6 @@ pub const MAX_MM_BPS: u16 = 1_500;
 pub const MAX_LIQ_FEE_BPS: u16 = 100;
 pub const MAX_PROTOCOL_FEE_BPS: u16 = 10;
 pub const MAX_FLAT_FEE: u64 = 50_000;
-pub const MAX_SETUP_FEE: u64 = 2_000_000;
 
 #[derive(BorshDeserialize)]
 pub enum ConfigChange {
@@ -42,7 +41,10 @@ pub enum ConfigChange {
         deposit_fee: u64,
         withdraw_fee: u64,
         order_fee: u64,
-        setup_fee: u64,
+        charge_rent: u8,
+    },
+    RentReceiver {
+        receiver: [u8; 32],
     },
 }
 
@@ -153,19 +155,25 @@ pub fn process(accounts: &[AccountInfo], args: &[u8]) -> ProgramResult {
             deposit_fee,
             withdraw_fee,
             order_fee,
-            setup_fee,
+            charge_rent,
         } => {
             if [deposit_fee, withdraw_fee, order_fee]
                 .iter()
                 .any(|fee| *fee > MAX_FLAT_FEE)
-                || setup_fee > MAX_SETUP_FEE
+                || charge_rent > 1
             {
                 return Err(ProgramError::InvalidArgument);
             }
             state.deposit_fee = deposit_fee;
             state.withdraw_fee = withdraw_fee;
             state.order_fee = order_fee;
-            state.setup_fee = setup_fee;
+            state.charge_rent = charge_rent;
+        }
+        ConfigChange::RentReceiver { receiver } => {
+            if receiver == [0; 32] {
+                return Err(ProgramError::InvalidArgument);
+            }
+            state.rent_receiver = receiver;
         }
     }
     Ok(())

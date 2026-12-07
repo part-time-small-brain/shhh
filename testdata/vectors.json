@@ -29,7 +29,8 @@
     "fund_insurance": "3ad825a2c9321442",
     "claim_fees": "52fbe99c0c34b8ca",
     "reconcile": "3d18c5b4c3a98a69",
-    "close_insurance_position": "862162dffc3cc122"
+    "close_insurance_position": "862162dffc3cc122",
+    "close_account": "7dff950e6e224818"
   },
   "errors": {
     "Paused": 6000,
@@ -45,7 +46,8 @@
     "MathOverflow": 6010,
     "PositionSlotsFull": 6011,
     "PhoenixDepositCooldown": 6012,
-    "AmountBelowFee": 6013
+    "AmountBelowFee": 6013,
+    "AccountNotEmpty": 6014
   },
   "accounts": {
     "Pool": {
@@ -143,9 +145,14 @@
           1112
         ],
         [
-          "setup_fee",
-          "u64 usdc atoms",
+          "charge_rent",
+          "u8 0|1",
           1120
+        ],
+        [
+          "rent_receiver",
+          "pubkey",
+          1128
         ]
       ]
     },
@@ -219,6 +226,11 @@
           10
         ],
         [
+          "rent_paid",
+          "u8 0 sponsor paid, 1 owner paid, 2 owner paid incl. the USDC account",
+          11
+        ],
+        [
           "owner",
           "pubkey",
           16
@@ -232,6 +244,11 @@
           "positions",
           "[Position;8]",
           56
+        ],
+        [
+          "created_slot",
+          "u64",
+          312
         ]
       ]
     },
@@ -348,6 +365,7 @@
         "phoenix_global_config (w)",
         "pool_phoenix_trader (w)",
         "phoenix_global_vault (w, = Phoenix global config global vault)",
+        "phoenix_perp_asset_map (= Phoenix global config perp asset map; prices the setup fee)",
         "...global_trader_index (w)",
         "...active_trader_buffer (w)"
       ]
@@ -471,7 +489,7 @@
       "compute_units": "set 1,400,000"
     },
     "set_config": {
-      "args": "borsh enum: 0 Caps{user_cap u64, pool_cap u64} | 1 Paused{paused u8} | 2 AddMarket{index u8, symbol [u8;8], im_bps u16, mm_bps u16, liq_fee_bps u16} | 3 DisableMarket{index u8} | 4 ProtocolFee{fee_bps u16 <= 10} | 5 Admin | 6 Fees{deposit_fee u64, withdraw_fee u64, order_fee u64 (each <= 50000 atoms), setup_fee u64 <= 2000000 atoms}",
+      "args": "borsh enum: 0 Caps{user_cap u64, pool_cap u64} | 1 Paused{paused u8} | 2 AddMarket{index u8, symbol [u8;8], im_bps u16, mm_bps u16, liq_fee_bps u16} | 3 DisableMarket{index u8} | 4 ProtocolFee{fee_bps u16 <= 10} | 5 Admin | 6 Fees{deposit_fee u64, withdraw_fee u64, order_fee u64 (each <= 50000 atoms), charge_rent u8 0|1} | 7 RentReceiver{receiver [u8;32], non-zero}",
       "accounts": [
         "admin (signer)",
         "pool (w)",
@@ -510,6 +528,7 @@
         "phoenix_global_config (w)",
         "pool_phoenix_trader (w)",
         "phoenix_global_vault (w)",
+        "phoenix_perp_asset_map",
         "...global_trader_index (w)",
         "...active_trader_buffer (w)"
       ],
@@ -591,10 +610,22 @@
         "...active_trader_buffer (w)"
       ],
       "note": "permissionless; settles the insurance position's funding, then closes it within 1% of the mark (partial fills allowed)"
+    },
+    "close_account": {
+      "args": [],
+      "accounts": [
+        "closer (signer): the owner, or anyone once the account is abandoned",
+        "user_account (w)",
+        "pool",
+        "destination (w): the owner unless rent_paid is 0, else pool.rent_receiver",
+        "user_usdc (w): the owner's USDC account, closed into destination only if rent_paid is 0 or 2, it is empty and the pool is its close authority; skipped if it is not a token account",
+        "token_program"
+      ],
+      "note": "needs collateral 0 and no open position; abandoned = rent_paid 0, never deposited (setup_pending 1) and at least 1,512,000 slots (about 7 days) after created_slot; open_user sets rent_paid 1 when the alias paid its own rent"
     }
   },
   "notes": [
-    "collateral and caps are in Phoenix quote lots (1 quote lot = 1 USDC atom); deposit credits amount minus pool.deposit_fee (and pool.setup_fee on the account's first deposit, while setup_pending = 1), refusing amounts at or below that fee with AmountBelowFee; withdraw pays exactly amount (Phoenix WithdrawFunds charges no fee) and debits amount plus pool.withdraw_fee while pool.insurance >= 0; every flat fee goes to protocol_fees",
+    "collateral and caps are in Phoenix quote lots (1 quote lot = 1 USDC atom); deposit credits amount minus pool.deposit_fee (and, on the account's first deposit while pool.charge_rent = 1, the setup fee: the account's rent plus its USDC account's rent if the pool is that account's close authority, priced at Phoenix's SOL mark, rounded up to the cent plus one cent), refusing amounts at or below that fee with AmountBelowFee; withdraw pays exactly amount (Phoenix WithdrawFunds charges no fee) and debits amount plus pool.withdraw_fee while pool.insurance >= 0; every flat fee goes to protocol_fees",
     "pool USDC and canonical token accounts can be any token accounts owned by the pool PDA with the USDC and canonical mint; Ember state and vault, the canonical mint and Phoenix's global vault are pinned",
     "place_market_order fills at the actual Phoenix price; the user's position mirrors Phoenix's TraderPosition (base_lots, virtual_quote_lots); taker fee = change in the orderbook's total_taker_quote_lot_fees, charged to collateral",
     "margin: initial im_bps, maintenance mm_bps of |base| * mark, mark = perp asset map mark ticks * tick size, stale after 150 slots",
@@ -608,5 +639,47 @@
     "while pool.insurance < 0, withdraw still pays exactly amount but debits ceil(amount * total_collateral / (total_collateral + insurance)) plus withdraw_fee; the difference goes to insurance, so leavers share the deficit in proportion to collateral (open PnL isn't counted), including margin deposited during the deficit",
     "deposit and fund_insurance fail with PhoenixDepositCooldown while Phoenix's deposit_cooldown_period_in_slots is non-zero, so no deposit can delay withdrawals",
     "a partial close realizes PnL rounded down (floor); the remainder stays in the position's virtual quote, so nothing is lost or created"
-  ]
+  ],
+  "rentFees": {
+    "note": "[lamports, mark quote lots per base lot, base lot decimals, setup fee in USDC atoms]: ceil to the cent plus one cent",
+    "cases": [
+      [
+        5547120,
+        150000,
+        3,
+        850000
+      ],
+      [
+        3507840,
+        65000,
+        3,
+        240000
+      ],
+      [
+        1000000000,
+        150000,
+        3,
+        150010000
+      ],
+      [
+        1000000000,
+        15000000,
+        1,
+        150010000
+      ],
+      [
+        1000000000,
+        150000000000,
+        -3,
+        150010000
+      ],
+      [
+        1,
+        1,
+        0,
+        20000
+      ]
+    ]
+  },
+  "abandonedAfterSlots": 1512000
 }

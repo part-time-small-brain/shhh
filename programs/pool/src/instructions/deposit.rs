@@ -4,11 +4,17 @@ use pinocchio::ProgramResult;
 use pinocchio::account_info::AccountInfo;
 use pinocchio::instruction::Signer;
 use pinocchio::program_error::ProgramError;
+use pinocchio::pubkey::Pubkey;
 use pinocchio::seeds;
+use pinocchio::sysvars::{Sysvar, clock::Clock, rent::Rent};
 use pinocchio_token::instructions::Transfer;
+use pinocchio_token::state::TokenAccount;
 
-use crate::state::{Account, POOL_SEED, Pool, UserAccount};
-use crate::{PoolError, checks, phoenix};
+use crate::state::{
+    Account, POOL_SEED, Pool, RENT_FROM_OWNER, RENT_FROM_OWNER_WITH_USDC_ACCOUNT, RENT_FROM_SPONSOR,
+    UserAccount,
+};
+use crate::{PoolError, checks, market, phoenix};
 
 #[derive(BorshDeserialize)]
 pub struct DepositArgs {
@@ -17,7 +23,7 @@ pub struct DepositArgs {
     pub active_trader_buffer_count: u8,
 }
 
-pub const MOVE_IN_ACCOUNTS: usize = 15;
+pub const MOVE_IN_ACCOUNTS: usize = 16;
 const MAX_CPI_ACCOUNTS: usize = 16;
 
 #[inline(never)]
@@ -49,12 +55,17 @@ pub fn move_in(
         global_config,
         pool_trader,
         global_vault,
+        perp_asset_map,
     ] = &accounts[..MOVE_IN_ACCOUNTS]
     else {
         return Err(ProgramError::NotEnoughAccountKeys);
     };
     checks::signer(funder)?;
-    if checks::money_route(accounts)?.deposit_cooldown_slots != 0 {
+    let keys = checks::money_route(accounts)?;
+    if perp_asset_map.key() != &keys.perp_asset_map {
+        return Err(PoolError::InvalidAccount.into());
+    }
+    if keys.deposit_cooldown_slots != 0 {
         return Err(PoolError::PhoenixDepositCooldown.into());
     }
     if args.amount == 0 {
@@ -132,6 +143,29 @@ pub fn move_in(
     Ok(pool_state)
 }
 
+fn setup_fee(
+    alias_usdc: &AccountInfo,
+    pool: &Pubkey,
+    perp_asset_map: &AccountInfo,
+) -> Result<(u64, u8), ProgramError> {
+    let rent = Rent::get()?;
+    let account = rent.minimum_balance(size_of::<UserAccount>());
+    let (lamports, paid) = if TokenAccount::from_account_info(alias_usdc)?.close_authority() == Some(pool) {
+        (
+            account
+                .checked_add(rent.minimum_balance(TokenAccount::LEN))
+                .ok_or(PoolError::MathOverflow)?,
+            RENT_FROM_OWNER_WITH_USDC_ACCOUNT,
+        )
+    } else {
+        (account, RENT_FROM_OWNER)
+    };
+    Ok((
+        market::sol_rent_fee(perp_asset_map, lamports, Clock::get()?.slot)?,
+        paid,
+    ))
+}
+
 #[inline(never)]
 pub fn process(accounts: &[AccountInfo], args: &[u8]) -> ProgramResult {
     let args = DepositArgs::try_from_slice(args).map_err(|_| ProgramError::InvalidInstructionData)?;
@@ -154,8 +188,13 @@ pub fn process(accounts: &[AccountInfo], args: &[u8]) -> ProgramResult {
     let pool_mut = Pool::load_mut(&mut pool_data)?;
     let mut user_data = user.try_borrow_mut_data()?;
     let user_state = UserAccount::load_mut(&mut user_data)?;
-    let setup = if user_state.setup_pending != 0 {
-        pool_mut.setup_fee
+    let setup = if user_state.setup_pending != 0
+        && user_state.rent_paid == RENT_FROM_SPONSOR
+        && pool_mut.charge_rent != 0
+    {
+        let (fee, paid) = setup_fee(&rest[1], pool.key(), &rest[15])?;
+        user_state.rent_paid = paid;
+        fee
     } else {
         0
     };

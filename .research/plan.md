@@ -57,7 +57,8 @@ Instructions:
 |---|---|---|
 | `init_pool` | admin | create Pool, store Phoenix trader, caps, markets, seed `insurance` |
 | `set_config` | admin | set caps; pause/unpause new orders and deposits; hand the admin role to a key that co-signs; market params only within fixed bounds (mm 500–1500 bps, im ≥ 2 × mm, liq_fee ≤ 100 bps) and only for markets with zero open interest in the pool. Cannot change `phoenix_market`, touch user funds or block withdrawals |
-| `open_user` | alias, payer | create UserAccount (sponsor pays rent) |
+| `open_user` | alias, payer | create UserAccount (sponsor pays rent, the first deposit pays it back) |
+| `close_account` | owner, or anyone after 7 days if never deposited | close an empty UserAccount (and its empty pool-locked USDC account); rent to the owner if they paid the setup fee, else to the rent receiver |
 | `deposit(amount)` | alias, payer | alias USDC → Ember → pool's Phoenix margin in the same ix; credit collateral; enforce caps |
 | `withdraw(amount)` | alias, payer | settle funding; require amount ≤ free collateral at mark; Phoenix → Ember → alias USDC in the same ix. `PhoenixWithdrawQueued` if Phoenix queues it |
 | `place_market_order(market_index: u8, side: u8 {0 bid, 1 ask}, base_lots: u64, limit_price_ticks: u64, reduce_only: u8)` | alias, payer | settle funding; check initial margin after the trade at mark; CPI Phoenix market order signed by Pool; update position from the actual fill; debit Phoenix taker fee rounded up. `reduce_only` applies to the user's own position and is never forwarded to Phoenix |
@@ -165,9 +166,10 @@ Then, from `scripts/` (each command simulates first; add `--send` once the simul
 ```bash
 export RPC_URL=<helius mainnet rpc> KEYPAIR=<admin keypair>
 pnpm admin status
-pnpm admin init                  # pool USDC + canonical ATAs, init_pool ($50 / $500 caps), AddMarket SOL 0 + BTC 1 (im 2000, mm 1000, liq fee 50), $0.01 deposit and withdraw fees, paused
+pnpm admin init                  # pool USDC + canonical ATAs, init_pool ($50 / $500 caps), AddMarket SOL 0 + BTC 1 (im 2000, mm 1000, liq fee 50), $0.01 deposit, withdraw and order fees, rent charging on, paused
 pnpm admin fee <bps>             # 0-10
-pnpm admin fees <dep> <wd> <order> <setup>  # flat fees in USDC; launch 0.01 0.01 0 0. After upgrading an existing pool, run `fees 0.01 0.01 0 0` before deploying a server without the sponsor budget
+pnpm admin fees <dep> <wd> <order> <on|off>  # flat fees in USDC; launch 0.01 0.01 0.01 on. After upgrading an existing pool, run it and `rent-receiver <sponsor>` before deploying a server without the sponsor budget
+pnpm admin rent-receiver <address>          # the sponsor's address: rent from accounts it paid for returns there
 pnpm admin fund-insurance <usdc> # from KEYPAIR's USDC ATA; works while paused
 pnpm admin unpause
 ```

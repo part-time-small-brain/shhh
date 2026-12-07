@@ -122,7 +122,9 @@ fn deposit_rejects_every_substituted_account() {
         alias_usdc,
     } = setup();
     let user = user_pda(&h.program_id, &alias);
-    for (case, index, key, expected) in money_impostors(&mut h, &alias) {
+    let mut impostors = money_impostors(&mut h, &alias);
+    impostors.push(("perp asset map", 17, Pubkey::new_unique(), INVALID));
+    for (case, index, key, expected) in impostors {
         let ix = with_account(h.deposit(alias, user, alias_usdc, DEPOSIT / 10), index, key);
         rejects(&mut h, vec![ix], 0, expected, case);
     }
