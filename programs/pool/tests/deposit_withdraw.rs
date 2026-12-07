@@ -131,25 +131,54 @@ fn init_pool_twice_fails() {
 }
 
 #[test]
-fn withdraw_inside_phoenix_deposit_cooldown_fails_until_it_passes() {
+fn deposits_stop_while_phoenix_has_a_deposit_cooldown_so_nobody_can_hold_withdrawals() {
     let (mut h, _, alias, alias_usdc) = setup();
-    set_deposit_cooldown(&mut h.context, 150);
     let user = user_pda(&h.program_id, &alias);
     let deposit = h.deposit(alias, user, alias_usdc, DEPOSIT);
     h.context.send_instructions(vec![deposit], "payer", "deposit");
+    set_deposit_cooldown(&mut h.context, 150);
 
-    let early = h.withdraw(alias, user, alias_usdc, DEPOSIT / 2);
-    assert!(
-        h.context
-            .try_send_instructions_with_metadata(vec![early], "payer")
-            .is_err()
-    );
+    let griefs = [
+        h.deposit(alias, user, alias_usdc, 1),
+        h.fund_insurance(alias, alias_usdc, 1),
+    ];
+    for grief in griefs {
+        let err = h
+            .context
+            .try_send_instructions_with_metadata(vec![grief], "payer")
+            .unwrap_err()
+            .err;
+        assert_eq!(err, custom(PoolError::PhoenixDepositCooldown));
+    }
 
     let slot = h.context.svm.get_sysvar::<solana_clock::Clock>().slot;
     h.context.svm.warp_to_slot(slot + 151);
-    let later = h.withdraw(alias, user, alias_usdc, DEPOSIT / 2);
+    let withdraw = h.withdraw(alias, user, alias_usdc, DEPOSIT);
     h.context
-        .send_instructions(vec![later], "payer", "withdraw-after-cooldown");
+        .send_instructions(vec![withdraw], "payer", "withdraw-everything");
+    assert_eq!(h.user_state(&alias).collateral, 0);
+}
+
+#[test]
+fn lowering_caps_blocks_new_money_but_not_withdrawals() {
+    let (mut h, payer, alias, alias_usdc) = setup();
+    let user = user_pda(&h.program_id, &alias);
+    let deposit = h.deposit(alias, user, alias_usdc, DEPOSIT);
+    let caps = h.set_caps(payer, DEPOSIT / 2, DEPOSIT / 2);
+    h.context
+        .send_instructions(vec![deposit, caps], "payer", "deposit-then-lower-caps");
+
+    let more = h.deposit(alias, user, alias_usdc, 1);
+    let err = h
+        .context
+        .try_send_instructions_with_metadata(vec![more], "payer")
+        .unwrap_err()
+        .err;
+    assert_eq!(err, custom(PoolError::CapExceeded));
+    let withdraw = h.withdraw(alias, user, alias_usdc, DEPOSIT);
+    h.context
+        .send_instructions(vec![withdraw], "payer", "withdraw-over-cap");
+    assert_eq!(h.user_state(&alias).collateral, 0);
 }
 
 #[test]

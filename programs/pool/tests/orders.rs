@@ -200,3 +200,93 @@ fn closing_into_a_far_away_bid_is_bounded_by_the_mark_band() {
     assert_eq!(err, custom(1, PoolError::SlippageExceeded));
     assert!(h.user_state(&alias).collateral > 0);
 }
+
+#[test]
+fn a_disabled_market_only_lets_users_reduce() {
+    let (mut h, alias) = setup();
+    let open = h.order(alias, BTC, "BTC", true, LOTS, false);
+    h.context.send_instructions(open, "payer", "open");
+    let payer = h.context.signer_pubkey("payer");
+    let disable = h.disable_market(payer, BTC);
+    h.context.send_instructions(vec![disable], "payer", "disable");
+
+    for buy in [true, false] {
+        let fresh = h.order(alias, BTC, "BTC", buy, 1, false);
+        let err = h
+            .context
+            .try_send_instructions_with_metadata(fresh, "payer")
+            .unwrap_err()
+            .err;
+        assert_eq!(err, custom(1, PoolError::MarketDisabled));
+    }
+    let close = h.order(alias, BTC, "BTC", false, LOTS, true);
+    h.context.send_instructions(close, "payer", "reduce-only-close");
+    assert_eq!(h.user_state(&alias).positions[0].base_lots, 0);
+}
+
+#[test]
+fn admin_moves_only_to_a_key_that_signs_and_the_old_key_loses_control() {
+    let (mut h, _) = setup();
+    let payer = h.context.signer_pubkey("payer");
+    let next = h.context.actor_pubkey("taker1");
+
+    let mut unsigned = h.set_admin(payer, next);
+    unsigned.accounts[2].is_signer = false;
+    let err = h
+        .context
+        .try_send_instructions_with_metadata(vec![unsigned], "payer")
+        .unwrap_err()
+        .err;
+    assert_eq!(
+        err,
+        TransactionError::InstructionError(0, InstructionError::MissingRequiredSignature)
+    );
+
+    let rotate = h.set_admin(payer, next);
+    h.context.send_instructions(vec![rotate], "payer", "rotate-admin");
+    assert_eq!(h.pool_state().admin, next.to_bytes());
+    let old = h.set_paused(payer, 1);
+    let err = h
+        .context
+        .try_send_instructions_with_metadata(vec![old], "payer")
+        .unwrap_err()
+        .err;
+    assert_eq!(err, custom(0, PoolError::Unauthorized));
+    let new = h.set_paused(next, 1);
+    h.context
+        .send_instructions(vec![new], "payer", "new-admin-pauses");
+    assert_eq!(h.pool_state().paused, 1);
+}
+
+#[test]
+fn add_market_rejects_a_phoenix_account_that_is_not_an_orderbook() {
+    let (mut h, _) = setup();
+    let payer = h.context.signer_pubkey("payer");
+    let not_a_book = parse_pubkey(&h.context.fixture.addresses.perp_asset_map).unwrap();
+    let mut add = h.add_market(payer, 2, "SOL", 2_000, 1_000);
+    add.accounts[2].pubkey = not_a_book;
+    let err = h
+        .context
+        .try_send_instructions_with_metadata(vec![add], "payer")
+        .unwrap_err()
+        .err;
+    assert_eq!(err, custom(0, PoolError::InvalidAccount));
+}
+
+#[test]
+fn add_market_rejects_a_second_orderbook_for_an_asset_the_pool_already_lists() {
+    let (mut h, _) = setup();
+    let payer = h.context.signer_pubkey("payer");
+    let btc_book = parse_pubkey(&h.context.market("BTC").orderbook).unwrap();
+    let copy = Pubkey::new_unique();
+    let account = h.context.svm.get_account(&btc_book).unwrap();
+    h.context.svm.set_account(copy, account).unwrap();
+    let mut add = h.add_market(payer, 2, "BTC", 2_000, 1_000);
+    add.accounts[2].pubkey = copy;
+    let err = h
+        .context
+        .try_send_instructions_with_metadata(vec![add], "payer")
+        .unwrap_err()
+        .err;
+    assert_eq!(err, custom(0, PoolError::InvalidAccount));
+}

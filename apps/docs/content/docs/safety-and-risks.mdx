@@ -12,7 +12,7 @@ description: What the pool program guarantees, what it can't, and the risks you 
 | Only your private account withdraws your collateral | `withdraw` needs the private account's signature and checks it owns the pool account |
 | Only free collateral, at the on-chain mark | All of it with no open position; otherwise what stays above initial margin, at Phoenix's mark |
 | Withdrawals can't be paused | Pausing stops new orders and deposits only |
-| No admin or keeper moves user funds | The admin sets caps, pauses, adds or disables markets within fixed bounds and claims protocol fees. The liquidator can only liquidate unhealthy accounts. Existing market parameters never change |
+| No admin or keeper moves user funds | The admin sets caps, pauses, adds or disables markets within fixed bounds, claims protocol fees and can hand the admin role to a new key that co-signs. Whoever holds the admin key can hand it on, so a stolen key can lock the real admin out until the upgrade key replaces the program; it still can't move funds. The liquidator can only liquidate unhealthy accounts. Existing market parameters never change |
 | Prices come from Phoenix | Margin, PnL and funding use Phoenix's on-chain mark, never a price from the client |
 | Your position follows the real fill | Updated from what Phoenix filled, not what was asked |
 | Rounding favours the pool | Checked integer math; user credits round down, debits round up |
@@ -25,8 +25,8 @@ description: What the pool program guarantees, what it can't, and the risks you 
 | Upgrade key | The program is upgradeable by one key. Whoever holds it could replace the program and move funds. Check the authority of `82Rp5NUG8AbYtBqEtXX7dGrVSQiwBn8rFSHCD1BoFRu4` on an explorer |
 | Unaudited | Internal review only |
 | Stale marks | A Phoenix mark older than 150 slots blocks orders, liquidations and withdrawals by accounts with open positions until it updates. Accounts with no position can still withdraw |
-| Phoenix | Funds sit in one Phoenix account. If Phoenix queues or blocks the pool's withdrawals, yours wait too. Phoenix can auto-deleverage or liquidate the pool; insurance absorbs it |
-| Insurance | It covers bad debt and Phoenix actions up to its balance. Below zero the pool pauses new orders and deposits |
+| Phoenix | Funds sit in one Phoenix account. If Phoenix queues or blocks the pool's withdrawals, yours wait too. Phoenix can auto-deleverage or liquidate the pool; insurance absorbs it. If Phoenix turns on its deposit cooldown, the pool stops taking deposits and insurance top-ups so nobody can use one to hold up withdrawals; a paused pool then stays paused until Phoenix turns it off |
+| Insurance | It covers bad debt and Phoenix actions up to its balance. Below zero the pool pauses new orders and deposits, and the shortfall is shared: every withdrawal pays what you ask for and takes a share of it in proportion to your collateral (open PnL isn't counted), so leaving early doesn't push the loss onto whoever leaves last. Margin you add during a shortfall is shared the same way |
 | Sponsor | The app sends every pool transaction through our sponsor, so withdrawals in the app wait while it is down, out of its hourly budget, or you're in a blocked region. Withdrawals of at least 1 USDC and reduce-only orders have a separate budget, so ordinary traffic can't use it up. The program itself accepts a withdrawal paid by anyone, as long as the private account signs |
 | Lost plan ids | A pool rail plan's id lives in your browser's storage. Lose it before the plan finishes and that plan's funds in the rail are stranded (not Nimbus) |
 | Rails | Each rail is a third-party protocol with its own risks, screening and trust model: see [Rails](/rails) |

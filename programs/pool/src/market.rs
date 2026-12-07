@@ -54,7 +54,10 @@ pub fn read_markets(
     let map = PerpAssetMap::try_from_account_bytes(&data).map_err(|_| PoolError::InvalidAccount)?;
     let mut markets = [None; MAX_MARKETS];
     for entry in map.iter() {
-        let metadata = entry.map_err(|_| PoolError::InvalidAccount)?.metadata;
+        let Ok(entry) = entry else {
+            continue;
+        };
+        let metadata = entry.metadata;
         let params = metadata.static_market_params();
         for (index, config) in pool.markets.iter().enumerate() {
             if config.phoenix_market != params.market_account {

@@ -34,8 +34,8 @@ export function usdcAtoms(text: string): bigint {
   return BigInt(match[1]) * 1_000_000n + BigInt((match[2] ?? '').padEnd(6, '0'))
 }
 
-export async function loadSigner(usage: string): Promise<KeyPairSigner> {
-  const keypair = new Uint8Array(JSON.parse(readFileSync(env('KEYPAIR', usage), 'utf8')) as number[])
+export async function loadSigner(usage: string, path = env('KEYPAIR', usage)): Promise<KeyPairSigner> {
+  const keypair = new Uint8Array(JSON.parse(readFileSync(path, 'utf8')) as number[])
   return createKeyPairSignerFromBytes(keypair)
 }
 

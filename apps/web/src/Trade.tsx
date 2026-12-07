@@ -198,6 +198,13 @@ export function Trade({ main, funder, alias }: { main: MainWallet; funder: Addre
           </button>
         </div>
         <p className="status">Deposit limit per account: {usd(pool.userCap)}.</p>
+        {pool.insurance < 0n && (
+          <p className="status">
+            The pool is {usd(-pool.insurance)} short after a loss its insurance couldn't cover. Each withdrawal pays what
+            you ask for and takes a share of the shortfall in proportion to your collateral, and so does any margin you
+            add now. Withdrawable above already counts it.
+          </p>
+        )}
         {pool.paused && <p className="warn">The pool is paused: new orders and deposits are off. Withdrawals still work.</p>}
         {hasPositions && anyStale && (
           <p className="warn">Phoenix's mark is stale: orders and withdrawals with open positions wait until it updates.</p>

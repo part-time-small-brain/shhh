@@ -1,6 +1,5 @@
 use borsh::BorshDeserialize;
 use phoenix_rise::ix;
-use phoenix_rise::ix::constants::{EMBER_PROGRAM_ID, PHOENIX_PROGRAM_ID, SPL_TOKEN_PROGRAM_ID};
 use pinocchio::ProgramResult;
 use pinocchio::account_info::AccountInfo;
 use pinocchio::instruction::Signer;
@@ -55,11 +54,9 @@ pub fn move_in(
         return Err(ProgramError::NotEnoughAccountKeys);
     };
     checks::signer(funder)?;
-    checks::program(ember_program, &EMBER_PROGRAM_ID)?;
-    checks::program(token_program, &SPL_TOKEN_PROGRAM_ID)?;
-    checks::program(phoenix_program, &PHOENIX_PROGRAM_ID)?;
-    checks::phoenix_keys(global_config)?;
-    checks::owned_by_pool_program(pool)?;
+    if checks::money_route(accounts)?.deposit_cooldown_slots != 0 {
+        return Err(PoolError::PhoenixDepositCooldown.into());
+    }
     if args.amount == 0 {
         return Err(ProgramError::InvalidInstructionData);
     }
@@ -67,8 +64,6 @@ pub fn move_in(
     if pool_state.paused != 0 && !allow_paused {
         return Err(PoolError::Paused.into());
     }
-    checks::token_account_of(pool_usdc, pool.key())?;
-    checks::token_account_of(pool_phoenix, pool.key())?;
 
     let bump_seed = [pool_state.bump];
     let pool_seeds = seeds!(POOL_SEED, &bump_seed);
