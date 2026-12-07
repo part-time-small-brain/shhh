@@ -6,17 +6,20 @@ import {
   compileTransactionMessage,
   createNoopSigner,
   getCompiledTransactionMessageDecoder,
+  getPublicKeyFromAddress,
   getTransactionDecoder,
   type Instruction,
+  verifySignature,
 } from '@solana/kit'
 import vectors from '../../../testdata/vectors.json' with { type: 'json' }
 
 const OPEN_USER = vectors.discriminators.open_user
 const CLOSE_ACCOUNT = vectors.discriminators.close_account
+const DEPOSIT = vectors.discriminators.deposit
 const SPONSORED = new Set([
   OPEN_USER,
   CLOSE_ACCOUNT,
-  vectors.discriminators.deposit,
+  DEPOSIT,
   vectors.discriminators.withdraw,
   vectors.discriminators.place_market_order,
 ])
@@ -26,6 +29,7 @@ const LIMITS = {
   perAddressPerMinute: 30,
   perAliasPerMinute: 10,
   openUserPerAddressPerHour: 3,
+  openUserWithoutDepositPerHour: 6,
 }
 const KORA_TIMEOUT_MS = 90_000
 
@@ -39,15 +43,17 @@ function policyConfig(sponsor: Address) {
   return json([reference.configMask, reference.configValues])
 }
 
-type Checked = { opensUser: boolean; alias: Address }
+type Checked = { opensUser: boolean; withoutDeposit: boolean; alias: Address }
 
 const sameBytes = (a: ArrayLike<number>, b: ArrayLike<number>) =>
   a.length === b.length && Array.from(a).every((byte, i) => byte === b[i])
 
 async function checkSponsorable(wire: Uint8Array, sponsor: Address): Promise<Checked> {
+  let transaction
   let message
   try {
-    message = getCompiledTransactionMessageDecoder().decode(getTransactionDecoder().decode(wire).messageBytes)
+    transaction = getTransactionDecoder().decode(wire)
+    message = getCompiledTransactionMessageDecoder().decode(transaction.messageBytes)
   } catch {
     throw new Refused('not a valid transaction')
   }
@@ -55,11 +61,16 @@ async function checkSponsorable(wire: Uint8Array, sponsor: Address): Promise<Che
   if (message.staticAccounts[0] !== sponsor) throw new Refused('the sponsor must be the fee payer')
   const alias = message.staticAccounts[1]
   if (message.header.numSignerAccounts !== 2 || !alias) throw new Refused('exactly one alias must sign')
+  const signature = transaction.signatures[alias]
+  if (!signature || !(await verifySignature(await getPublicKeyFromAddress(alias), signature, transaction.messageBytes))) {
+    throw new Refused('the private account has not signed this transaction')
+  }
   if (json([message.configMask, message.configValues]) !== policyConfig(sponsor)) {
     throw new Refused('use the app transaction policy')
   }
   if (message.instructionHeaders.length === 0) throw new Refused('nothing to sponsor')
   let opensUser = false
+  let deposits = false
   let createsUsdcAccount = false
   let locksUsdcAccount = false
   const create = await createAta(createNoopSigner(sponsor), alias, USDC_MINT)
@@ -91,12 +102,14 @@ async function checkSponsorable(wire: Uint8Array, sponsor: Address): Promise<Che
       throw new Refused('the sponsor may only pay rent for open_user or take rent back from close_account')
     }
     opensUser ||= discriminator === OPEN_USER
+    deposits ||= discriminator === DEPOSIT
   }
   if (createsUsdcAccount && !opensUser) throw new Refused("the private account's USDC account is only created with its pool account")
+  if (opensUser && !deposits && !createsUsdcAccount) throw new Refused('open the pool account with its first deposit')
   if (createsUsdcAccount !== locksUsdcAccount) {
     throw new Refused("a sponsored USDC account must be locked against closing in the same transaction, so its rent can't be taken back")
   }
-  return { opensUser, alias }
+  return { opensUser, withoutDeposit: opensUser && !deposits, alias }
 }
 
 export function windowed(limit: number, windowMs: number) {
@@ -166,6 +179,7 @@ export function sponsorService(
   const requests = windowed(LIMITS.perAddressPerMinute, 60_000)
   const aliases = windowed(LIMITS.perAliasPerMinute, 60_000)
   const opens = windowed(LIMITS.openUserPerAddressPerHour, 3_600_000)
+  const opensWithoutDeposit = windowed(LIMITS.openUserWithoutDepositPerHour, 3_600_000)
   const send = async (transaction: string, ip: string): Promise<Reply> => {
     const bucket = addressBucket(ip)
     if (!requests.fits(bucket)) return { status: 429, body: { error: 'too many requests' } }
@@ -180,9 +194,13 @@ export function sponsorService(
     if (checked.opensUser && !opens.fits(bucket)) {
       return { status: 429, body: { error: 'too many new accounts from this address' } }
     }
+    if (checked.withoutDeposit && !opensWithoutDeposit.fits('all')) {
+      return { status: 503, body: { error: 'too many new accounts right now, try again later' } }
+    }
     const reserve = (sign: 1 | -1) => {
       aliases.add(checked.alias, sign)
       if (checked.opensUser) opens.add(bucket, sign)
+      if (checked.withoutDeposit) opensWithoutDeposit.add('all', sign)
     }
     reserve(1)
     try {
@@ -197,7 +215,7 @@ export function sponsorService(
     }
   }
   const prune = () => {
-    for (const limit of [requests, aliases, opens]) limit.prune()
+    for (const limit of [requests, aliases, opens, opensWithoutDeposit]) limit.prune()
   }
   return { send, prune }
 }

@@ -30,6 +30,7 @@ export type Context = {
 const NOT_LIQUIDATABLE = 6003
 const INVALID_ACCOUNT = 6008
 const NO_RECEIVER = '11111111111111111111111111111111'
+const CLOSE_USDC_ACCOUNT = 4
 
 function customError(err: unknown): number | undefined {
   const failure = (err as { InstructionError?: [unknown, { Custom?: number | bigint }] } | null)?.InstructionError
@@ -117,16 +118,22 @@ export async function tick(chain: Chain, context: Context): Promise<void> {
   const slot = await chain.slot()
   for (const [account, user] of context.users) {
     if (user.owner === context.signer.address || !isAbandoned(user, slot)) continue
-    const instructions = [await closeAccount(context.signer, user.owner, pool.rentReceiver, context.keys)]
-    const simulated = await trySimulate(chain, context, 'close-abandoned', { user: account }, instructions)
-    if (!simulated) continue
-    const { err } = simulated
-    if (err === null) {
-      if (await trySend(chain, context, 'close-abandoned', { user: account }, instructions)) context.users.delete(account)
-    } else if (customError(err) === INVALID_ACCOUNT) {
-      context.users.delete(account)
-    } else {
-      context.log('close-abandoned-skipped', { user: account, error: describe(err) })
+    const close = await closeAccount(context.signer, user.owner, pool.rentReceiver, context.keys)
+    // an owner can hand its USDC account to another key, which fails the close
+    const withoutUsdcAccount: Instruction = { ...close, accounts: (close.accounts ?? []).map((meta, i) => (i === CLOSE_USDC_ACCOUNT ? { ...meta, address: context.signer.address } : meta)) }
+    for (const instruction of [close, withoutUsdcAccount]) {
+      const simulated = await trySimulate(chain, context, 'close-abandoned', { user: account }, [instruction])
+      if (!simulated) break
+      const { err } = simulated
+      if (err === null) {
+        if (await trySend(chain, context, 'close-abandoned', { user: account }, [instruction])) context.users.delete(account)
+        break
+      }
+      if (customError(err) !== INVALID_ACCOUNT) {
+        context.log('close-abandoned-skipped', { user: account, error: describe(err) })
+        break
+      }
+      if (instruction === withoutUsdcAccount) context.users.delete(account)
     }
   }
 }

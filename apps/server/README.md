@@ -29,7 +29,7 @@ Routes: `/health` (before the geofence; 503 with `down` when Kora or the liquida
 - Its key needs SOL for fees and its own user account (`pnpm user open` in `scripts/`), which receives the caller half of liquidation fees.
 - Follows user accounts with `getProgramAccounts` plus `programSubscribe`, reconnecting if the stream drops.
 - Each tick simulates `liquidate` for every open position and sends only what the program accepts; sends `reconcile` only when insurance, pause or an insurance position would change.
-- Once the pool has a rent receiver, it also closes accounts that never deposited and whose rent the sponsor paid, 7 days after they opened (`close-abandoned`, `close-abandoned-failed`, `close-abandoned-skipped`), and never its own. Its own account must be opened with `pnpm user open` paying its own rent, so it is never abandoned.
+- Once the pool has a rent receiver, it also closes accounts that never deposited and whose rent the sponsor paid, 7 days after they opened (`close-abandoned`, `close-abandoned-failed`, `close-abandoned-skipped`), and never its own. If the alias's USDC account no longer belongs to it, it closes the pool account without it. Its own account must be opened with `pnpm user open` paying its own rent, so it is never abandoned.
 - `reconcile-failed` needs a human: every pool instruction is failing.
 
 ## Sponsor
@@ -39,9 +39,10 @@ Checks the alias's partially signed v1 transaction, then forwards it to Kora `si
 | Check | Rule |
 |---|---|
 | Instructions | Pool `open_user`, `deposit`, `withdraw`, `place_market_order`, `close_account` |
+| `open_user` | With a deposit from the same alias (its setup fee pays the rent back), or with the USDC account below |
 | USDC account | With `open_user` only: the sdk's `createAta` for the alias's own USDC account plus `lockCloseAuthority` to the pool PDA, so the rent can't be taken back. Rails whose relayer doesn't create it (Cloak) need it |
 | Sponsor | Fee payer; rent payer only in `open_user` and that USDC account create; rent receiver only as `close_account`'s destination |
-| Signers | Exactly one alias |
+| Signers | Exactly one alias, whose signature must verify |
 | Policy | The sdk's transaction policy |
 
 | Limit | Value |
@@ -49,8 +50,9 @@ Checks the alias's partially signed v1 transaction, then forwards it to Kora `si
 | Requests per IP (IPv6 per /64) | 30 a minute |
 | Requests per alias | 10 a minute |
 | `open_user` per IP | 3 an hour |
+| `open_user` without a deposit | 6 an hour in total |
 
-- No lamport budget. Flat deposit, withdraw and order fees pay the sponsor back for those transactions, and the setup fee charges each account its rent on its first deposit. An account that never deposits doesn't pay it: the liquidator closes it 7 days after it opened (`close-abandoned`) and the rent returns to the pool's rent receiver, which should be the sponsor. Watch for `sponsor-balance-low` and top the sponsor up; while it is empty, sponsored withdrawals stop too.
+- No lamport budget. Flat deposit, withdraw and order fees pay the sponsor back for those transactions, and the setup fee charges each account its rent on its first deposit. This only pays the rent back while `charge_rent` is on. Only the Cloak set-up opens an account without a deposit: if it never deposits, the liquidator closes it 7 days after it opened (`close-abandoned`) and returns the rent to the pool's rent receiver, which should be the sponsor. The USDC account's rent comes back only if that account is still empty and still the alias's, so a set-up that is never used can cost up to 0.002 SOL; at the cap of 6 an hour that is at most about 0.3 SOL a day, and up to about 5.6 SOL can be waiting for the 7-day close at once. Anyone can use up the cap from two addresses; Cloak set-ups then wait for the next hour and nothing else stops. Watch for `sponsor-balance-low` and top the sponsor up; while it is empty, sponsored withdrawals stop too.
 - Empty transactions are refused.
 - Limits are reserved before Kora is called and given back only when Kora refuses, so a burst can't overspend them.
 - Retries until Kora is up; refuses to sponsor if Kora answers without the API key.

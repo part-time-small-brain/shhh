@@ -1,4 +1,4 @@
-import { ABANDONED_AFTER_SLOTS, type PhoenixAccounts, poolKeys, type UserAccount, userAccount } from '@shhh/sdk'
+import { ABANDONED_AFTER_SLOTS, ata, type PhoenixAccounts, poolKeys, USDC_MINT, type UserAccount, userAccount } from '@shhh/sdk'
 import { type Address, address, createNoopSigner, getAddressEncoder, getBase16Encoder, type Instruction } from '@solana/kit'
 import { describe, expect, it } from 'vitest'
 import vectors from '../../../testdata/vectors.json' with { type: 'json' }
@@ -237,6 +237,18 @@ describe('abandoned accounts', () => {
       isClose(instruction) ? { err: { InstructionError: [0, { Custom: 6008n }] } } : { err: null },
     )
     expect(gone.sent).toEqual([])
+    expect(users.size).toBe(0)
+  })
+
+  it("closes without the USDC account when that account no longer belongs to the alias, so the pool account's rent still comes back", async () => {
+    const account = await userAccount(alice)
+    const users = new Map([[account, neverDeposited(10n)]])
+    const ownUsdc = await ata(alice, USDC_MINT)
+    const { sent, logs } = await keep(users, withReceiver(receiver), 10n + ABANDONED_AFTER_SLOTS, (instruction) =>
+      instruction.accounts?.[4]?.address === ownUsdc ? { err: { InstructionError: [0, { Custom: 6008n }] } } : { err: null },
+    )
+    expect(sent.map((instruction) => instruction.accounts?.[4]?.address)).toEqual([liquidator.address])
+    expect(logs).toContain('close-abandoned')
     expect(users.size).toBe(0)
   })
 
