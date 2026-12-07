@@ -616,12 +616,12 @@
       "accounts": [
         "closer (signer): the owner, or anyone once the account is abandoned",
         "user_account (w)",
-        "pool",
+        "pool (w)",
         "destination (w): the owner unless rent_paid is 0, else pool.rent_receiver",
         "user_usdc (w): the owner's USDC account, closed into destination only if rent_paid is 0 or 2, it is empty and the pool is its close authority; skipped if it is not a token account",
         "token_program"
       ],
-      "note": "needs collateral 0 and no open position; abandoned = rent_paid 0, never deposited (setup_pending 1) and at least 1,512,000 slots (about 7 days) after created_slot; open_user sets rent_paid 1 when the alias paid its own rent"
+      "note": "needs no open position and collateral between 0 and pool.withdraw_fee, the most no withdrawal can take out; only the owner can close with that rest, which goes to insurance; abandoned = rent_paid 0, never deposited (setup_pending 1) and at least 1,512,000 slots (about 7 days) after created_slot; open_user sets rent_paid 1 when the alias paid its own rent"
     }
   },
   "notes": [

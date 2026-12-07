@@ -347,7 +347,7 @@ impl Harness {
             vec![
                 AccountMeta::new_readonly(closer, true),
                 AccountMeta::new(user_pda(&self.program_id, &owner), false),
-                AccountMeta::new_readonly(self.pool, false),
+                AccountMeta::new(self.pool, false),
                 AccountMeta::new(destination, false),
                 AccountMeta::new(user_usdc, false),
                 AccountMeta::new_readonly(SPL_TOKEN_PROGRAM_ID, false),

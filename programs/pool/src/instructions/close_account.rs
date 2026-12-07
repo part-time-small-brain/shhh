@@ -26,12 +26,15 @@ pub fn process(accounts: &[AccountInfo], _args: &[u8]) -> ProgramResult {
 
     let state = *UserAccount::load(&user.try_borrow_data()?)?;
     let pool_state = *Pool::load(&pool.try_borrow_data()?)?;
-    if state.collateral != 0 || state.positions.iter().any(|position| position.base_lots != 0) {
+    let withdraw_fee = i64::try_from(pool_state.withdraw_fee).map_err(|_| PoolError::MathOverflow)?;
+    let dust = state.collateral;
+    if !(0..=withdraw_fee).contains(&dust) || state.positions.iter().any(|position| position.base_lots != 0) {
         return Err(PoolError::AccountNotEmpty.into());
     }
     let sponsor_paid = state.rent_paid == RENT_FROM_SPONSOR;
     if closer.key() != &state.owner {
-        let abandoned = sponsor_paid
+        let abandoned = dust == 0
+            && sponsor_paid
             && state.setup_pending != 0
             && state.created_slot != 0
             && Clock::get()?.slot >= state.created_slot.saturating_add(ABANDONED_AFTER_SLOTS);
@@ -58,6 +61,19 @@ pub fn process(accounts: &[AccountInfo], _args: &[u8]) -> ProgramResult {
             authority: pool,
         }
         .invoke_signed(&[Signer::from(&pool_seeds)])?;
+    }
+
+    if dust > 0 {
+        let mut pool_data = pool.try_borrow_mut_data()?;
+        let pool_mut = Pool::load_mut(&mut pool_data)?;
+        pool_mut.total_collateral = pool_mut
+            .total_collateral
+            .checked_sub(dust)
+            .ok_or(PoolError::MathOverflow)?;
+        pool_mut.insurance = pool_mut
+            .insurance
+            .checked_add(dust)
+            .ok_or(PoolError::MathOverflow)?;
     }
 
     let refund = destination

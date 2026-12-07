@@ -380,7 +380,7 @@ export async function closeAccount(
     [
       signer(closer, AccountRole.READONLY_SIGNER),
       writable(await userAccount(owner)),
-      readonly(keys.pool),
+      writable(keys.pool),
       writable(destination),
       writable(await ata(owner, USDC_MINT)),
       readonly(TOKEN_PROGRAM),
