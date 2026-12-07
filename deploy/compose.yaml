@@ -25,6 +25,7 @@ services:
       - COUNTRY_HEADER=CF-IPCountry
       - TRUST_PROXY=1
       - SPONSOR_LAMPORTS_PER_HOUR
+      - SPONSOR_EXIT_LAMPORTS_PER_HOUR
     secrets: [RPC_URL, KORA_API_KEY]
     networks: [default, kora]
     depends_on: [kora]

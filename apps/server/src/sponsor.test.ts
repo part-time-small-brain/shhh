@@ -6,6 +6,7 @@ import {
   liquidate,
   openUser,
   type PhoenixAccounts,
+  placeMarketOrder,
   poolKeys,
   poolTransaction,
   userAccount,
@@ -28,9 +29,15 @@ import {
   setTransactionMessageLifetimeUsingBlockhash,
   type TransactionSigner,
 } from '@solana/kit'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { addressBucket, clientIp, type Kora, Refused, sponsorService, windowed } from './sponsor.ts'
 
+const SIGNERS = [
+  'So11111111111111111111111111111111111111112',
+  'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v',
+  'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA',
+  'ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL',
+]
 const LIFETIME = { blockhash: '11111111111111111111111111111111' as Blockhash, lastValidBlockHeight: 0n }
 const sponsor = createNoopSigner(address('4Nd1mBQtrMJVYVfKf2PJy9NZUZdTAsp7D4xWLs4gDB4T'))
 const alias = createNoopSigner(address('9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM'))
@@ -46,15 +53,32 @@ const phoenix: PhoenixAccounts = {
 const wire = (instructions: Instruction[], feePayer: TransactionSigner = sponsor) =>
   getBase64EncodedWireTransaction(compileTransaction(poolTransaction(feePayer, LIFETIME, instructions)))
 const aliasDeposit = async (signer: TransactionSigner = alias) => deposit(signer, await poolKeys(), phoenix, 1n)
+const aliasWithdraw = async (signer: TransactionSigner = alias, amount = 1_000_000n) =>
+  withdraw(signer, await poolKeys(), phoenix, await ata(signer.address, address('EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v')), amount)
+const aliasOrder = async (reduceOnly: boolean, signer: TransactionSigner = alias) =>
+  placeMarketOrder(signer, await poolKeys(), phoenix, {
+    marketIndex: 0,
+    orderbook: address('71Si24E4uc3oCaPbPZTozC1ptSNNqygjjebxSmErSsC2'),
+    side: 'sell',
+    baseLots: 1n,
+    limitPriceTicks: 1n,
+    reduceOnly,
+  })
 
-function service(lamportsPerHour = 1_000_000_000, kora?: Kora) {
+function service(lamportsPerHour = 1_000_000_000, kora?: Kora, exitLamportsPerHour = 1_000_000_000) {
   const calls: Record<string, unknown>[] = []
   const logs: string[] = []
   const fake: Kora = async (method, params) => {
     calls.push({ method, ...params })
     return { signature: 'sig' }
   }
-  const { send } = sponsorService(kora ?? fake, sponsor.address, (event) => logs.push(event), lamportsPerHour)
+  const { send } = sponsorService(
+    kora ?? fake,
+    sponsor.address,
+    (event) => logs.push(event),
+    lamportsPerHour,
+    exitLamportsPerHour,
+  )
   return { send, calls, logs }
 }
 
@@ -175,7 +199,7 @@ describe('concurrent requests', () => {
       await gate
       return { signature: 'sig' }
     }
-    const { send } = sponsorService(slow, sponsor.address, () => {}, 2 * 60_000)
+    const { send } = sponsorService(slow, sponsor.address, () => {}, 2 * 60_000, 0)
     const signers = [alias, other, createNoopSigner(address('So11111111111111111111111111111111111111112'))]
     const transactions = await Promise.all(signers.map(async (signer) => wire([await aliasDeposit(signer)])))
     const burst = transactions.map((transaction, i) => send(transaction, `10.1.0.${i}`))
@@ -189,7 +213,7 @@ describe('concurrent requests', () => {
     const refusing: Kora = async () => {
       throw new Refused('kora refused: simulation failed')
     }
-    const { send } = sponsorService(refusing, sponsor.address, () => {}, 60_000)
+    const { send } = sponsorService(refusing, sponsor.address, () => {}, 60_000, 0)
     for (let i = 0; i < 5; i++) expect((await send(wire([await aliasDeposit()]), '1.1.1.1')).status).toBe(400)
   })
 })
@@ -228,6 +252,61 @@ describe('sponsor limits', () => {
     expect((await send(wire([await aliasDeposit(other)]), '3.3.3.3')).status).toBe(503)
   })
 
+  it('keeps exits sponsored after spam spends the main budget, from a budget of their own', async () => {
+    const { send } = service(3_627_840, undefined, 120_000)
+    expect((await send(wire([await openUser(alias, sponsor)]), '1.1.1.1')).status).toBe(200)
+    expect((await send(wire([await aliasDeposit(other)]), '2.2.2.2')).status).toBe(200)
+    expect((await send(wire([await aliasDeposit(other)]), '3.3.3.3')).status).toBe(503)
+    expect((await send(wire([await aliasOrder(false, other)]), '3.3.3.3')).status).toBe(503)
+    expect((await send(wire([await aliasWithdraw(other)]), '3.3.3.3')).status).toBe(200)
+    expect((await send(wire([await aliasOrder(true, other)]), '3.3.3.3')).status).toBe(200)
+    expect((await send(wire([await aliasWithdraw(other)]), '3.3.3.3')).status).toBe(503)
+  })
+
+  it('charges a transaction that mixes an exit with anything else, or withdraws dust, to the main budget', async () => {
+    const { send } = service(0, undefined, 1_000_000_000)
+    expect((await send(wire([await aliasWithdraw(alias, 999_999n)]), '1.1.1.1')).status).toBe(503)
+    expect((await send(wire([await aliasWithdraw(alias, 1_000_000n)]), '1.1.1.1')).status).toBe(200)
+    expect((await send(wire([await aliasWithdraw(), await aliasDeposit()]), '1.1.1.1')).status).toBe(503)
+    expect((await send(wire([await aliasWithdraw(), await aliasOrder(false)]), '1.1.1.1')).status).toBe(503)
+    expect((await send(wire([await aliasWithdraw(), await aliasOrder(true)]), '1.1.1.1')).status).toBe(200)
+  })
+
+  it('caps exits per alias per hour so funded aliases cannot drain the exit budget', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    const { send } = service()
+    const exit = wire([await aliasWithdraw()])
+    for (let i = 0; i < 12; i++) {
+      if (i === 10) vi.advanceTimersByTime(61_000)
+      expect((await send(exit, `10.0.0.${i}`)).status).toBe(200)
+    }
+    expect((await send(exit, '10.0.1.1')).status).toBe(429)
+    expect((await send(wire([await aliasWithdraw(other)]), '10.0.1.1')).status).toBe(200)
+    vi.advanceTimersByTime(3_600_000)
+    expect((await send(exit, '10.0.1.1')).status).toBe(200)
+  })
+
+  it('caps exits per address so many aliases behind one address cannot drain the exit budget', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    const { send } = service()
+    const signers = Array.from({ length: 4 }, (_, i) => createNoopSigner(address(SIGNERS[i] ?? '')))
+    let sent = 0
+    for (const signer of signers) {
+      for (let i = 0; i < 10 && sent < 30; i++, sent++) {
+        expect((await send(wire([await aliasWithdraw(signer)]), '7.7.7.7')).status).toBe(200)
+      }
+      vi.advanceTimersByTime(61_000)
+    }
+    expect((await send(wire([await aliasWithdraw(signers[3])]), '7.7.7.7')).status).toBe(429)
+    expect((await send(wire([await aliasWithdraw(signers[3])]), '8.8.8.8')).status).toBe(200)
+  })
+
+  it('refuses a transaction with nothing in it', async () => {
+    const { send, calls } = service()
+    expect((await send(wire([]), '1.1.1.1')).status).toBe(400)
+    expect(calls).toEqual([])
+  })
+
   it('forgets windows once they pass', () => {
     const limit = windowed(1, 1_000)
     limit.add('k', 1, 0)
@@ -236,6 +315,10 @@ describe('sponsor limits', () => {
     limit.prune(1_000)
     expect(limit.size()).toBe(0)
   })
+})
+
+afterEach(() => {
+  vi.useRealTimers()
 })
 
 describe('sponsor plumbing', () => {
