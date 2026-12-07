@@ -261,6 +261,27 @@ describe('magicblock adapter', () => {
       await refusedUnsigned(deposit(), 'program other than')
     })
 
+    it('takes the set-up MagicBlock sends with a transfer, and refuses anything else its program can do', async () => {
+      const also = (...data: number[]) => new TransactionInstruction({ programId: PROGRAM, keys: [], data: Buffer.from(data) })
+      answers(transfer({ extra: [also(2, 0, 242, 5, 42, 1, 0, 0, 0)] }))
+      await refusedUnsigned(deposit(), 'more than set up and send')
+      answers(transfer({ extra: [also(0), also(0)] }))
+      await refusedUnsigned(deposit(), 'more than set up and send')
+      answers(transfer({ extra: [also(0), also(4)] }))
+      await deposit()
+      expect(sent).toHaveLength(1)
+    })
+
+    it('counts a transfer the wallet refuses as not sent, so it can be tried again at once', async () => {
+      const refusing = {
+        ...owner(),
+        signTransaction: async () => {
+          throw { code: 4001 }
+        },
+      }
+      await expect((await magicBlock.open(refusing, options())).deposit(10_010_000n, onSigned, route())).rejects.toMatchObject({ outcome: 'failed' })
+    })
+
     it('refuses a transfer paid by someone else or needing a second signer', async () => {
       answers(transfer({ payer: key() }))
       await refusedUnsigned(deposit(), 'depositing wallet alone')

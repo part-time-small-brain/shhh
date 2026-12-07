@@ -96,8 +96,10 @@ export function margin(user: UserAccount, pool: Pool, markets: ReadonlyMap<numbe
   return { equity, initial, maintenance, free: payable(afterFee < 0n ? 0n : afterFee, pool) }
 }
 
-export const USER_ACCOUNT_RENT_LAMPORTS = 3_507_840n
-export const TOKEN_ACCOUNT_RENT_LAMPORTS = 2_039_280n
+const ACCOUNT_OVERHEAD = 128
+const USER_ACCOUNT_BYTES = BigInt(vectors.accounts.UserAccount.size + ACCOUNT_OVERHEAD)
+const TOKEN_ACCOUNT_BYTES = BigInt(165 + ACCOUNT_OVERHEAD)
+export const EMPTY_ACCOUNT_BYTES = BigInt(ACCOUNT_OVERHEAD)
 const CENT = 10_000n
 
 export function rentFee(lamports: bigint, mark: bigint, baseLotDecimals: number): bigint {
@@ -114,9 +116,10 @@ export function setupFee(
   user: Pick<UserAccount, 'setupPending' | 'rentPaid'> | null,
   sol: MarketData,
   usdcAccountLockedToPool: boolean,
+  lamportsPerByte: bigint,
 ): bigint {
   if (!pool.chargeRent || (user && (!user.setupPending || user.rentPaid))) return 0n
-  const lamports = USER_ACCOUNT_RENT_LAMPORTS + (usdcAccountLockedToPool ? TOKEN_ACCOUNT_RENT_LAMPORTS : 0n)
+  const lamports = (USER_ACCOUNT_BYTES + (usdcAccountLockedToPool ? TOKEN_ACCOUNT_BYTES : 0n)) * lamportsPerByte
   return rentFee(lamports, markOf(sol), sol.baseLotDecimals)
 }
 

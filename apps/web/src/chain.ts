@@ -3,6 +3,7 @@ import {
   decodeMarketEntry,
   decodePool,
   decodeUserAccount,
+  EMPTY_ACCOUNT_BYTES,
   findMarketEntries,
   type MarketData,
   PERP_ASSET_MAP_ENTRY,
@@ -51,6 +52,7 @@ export type Snapshot = {
   markets: Map<number, MarketData>
   aliasUsdc: bigint
   slot: bigint
+  lamportsPerByte: bigint
 }
 
 export async function json<T>(response: Response): Promise<T> {
@@ -76,6 +78,7 @@ export async function phoenixAccounts(): Promise<PhoenixAccounts> {
 
 export function snapshotReader(alias: Address | undefined, phoenix: PhoenixAccounts) {
   let entries: Promise<Map<Address, number>> | undefined
+  let lamportsPerByte: bigint | undefined
   const scan = async (orderbooks: Address[]) => {
     const { value } = await aliasRpc.getAccountInfo(phoenix.perpAssetMap, { encoding: 'base64' }).send()
     if (value?.owner !== PHOENIX_PROGRAM) throw new Error('Phoenix perp asset map not found')
@@ -98,6 +101,7 @@ export function snapshotReader(alias: Address | undefined, phoenix: PhoenixAccou
       throw error
     })
     const offsets = await entries
+    lamportsPerByte ??= (await aliasRpc.getMinimumBalanceForRentExemption(0n).send()) / EMPTY_ACCOUNT_BYTES
     const markets = new Map<number, MarketData>()
     let slot = 0n
     for (const market of pool.markets) {
@@ -121,6 +125,7 @@ export function snapshotReader(alias: Address | undefined, phoenix: PhoenixAccou
       markets,
       aliasUsdc: usdcInfo ? tokenAmount(bytes(usdcInfo.data)) : 0n,
       slot,
+      lamportsPerByte,
     }
   }
 }

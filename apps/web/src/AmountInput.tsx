@@ -4,8 +4,13 @@ const USDC_DECIMALS = 6
 
 export function amountProblem(text: string): string | undefined {
   if (!text) return 'Type an amount.'
-  if (text.includes(',')) return 'Use a dot for cents, and no commas.'
   return parseAmount(text, USDC_DECIMALS) ? undefined : 'Enter an amount in dollars, like 40 or 40.50.'
+}
+
+// a comma becomes a dot: dropping it would turn 40,5 into 405
+export function typedAmount(text: string, before: string): string {
+  const amount = text.replace(',', '.')
+  return /^\d{0,9}(\.\d{0,6})?$/.test(amount) ? amount : before
 }
 
 export function AmountInput({ id, label, value, disabled = false, onChange }: { id: string; label?: string; value: string; disabled?: boolean; onChange: (value: string) => void }) {
@@ -21,7 +26,8 @@ export function AmountInput({ id, label, value, disabled = false, onChange }: { 
         disabled={disabled}
         aria-invalid={value !== '' && amountProblem(value) !== undefined}
         style={{ width: `${Math.min(12, Math.max(1, value.length)) * 0.53 + 0.08}em` }}
-        onChange={(event) => onChange(event.target.value)}
+        spellCheck={false}
+        onChange={(event) => onChange(typedAmount(event.target.value, value))}
       />
     </span>
   )

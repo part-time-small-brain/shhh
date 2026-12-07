@@ -13,8 +13,6 @@ import {
   depositCredit,
   rentFee,
   setupFee,
-  TOKEN_ACCOUNT_RENT_LAMPORTS,
-  USER_ACCOUNT_RENT_LAMPORTS,
   margin,
   PERP_ASSET_MAP_ENTRY,
   payable,
@@ -146,20 +144,18 @@ describe('margin like the program', () => {
     for (const [lamports, mark, decimals, fee] of vectors.rentFees.cases) {
       expect(rentFee(BigInt(lamports ?? 0), BigInt(mark ?? 0), decimals ?? 0)).toBe(BigInt(fee ?? -1))
     }
-    const rent = (bytes: number) => (BigInt(bytes) + 128n) * 6_960n
-    expect(USER_ACCOUNT_RENT_LAMPORTS).toBe(rent(vectors.accounts.UserAccount.size))
-    expect(TOKEN_ACCOUNT_RENT_LAMPORTS).toBe(rent(165))
   })
 
   it('charges the setup fee only when rent charging is on and the account has not paid it', () => {
     const sol = { ...marketAt(65_000n), baseLotDecimals: 3 }
     const on = { chargeRent: true }
-    expect(setupFee(on, null, sol, false)).toBe(240_000n)
-    expect(setupFee(on, { setupPending: true, rentPaid: false }, sol, true)).toBe(rentFee(5_547_120n, 65_000n, 3))
-    expect(setupFee(on, { setupPending: false, rentPaid: false }, sol, true)).toBe(0n)
-    expect(setupFee(on, { setupPending: true, rentPaid: true }, sol, true)).toBe(0n)
+    expect(setupFee(on, null, sol, false, 6_960n)).toBe(240_000n)
+    expect(setupFee(on, { setupPending: true, rentPaid: false }, sol, true, 6_960n)).toBe(rentFee(5_547_120n, 65_000n, 3))
+    expect(setupFee(on, null, sol, true, 5_080n)).toBe(rentFee(2_560_320n + 1_488_440n, 65_000n, 3))
+    expect(setupFee(on, { setupPending: false, rentPaid: false }, sol, true, 6_960n)).toBe(0n)
+    expect(setupFee(on, { setupPending: true, rentPaid: true }, sol, true, 6_960n)).toBe(0n)
     expect(() => rentFee(1n, 0n, 3)).toThrow()
-    expect(setupFee({ chargeRent: false }, null, sol, true)).toBe(0n)
+    expect(setupFee({ chargeRent: false }, null, sol, true, 6_960n)).toBe(0n)
     expect(depositCredit(1_000_000n, { depositFee: 10_000n }, 240_000n)).toBe(750_000n)
     expect(depositCredit(250_000n, { depositFee: 10_000n }, 240_000n)).toBe(0n)
   })
