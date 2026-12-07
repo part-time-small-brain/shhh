@@ -44,12 +44,16 @@ http://{$APP_HOST} {
 		file_server
 	}
 	handle_errors 404 {
+		header Cache-Control no-store
 		@docs path /docs/*
 		handle @docs {
 			root * /srv
 			rewrite * /docs/404.html
 			file_server
 		}
+	}
+	handle_errors {
+		header Cache-Control no-store
 	}
 }
 
