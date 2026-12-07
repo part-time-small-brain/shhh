@@ -1,4 +1,4 @@
-export { type AliasSigner, cloakRequest, deriveAlias, noteKeyMessage, signDeterministic } from './alias.ts'
+export { type AliasSigner, cloakRequest, deriveAlias, deriveAliases, noteKeyMessage, signDeterministic } from './alias.ts'
 export { exitRefusal, usdcAccountRefusal } from './exit.ts'
 export { assertUnlinked, sameBytes, sameProvider, USDC_MINT, walletLinks } from './guard.ts'
 export { sanctionsRefusal } from './sanctioned.ts'

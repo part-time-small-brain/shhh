@@ -1,10 +1,13 @@
+import { getBase16Decoder } from '@solana/kit'
 import type { Connection, SignatureStatus } from '@solana/web3.js'
 import type { RailId } from './meta.ts'
 import { RailError, type Signed } from './rail.ts'
 
 type OpState = 'planned' | 'submitting' | 'done' | 'refused' | 'failed' | 'unknown'
 
-type OpAction = { kind: 'deposit'; amount: bigint; plan: string; rail: RailId; ownerHash: string } | { kind: 'withdraw'; amount: bigint }
+type OpAction =
+  | { kind: 'deposit'; amount: bigint; plan: string; rail: RailId; ownerHash: string; toHash?: string }
+  | { kind: 'withdraw'; amount: bigint }
 
 interface Claim {
   railBalance: bigint
@@ -136,6 +139,19 @@ export async function openJournal(name: string): Promise<Journal> {
       db.close()
       await release()
     },
+  }
+}
+
+export async function planHash(plan: string, account: string): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${plan}:${account}`))
+  return getBase16Decoder().decode(new Uint8Array(digest))
+}
+
+export async function assertRecipient(plan: readonly Op[], to: string): Promise<void> {
+  const deposit = plan.find((op) => op.action.kind === 'deposit')?.action
+  if (deposit?.kind !== 'deposit' || !deposit.toHash) throw new Error('this plan has no recorded recipient: it cannot pay out from here')
+  if (deposit.toHash !== (await planHash(deposit.plan, to))) {
+    throw new Error('this plan pays another recipient: continue it from the tab that started it')
   }
 }
 

@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto'
 import type { Connection, SignatureStatus } from '@solana/web3.js'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { type Journal, type Op, openJournal } from './journal.ts'
+import { assertRecipient, type Journal, type Op, openJournal, planHash } from './journal.ts'
 import { RailError } from './rail.ts'
 
 let dbCount = 0
@@ -267,5 +267,28 @@ describe('journal', () => {
     await journal.add([deposit('p1:deposit'), planned('p1:withdraw-0'), deposit('p2:deposit'), planned('p2:withdraw-0')])
     await journal.remove(['p1:deposit', 'p1:withdraw-0', 'p3:deposit'])
     expect((await (await reload(journal, name)).resume()).map((op) => op.id)).toEqual(['p2:deposit', 'p2:withdraw-0'])
+  })
+})
+
+describe('assertRecipient', () => {
+  const perps = 'CP3AjcHe7GKcnz3sfepqFDWByUiN8rWN6TC6GvUNT9Gp'
+  const predictions = 'FVCaJBDHxoVU7ysyMBXERBbExxcvd4tVt5dyfJpUYyhN'
+  const boundTo = async (to: string): Promise<Op[]> => {
+    const op = deposit('plan-1:deposit')
+    return [{ ...op, action: { ...op.action, toHash: await planHash('plan-1', to) } as Op['action'] }, planned('plan-1:withdraw-0')]
+  }
+
+  it('lets the plan pay out only to the alias recorded when it started, after a reload too', async () => {
+    const name = freshName()
+    const journal = await openJournal(name)
+    await journal.add(await boundTo(predictions))
+    const resumed = await (await reload(journal, name)).resume()
+    await expect(assertRecipient(resumed, predictions)).resolves.toBeUndefined()
+    await expect(assertRecipient(resumed, perps)).rejects.toThrow('pays another recipient')
+  })
+
+  it('refuses a plan with no recorded recipient rather than guessing one', async () => {
+    await expect(assertRecipient([deposit('plan-1:deposit')], predictions)).rejects.toThrow('no recorded recipient')
+    await expect(assertRecipient([planned('plan-1:withdraw-0')], predictions)).rejects.toThrow('no recorded recipient')
   })
 })

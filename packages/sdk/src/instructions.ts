@@ -62,10 +62,10 @@ function ix(name: Discriminator, args: ReadonlyUint8Array[], accounts: AccountMe
   return { programAddress: POOL_PROGRAM, accounts, data: new Uint8Array([discriminator(name), ...args].flatMap((part) => [...part])) }
 }
 
-export async function ata(owner: Address, mint: Address): Promise<Address> {
+export async function ata(owner: Address, mint: Address, tokenProgram: Address = TOKEN_PROGRAM): Promise<Address> {
   const [found] = await getProgramDerivedAddress({
     programAddress: ATA_PROGRAM,
-    seeds: [key.encode(owner), key.encode(TOKEN_PROGRAM), key.encode(mint)],
+    seeds: [key.encode(owner), key.encode(tokenProgram), key.encode(mint)],
   })
   return found
 }

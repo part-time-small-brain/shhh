@@ -1,0 +1,197 @@
+import {
+  AccountRole,
+  type Address,
+  address,
+  type Blockhash,
+  compileTransaction,
+  createNoopSigner,
+  decompileTransactionConfig,
+  getBase16Decoder,
+  getBase58Decoder,
+  getBase64Encoder,
+  getCompiledTransactionMessageDecoder,
+  getTransactionDecoder,
+  getU16Decoder,
+  getU64Decoder,
+  type Instruction,
+  type ReadonlyUint8Array,
+  type TransactionSigner,
+} from '@solana/kit'
+import { ata, createAta, lockCloseAuthority, USDC_MINT } from './instructions.ts'
+import { poolTransaction, TRANSACTION_CONFIG } from './transaction.ts'
+
+export const CASH_MINT = address('CASHx9KJUStyftLFWGvEVf59SGeG9sh5FfcnZMVPCASH')
+const WORLD_LANDER = address('LanderCPY8SMqLtqft8QHJSWe1efUTo8BSsqyGM6jXA')
+const DFLOW_PROGRAM = address('DF1ow4tspfHX9JwWJsAb9epbkA8hmpSEAtxXy1V27QBH')
+const PREDICT_PROGRAM = address('prediCtPZCttYMvm2W3PtxmMxLmT1dtN7riU6Cxh6tM')
+const JUPITER_PROGRAM = address('JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4')
+const TOKEN_2022_PROGRAM = address('TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb')
+const SWAP_PARAMS_TAIL: Record<string, number> = { f8c69e91e17587c8: 12, '414b3f4ceb5b5b88': 13 }
+const CLOSE_EMPTY_TOKEN_ACCOUNT = 'e84b8c88fa4ee0bc'
+const CREATE_USER_SETTINGS_IDEMPOTENT = '8e643ffecb324361'
+const ROUTE_V2 = 'bb64facc31c4af14'
+const MAX_CASH_OUT_LOSS_BPS = 100n
+
+export type WorldRequest = { alias: Address; inputMint: Address; outputMint: Address; amount: bigint }
+
+export type WorldOrder = {
+  inputMint: string
+  outputMint: string
+  inAmount: string
+  outAmount: string
+  minOutAmount: string
+  executionMode: string
+  transactionVersion: string
+  transaction?: string
+  initPredictionMarketCost?: number
+  platformFee?: unknown
+}
+
+type Read = { program: Address; accounts: Address[]; data: ReadonlyUint8Array }
+
+function readV1(wire: Uint8Array) {
+  let message
+  try {
+    message = getCompiledTransactionMessageDecoder().decode(getTransactionDecoder().decode(wire).messageBytes)
+  } catch {
+    return undefined
+  }
+  if (message.version !== 1) return undefined
+  const instructions: Read[] = message.instructionHeaders.map((header, i) => ({
+    program: message.staticAccounts[header.programAccountIndex]!,
+    accounts: (message.instructionPayloads[i]?.instructionAccountIndices ?? []).map((index) => message.staticAccounts[index]!),
+    data: message.instructionPayloads[i]?.instructionData ?? new Uint8Array(),
+  }))
+  return { message, instructions, signers: message.staticAccounts.slice(0, message.header.numSignerAccounts) }
+}
+
+const discriminatorOf = (data: ReadonlyUint8Array) => getBase16Decoder().decode(data.slice(0, 8))
+const u64At = (data: ReadonlyUint8Array, offset: number) => getU64Decoder().decode(data, offset)
+const u16At = (data: ReadonlyUint8Array, offset: number) => getU16Decoder().decode(data, offset)
+const atoms = (value: string) => (/^\d{1,20}$/.test(value) ? BigInt(value) : -1n)
+const minOut = (quoted: bigint, slippageBps: number) => (quoted * (10_000n - BigInt(slippageBps)) + 9_999n) / 10_000n
+const sameSet = (a: readonly Address[], b: readonly Address[]) => a.length === b.length && b.every((account) => a.includes(account))
+
+function signerRefusal(read: NonNullable<ReturnType<typeof readV1>>, sponsor: Address, others: Address[]): string | undefined {
+  if (read.message.staticAccounts[0] !== sponsor) return 'the sponsor must be the fee payer'
+  if (!sameSet(read.signers, [sponsor, ...others])) return `only the sponsor, ${others.length === 1 ? 'the private account' : "the private account and World's Lander"} may sign`
+  return undefined
+}
+
+function configRefusal(read: NonNullable<ReturnType<typeof readV1>>, computeUnitLimitUpTo: boolean): string | undefined {
+  const config = decompileTransactionConfig(read.message.configMask, read.message.configValues)
+  const limit = config.computeUnitLimit ?? 0
+  const limitOk = computeUnitLimitUpTo ? limit > 0 && limit <= TRANSACTION_CONFIG.computeUnitLimit : limit === TRANSACTION_CONFIG.computeUnitLimit
+  const ok =
+    Object.keys(config).length === 3 &&
+    limitOk &&
+    config.priorityFeeLamports === TRANSACTION_CONFIG.priorityFeeLamports &&
+    config.loadedAccountsDataSizeLimit === TRANSACTION_CONFIG.loadedAccountsDataSizeLimit
+  return ok ? undefined : 'use the app transaction policy'
+}
+
+export function worldOrderRefusal(order: WorldOrder, request: WorldRequest, sponsor: Address): string | undefined {
+  if (order.inputMint !== request.inputMint || order.outputMint !== request.outputMint) return 'the order trades other tokens'
+  if ((request.inputMint === USDC_MINT) === (request.outputMint === USDC_MINT)) return 'trade USDC for an outcome or an outcome for USDC'
+  if (atoms(order.inAmount) !== request.amount) return 'the order spends another amount'
+  if (order.executionMode !== 'sync' || order.transactionVersion !== 'v1') return 'only synchronous v1 orders'
+  if (order.initPredictionMarketCost !== undefined) return 'the market is not initialized'
+  if (order.platformFee) return 'the order carries a platform fee'
+  const least = atoms(order.minOutAmount)
+  if (least <= 0n || least > atoms(order.outAmount)) return 'the order has no sane minimum received'
+  const read = order.transaction ? readV1(new Uint8Array(getBase64Encoder().encode(order.transaction))) : undefined
+  if (!read) return 'not a v1 transaction'
+  const refusal = signerRefusal(read, sponsor, [request.alias, WORLD_LANDER]) ?? configRefusal(read, true)
+  if (refusal) return refusal
+  let swaps = 0
+  for (const { program, accounts, data } of read.instructions) {
+    const kind = discriminatorOf(data)
+    if (program === PREDICT_PROGRAM && kind === CREATE_USER_SETTINGS_IDEMPOTENT) continue
+    if (program !== DFLOW_PROGRAM) return "only World's order router is sponsored"
+    if (kind === CLOSE_EMPTY_TOKEN_ACCOUNT) {
+      if (accounts[1] !== request.alias || (accounts[2] !== request.alias && accounts[2] !== sponsor)) {
+        return 'an emptied account must close to the private account or the sponsor'
+      }
+      continue
+    }
+    const tailLength = SWAP_PARAMS_TAIL[kind]
+    if (!tailLength) return 'this router instruction is not sponsored'
+    swaps += 1
+    if (accounts[3] !== request.alias) return 'the private account must own the swap'
+    const tail = data.length - tailLength
+    if (tail < 8 || u16At(data, tail + 10) !== 0) return 'the swap carries a platform fee'
+    if (minOut(u64At(data, tail), u16At(data, tail + 8)) < least) return 'the swap accepts less than the quoted minimum'
+  }
+  return swaps === 1 ? undefined : 'exactly one swap'
+}
+
+export async function cashOutRefusal(wire: Uint8Array, sponsor: Address, alias: Address, amount: bigint): Promise<string | undefined> {
+  const read = readV1(wire)
+  if (!read) return 'not a v1 transaction'
+  const refusal = signerRefusal(read, sponsor, [alias]) ?? configRefusal(read, false)
+  if (refusal) return refusal
+  const create = await createAta(createNoopSigner(sponsor), alias, USDC_MINT)
+  const [first, ...rest] = read.instructions
+  const swaps = first && sameInstruction(first, create) ? rest : read.instructions
+  const swap = swaps[0]
+  if (swaps.length !== 1 || !swap) return "only the private account's USDC account and one swap"
+  if (swap.program !== JUPITER_PROGRAM || discriminatorOf(swap.data) !== ROUTE_V2) return 'only a Jupiter route is sponsored'
+  const expected = [alias, await ata(alias, CASH_MINT, TOKEN_2022_PROGRAM), await ata(alias, USDC_MINT), CASH_MINT, USDC_MINT]
+  if (expected.some((account, i) => swap.accounts[i] !== account) || swap.accounts[7] !== JUPITER_PROGRAM) {
+    return "the swap must take the private account's CASH and pay its own USDC account"
+  }
+  const { data } = swap
+  if (data.length < 30 || u64At(data, 8) !== amount) return 'the swap spends another amount'
+  if (u16At(data, 26) !== 0 || u16At(data, 28) !== 0) return 'the swap carries a fee'
+  if (minOut(u64At(data, 16), u16At(data, 24)) < (amount * (10_000n - MAX_CASH_OUT_LOSS_BPS)) / 10_000n) {
+    return `the swap may return less than ${10_000n - MAX_CASH_OUT_LOSS_BPS} USDC per 10,000 CASH`
+  }
+  return undefined
+}
+
+type JupiterInstruction = { programId: string; accounts: { pubkey: string; isSigner: boolean; isWritable: boolean }[]; data: string }
+
+export type JupiterBuild = {
+  inAmount: string
+  outAmount: string
+  otherAmountThreshold: string
+  setupInstructions: JupiterInstruction[]
+  swapInstruction: JupiterInstruction
+  cleanupInstruction: JupiterInstruction | null
+  otherInstructions: JupiterInstruction[]
+  tipInstruction: JupiterInstruction | null
+  blockhashWithMetadata: { blockhash: number[]; lastValidBlockHeight: number }
+}
+
+export function cashOutTransaction(build: JupiterBuild, sponsor: Address) {
+  const { swapInstruction, cleanupInstruction, tipInstruction } = build
+  const instructions = [...build.setupInstructions, swapInstruction, cleanupInstruction, ...build.otherInstructions, tipInstruction]
+    .filter((instruction) => instruction !== null)
+    .map(({ programId, accounts, data }): Instruction => ({
+      programAddress: address(programId),
+      accounts: accounts.map(({ pubkey, isSigner, isWritable }) => ({
+        address: address(pubkey),
+        role: isSigner ? (isWritable ? AccountRole.WRITABLE_SIGNER : AccountRole.READONLY_SIGNER) : isWritable ? AccountRole.WRITABLE : AccountRole.READONLY,
+      })),
+      data: getBase64Encoder().encode(data),
+    }))
+  const lifetime = {
+    blockhash: getBase58Decoder().decode(Uint8Array.from(build.blockhashWithMetadata.blockhash)) as Blockhash,
+    lastValidBlockHeight: BigInt(build.blockhashWithMetadata.lastValidBlockHeight),
+  }
+  return compileTransaction(poolTransaction(createNoopSigner(sponsor), lifetime, instructions))
+}
+
+export async function predictionsSetup(alias: TransactionSigner, sponsor: Address): Promise<Instruction[]> {
+  const usdc = await ata(alias.address, USDC_MINT)
+  return [await createAta(createNoopSigner(sponsor), alias.address, USDC_MINT), lockCloseAuthority(alias, usdc, usdc)]
+}
+
+function sameInstruction(read: Read, expected: Instruction): boolean {
+  const hex = getBase16Decoder()
+  return (
+    read.program === expected.programAddress &&
+    read.accounts.join() === (expected.accounts ?? []).map((meta) => meta.address).join() &&
+    hex.decode(read.data) === hex.decode(expected.data ?? new Uint8Array())
+  )
+}

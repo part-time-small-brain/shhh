@@ -10,7 +10,7 @@ import {
   type TransactionSigner,
 } from '@solana/kit'
 
-const TRANSACTION_CONFIG = {
+export const TRANSACTION_CONFIG = {
   computeUnitLimit: 1_400_000,
   loadedAccountsDataSizeLimit: 64 * 1024 * 1024,
   priorityFeeLamports: 50_000n,

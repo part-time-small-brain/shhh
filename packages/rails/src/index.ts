@@ -1,5 +1,5 @@
 export { cloak } from './cloak.ts'
-export { type Journal, type Op, openJournal } from './journal.ts'
+export { assertRecipient, type Journal, type Op, openJournal, planHash } from './journal.ts'
 export { MAGICBLOCK_LEVELS, magicBlock, planMagicBlock } from './magicblock.ts'
 export type { RailId } from './meta.ts'
 export { nimbus } from './nimbus.ts'
