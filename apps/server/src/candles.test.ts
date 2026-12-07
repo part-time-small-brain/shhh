@@ -18,6 +18,13 @@ describe('candleReader', () => {
     expect(request).toHaveBeenCalledTimes(2)
   })
 
+  it('asks again right after a failure instead of serving it for 30 s', async () => {
+    const request = vi.fn(async () => new Response(JSON.stringify([CANDLE]))).mockRejectedValueOnce(new Error('down'))
+    const candles = candleReader(request, () => 0)
+    await expect(candles('SOL')).rejects.toThrow('down')
+    expect(await candles('SOL')).toEqual([CANDLE])
+  })
+
   it.each([
     ['an error status', answers([CANDLE], 500)],
     ['another shape', answers([{ ...CANDLE, high: 'x' }])],
