@@ -18,7 +18,7 @@ const SPONSOR = '11111111111111111111111111111111'
 const account = (name: string) => ({ name, signer: { address: name }, other: '' })
 const session = { main: { address: 'main' }, funder: undefined, accounts: { trading: account('trading'), predictions: account('predictions') } }
 
-async function html(props: { account: 'trading' | 'predictions'; action: 'deposit' | 'withdraw' | 'move'; sponsor?: string; allowed?: boolean }) {
+async function html(props: { account: 'trading' | 'predictions'; action: 'deposit' | 'withdraw' | 'move'; sponsor?: string | undefined; allowed?: boolean }) {
   const { prelude } = await prerender(
     <Portfolio
       session={session as never}
