@@ -1,7 +1,7 @@
 import { type Chunk, grossFor, level, planSweep, type PrivacyLevel } from '@shhh/core'
 import { depositCredit, type Pool } from '@shhh/sdk'
+import type { RailId } from '@shhh/rails'
 import { Crowd } from './Crowd.tsx'
-import { RAIL_SOL } from './Fees.tsx'
 import { usd, usdExact, usdUp } from './format.ts'
 import { PAYS_OUT_ITSELF } from './plans.ts'
 import type { Plan } from './quote.ts'
@@ -9,6 +9,12 @@ import { checksFor, FUND_APPROVALS, FUND_CHECKLISTS, FUND_COPY, FUND_SEES, SCORE
 import { RAILS } from './rails.ts'
 import { StepTitle } from './StepTitle.tsx'
 
+const RAIL_SOL: Record<RailId, string> = {
+  'privacy-cash': 'network fee only',
+  cloak: '~0.004 SOL rent',
+  nimbus: '~0.003 SOL, first time',
+  magicblock: '0.00453928 SOL',
+}
 const SUM_LINK = 'The payments add up to your deposit minus 0.1%, so anyone can match them.'
 
 const sum = (amounts: bigint[]) => amounts.reduce((total, amount) => total + amount, 0n)
@@ -106,31 +112,31 @@ export function FundReview({ review, speed, busy, ready, landing, onSend, onBack
   const name = RAILS[review.rail].name
   return (
     <>
-      <StepTitle>Here's who sees what.</StepTitle>
-      <dl className="rows">
-        <div>
-          <dt>Everyone</dt>
-          <dd>{FUND_SEES[review.rail].everyone}</dd>
-        </div>
-        <div>
-          <dt>{name}</dt>
-          <dd>{FUND_SEES[review.rail].rail}</dd>
-        </div>
-        <div>
-          <dt>shhh</dt>
-          <dd>Your private account and your IP address, never your wallet. We log neither.</dd>
-        </div>
-        <div>
-          <dt>{totals(review).word} privacy</dt>
-          <dd>{privacyNote(review)}</dd>
-        </div>
-      </dl>
-      <FundCosts plan={review} landing={landing} />
+      <StepTitle>Check and send</StepTitle>
       <p>
+        <strong>{`${totals(review).word} privacy.`}</strong>
+        {` ${privacyNote(review)}`}
+      </p>
+      <FundCosts plan={review} landing={landing} />
+      <p className="hint">
         {arrivalText(review)} {spacing(review.rail, speed)}.
       </p>
       <details>
-        <summary>Every payment and the fine print</summary>
+        <summary>Details</summary>
+        <dl className="rows">
+          <div>
+            <dt>Everyone</dt>
+            <dd>{FUND_SEES[review.rail].everyone}</dd>
+          </div>
+          <div>
+            <dt>{name}</dt>
+            <dd>{FUND_SEES[review.rail].rail}</dd>
+          </div>
+          <div>
+            <dt>shhh</dt>
+            <dd>Your private account and your IP address, never your wallet. We log neither.</dd>
+          </div>
+        </dl>
         <div className="table-scroll">
           <table>
             <tbody>

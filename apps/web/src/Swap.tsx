@@ -72,9 +72,6 @@ export function Swap({ alias, sponsor, money, onDone }: { alias: TransactionPart
           </button>
         ))}
       </div>
-      <p className="hint">
-        World trades in CASH, a dollar stablecoin. Bets swap the USDC they need on their own and winnings arrive in CASH, so turn CASH into USDC before you take money out.
-      </p>
       <label className="box">
         <span>{from} to swap</span>
         <input

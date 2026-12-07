@@ -139,9 +139,7 @@ export function PoolMove({ alias, pool: { live, health, waitsForMark, busy, stat
           Move {usd(usdc ?? 0n)} to your private account
         </button>
       )}
-      <p className="hint">
-        At most {usd(pool.userCap)} in the pool per account. Our sponsor pays the network fees and rent; the flat pool fees pay it back. The pool program can't pause withdrawals.
-      </p>
+      <p className="hint">Max {usd(pool.userCap)} per account. Network fees are on us.</p>
       {status && <p className="status">{status}</p>}
     </div>
   )

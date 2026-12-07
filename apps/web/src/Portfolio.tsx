@@ -3,7 +3,6 @@ import { lazy, Suspense, useEffect, useState } from 'react'
 import { ACCOUNT_NAMES, type AccountName } from './accounts.ts'
 import { type Session, ownerRpc } from './Connect.tsx'
 import { DirectExit } from './DirectExit.tsx'
-import { Fees } from './Fees.tsx'
 import { usd } from './format.ts'
 import { refreshEvery } from './plans.ts'
 import { PoolMove } from './PoolMove.tsx'
@@ -78,11 +77,6 @@ export function Portfolio({ session, pool, visible, account, onAccount, predicti
       <section className="panel">
         <div className="panel-body">
           {account === 'trading' ? <TradingMoney pool={pool} /> : <PredictionsMoney money={money} />}
-          <p className="hint">
-            {account === 'trading'
-              ? 'Money comes in through a privacy service to your private account, then into the pool to trade. Taking it out runs the other way.'
-              : 'Money comes in through a privacy service to your predictions account, a second private account. Bets pay out in CASH: swap it to USDC before you take money out.'}
-          </p>
         </div>
       </section>
 
@@ -113,11 +107,6 @@ export function Portfolio({ session, pool, visible, account, onAccount, predicti
           ))}
           {opened.map((name) => (
             <div key={name} hidden={action !== 'withdraw' || account !== name} className="pf-withdraw">
-              <p className="hint">
-                {name === 'trading'
-                  ? 'Move money from the pool to your private account first (Pool tab), or send it straight from the pool to a fresh wallet below.'
-                  : 'Sell your bets and swap CASH to USDC first (Swap tab).'}
-              </p>
               <Suspense fallback={<p className="hint">Loading…</p>}>
                 <Exit main={session.main} funder={session.funder} account={session.accounts[name]} />
               </Suspense>
@@ -135,14 +124,12 @@ export function Portfolio({ session, pool, visible, account, onAccount, predicti
         </div>
       </section>
 
-      <div className="pf-foot">
-        <Fees account={account} pool={pool} visible={visible} />
-        {opened.map((name) => (
-          <div key={name} hidden={account !== name}>
-            <Seen main={session.main.address} account={session.accounts[name]} ownerRpc={ownerRpc} />
-          </div>
-        ))}
-      </div>
+      {opened.map((name) => (
+        <details key={name} className="panel pf-seen" hidden={account !== name}>
+          <summary>What the chain sees</summary>
+          <Seen main={session.main.address} account={session.accounts[name]} ownerRpc={ownerRpc} />
+        </details>
+      ))}
     </div>
   )
 }

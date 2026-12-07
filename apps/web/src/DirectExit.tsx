@@ -33,26 +33,17 @@ export function DirectExit({ main, funder, account: { signer: alias, other }, po
 
   return (
     <section className="split">
-      <h2>Or straight from the pool.</h2>
+      <h2>Or straight from the pool</h2>
       <div>
         <p>
-          Sends USDC from the pool straight to a wallet you name.{' '}
-          {health ? `You can take out ${usd(health.free)}.` : live ? 'You have nothing in the pool.' : (pollError ?? 'Loading the pool…')}
+          {health ? `You can take out ${usd(health.free)}.` : live ? 'You have nothing in the pool.' : pollError ? "Trading isn't open yet." : 'Loading…'}
         </p>
         {waitsForMark && <p className="warn">Phoenix's mark is stale: withdrawals with open positions wait until it updates.</p>}
         {live && live.pool.insurance < 0n && (
           <p className="warn">The pool is short after a loss, and each withdrawal takes a share of it. The amount above already counts yours.</p>
         )}
-        <p className="warn">
-          On-chain this links your private account to that wallet. Your main wallet has no direct on-chain link to it; amounts and timing can still narrow it, especially with
-          Quickly. Use a wallet that never touched your main wallet, let funds rest first, and don't exit exactly what you deposited.
-        </p>
-        {SHARED_RPC_REASON && (
-          <p className="warn">
-            This exit reads the fresh wallet through your private account's RPC, the same provider as your wallet's: it sees all three from the same IP and can link your wallet to
-            your private account and the fresh wallet.
-          </p>
-        )}
+        <p className="warn">This links your private account to that wallet on-chain.</p>
+        {SHARED_RPC_REASON && <p className="warn">This RPC also reads the fresh wallet, so it can link all three.</p>}
         <div className="field">
           <input className="wide" placeholder="fresh wallet address" value={destination} onChange={(event) => setDestination(event.target.value)} />
           <input inputMode="decimal" placeholder="USDC amount" value={amount} onChange={(event) => setAmount(typedAmount(event.target.value, amount))} />

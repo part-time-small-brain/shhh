@@ -38,20 +38,12 @@ export function Seen({ main, account: { name, signer }, ownerRpc }: { main: Addr
   }
 
   return (
-    <section className="page split">
-      <h2>What the chain sees.</h2>
+    <section className="seen">
       <div>
-        {SHARED_RPC_REASON && (
-          <p className="warn">{SHARED_RPC_REASON} The rest of the app already sends it both, so this panel reads both histories through it too.</p>
-        )}
-        <p>
-          {!SHARED_RPC_REASON &&
-            "Your wallet's history is read on your wallet's RPC and your private account's on its own, so no provider gets both addresses from this panel. "}
-          The check covers your private account's whole history and your wallet's back to an hour before it, up to 300 transactions each for the address and for its USDC
-          account. Both RPCs must keep full history: one that drops old transactions makes this check look more complete than it is.
-        </p>
+        {SHARED_RPC_REASON && <p className="warn">{SHARED_RPC_REASON}</p>}
+        <p className="hint">Checks the last 300 transactions of your wallet and this account for a link.</p>
         <button disabled={busy} onClick={() => void look()}>
-          Look
+          Check
         </button>
         {view && (
           <>
