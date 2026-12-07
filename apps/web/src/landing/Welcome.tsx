@@ -36,7 +36,7 @@ export function Welcome({ dark, startsInside, goesInside, onInside, children }: 
       if (!canvas.current) return
       frame = requestAnimationFrame(draw)
       const { dark: isDark, goesInside: inward, onInside: arrived } = now.current
-      const waiting = !portrait && time - startedAt < PORTRAIT_WAIT_MS
+      const waiting = !portrait && !still.matches && time - startedAt < PORTRAIT_WAIT_MS
       const step = still.matches || !portrait ? 1 : Math.min(50, time - last) / ZOOM_MS
       last = time
       if (!waiting) depth = inward ? Math.min(1, depth + step) : Math.max(0, depth - step)
@@ -82,7 +82,7 @@ export function Welcome({ dark, startsInside, goesInside, onInside, children }: 
       <div className="face">
         <canvas ref={canvas} aria-hidden="true" />
         {children && (
-          <div className="words" ref={words}>
+          <div className="words" ref={words} inert={goesInside}>
             {children}
           </div>
         )}

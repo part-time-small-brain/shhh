@@ -1,10 +1,9 @@
-import { type Address, createSolanaRpc } from '@solana/kit'
+import type { Address } from '@solana/kit'
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import { AccountMenu } from './AccountMenu.tsx'
 import { ACCOUNT_NAMES, type AccountName } from './accounts.ts'
 import { runningSponsor } from './chain.ts'
-import { OWNER_RPC_URL } from './config.ts'
-import { Connect, type Session } from './Connect.tsx'
+import { Connect, ownerRpc, type Session } from './Connect.tsx'
 import { Crowd } from './Crowd.tsx'
 import { DirectExit } from './DirectExit.tsx'
 import { DOCS_URL } from './landing/copy.ts'
@@ -22,7 +21,6 @@ import './styles.css'
 const loadFund = () => import('./Fund.tsx').then((module) => ({ default: module.Fund }))
 const Fund = lazy(loadFund)
 const Exit = lazy(() => import('./Exit.tsx').then((module) => ({ default: module.Exit })))
-const ownerRpc = createSolanaRpc(OWNER_RPC_URL)
 const SCREENS = ['Trade', 'Predict', 'Fund', 'Exit'] as const
 type Screen = (typeof SCREENS)[number]
 const PREDICTIONS_RETRY_MS = 60_000
@@ -33,6 +31,7 @@ export function App() {
   const [screen, setScreen] = useState<Screen>('Trade')
   const [next, setNext] = useState<Screen>('Trade')
   const [predictionsSponsor, setPredictionsSponsor] = useState<Address>()
+  const [refused, setRefused] = useState(false)
   const [dark, switchTheme] = useDark()
   const [funding, setFunding] = useState<Partial<Record<AccountName, boolean>>>({})
   const noteFunding = useCallback((account: AccountName, open: boolean) => setFunding((now) => ({ ...now, [account]: open })), [])
@@ -99,7 +98,7 @@ export function App() {
         </span>
       </header>
 
-      <div className="screens" inert={connecting === 'open'}>
+      <div className="screens" inert={connecting !== undefined}>
         <Screens
           screen={screen}
           onScreen={open}
@@ -113,6 +112,9 @@ export function App() {
       {connecting && (
         <Welcome dark={dark} startsInside goesInside={connecting === 'closing'} onInside={() => setConnecting(undefined)}>
           <Connect
+            closing={connecting === 'closing'}
+            refused={refused}
+            onRefuse={() => setRefused(true)}
             onConnected={(connected) => {
               setSession(connected)
               setScreen(next)
@@ -180,7 +182,7 @@ function Screens({ screen, onScreen, onConnect, session, predictionsSponsor, pre
         {predictionsSponsor && (
           <div hidden={session && !allowed}>
             <Predictions
-              alias={session?.accounts.predictions.signer}
+              alias={allowed ? session?.accounts.predictions.signer : undefined}
               sponsor={predictionsSponsor}
               visible={screen === 'Predict'}
               onConnect={onConnect}

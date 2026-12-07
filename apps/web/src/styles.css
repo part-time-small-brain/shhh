@@ -29,6 +29,7 @@
 .app .menu ul { position: absolute; top: 100%; right: -12px; margin: 0; padding: 6px 16px; background: var(--ground); box-shadow: inset 0 0 0 2px var(--text); list-style: none; }
 .app .menu li { display: flex; align-items: center; justify-content: space-between; gap: 36px; margin: 0; }
 .app .menu li + li { border-top: 1px solid var(--rule); }
+.app .menu .hint { max-width: 300px; padding: 10px 0; font-size: 15px; white-space: normal; }
 .app .menu button.link { min-width: 100px; justify-content: flex-end; font-variant-numeric: tabular-nums; }
 
 .app button { min-height: 46px; padding: 0 20px; border: 0; border-radius: 0; background: var(--button); color: var(--button-text); font: inherit; font-weight: 600; cursor: pointer; }

@@ -22,11 +22,13 @@ export const sol = (lamports: bigint) => `${Number(lamports) / 1e9} SOL`
 export function errorText(error: unknown): string {
   if (typeof error === 'string') return error
   const message = (error as { message?: unknown } | null)?.message
-  return typeof message === 'string' && message ? message : 'your wallet cancelled it'
+  return typeof message === 'string' && message ? message : 'no reason given'
 }
 
-export const cancelled = (error: unknown) =>
-  !(error instanceof Error) || (error as { code?: unknown }).code === 4001 || /reject|denied|declin|cancel/i.test(error.message)
+export function cancelled(error: unknown): boolean {
+  const { code, message } = (error ?? {}) as { code?: unknown; message?: unknown }
+  return code === 4001 || !message || /user (rejected|denied|declined|cancell?ed)/i.test(String(message))
+}
 
 export const short = (value: string) => `${value.slice(0, 4)}…${value.slice(-4)}`
 

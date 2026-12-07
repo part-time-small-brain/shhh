@@ -1,7 +1,7 @@
 import type { PrivacyLevel } from '@shhh/core'
 import type { RailId } from '@shhh/rails'
 import type { Connection } from '@solana/web3.js'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { SERVER_URL } from './config.ts'
 import { usd } from './format.ts'
 import { FUND_LEVELS } from './plans.ts'
@@ -22,7 +22,7 @@ type Props = {
   speed: PrivacyLevel
   recipient: Connection
   planFor: (quote: Quote, deposit: bigint, speed: PrivacyLevel) => Plan | string
-  offerOf: (plan: Plan) => Offer
+  offerOf: (plan: Plan, deposit: bigint) => Offer
 }
 
 const compact = (dollars: number) => dollars.toLocaleString('en-US', { style: 'currency', currency: 'USD', notation: 'compact', maximumSignificantDigits: 3 })
@@ -46,13 +46,21 @@ export function RailChoice({ name, offered, picked, onPick, deposit = EXAMPLE, s
     }
   }, [])
 
+  const offers = useMemo(() => {
+    const planned = offered.flatMap((rail) => {
+      const quote = quotes[rail]
+      const plan = quote && planFor(quote, deposit, FUND_LEVELS[rail].includes(speed) ? speed : 'fast')
+      return plan ? [[rail, typeof plan === 'object' ? offerOf(plan, deposit) : plan] as const] : []
+    })
+    return new Map<RailId, Offer | string>(planned)
+  }, [quotes, deposit, speed])
+
   return (
     <fieldset>
       <legend>Privacy service</legend>
       {offered.map((rail) => {
-        const quote = quotes[rail]
-        const plan = quote && planFor(quote, deposit, FUND_LEVELS[rail].includes(speed) ? speed : 'fast')
-        const offer = typeof plan === 'object' ? offerOf(plan) : undefined
+        const found = offers.get(rail)
+        const offer = typeof found === 'object' ? found : undefined
         const pool = pools[rail]
         return (
           <label key={rail} className="choice rail">
@@ -62,7 +70,7 @@ export function RailChoice({ name, offered, picked, onPick, deposit = EXAMPLE, s
               {RAILS[rail].name}
               {rail === 'privacy-cash' && <small>Recommended</small>}
             </strong>
-            <span className="note">{offer ? `${usd(offer.fee)}${EXTRA_FEE[rail] ?? ''} fee` : typeof plan === 'string' ? 'Amount too small' : ''}</span>
+            <span className="note">{offer ? `${usd(offer.fee)}${EXTRA_FEE[rail] ?? ''} fee` : found ? 'Amount too small' : ''}</span>
             <span className="more">{[pool !== undefined && `${compact(pool)} USDC pool`, offer?.crowd !== undefined && `hides among ${offer.crowd}`].filter(Boolean).join(', ')}</span>
           </label>
         )

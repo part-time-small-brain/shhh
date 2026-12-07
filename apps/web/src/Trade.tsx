@@ -34,7 +34,7 @@ const SYMBOLS = ['SOL', 'BTC']
 type Props = { pool: Pool; alias: TransactionPartialSigner | undefined; onConnect: () => void; onFund: () => void }
 
 export function Trade({ pool: { live, health, waitsForMark, updatedAt, pollError, status, busy, act }, alias, onConnect, onFund }: Props) {
-  const [marketIndex, setMarketIndex] = useState<number>()
+  const [pickedSymbol, setPickedSymbol] = useState('SOL')
   const [side, setSide] = useState<Side>('buy')
   const [spend, setSpend] = useState('')
   const [amount, setAmount] = useState('')
@@ -46,27 +46,26 @@ export function Trade({ pool: { live, health, waitsForMark, updatedAt, pollError
   )
 
   if (!live) {
-    const symbol = SYMBOLS[marketIndex ?? 0] ?? 'SOL'
     return (
       <div className="trade">
         <main>
           <fieldset className="markets">
             <legend>Market</legend>
-            {SYMBOLS.map((candidate, index) => (
+            {SYMBOLS.map((candidate) => (
               <label key={candidate}>
-                <input type="radio" name="market" checked={candidate === symbol} onChange={() => setMarketIndex(index)} />
+                <input type="radio" name="market" checked={candidate === pickedSymbol} onChange={() => setPickedSymbol(candidate)} />
                 <strong>{candidate}</strong>
               </label>
             ))}
           </fieldset>
-          <OrderSentence side={side} onSide={setSide} spend={spend} onSpend={setSpend} symbol={symbol} />
+          <OrderSentence side={side} onSide={setSide} spend={spend} onSpend={setSpend} symbol={pickedSymbol} />
           <div className="foot">
             <p>{!pollError ? 'Loading the pool…' : pollError.includes('not initialized') ? "Trading isn't open yet." : "We can't reach the market right now. Trying again."}</p>
             {!alias && connectButton}
           </div>
         </main>
         <aside className="prices">
-          <Chart symbol={symbol} lines={[]} />
+          <Chart symbol={pickedSymbol} lines={[]} />
         </aside>
       </div>
     )
@@ -74,7 +73,7 @@ export function Trade({ pool: { live, health, waitsForMark, updatedAt, pollError
   const { pool, user, markets, aliasUsdc, slot, phoenix } = live
   const stale = (data: MarketData | undefined) => !data || isStale(data, slot)
   const tradable = pool.markets.filter((candidate) => candidate.enabled && markets.has(candidate.index))
-  const market = tradable.find((candidate) => candidate.index === marketIndex) ?? tradable[0]
+  const market = tradable.find((candidate) => candidate.symbol === pickedSymbol) ?? tradable[0]
   const data = market && markets.get(market.index)
   const wanted = parseAmount(spend, 6)
   const baseLots = data && wanted ? wanted / markOf(data) : 0n
@@ -132,7 +131,7 @@ export function Trade({ pool: { live, health, waitsForMark, updatedAt, pollError
               const candidateData = markets.get(candidate.index)
               return (
                 <label key={candidate.index}>
-                  <input type="radio" name="market" checked={candidate.index === market?.index} onChange={() => setMarketIndex(candidate.index)} />
+                  <input type="radio" name="market" checked={candidate.index === market?.index} onChange={() => setPickedSymbol(candidate.symbol)} />
                   <strong>{candidate.symbol}</strong> {candidateData && price(markOf(candidateData), candidateData.baseLotDecimals)}
                   {stale(candidateData) && ' (stale)'}
                 </label>

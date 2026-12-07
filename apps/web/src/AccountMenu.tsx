@@ -3,6 +3,8 @@ import { useEffect, useRef, useState } from 'react'
 import type { Session } from './Connect.tsx'
 import { short } from './format.ts'
 
+const COPIED_MS = 1_500
+
 export function AccountMenu({ session: { main, accounts } }: { session: Session }) {
   const menu = useRef<HTMLDetailsElement>(null)
   const [copied, setCopied] = useState<Address>()
@@ -25,6 +27,11 @@ export function AccountMenu({ session: { main, accounts } }: { session: Session 
     }
   }, [])
 
+  useEffect(() => {
+    const timer = setTimeout(() => setCopied(undefined), COPIED_MS)
+    return () => clearTimeout(timer)
+  }, [copied])
+
   return (
     <details className="menu" ref={menu}>
       <summary>{short(main.address)}</summary>
@@ -37,6 +44,7 @@ export function AccountMenu({ session: { main, accounts } }: { session: Session 
             </button>
           </li>
         ))}
+        <li className="hint">Never send from your wallet to these two accounts: that links them for good.</li>
       </ul>
     </details>
   )

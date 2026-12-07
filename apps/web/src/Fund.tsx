@@ -81,8 +81,8 @@ function leftover(plan: Plan): string {
   return `${usd(left)} stays in ${RAILS[plan.rail].name} so the amounts don't match. ${later}`
 }
 
-function offerOf(plan: Plan) {
-  const fee = sum(plan.chunks.map((chunk) => grossFor(chunk.amount, plan.terms.fee) - chunk.amount))
+function offerOf(plan: Plan, deposit: bigint) {
+  const fee = PAYS_OUT_ITSELF[plan.rail] ? plan.terms.fee(deposit) : sum(plan.chunks.map((chunk) => grossFor(chunk.amount, plan.terms.fee) - chunk.amount))
   return { fee, crowd: plan.bits && (PAYS_OUT_ITSELF[plan.rail] ? 0 : Math.round(2 ** Math.min(...plan.bits))) }
 }
 

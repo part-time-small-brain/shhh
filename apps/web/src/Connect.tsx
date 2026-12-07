@@ -1,7 +1,7 @@
 import { type AliasSigner, deriveAliases } from '@shhh/core'
 import { type Address, createSolanaRpc } from '@solana/kit'
 import type { Wallet } from '@wallet-standard/base'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { Account, AccountName } from './accounts.ts'
 import { lookupTables } from './chain.ts'
 import { ORIGIN, OWNER_RPC_URL } from './config.ts'
@@ -12,16 +12,31 @@ import { connect, type MainWallet, watchWallets } from './wallet.ts'
 
 export type Session = { main: MainWallet; funder: Address | undefined; accounts: Record<AccountName, Account> }
 
-const ownerRpc = createSolanaRpc(OWNER_RPC_URL)
+export const ownerRpc = createSolanaRpc(OWNER_RPC_URL)
 
-export function Connect({ onConnected }: { onConnected: (session: Session) => void }) {
+type Props = { closing: boolean; refused: boolean; onRefuse: () => void; onConnected: (session: Session) => void }
+
+export function Connect({ closing, refused, onRefuse, onConnected }: Props) {
   const [wallets, setWallets] = useState<Wallet[]>([])
-  const [attested, setAttested] = useState<boolean>()
+  const [attested, setAttested] = useState(false)
   const [wallet, setWallet] = useState<Omit<Session, 'accounts'>>()
   const [problem, setProblem] = useState<{ text: string; serious: boolean }>()
   const [busy, setBusy] = useState(false)
 
+  const left = useRef(false)
+
   useEffect(() => watchWallets(setWallets), [])
+  useEffect(() => {
+    left.current = closing
+    return () => {
+      left.current = true
+    }
+  }, [closing])
+
+  async function create({ main, funder }: Omit<Session, 'accounts'>) {
+    const accounts = accountsOf(await deriveAliases(main, ORIGIN, 0, lookupTables))
+    if (!left.current) onConnected({ main, funder, accounts })
+  }
 
   async function run(step: () => Promise<void>) {
     setProblem(undefined)
@@ -37,7 +52,7 @@ export function Connect({ onConnected }: { onConnected: (session: Session) => vo
 
   return (
     <>
-      {attested === undefined && (
+      {!refused && !attested && (
         <>
           <StepTitle>Before you connect.</StepTitle>
           <p>
@@ -46,13 +61,13 @@ export function Connect({ onConnected }: { onConnected: (session: Session) => vo
           </p>
           <div className="actions">
             <button onClick={() => setAttested(true)}>I confirm</button>
-            <button className="secondary" onClick={() => setAttested(false)}>
+            <button className="secondary" onClick={onRefuse}>
               I can't confirm
             </button>
           </div>
         </>
       )}
-      {attested === false && <StepTitle>shhh is not available to you.</StepTitle>}
+      {refused && <StepTitle>shhh is not available to you.</StepTitle>}
 
       {attested && !wallet && (
         <>
@@ -82,7 +97,7 @@ export function Connect({ onConnected }: { onConnected: (session: Session) => vo
         <>
           <StepTitle>Create your private accounts.</StepTitle>
           <div className="actions">
-            <button disabled={busy} onClick={() => run(async () => onConnected({ ...wallet, accounts: accountsOf(await deriveAliases(wallet.main, ORIGIN, 0, lookupTables)) }))}>
+            <button disabled={busy} onClick={() => run(() => create(wallet))}>
               Sign and create
             </button>
           </div>

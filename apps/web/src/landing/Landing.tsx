@@ -6,6 +6,8 @@ import { Scene } from './Scene.tsx'
 import { Welcome } from './Welcome.tsx'
 import './landing.css'
 
+const STUCK_MS = 12_000
+
 const OpenApp = ({ onFollow }: { onFollow: () => void }) => (
   <Link href={appPath()} className="cta" onFollow={onFollow}>
     Open app
@@ -17,10 +19,15 @@ export function Landing() {
   const [leaving, setLeaving] = useState(false)
 
   useEffect(() => {
-    const comeBack = () => setLeaving(false)
+    const comeBack = (event: PageTransitionEvent) => event.persisted && setLeaving(false)
     window.addEventListener('pageshow', comeBack)
     return () => window.removeEventListener('pageshow', comeBack)
   }, [])
+  useEffect(() => {
+    if (!leaving) return
+    const timer = setTimeout(() => setLeaving(false), STUCK_MS)
+    return () => clearTimeout(timer)
+  }, [leaving])
 
   return (
     <div className="landing">
@@ -28,7 +35,7 @@ export function Landing() {
       {leaving && (
         <>
           <div className="lanes mouth" />
-          <Welcome dark={dark} startsInside={false} goesInside onInside={() => navigate(appPath() + themeHash())} />
+          <Welcome dark={dark} startsInside={false} goesInside onInside={() => navigate(appPath().startsWith('http') ? appPath() + themeHash() : appPath())} />
         </>
       )}
       <header>

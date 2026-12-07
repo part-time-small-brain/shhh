@@ -33,7 +33,8 @@ export function Chart({ symbol, lines }: { symbol: string; lines: PriceLine[] })
   const bottom = low - margin
   const y = (price: number) => ((top - price) / (top - bottom)) * HEIGHT
   const step = WIDTH / candles.length
-  const shown = lines.filter(({ price }) => price < top && price > bottom)
+  const now: PriceLine = { label: 'Now', price: candles.at(-1)!.close, kind: 'mark' }
+  const shown = (lines.length ? lines : [now]).filter(({ price }) => price < top && price > bottom)
 
   return (
     <div className="chart">

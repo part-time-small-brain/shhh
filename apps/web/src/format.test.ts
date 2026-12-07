@@ -33,9 +33,9 @@ describe('money display', () => {
 
 describe('a wallet that refuses', () => {
   it('never shows [object Object], and tells a cancel from a real failure', () => {
-    expect(errorText({})).toBe('your wallet cancelled it')
+    expect(errorText({})).toBe('no reason given')
     expect(errorText({ code: 4001, message: 'User rejected the request.' })).toBe('User rejected the request.')
     expect([{}, undefined, { code: 4001 }, new Error('User rejected the request.'), Object.assign(new Error(''), { code: 4001 })].every(cancelled)).toBe(true)
-    expect(cancelled(new Error('wallet signs non-deterministically'))).toBe(false)
+    expect([{ code: -32603, message: 'Internal error' }, new Error('access denied'), new Error('wallet signs non-deterministically')].some(cancelled)).toBe(false)
   })
 })
