@@ -42,7 +42,7 @@ Checks the alias's partially signed v1 transaction, then forwards it to Kora `si
 | Requests per alias | 10 a minute |
 | `open_user` per IP | 3 an hour |
 
-- No lamport budget. The pool's flat fees pay the sponsor back: deposit and withdraw fees are on, and order and setup fees can be switched on with `pnpm admin fees` if orders or new accounts start costing too much. Watch for `sponsor-balance-low`.
+- No lamport budget. Deposit and withdraw fees pay the sponsor back for those transactions; the order fee can be switched on with `pnpm admin fees` if orders start costing too much. `open_user` rent is never paid back (the setup fee is only charged on a first deposit), so new accounts are limited only by the per-IP cap: accepted while usage is small. Watch for `sponsor-balance-low` and top the sponsor up; while it is empty, sponsored withdrawals stop too.
 - Empty transactions are refused.
 - Limits are reserved before Kora is called and given back only when Kora refuses, so a burst can't overspend them.
 - Retries until Kora is up; refuses to sponsor if Kora answers without the API key.
