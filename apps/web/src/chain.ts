@@ -180,9 +180,14 @@ const exitsChecked = new Map<Address, Address>()
 const sponsorsRead = new Set<Address>()
 let poolSponsor: Address | undefined
 
+export class RegionBlocked extends Error {}
+
 export async function runningSponsor(route = '/sponsor'): Promise<Address | undefined> {
   const body = await answerWithin(
-    fetch(`${SERVER_URL}${route}`).then((response) => json<{ feePayer?: string | null; error?: string }>(response)),
+    fetch(`${SERVER_URL}${route}`).then((response) => {
+      if (response.status === 451) throw new RegionBlocked('not available in your region')
+      return json<{ feePayer?: string | null; error?: string }>(response)
+    }),
     SERVER_WAIT_MS,
     'our server',
   )

@@ -19,11 +19,11 @@ export function PredictionsTerms({ onConfirm }: { onConfirm: () => void }) {
   )
 }
 
-export const PredictionsOff = () => (
+export const PredictionsOff = ({ blocked }: { blocked: boolean }) => (
   <div className="trade">
     <main>
       <h1>What happens next?</h1>
-      <p>Predictions aren't open here yet.</p>
+      <p>{blocked ? "Predictions aren't available where you are: World restricts this region." : "Predictions aren't open here yet."}</p>
     </main>
     <Odds market={undefined} />
   </div>

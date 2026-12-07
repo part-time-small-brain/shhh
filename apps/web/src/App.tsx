@@ -2,7 +2,7 @@ import type { Address } from '@solana/kit'
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import { AccountMenu } from './AccountMenu.tsx'
 import { ACCOUNT_NAMES, type AccountName } from './accounts.ts'
-import { runningSponsor } from './chain.ts'
+import { RegionBlocked, runningSponsor } from './chain.ts'
 import { Connect, ownerRpc, type Session } from './Connect.tsx'
 import { Crowd } from './Crowd.tsx'
 import { DirectExit } from './DirectExit.tsx'
@@ -31,6 +31,7 @@ export function App() {
   const [screen, setScreen] = useState<Screen>('Trade')
   const [next, setNext] = useState<Screen>('Trade')
   const [predictionsSponsor, setPredictionsSponsor] = useState<Address>()
+  const [predictionsBlocked, setPredictionsBlocked] = useState(false)
   const [refused, setRefused] = useState(false)
   const [dark, switchTheme] = useDark()
   const [funding, setFunding] = useState<Partial<Record<AccountName, boolean>>>({})
@@ -42,14 +43,18 @@ export function App() {
   }, [connecting])
   useEffect(
     () =>
-      predictionsSponsor
+      predictionsSponsor || predictionsBlocked
         ? undefined
         : refreshEvery(
-            () => runningSponsor('/predictions/sponsor'),
+            () =>
+              runningSponsor('/predictions/sponsor').catch((error: unknown) => {
+                if (error instanceof RegionBlocked) setPredictionsBlocked(true)
+                throw error
+              }),
             PREDICTIONS_RETRY_MS,
             (sponsor) => setPredictionsSponsor(sponsor),
           ),
-    [predictionsSponsor],
+    [predictionsSponsor, predictionsBlocked],
   )
 
   function connectFor(wanted: Screen) {
@@ -105,6 +110,7 @@ export function App() {
           onConnect={() => connectFor(screen)}
           session={session}
           predictionsSponsor={predictionsSponsor}
+          predictionsBlocked={predictionsBlocked}
           predictionsFunding={funding.predictions === true}
           onFunding={noteFunding}
         />
@@ -133,11 +139,12 @@ type ScreensProps = {
   onConnect: () => void
   session: Session | undefined
   predictionsSponsor: Address | undefined
+  predictionsBlocked: boolean
   predictionsFunding: boolean
   onFunding: (account: AccountName, open: boolean) => void
 }
 
-function Screens({ screen, onScreen, onConnect, session, predictionsSponsor, predictionsFunding, onFunding }: ScreensProps) {
+function Screens({ screen, onScreen, onConnect, session, predictionsSponsor, predictionsBlocked, predictionsFunding, onFunding }: ScreensProps) {
   const [picked, setPicked] = useState<AccountName>('trading')
   const [exitsOpened, setExitsOpened] = useState<readonly AccountName[]>(['trading'])
   const [allowed, setAllowed] = useState(false)
@@ -178,7 +185,7 @@ function Screens({ screen, onScreen, onConnect, session, predictionsSponsor, pre
         <Trade pool={pool} alias={session?.accounts.trading.signer} onConnect={onConnect} onFund={() => onScreen('Fund')} />
       </div>
       <div hidden={screen !== 'Predict'}>
-        {!predictionsSponsor && <PredictionsOff />}
+        {!predictionsSponsor && <PredictionsOff blocked={predictionsBlocked} />}
         {predictionsSponsor && session && !allowed && <PredictionsTerms onConfirm={() => setAllowed(true)} />}
         {predictionsSponsor && (
           <div hidden={session && !allowed}>
