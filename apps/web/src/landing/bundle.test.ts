@@ -15,25 +15,35 @@ function staticImports(module: string, found = new Set<string>()): Set<string> {
   return found
 }
 
+const landingFiles = () => [join(SRC, '../index.html'), ...[...staticImports(join(SRC, 'main.tsx'))].filter((module) => module.startsWith('/'))]
+
 describe('the landing bundle', () => {
   it('statically imports no app, rail, wallet or Solana code: those load only with the app', () => {
     const modules = [...staticImports(join(SRC, 'main.tsx'))].map((module) => (module.startsWith('/') ? relative(SRC, module) : module))
     expect(modules.sort()).toEqual([
-      'Logo.tsx',
+      '@fontsource-variable/archivo/wght.css',
       'Root.tsx',
       'landing/Landing.tsx',
+      'landing/Scene.tsx',
       'landing/copy.ts',
+      'landing/draw.ts',
       'landing/landing.css',
+      'landing/payments.ts',
+      'landing/portrait.ts',
       'main.tsx',
       'react',
       'react-dom/client',
       'router.tsx',
-      'styles.css',
+      'theme.css',
+      'theme.ts',
     ])
   })
 
   it('names no host but our docs in index.html or any module it loads, so / makes no third-party request', () => {
-    const files = [join(SRC, '../index.html'), ...[...staticImports(join(SRC, 'main.tsx'))].filter((module) => module.startsWith('/'))]
-    for (const file of files) expect(readFileSync(file, 'utf8'), file).not.toMatch(/\/\/(?!docs\.shhh\.markets\b)[a-z0-9-]+\.[a-z]/i)
+    for (const file of landingFiles()) expect(readFileSync(file, 'utf8'), file).not.toMatch(/\/\/(?!docs\.shhh\.markets\b)[a-z0-9-]+\.[a-z]/i)
+  })
+
+  it('names no venue, rail, screening or infrastructure partner', () => {
+    for (const file of landingFiles()) expect(readFileSync(file, 'utf8'), file).not.toMatch(/phoenix|\bworld\b|privacy ?cash|cloak|umbra|nimbus|magicblock|jupiter|dflow|kora|helius|\brange\b|cipherowl/i)
   })
 })
