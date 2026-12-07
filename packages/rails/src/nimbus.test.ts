@@ -278,8 +278,6 @@ describe('nimbus adapter', () => {
 
   it.each([
     ['a build without a gateway token', nimbus({ gatewayToken: undefined, assetsBaseUrl: '/nimbus/' }), {}, false, 'built without'],
-    ['one RPC provider for both sides', adapter, { connections: { owner: ownerRpc, recipient: rpc(`${ownerRpc.rpcEndpoint}?api-key=other`) } }, false, 'different RPC providers'],
-    ['two hosts of one RPC provider', adapter, { connections: { owner: ownerRpc, recipient: rpc('https://staked.owner.example/') } }, false, 'different RPC providers'],
     ['nothing to keep out', adapter, { keepOut: [] }, false, 'keepOut is empty'],
     ['a SOL plan', adapter, { token: 'SOL' }, false, 'USDC only'],
     ['a wallet that cannot sign version 1 transactions', adapter, {}, true, "can't sign the version 1"],

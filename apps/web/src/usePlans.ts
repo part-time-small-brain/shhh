@@ -11,12 +11,13 @@ import { byPlan, depositShortfall, expectedLeft, foldedInto, nextStep, ownerHash
 import { RAILS } from './rails.ts'
 import { runWithdrawals } from './withdrawals.ts'
 
-export type Plan = { id: string; rail: RailId; deposit: bigint; chunks: Chunk[]; terms: RailTerms; bits?: number[] | undefined }
+export type Plan = { id: string; rail: RailId; deposit: bigint; chunks: Chunk[]; terms: RailTerms; bits?: number[] | undefined; sharedRpc?: string | undefined }
 
 type PlanRail = {
   token: RailToken
   owner: { address: Address; rpc: Connection }
   recipient: Connection
+  sharedRpc: string | undefined
   to: Address | undefined
   open(plan: string, rail: RailId): Promise<RailSession>
 }
@@ -29,12 +30,12 @@ async function crowd(rail: RailId): Promise<{ windowMs: number; deposits: Deposi
   return { windowMs: body.windowMs, deposits: body.deposits.map(([amount, at]) => ({ amount: BigInt(amount), at })) }
 }
 
-async function score(rail: RailId, deposit: bigint, chunks: Chunk[], terms: RailTerms): Promise<number[]> {
+async function score(rail: RailId, deposit: bigint, chunks: Chunk[], terms: RailTerms, sharedProvider: boolean): Promise<number[]> {
   const { windowMs, deposits } = await crowd(rail)
   const now = Date.now()
   return chunks.map((chunk) =>
     chunkBits(
-      { gross: grossFor(chunk.amount, terms.fee), arrivesAt: now + chunk.atMs, depositAt: now, ownDeposit: deposit, sameToken: true, windowMs, fee: terms.fee },
+      { gross: grossFor(chunk.amount, terms.fee), arrivesAt: now + chunk.atMs, depositAt: now, ownDeposit: deposit, sameToken: true, sharedProvider, windowMs, fee: terms.fee },
       deposits,
     ),
   )
@@ -112,7 +113,8 @@ export function usePlans(journalReady: Promise<Journal>, rail: PlanRail) {
     const terms = await session.terms()
     const chunks = chunksFor(terms)
     const sent = session.arrived ? chunks.reduce((sum, chunk) => sum + grossFor(chunk.amount, terms.fee), 0n) : deposit
-    setDraft({ id, rail: railId, deposit: sent, chunks, terms, bits: scored ? await score(railId, sent, chunks, terms) : undefined })
+    const bits = scored ? await score(railId, sent, chunks, terms, Boolean(rail.sharedRpc)) : undefined
+    setDraft({ id, rail: railId, deposit: sent, chunks, terms, bits, sharedRpc: rail.sharedRpc })
   }
 
   async function start(plan: Plan) {

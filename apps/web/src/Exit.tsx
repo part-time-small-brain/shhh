@@ -13,7 +13,7 @@ import { PlanList } from './PlanList.tsx'
 import { PlanForm } from './PlanForm.tsx'
 import { planLevel } from './PlanPreview.tsx'
 import { answerWithin, type Checked, checkedFor, exitNeedsGas, offeredRails, refreshEvery, relayerCreatesAccount } from './plans.ts'
-import { EXIT_CHECKLISTS, exitNote } from './railCopy.ts'
+import { EXIT_CHECKLISTS, exitNote, SHARED_RPC } from './railCopy.ts'
 import { RailPicker } from './RailPicker.tsx'
 import { aliasRailOwner, mainRailOwner } from './railOwners.ts'
 import { openRail, RAILS } from './rails.ts'
@@ -28,6 +28,7 @@ const NEEDS_DESTINATION =
 
 const owner = new Connection(OWNER_RPC_URL, 'confirmed')
 const aliasRpc = new Connection(ALIAS_RPC_URL, 'confirmed')
+const GAS_SHARED_RPC = sameProvider(OWNER_RPC_URL, ALIAS_RPC_URL) ? SHARED_RPC.fund : undefined
 const gasJournal = openJournal('shhh-exit-gas')
 const exitJournal = openJournal('shhh-exit')
 
@@ -35,11 +36,9 @@ type Props = { main: MainWallet; funder: Address | undefined; alias: AliasSigner
 
 export function Exit(props: Props) {
   const exitUrl = EXIT_RPC_URL
-  if (!exitUrl) return <ExitUnavailable reason="Set VITE_EXIT_RPC_URL to a third RPC provider to exit through a privacy rail." />
-  if ([OWNER_RPC_URL, ALIAS_RPC_URL].some((url) => sameProvider(url, exitUrl))) {
-    return <ExitUnavailable reason="VITE_EXIT_RPC_URL must use a different provider than your wallet's and your private account's RPC." />
-  }
-  return <ExitFlow {...props} exitRpc={new Connection(exitUrl, 'confirmed')} />
+  if (!exitUrl) return <ExitUnavailable reason="Set VITE_EXIT_RPC_URL to exit through a privacy rail." />
+  const shared = [OWNER_RPC_URL, ALIAS_RPC_URL].some((url) => sameProvider(url, exitUrl))
+  return <ExitFlow {...props} exitRpc={new Connection(exitUrl, 'confirmed')} sharedRpc={shared ? SHARED_RPC.exit : undefined} />
 }
 
 function ExitUnavailable({ reason }: { reason: string }) {
@@ -53,7 +52,7 @@ function ExitUnavailable({ reason }: { reason: string }) {
   )
 }
 
-function ExitFlow({ main, funder, alias, exitRpc }: Props & { exitRpc: Connection }) {
+function ExitFlow({ main, funder, alias, exitRpc, sharedRpc }: Props & { exitRpc: Connection; sharedRpc: string | undefined }) {
   const [balances, setBalances] = useState<{ lamports: bigint; usdc: bigint }>()
   const [destination, setDestination] = useState('')
   const [checked, setChecked] = useState<Checked>()
@@ -69,6 +68,7 @@ function ExitFlow({ main, funder, alias, exitRpc }: Props & { exitRpc: Connectio
     token: 'SOL',
     owner: { address: main.address, rpc: owner },
     recipient: aliasRpc,
+    sharedRpc: GAS_SHARED_RPC,
     to: alias.address,
     open: (plan) =>
       openRail('privacy-cash', mainRailOwner(main), { connections: { owner, recipient: aliasRpc }, keepOut: [alias.address], plan, token: 'SOL' }),
@@ -77,6 +77,7 @@ function ExitFlow({ main, funder, alias, exitRpc }: Props & { exitRpc: Connectio
     token: 'USDC',
     owner: { address: alias.address, rpc: aliasRpc },
     recipient: exitRpc,
+    sharedRpc,
     to: checkedWallet,
     open: (plan, planRail) =>
       openRail(planRail, aliasRailOwner(alias), { connections: { owner: aliasRpc, recipient: exitRpc }, keepOut: [main.address], plan, token: 'USDC' }),
@@ -152,7 +153,7 @@ function ExitFlow({ main, funder, alias, exitRpc }: Props & { exitRpc: Connectio
                 exit receives exactly {sol(GAS)}. Privacy Cash's relayer sees both your wallet and your private account in
                 this step, whatever the wait. Privacy score: not measured, since we only track Privacy Cash's USDC
                 deposits. Right away is red: anyone can match the two by timing. A 30 to 90 minute wait makes the match
-                weaker, not safe.
+                weaker, not safe.{GAS_SHARED_RPC && ` ${GAS_SHARED_RPC}`}
               </p>
               <div className="row">
                 <button

@@ -1,5 +1,6 @@
 import { grossFor, level } from '@shhh/core'
 import { usd } from './format.ts'
+import { RPC_CHECKS } from './railCopy.ts'
 import { RAILS } from './rails.ts'
 import type { Plan } from './usePlans.ts'
 
@@ -14,16 +15,21 @@ export function PlanPreview({ plan, checklist }: { plan: Plan; checklist: string
   const weakest = weakestBits(plan)
   const tone = level(weakest)
   const name = RAILS[plan.rail].name
-  const shown = checklist.filter((item) => !PASSED_CHECK.test(item))
-  const folded = checklist.filter((item) => PASSED_CHECK.test(item))
+  const checks = plan.sharedRpc ? checklist.filter((item) => !RPC_CHECKS.includes(item)) : checklist
+  const shown = checks.filter((item) => !PASSED_CHECK.test(item))
+  const folded = checks.filter((item) => PASSED_CHECK.test(item))
   return (
     <div className="preview">
       <div className={`score ${tone}`}>
         <span className={`badge ${tone}`}>{tone}</span>
-        <p>
-          Privacy score: {tone}, your weakest withdrawal blends in with about {Math.round(2 ** weakest)} comparable{' '}
-          {name} USDC deposits from the last 7 days, after penalties for short waits and using the same token in and out.
-        </p>
+        {plan.sharedRpc ? (
+          <p>Privacy score: {tone}. {plan.sharedRpc}</p>
+        ) : (
+          <p>
+            Privacy score: {tone}, your weakest withdrawal blends in with about {Math.round(2 ** weakest)} comparable{' '}
+            {name} USDC deposits from the last 7 days, after penalties for short waits and using the same token in and out.
+          </p>
+        )}
       </div>
       <ul className="checklist shown">
         {shown.map((item) => (

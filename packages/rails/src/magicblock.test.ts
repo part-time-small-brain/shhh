@@ -409,8 +409,6 @@ describe('magicblock adapter', () => {
   })
 
   it.each([
-    ['one RPC provider for both sides', { connections: { owner: ownerRpc, recipient: { rpcEndpoint: `${ownerRpc.rpcEndpoint}/?api-key=x` } } }, 'different RPC providers'],
-    ['two hosts of one RPC provider', { connections: { owner: ownerRpc, recipient: { rpcEndpoint: 'https://staked.owner.example' } } }, 'different RPC providers'],
     ['nothing to keep out', { keepOut: [] }, 'keepOut is empty'],
     ['a SOL plan', { token: 'SOL' }, 'USDC only'],
   ])('refuses to open with %s', async (_, overrides, error) => {

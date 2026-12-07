@@ -47,16 +47,21 @@ export function Seen({ main, alias, ownerRpc }: { main: Address; alias: Address;
         </span>
         What the chain sees
       </h2>
+      {SHARED_PROVIDER && (
+        <p className="warn">
+          One RPC provider serves both your wallet and your private account in this app: it sees both from the same IP and
+          can link them, whatever this panel says about the chain. The rest of the app already sends it both, so this panel
+          reads both histories through it too.
+        </p>
+      )}
       <p>
-        Your wallet's history is read on your wallet's RPC and your private account's on its own, so no provider gets both
-        addresses from this panel. The check covers your private account's whole history and your wallet's back to an hour
+        {!SHARED_PROVIDER &&
+          "Your wallet's history is read on your wallet's RPC and your private account's on its own, so no provider gets both addresses from this panel. "}
+        The check covers your private account's whole history and your wallet's back to an hour
         before it, up to 300 transactions each for the address and for its USDC account. Both RPCs must keep full history:
         one that drops old transactions makes this check look more complete than it is.
       </p>
-      {SHARED_PROVIDER && (
-        <p className="warn">Your wallet and private account use the same RPC provider, so this panel would hand it both histories. Use different providers.</p>
-      )}
-      <button disabled={busy || SHARED_PROVIDER} onClick={() => void look()}>
+      <button disabled={busy} onClick={() => void look()}>
         Look
       </button>
       {view && (

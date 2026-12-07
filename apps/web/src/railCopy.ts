@@ -17,6 +17,12 @@ const PRIVACY_CASH_RELAYER =
   'The Privacy Cash relayer sees your IP and both sides: a VPN hides your IP from it, but our region rule applies to where you are, not where a VPN exits'
 const FUND_RPC = 'Wallet and private account use different RPC providers: yes'
 const EXIT_RPC = "Exit withdrawals use a third RPC provider, apart from your wallet's and private account's: yes"
+const MAGICBLOCK_EXIT_RPC = "Exit arrivals are checked on a third RPC host, apart from your wallet's and private account's: yes"
+export const RPC_CHECKS = [FUND_RPC, EXIT_RPC, MAGICBLOCK_EXIT_RPC]
+export const SHARED_RPC = {
+  fund: 'One RPC provider serves both your wallet and your private account in this app: it sees both from the same IP and can link them, whatever the rail hides.',
+  exit: "This app's exit RPC shares a provider with your wallet's or your private account's RPC: that provider sees the fresh wallet and your wallet or private account from the same IP and can link them, whatever the rail hides.",
+}
 const FUND_SPONSOR =
   "Our sponsor sees your private account's trades and your IP, never your wallet, and logs neither (IPs held in memory for rate limits only)"
 const EXIT_SPONSOR = 'Our sponsor sees your private account and your IP, never your wallet, and logs neither (IPs held in memory for rate limits only)'
@@ -71,7 +77,7 @@ export const EXIT_CHECKLISTS: Record<RailId, string[]> = {
   ],
   magicblock: [
     PROOF.magicblock,
-    "Exit arrivals are checked on a third RPC host, apart from your wallet's and private account's: yes",
+    MAGICBLOCK_EXIT_RPC,
     "Private from the public, not from MagicBlock: this browser asks MagicBlock's API (payments.magicblock.app) to build the transfer, naming your private account, the fresh wallet and the amount, from your IP, so MagicBlock and its enclave operator know private account → fresh wallet. MagicBlock says it screens with Range (an analytics firm) and blocks regions by IP",
     'Amounts are public: the parts that reach the fresh wallet add up to exactly your exit deposit minus 0.1%, so anyone can match the two by amount. That is why every MagicBlock exit scores red, whatever the level',
     CROWD.magicblock,

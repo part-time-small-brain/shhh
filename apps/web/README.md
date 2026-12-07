@@ -17,9 +17,9 @@ The landing page and the trading app: connect, derive the private account (alias
 | Env | Required | Effect |
 |---|---|---|
 | `VITE_ALIAS_RPC_URL` | yes | The alias's RPC. Ships in the bundle: restrict its key to this app's origin |
-| `VITE_OWNER_RPC_URL` | yes | The main wallet's RPC. Use another provider than the alias's: the rails refuse the same provider (core `sameProvider`) |
+| `VITE_OWNER_RPC_URL` | yes | The main wallet's RPC. Another provider than the alias's is recommended: on the same one (core `sameProvider`) every funding plan scores red with the reason, and "What the chain sees" warns |
 | `VITE_SERVER_URL` | no (`http://localhost:8787`) | `apps/server`: `/sponsor`, `/phoenix`, `/crowd`. Set the server's `WEB_ORIGIN` to this app's origin |
-| `VITE_EXIT_RPC_URL` | no | A third provider: turns on the rail exit, which stays off if it shares a provider (core `sameProvider`) with either RPC above |
+| `VITE_EXIT_RPC_URL` | no | Turns on the rail exit. A third provider is recommended: sharing one with either RPC above (core `sameProvider`) scores every exit plan red with the reason |
 | `VITE_NIMBUS_GATEWAY_TOKEN` | no | Umbra's token for this app (dev@umbraprivacy.com), public in the bundle. Adds Nimbus; unset, a saved Nimbus plan can't continue |
 
 The alias is derived per origin: localhost and production give different accounts.
@@ -87,7 +87,7 @@ Marks come from Phoenix's perp asset map (alias RPC), the account the program re
 
 ## Privacy score
 
-Each chunk counts comparable USDC deposits into the plan's rail (at least its gross, 10 min to 7 days old, from `/crowd?rail=`), minus 4 bits under an hour after the deposit, 2 under a day, 1 for the same token in and out, and zero within a fee of the deposit (`chunkBits` in core). The plan scores its weakest chunk: green from 7 bits, yellow from 4, red below.
+Each chunk counts comparable USDC deposits into the plan's rail (at least its gross, 10 min to 7 days old, from `/crowd?rail=`), minus 4 bits under an hour after the deposit, 2 under a day, 1 for the same token in and out, and zero within a fee of the deposit or when one RPC provider serves both sides (`chunkBits` in core). The plan scores its weakest chunk: green from 7 bits, yellow from 4, red below.
 
 | Rail | Crowd | Note |
 |---|---|---|
@@ -96,11 +96,11 @@ Each chunk counts comparable USDC deposits into the plan's rail (at least its gr
 | Nimbus | small | Nimbus learns the link |
 | MagicBlock | tiny | always 0 bits: its one arrival is within a fee of the deposit |
 
-Under the score sits the operator checklist (copy in `src/railCopy.ts`); passed checks (lines ending in ": yes") fold under "Operator checklist".
+Under the score sits the operator checklist (copy in `src/railCopy.ts`); passed checks (lines ending in ": yes") fold under "Operator checklist". When the plan's two sides share an RPC provider, the score says so instead of the crowd size and the different-providers check is left out.
 
 ## What the chain sees
 
-On request, reads the latest 300 transactions of the alias and its pool account (alias RPC) and of the main wallet (owner RPC), each merged with its USDC account's, so no provider gets both sides. Off, with a warning, when both RPCs share a provider.
+On request, reads the latest 300 transactions of the alias and its pool account (alias RPC) and of the main wallet (owner RPC), each merged with its USDC account's, so with two providers neither gets both sides. When both RPCs share a provider it still reads, under a warning that the provider can link the two whatever the verdict.
 
 | Verdict | When |
 |---|---|

@@ -1,4 +1,4 @@
-import type { AliasSigner, PrivacyLevel } from '@shhh/core'
+import { type AliasSigner, type PrivacyLevel, sameProvider } from '@shhh/core'
 import { openJournal, type RailId } from '@shhh/rails'
 import { ata, createAta, lockCloseAuthority, openUser, poolKeys, USDC_MINT } from '@shhh/sdk'
 import type { Address } from '@solana/kit'
@@ -11,7 +11,7 @@ import { PlanList } from './PlanList.tsx'
 import { PlanForm } from './PlanForm.tsx'
 import { planLevel } from './PlanPreview.tsx'
 import { FUND_LEVELS, fundingRefusal, offeredRails, usdcAccountSetup } from './plans.ts'
-import { FUND_CHECKLISTS, FUND_COPY, FUND_NOTES } from './railCopy.ts'
+import { FUND_CHECKLISTS, FUND_COPY, FUND_NOTES, SHARED_RPC } from './railCopy.ts'
 import { RailPicker } from './RailPicker.tsx'
 import { mainRailOwner } from './railOwners.ts'
 import { openRail } from './rails.ts'
@@ -52,6 +52,7 @@ export function Fund({ main, aliasSigner }: { main: MainWallet; aliasSigner: Ali
     token: 'USDC',
     owner: { address: main.address, rpc: owner },
     recipient,
+    sharedRpc: sameProvider(OWNER_RPC_URL, ALIAS_RPC_URL) ? SHARED_RPC.fund : undefined,
     to: alias,
     open: (plan, planRail) => openSession(main, alias, plan, planRail),
   })

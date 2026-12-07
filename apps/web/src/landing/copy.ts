@@ -90,7 +90,7 @@ export const PUBLIC = [
 export const WATCHERS = [
   ['Our servers', 'Never your wallet. The sponsor sees your private account and your IP, and logs neither (IPs held in memory for rate limits only)'],
   ['The rail', 'Your IP and both sides of what it relays. Cloak, Umbra and MagicBlock learn which wallet funded which private account'],
-  ['Each RPC provider', 'Your IP with one side: your wallet’s, your private account’s, or an exit’s destination'],
+  ['Each RPC provider', 'Your IP with the side it serves: your wallet, your private account, or an exit’s destination. One provider serving two sides can link them, and the privacy score turns red'],
   ['Screening services', 'Cloak’s (likely Range) and Umbra’s (CipherOwl) get your wallet and your private account. MagicBlock says it screens with Range'],
   ['Proving-file hosts', 'Your IP when Cloak’s files load from Google, or Umbra’s from its asset host'],
   ['Phoenix', 'One trader: the pool'],
