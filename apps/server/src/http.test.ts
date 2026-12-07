@@ -21,6 +21,7 @@ function deps(): Deps {
     sponsor: () => ({ feePayer: FEE_PAYER, send: async () => ({ status: 200, body: { signature: 'sig' } }) }),
     crowds: { 'privacy-cash': { deposits: () => [{ amount: 5n, at: 1 }] }, cloak: { deposits: () => [{ amount: 7n, at: 2 }] } },
     phoenix: async () => ({}) as PhoenixAccounts,
+    candles: (symbol) => (symbol === 'SOL' ? Promise.resolve([]) : undefined),
     predictions: () => ({ feePayer: WORLD_FEE_PAYER, ...predictions }),
   }
 }
@@ -54,6 +55,7 @@ describe('handler', () => {
   it.each([
     ['/sponsor', 'GET'],
     ['/phoenix', 'GET'],
+    ['/candles?symbol=SOL', 'GET'],
     ['/crowd?rail=privacy-cash', 'GET'],
     ['/sponsor', 'POST'],
   ])('answers 451 on %s %s from a blocked or missing country, and serves it elsewhere', async (path, method) => {

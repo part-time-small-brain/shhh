@@ -4,11 +4,13 @@ import type { Wallet } from '@wallet-standard/base'
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { lookupTables } from './chain.ts'
 import { ORIGIN, OWNER_RPC_URL } from './config.ts'
+import { DirectExit } from './DirectExit.tsx'
 import { errorText, short } from './format.ts'
 import { checkConnect } from './owner.ts'
 import { Seen } from './Seen.tsx'
 import { useDark } from './theme.ts'
 import { Trade } from './Trade.tsx'
+import { usePool } from './usePool.ts'
 import { connect, type MainWallet, watchWallets } from './wallet.ts'
 import './styles.css'
 
@@ -16,6 +18,7 @@ const Fund = lazy(() => import('./Fund.tsx').then((module) => ({ default: module
 const Exit = lazy(() => import('./Exit.tsx').then((module) => ({ default: module.Exit })))
 const ownerRpc = createSolanaRpc(OWNER_RPC_URL)
 const SCREENS = ['Fund', 'Trade', 'Exit'] as const
+type Screen = (typeof SCREENS)[number]
 
 export function App() {
   const [wallets, setWallets] = useState<Wallet[]>([])
@@ -25,7 +28,7 @@ export function App() {
   const [alias, setAlias] = useState<AliasSigner>()
   const [error, setError] = useState<string>()
   const [busy, setBusy] = useState(false)
-  const [screen, setScreen] = useState<(typeof SCREENS)[number]>('Fund')
+  const [screen, setScreen] = useState<Screen>('Fund')
   const [dark, switchTheme] = useDark()
   const [fundingOpen, setFundingOpen] = useState(false)
 
@@ -143,29 +146,37 @@ export function App() {
         </section>
       )}
 
-      {main && alias && (
-        <>
-          <div hidden={screen !== 'Fund'}>
-            <Suspense fallback={<p className="hint">Loading…</p>}>
-              <Fund main={main} aliasSigner={alias} visible={screen === 'Fund'} onOpenPlan={setFundingOpen} />
-            </Suspense>
-          </div>
-          <div className="page" hidden={screen !== 'Trade'}>
-            <Trade main={main} funder={funder} alias={alias} />
-          </div>
-          <div className="page" hidden={screen !== 'Exit'}>
-            <Suspense fallback={<p className="hint">Loading…</p>}>
-              <Exit main={main} funder={funder} alias={alias} />
-            </Suspense>
-            <Seen main={main.address} alias={alias.address} ownerRpc={ownerRpc} />
-          </div>
-        </>
-      )}
+      {main && alias && <Screens screen={screen} main={main} funder={funder} alias={alias} onFundingOpen={setFundingOpen} />}
       {error && (
         <section className="start">
           <p className="error">{error}</p>
         </section>
       )}
     </div>
+  )
+}
+
+type ScreensProps = { screen: Screen; main: MainWallet; funder: Address | undefined; alias: AliasSigner; onFundingOpen: (open: boolean) => void }
+
+function Screens({ screen, main, funder, alias, onFundingOpen }: ScreensProps) {
+  const pool = usePool(alias.address)
+  return (
+    <>
+      <div hidden={screen !== 'Fund'}>
+        <Suspense fallback={<p className="hint">Loading…</p>}>
+          <Fund main={main} aliasSigner={alias} visible={screen === 'Fund'} onOpenPlan={onFundingOpen} />
+        </Suspense>
+      </div>
+      <div hidden={screen !== 'Trade'}>
+        <Trade pool={pool} alias={alias} />
+      </div>
+      <div className="page" hidden={screen !== 'Exit'}>
+        <Suspense fallback={<p className="hint">Loading…</p>}>
+          <Exit main={main} funder={funder} alias={alias} />
+        </Suspense>
+        <DirectExit main={main} funder={funder} alias={alias} pool={pool} />
+        <Seen main={main.address} alias={alias.address} ownerRpc={ownerRpc} />
+      </div>
+    </>
   )
 }

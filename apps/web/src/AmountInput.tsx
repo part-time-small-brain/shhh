@@ -7,7 +7,7 @@ export function amountProblem(text: string): string | undefined {
   return parseAmount(text, USDC_DECIMALS) ? undefined : 'Enter an amount in dollars, like 40 or 40.50.'
 }
 
-export function AmountInput({ id, value, disabled = false, onChange }: { id: string; value: string; disabled?: boolean; onChange: (value: string) => void }) {
+export function AmountInput({ id, value, onChange }: { id: string; value: string; onChange: (value: string) => void }) {
   return (
     <span className="amount">
       $
@@ -16,7 +16,6 @@ export function AmountInput({ id, value, disabled = false, onChange }: { id: str
         inputMode="decimal"
         autoComplete="off"
         value={value}
-        disabled={disabled}
         aria-invalid={amountProblem(value) !== undefined}
         style={{ width: `${Math.min(12, Math.max(1, value.length)) * 0.53 + 0.08}em` }}
         onChange={(event) => onChange(event.target.value)}

@@ -17,7 +17,7 @@ Kora sponsor, liquidation bot, crowd sizes per rail vault, geofence, and the Wor
 | `GEOFENCE` | – | `off`: sponsor without a geofence, for development |
 | `PORT` | `8787` | |
 
-Routes: `/health` (before the geofence), `/phoenix` (Phoenix account snapshot, 10-minute cache), `/crowd?rail=`, `/sponsor` (GET `{ feePayer }`, `null` when no sponsor runs here; POST `{ transaction }` base64 → `{ signature }`), `/predictions/*` ([Predictions](#predictions)).
+Routes: `/health` (before the geofence), `/phoenix` (Phoenix account snapshot, 10-minute cache), `/candles?symbol=` (SOL or BTC, 24 h of 15-minute Phoenix candles, 30-second cache, so Phoenix never sees a visitor's IP), `/crowd?rail=`, `/sponsor` (GET `{ feePayer }`, `null` when no sponsor runs here; POST `{ transaction }` base64 → `{ signature }`), `/predictions/*` ([Predictions](#predictions)).
 
 ## Liquidator
 
