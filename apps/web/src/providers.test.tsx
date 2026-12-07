@@ -2,8 +2,8 @@ import { address } from '@solana/kit'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-vi.mock('./rails.ts', async () => ({ RAILS: (await import('@nameless/rails/meta')).RAIL_META }))
-vi.mock('@nameless/rails', async (original) => ({ ...(await original<typeof import('@nameless/rails')>()), openJournal: () => new Promise(() => {}) }))
+vi.mock('./rails.ts', async () => ({ RAILS: (await import('@shhh/rails/meta')).RAIL_META }))
+vi.mock('@shhh/rails', async (original) => ({ ...(await original<typeof import('@shhh/rails')>()), openJournal: () => new Promise(() => {}) }))
 
 const MAIN = address('97rSMQUukMDjA7PYErccyx7ZxbHvSDaeXp2ig5BwSrTf')
 const ALIAS = address('9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM')

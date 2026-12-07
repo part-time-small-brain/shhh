@@ -17,7 +17,7 @@ import {
   setRentReceiver,
   setProtocolFee,
   USDC_MINT,
-} from '@nameless/sdk'
+} from '@shhh/sdk'
 import { address, type Instruction } from '@solana/kit'
 import { bps, fetchDecoded, loadSigner, main, print, submit, usdcAtoms } from './send.ts'
 

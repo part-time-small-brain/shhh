@@ -1,5 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import type { PhoenixAccounts } from '@nameless/sdk'
+import type { PhoenixAccounts } from '@shhh/sdk'
 import type { Address } from '@solana/kit'
 import { CROWD_WINDOW_MS, type crowdTracker } from './crowd.ts'
 import { blockedRegion, WORLD_BLOCKED } from './geofence.ts'

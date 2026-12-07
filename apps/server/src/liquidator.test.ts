@@ -1,4 +1,4 @@
-import { ABANDONED_AFTER_SLOTS, type PhoenixAccounts, poolKeys, type UserAccount, userAccount } from '@nameless/sdk'
+import { ABANDONED_AFTER_SLOTS, type PhoenixAccounts, poolKeys, type UserAccount, userAccount } from '@shhh/sdk'
 import { type Address, address, createNoopSigner, getAddressEncoder, getBase16Encoder, type Instruction } from '@solana/kit'
 import { describe, expect, it } from 'vitest'
 import vectors from '../../../testdata/vectors.json' with { type: 'json' }

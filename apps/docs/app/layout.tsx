@@ -4,8 +4,8 @@ import { Provider } from "@/components/provider";
 import "./global.css";
 
 export const metadata: Metadata = {
-  title: { template: "%s · nameless docs", default: "nameless docs" },
-  description: "nameless: private trading on Solana. Perps on Phoenix, prediction markets on World.",
+  title: { template: "%s · shhh docs", default: "shhh docs" },
+  description: "shhh: private trading on Solana. Perps on Phoenix, prediction markets on World.",
   referrer: "no-referrer",
 };
 

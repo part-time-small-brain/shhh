@@ -1,6 +1,6 @@
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import type { PhoenixAccounts } from '@nameless/sdk'
+import type { PhoenixAccounts } from '@shhh/sdk'
 import { address } from '@solana/kit'
 import { afterEach, describe, expect, it } from 'vitest'
 import { type Deps, type Env, handler } from './http.ts'

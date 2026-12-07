@@ -1,5 +1,5 @@
 import { WasmFactory } from '@lightprotocol/hasher.rs'
-import { noteKeyMessage, signDeterministic, USDC_MINT } from '@nameless/core'
+import { noteKeyMessage, signDeterministic, USDC_MINT } from '@shhh/core'
 import { getBase58Decoder } from '@solana/kit'
 import { type BlockhashWithExpiryBlockHeight, type Connection, PublicKey, type VersionedTransaction } from '@solana/web3.js'
 import { deposit, depositSPL, EncryptionService, getConfig, getUtxos, getUtxosSPL, setLogger, withdraw, withdrawSPL } from 'privacycash/utils'

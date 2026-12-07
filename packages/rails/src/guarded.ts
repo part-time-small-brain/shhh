@@ -1,4 +1,4 @@
-import { assertUnlinked, grossFor, type RailTerms, sameBytes, sameProvider, walletLinks } from '@nameless/core'
+import { assertUnlinked, grossFor, type RailTerms, sameBytes, sameProvider, walletLinks } from '@shhh/core'
 import type { Address, Transaction } from '@solana/kit'
 import type { Connection, VersionedTransaction } from '@solana/web3.js'
 import type { RailTables } from './meta.ts'

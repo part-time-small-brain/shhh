@@ -1,4 +1,4 @@
-# @nameless/server
+# @shhh/server
 
 Kora sponsor, liquidation bot, crowd sizes per rail vault, geofence, and the World predictions proxy with its own sponsor. Never sees alias keys or the main wallet: sanctions screening runs in the web app (`sanctionsRefusal` in `packages/core`). Logs are JSON lines without IPs or aliases; IPs stay in memory for the limit windows only.
 

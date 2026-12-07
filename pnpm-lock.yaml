@@ -230,7 +230,7 @@ importers:
 
   apps/server:
     dependencies:
-      '@nameless/sdk':
+      '@shhh/sdk':
         specifier: workspace:*
         version: link:../../packages/sdk
       '@solana/kit':
@@ -252,13 +252,13 @@ importers:
 
   apps/web:
     dependencies:
-      '@nameless/core':
+      '@shhh/core':
         specifier: workspace:*
         version: link:../../packages/core
-      '@nameless/rails':
+      '@shhh/rails':
         specifier: workspace:*
         version: link:../../packages/rails
-      '@nameless/sdk':
+      '@shhh/sdk':
         specifier: workspace:*
         version: link:../../packages/sdk
       '@solana/kit':
@@ -332,7 +332,7 @@ importers:
       '@lightprotocol/hasher.rs':
         specifier: 0.2.1
         version: 0.2.1
-      '@nameless/core':
+      '@shhh/core':
         specifier: workspace:*
         version: link:../core
       '@solana/kit':
@@ -382,7 +382,7 @@ importers:
 
   scripts:
     dependencies:
-      '@nameless/sdk':
+      '@shhh/sdk':
         specifier: workspace:*
         version: link:../packages/sdk
       '@solana/kit':

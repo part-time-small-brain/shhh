@@ -1,5 +1,5 @@
-import { sameProvider, walletLinks } from '@nameless/core'
-import { userAccount } from '@nameless/sdk'
+import { sameProvider, walletLinks } from '@shhh/core'
+import { userAccount } from '@shhh/sdk'
 import type { Address } from '@solana/kit'
 import { useState } from 'react'
 import { aliasRpc } from './chain.ts'

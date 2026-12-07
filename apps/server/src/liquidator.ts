@@ -9,7 +9,7 @@ import {
   type PoolKeys,
   reconcile,
   type UserAccount,
-} from '@nameless/sdk'
+} from '@shhh/sdk'
 import type { Address, Instruction, TransactionSigner } from '@solana/kit'
 
 export type Chain = {

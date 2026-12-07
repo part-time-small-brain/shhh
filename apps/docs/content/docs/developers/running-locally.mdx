@@ -36,7 +36,7 @@ They fetch mainnet programs, so they run locally only. CI runs `cargo fmt --chec
 
 ## App
 
-Set these in `apps/web/.env.local`, then `pnpm --filter @nameless/web dev`.
+Set these in `apps/web/.env.local`, then `pnpm --filter @shhh/web dev`.
 
 | Env | Required | Effect |
 |---|---|---|
@@ -50,7 +50,7 @@ The private account is derived per origin: localhost gives a different one from 
 
 ## Server
 
-`pnpm --filter @nameless/server start`, with any of:
+`pnpm --filter @shhh/server start`, with any of:
 
 | Env | Starts |
 |---|---|
@@ -78,8 +78,8 @@ From `scripts/`, with `RPC_URL` and `KEYPAIR`. Every command only simulates unle
 ## Docs
 
 ```bash
-pnpm --filter @nameless/docs dev
-pnpm --filter @nameless/docs build
+pnpm --filter @shhh/docs dev
+pnpm --filter @shhh/docs build
 ```
 
 The build is a static export in `apps/docs/out`, served under `/docs`.

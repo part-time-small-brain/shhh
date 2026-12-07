@@ -1,4 +1,4 @@
-import { assertUnlinked, noteKeyMessage, sameBytes, signDeterministic, USDC_MINT as USDC, walletLinks } from '@nameless/core'
+import { assertUnlinked, noteKeyMessage, sameBytes, signDeterministic, USDC_MINT as USDC, walletLinks } from '@shhh/core'
 import {
   type Address,
   decompileTransactionMessage,
@@ -288,7 +288,7 @@ function refusalOf(error: unknown): RailError {
   if (isNimbusSolanaFlowError(error) && error.reason === 'binding-mismatched') {
     return new RailError(
       'refused',
-      'this wallet is already registered with Nimbus under another key (for example by the Umbra app), so nameless cannot register its own. Nothing moved: use another wallet or rail',
+      'this wallet is already registered with Nimbus under another key (for example by the Umbra app), so shhh cannot register its own. Nothing moved: use another wallet or rail',
     )
   }
   if (isNimbusSolanaFlowError(error) && /the screener did not clear the transaction: .*\bdeny\b/i.test(message)) {
@@ -328,7 +328,7 @@ function walletSigner(owner: Address, sign: Sign): WalletStandardSigner {
       features: ['solana:signMessage', 'solana:signTransaction'],
     },
     signMessage: async () => {
-      throw new RailError('failed', "nameless never signs Nimbus's own unlock message")
+      throw new RailError('failed', "shhh never signs Nimbus's own unlock message")
     },
     signTransaction: async (...inputs) => {
       const signed = []

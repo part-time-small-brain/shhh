@@ -1,13 +1,13 @@
-name: nameless
+name: shhh
 
 x-app: &app
-  image: nameless-app
+  image: shhh-app
   platform: linux/amd64
   build: { context: .., dockerfile: deploy/Dockerfile, target: app }
   restart: unless-stopped
 
 x-kora: &kora
-  image: nameless-kora
+  image: shhh-kora
   platform: linux/amd64
   build: { context: .., dockerfile: deploy/Dockerfile, target: kora }
   restart: unless-stopped
@@ -45,7 +45,7 @@ services:
     networks: [liquidator]
 
   web:
-    image: nameless-web
+    image: shhh-web
     platform: linux/amd64
     build:
       context: ..

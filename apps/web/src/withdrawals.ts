@@ -1,5 +1,5 @@
-import { grossFor } from '@nameless/core'
-import { type Journal, type Op, RailError, type RailSession } from '@nameless/rails'
+import { grossFor } from '@shhh/core'
+import { type Journal, type Op, RailError, type RailSession } from '@shhh/rails'
 import type { Address } from '@solana/kit'
 import { arrivalCheck, byPlan, nextStep } from './plans.ts'
 

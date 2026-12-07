@@ -12,7 +12,7 @@ import {
   type WorldOrder,
   MAX_TRADE_SLIPPAGE_BPS,
   worldOrderRefusal,
-} from '@nameless/sdk'
+} from '@shhh/sdk'
 import {
   type Address,
   type Blockhash,

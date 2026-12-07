@@ -1,4 +1,4 @@
-import { ata, CASH_MINT, lockCloseAuthority, poolTransaction, predictionsSetup, USDC_MINT } from '@nameless/sdk'
+import { ata, CASH_MINT, lockCloseAuthority, poolTransaction, predictionsSetup, USDC_MINT } from '@shhh/sdk'
 import {
   AccountRole,
   type Address,

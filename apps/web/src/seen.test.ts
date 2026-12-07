@@ -1,5 +1,5 @@
-import { RAIL_META } from '@nameless/rails/meta'
-import { ata, discriminator, POOL_PROGRAM, USDC_MINT } from '@nameless/sdk'
+import { RAIL_META } from '@shhh/rails/meta'
+import { ata, discriminator, POOL_PROGRAM, USDC_MINT } from '@shhh/sdk'
 import { type Address, address, getBase58Decoder } from '@solana/kit'
 import { describe, expect, it } from 'vitest'
 import { type History, history, linkedSignatures, poolAccountHistory, type SeenTx, summarize, touching, verdict, walletSince, withLiquidations } from './seen.ts'
@@ -232,9 +232,9 @@ describe('what the chain sees', () => {
     const poolAccount = await poolAccountHistory(rpcWith(POOL_ACCOUNT, [byMain, liquidated, deposit]), POOL_ACCOUNT)
     const account = withLiquidations(own, poolAccount, POOL_ACCOUNT)
     expect(account.txs.map((tx) => summarize(tx))).toEqual([
-      'Liquidated: another account reduced or closed its nameless pool position',
-      'Liquidated: another account reduced or closed its nameless pool position',
-      'Traded or updated its nameless pool account',
+      'Liquidated: another account reduced or closed its shhh pool position',
+      'Liquidated: another account reduced or closed its shhh pool position',
+      'Traded or updated its shhh pool account',
     ])
     expect(touching(account.txs, [MAIN])).toHaveLength(1)
     expect(withLiquidations(own, { ...poolAccount, complete: false }, POOL_ACCOUNT).complete).toBe(false)
@@ -257,10 +257,10 @@ describe('what the chain sees', () => {
     const someoneElse: Fake = { sig: 'someoneElse', keys: [RELAYER, POOL_ACCOUNT, OTHER_ACCOUNT, POOL_PROGRAM], program: POOL_PROGRAM, at: 500, instruction: { tag: 'liquidate', liquidated: OTHER_ACCOUNT } }
     const account = withLiquidations(clean, await poolAccountHistory(rpcWith(POOL_ACCOUNT, [dust, failed, spoof, someoneElse]), POOL_ACCOUNT), POOL_ACCOUNT)
     expect(account.txs.map((tx) => summarize(tx))).toEqual([
-      'Other transaction touching its nameless pool account',
-      'Failed transaction touching its nameless pool account',
-      'Other transaction touching its nameless pool account',
-      'Other transaction touching its nameless pool account',
+      'Other transaction touching its shhh pool account',
+      'Failed transaction touching its shhh pool account',
+      'Other transaction touching its shhh pool account',
+      'Other transaction touching its shhh pool account',
     ])
   })
 
@@ -284,7 +284,7 @@ describe('what the chain sees', () => {
       ALIAS,
     )
     expect(summarize(txs[0]!)).toBe('Received $400.00 from Privacy Cash')
-    expect(summarize(txs[1]!)).toBe(`Withdrew $250.00 from the nameless pool straight to 4Nd1…DB4T, linking the two`)
+    expect(summarize(txs[1]!)).toBe(`Withdrew $250.00 from the shhh pool straight to 4Nd1…DB4T, linking the two`)
   })
 
   it.each<[string, Partial<SeenTx>, string]>([
@@ -297,9 +297,9 @@ describe('what the chain sees', () => {
     ['a Nimbus deposit', { programs: [NIMBUS], usdc: -370_500_000n }, 'Deposited $370.50 into Nimbus'],
     ['a Nimbus withdrawal arriving', { programs: [NIMBUS], usdc: 120_000_000n }, 'Received $120.00 from Nimbus'],
     ['a Nimbus registration', { programs: [NIMBUS] }, 'Used Nimbus'],
-    ['a pool deposit', { programs: [POOL_PROGRAM], usdc: -400_000_000n }, 'Deposited $400.00 into the nameless pool'],
-    ['a pool withdrawal', { programs: [POOL_PROGRAM], usdc: 380_000_000n }, 'Withdrew $380.00 from the nameless pool'],
-    ['a trade', { programs: [POOL_PROGRAM] }, 'Traded or updated its nameless pool account'],
+    ['a pool deposit', { programs: [POOL_PROGRAM], usdc: -400_000_000n }, 'Deposited $400.00 into the shhh pool'],
+    ['a pool withdrawal', { programs: [POOL_PROGRAM], usdc: 380_000_000n }, 'Withdrew $380.00 from the shhh pool'],
+    ['a trade', { programs: [POOL_PROGRAM] }, 'Traded or updated its shhh pool account'],
   ])('describes %s in the direction the chain shows', (_, fields, line) => {
     expect(summarize({ signature: 's', at: 0, keys: [], owners: [], programs: [], usdc: 0n, lamports: 0n, paidOut: undefined, failed: false, liquidates: [], liquidation: false, touchesPoolAccount: false, ...fields })).toBe(line)
   })

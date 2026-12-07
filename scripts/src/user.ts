@@ -8,7 +8,7 @@ import {
   poolKeys,
   userAccount,
   withdraw,
-} from '@nameless/sdk'
+} from '@shhh/sdk'
 import { address, type Instruction } from '@solana/kit'
 import { fetchDecoded, loadSigner, main, print, submit, usdcAtoms } from './send.ts'
 

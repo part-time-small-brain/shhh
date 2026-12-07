@@ -1,5 +1,5 @@
-import type { Level, PrivacyLevel } from '@nameless/core'
-import { MAGICBLOCK_LEVELS, type RailId } from '@nameless/rails'
+import type { Level, PrivacyLevel } from '@shhh/core'
+import { MAGICBLOCK_LEVELS, type RailId } from '@shhh/rails'
 import { relayerCreatesAccount } from './plans.ts'
 
 const PROOF: Record<RailId, string> = {

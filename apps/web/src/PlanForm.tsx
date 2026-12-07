@@ -1,5 +1,5 @@
-import { type Chunk, planFunding, type PrivacyLevel, type RailTerms } from '@nameless/core'
-import { planMagicBlock, type RailId } from '@nameless/rails'
+import { type Chunk, planFunding, type PrivacyLevel, type RailTerms } from '@shhh/core'
+import { planMagicBlock, type RailId } from '@shhh/rails'
 import { parseAmount, usd } from './format.ts'
 import { PlanPreview } from './PlanPreview.tsx'
 import { LEVELS, spacing } from './railCopy.ts'

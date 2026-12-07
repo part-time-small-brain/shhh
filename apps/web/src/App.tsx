@@ -1,4 +1,4 @@
-import { type AliasSigner, deriveAlias } from '@nameless/core'
+import { type AliasSigner, deriveAlias } from '@shhh/core'
 import { type Address, createSolanaRpc } from '@solana/kit'
 import type { Wallet } from '@wallet-standard/base'
 import { lazy, Suspense, useEffect, useState } from 'react'
@@ -45,7 +45,7 @@ export function App() {
         <div className="brand">
           <Logo size={40} />
           <div>
-            <h1>nameless</h1>
+            <h1>shhh</h1>
             <p className="tagline">Private trading on Solana: perps on Phoenix, predictions on World. Privacy from the public, not from the law.</p>
           </div>
         </div>
@@ -92,7 +92,7 @@ export function App() {
           </p>
           <p>
             From a blocked region our servers refuse every request, withdrawals included. Your funds stay in the pool, which
-            never pauses withdrawals: withdraw from an allowed region. nameless offers no other way.
+            never pauses withdrawals: withdraw from an allowed region. shhh offers no other way.
           </p>
           <button onClick={() => setAttested(true)}>I confirm</button>
           <button className="secondary" onClick={() => setAttested(false)}>
@@ -102,7 +102,7 @@ export function App() {
       )}
       {attested === false && (
         <section>
-          <p className="error">nameless is not available to you.</p>
+          <p className="error">shhh is not available to you.</p>
         </section>
       )}
 

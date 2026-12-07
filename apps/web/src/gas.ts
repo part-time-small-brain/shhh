@@ -1,4 +1,4 @@
-import { type Chunk, grossFor, type RailTerms } from '@nameless/core'
+import { type Chunk, grossFor, type RailTerms } from '@shhh/core'
 import { sol } from './format.ts'
 
 export const GAS = 10_000_000n

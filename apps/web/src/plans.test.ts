@@ -1,4 +1,4 @@
-import { MAGICBLOCK_LEVELS, type Op, planMagicBlock, type RailId } from '@nameless/rails'
+import { MAGICBLOCK_LEVELS, type Op, planMagicBlock, type RailId } from '@shhh/rails'
 import { address } from '@solana/kit'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { GAS } from './gas.ts'

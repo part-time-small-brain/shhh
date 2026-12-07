@@ -1,5 +1,5 @@
-import { ata, discriminator, POOL_PROGRAM, USDC_MINT } from '@nameless/sdk'
-import { RAIL_META } from '@nameless/rails/meta'
+import { ata, discriminator, POOL_PROGRAM, USDC_MINT } from '@shhh/sdk'
+import { RAIL_META } from '@shhh/rails/meta'
 import { type Address, type createSolanaRpc, getBase58Encoder, type Signature } from '@solana/kit'
 import { short, sol, usd } from './format.ts'
 
@@ -31,9 +31,9 @@ export type History = { txs: SeenTx[]; complete: boolean; unreadable: number }
 const size = (value: bigint) => (value < 0n ? -value : value)
 
 export function summarize(tx: SeenTx): string {
-  if (tx.failed) return tx.touchesPoolAccount ? 'Failed transaction touching its nameless pool account' : 'Failed transaction: only its fee was paid'
-  if (tx.liquidation) return 'Liquidated: another account reduced or closed its nameless pool position'
-  if (tx.touchesPoolAccount) return 'Other transaction touching its nameless pool account'
+  if (tx.failed) return tx.touchesPoolAccount ? 'Failed transaction touching its shhh pool account' : 'Failed transaction: only its fee was paid'
+  if (tx.liquidation) return 'Liquidated: another account reduced or closed its shhh pool position'
+  if (tx.touchesPoolAccount) return 'Other transaction touching its shhh pool account'
   const moved = tx.usdc !== 0n ? usd(size(tx.usdc)) : tx.lamports !== 0n ? sol(size(tx.lamports)) : undefined
   const out = tx.usdc !== 0n ? tx.usdc < 0n : tx.lamports < 0n
   const rail = tx.programs.map((program) => RAIL_PROGRAMS.get(program)).find(Boolean)
@@ -42,10 +42,10 @@ export function summarize(tx: SeenTx): string {
     return out ? `Deposited ${moved} into ${rail}` : `Received ${moved} from ${rail}`
   }
   if (tx.programs.includes(POOL_PROGRAM)) {
-    if (tx.usdc < 0n) return `Deposited ${usd(-tx.usdc)} into the nameless pool`
-    if (tx.usdc > 0n) return `Withdrew ${usd(tx.usdc)} from the nameless pool`
-    if (tx.paidOut) return `Withdrew ${usd(tx.paidOut.usdc)} from the nameless pool straight to ${short(tx.paidOut.to)}, linking the two`
-    return 'Traded or updated its nameless pool account'
+    if (tx.usdc < 0n) return `Deposited ${usd(-tx.usdc)} into the shhh pool`
+    if (tx.usdc > 0n) return `Withdrew ${usd(tx.usdc)} from the shhh pool`
+    if (tx.paidOut) return `Withdrew ${usd(tx.paidOut.usdc)} from the shhh pool straight to ${short(tx.paidOut.to)}, linking the two`
+    return 'Traded or updated its shhh pool account'
   }
   return moved ? `Other transaction, ${moved} ${out ? 'out' : 'in'}` : 'Other transaction'
 }

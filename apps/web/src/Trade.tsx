@@ -18,7 +18,7 @@ import {
   USDC_MINT,
   unrealizedPnl,
   withdraw,
-} from '@nameless/sdk'
+} from '@shhh/sdk'
 import type { Address, Instruction, TransactionPartialSigner } from '@solana/kit'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { phoenixAccounts, sendSponsored, type Snapshot, snapshotReader, sponsorSigner } from './chain.ts'

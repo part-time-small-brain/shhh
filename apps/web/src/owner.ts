@@ -1,5 +1,5 @@
-import { sanctionsRefusal } from '@nameless/core'
-import { ata, USDC_MINT } from '@nameless/sdk'
+import { sanctionsRefusal } from '@shhh/core'
+import { ata, USDC_MINT } from '@shhh/sdk'
 import type { Address, GetSignaturesForAddressApi, GetTransactionApi, Rpc, Signature } from '@solana/kit'
 
 const PAGE = 1000
@@ -31,12 +31,12 @@ export async function checkConnect(
   wallet: { address: Address; accounts: readonly Address[] },
 ): Promise<Address | undefined> {
   const own = sanctionsRefusal([wallet.address, ...wallet.accounts])
-  if (own) throw new Error(`${own}, so nameless will not continue.`)
+  if (own) throw new Error(`${own}, so shhh will not continue.`)
   const funder = await earliestFunder(rpc, wallet.address).catch((error: unknown) => {
     const reason = error instanceof Error ? error.message : String(error)
     throw new Error(`Couldn't look up who funded your wallet (${reason}), so the sanctions check can't finish.${reason.endsWith('too many to find who funded it') ? '' : ' Try again.'}`)
   })
   const refusal = sanctionsRefusal([funder])
-  if (refusal) throw new Error(`${refusal}, so nameless will not continue.`)
+  if (refusal) throw new Error(`${refusal}, so shhh will not continue.`)
   return funder
 }

@@ -1,4 +1,4 @@
-import type { Chunk, RailTerms } from '@nameless/core'
+import type { Chunk, RailTerms } from '@shhh/core'
 import type { Address } from '@solana/kit'
 import type { Connection, VersionedTransaction } from '@solana/web3.js'
 import type { RailId } from './meta.ts'

@@ -1,4 +1,4 @@
-import { deriveAlias, walletLinks } from '@nameless/core'
+import { deriveAlias, walletLinks } from '@shhh/core'
 import {
   AccountRole,
   type Address,

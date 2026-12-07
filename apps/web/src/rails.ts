@@ -1,4 +1,4 @@
-import { cloak, magicBlock, nimbus, privacyCash, type RailAdapter, type RailId, type RailOwner } from '@nameless/rails'
+import { cloak, magicBlock, nimbus, privacyCash, type RailAdapter, type RailId, type RailOwner } from '@shhh/rails'
 import { KEY_BASE_PATH, NIMBUS_ASSETS, NIMBUS_GATEWAY_TOKEN, ORIGIN } from './config.ts'
 
 export const RAILS: Record<RailId, RailAdapter> = {

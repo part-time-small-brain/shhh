@@ -1,5 +1,5 @@
-import type { PrivacyLevel } from '@nameless/core'
-import type { Op, RailId, RailToken } from '@nameless/rails'
+import type { PrivacyLevel } from '@shhh/core'
+import type { Op, RailId, RailToken } from '@shhh/rails'
 import { type Address, getBase16Decoder } from '@solana/kit'
 import { sol, usd } from './format.ts'
 

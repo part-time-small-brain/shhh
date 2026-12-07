@@ -153,6 +153,6 @@ export const FAQ = [
   {
     question: 'Where is it available?',
     answer:
-      'Not in, or to residents or citizens of, the United States, Canada, the United Kingdom, Cuba, Iran, North Korea, Syria, Russia, Belarus, Crimea, Donetsk, Luhansk or the occupied parts of Kherson and Zaporizhzhia. Don’t use a VPN to hide where you are: our servers refuse requests from blocked regions, and nameless offers no way around that.',
+      'Not in, or to residents or citizens of, the United States, Canada, the United Kingdom, Cuba, Iran, North Korea, Syria, Russia, Belarus, Crimea, Donetsk, Luhansk or the occupied parts of Kherson and Zaporizhzhia. Don’t use a VPN to hide where you are: our servers refuse requests from blocked regions, and shhh offers no way around that.',
   },
 ]
