@@ -5,17 +5,17 @@ description: Trade World prediction markets from a second private account, funde
 
 <Callout type="warn">Unaudited. World's terms forbid tools that obscure where funds come from or go, and we are asking World to permit these rails. If World says no, Predictions comes down.</Callout>
 
-The Predictions tab trades YES and NO on [World](https://docs.world.xyz) markets on Solana. It never touches the perps pool. The server side and the checks below are built; the tab itself is in development.
+The Predictions tab trades YES and NO on [World](https://docs.world.xyz) markets on Solana. It never touches the perps pool. It shows only where our server runs predictions and World allows them.
 
 ## How it works
 
 1. **A second private account.** The same wallet signature that makes your perps private account also makes a predictions one, with a different key. Neither signs a transaction that names the other or its USDC account, and an exit to either is refused.
-2. **Fund it** through a USDC rail, as on the perps side: see [Rails](/rails). A plan pays only the private account it started for, even after a reload or a tab switch.
-3. **Set up its USDC account once.** Our sponsor creates it if the rail didn't, and your private account locks it so it can never be closed. Quotes wait for this.
+2. **Fund it** on the Fund screen with **Predictions account** picked, as on the perps side: see [Rails](/rails). Umbra (Nimbus) isn't offered here, because it keeps one balance per wallet. A plan pays only the private account it started for, even after a reload or a tab switch.
+3. **Set up its USDC account once.** The first **See the price** does this. Our sponsor creates it if the rail didn't, and your private account locks it so it can never be closed. Quotes wait for this.
 4. **Buy or sell.** Pick a market and an amount: World quotes it, you see what you pay, what you should get and the minimum you will get, and your private account signs. Our predictions sponsor pays the fees and rent; World's Lander lands the trade.
 5. **Settlement.** When a market resolves, World redeems winning tokens on its own and pays CASH (World's settlement stablecoin) to your private account. Selling before resolution pays USDC directly.
 6. **Convert to USDC.** Jupiter swaps CASH to USDC into your private account's own USDC account, sponsored like trades. The swap is refused if it could return less than 99% of the CASH.
-7. **Exit** through a USDC rail to a fresh wallet, as on the perps side.
+7. **Exit** through a USDC rail to a fresh wallet, on the Exit screen with **Predictions account** picked. Use another fresh wallet than for your trading account: one wallet for both links them, and the app refuses it within a session.
 
 ## Markets
 
@@ -28,6 +28,8 @@ Only crypto and sports markets that are open and already set up on-chain can be 
 | Every trade, amount and position of the predictions private account | everyone; who owns the account is hidden |
 | That our sponsor paid for it | everyone; it marks the account as one of ours, like on the perps side |
 | The rail deposit and exit | as on the perps side: see [Privacy model](/privacy-model) |
+
+The RPC provider your private accounts use, and our server, can tell from your IP address that both belong to one person.
 
 World, its order router (DFlow), its Lander and Jupiter see the private account and each trade, through our server: none of them sees your wallet. CASH's issuer can freeze or claw back CASH, and World can move outcome tokens (permanent delegate).
 
