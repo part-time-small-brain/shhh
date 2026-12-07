@@ -6,7 +6,7 @@ The landing page and the trading app: connect, derive the private account (alias
 
 | Path | Shows |
 |---|---|
-| `/` and any unknown path, except `/` on `VITE_APP_URL` | The landing page (`src/landing/`, all copy in `copy.ts`). It loads no app, rail, wallet or Solana code (`src/landing/bundle.test.ts`) |
+| `/` and any unknown path, except `/` on `VITE_APP_URL` | The landing page (`src/landing/`, all copy in `copy.ts`). It loads no app, rail, wallet or Solana code and names no partner (`src/landing/bundle.test.ts`). `Scene.tsx` draws the portrait (`public/portrait.json`) and the payment lanes on a canvas, driven by scroll |
 | `/app` | Without `VITE_APP_URL`: the app, loaded on demand. The host must serve `index.html` for it |
 | `/` on `VITE_APP_URL` | The app, at `/` on that origin only. On every other origin `/` is the landing and its app links point there; Pages redirects `/app` there (`public/_redirects`) |
 | `/docs` | Redirected to `docs.shhh.markets` on Pages; the landing links there |
@@ -23,6 +23,8 @@ The landing page and the trading app: connect, derive the private account (alias
 | `VITE_APP_URL` | for `vite build` | The app's origin, e.g. `https://app.shhh.markets` (`http://localhost:4173` for `vite preview`), no path or trailing slash; `vite build` fails on a missing or bad value. There the app is at `/`; on any other origin `/` is the landing. `public/_redirects` and the docs' Open app link hardcode `app.shhh.markets`: keep them in step |
 | `VITE_EXIT_RPC_URL` | no | A third provider: turns on the rail exit, which stays off if it shares a provider (core `sameProvider`) with either RPC above |
 | `VITE_NIMBUS_GATEWAY_TOKEN` | no | Umbra's token for this app (dev@umbraprivacy.com), public in the bundle. Adds Nimbus; unset, a saved Nimbus plan can't continue |
+
+The landing's light and dark modes follow the system until the user picks one (`theme.ts`, kept in `localStorage` per origin). Fonts ship with the build.
 
 The alias is derived per origin: localhost and production give different accounts.
 

@@ -1,158 +1,42 @@
 export const DOCS_URL = 'https://docs.shhh.markets'
 
-export const NAV = [
-  { id: 'how', label: 'How it works' },
-  { id: 'rails', label: 'Rails' },
-  { id: 'safety', label: 'Safety' },
-]
-
 export const HERO = {
-  status: 'Not audited · capped deposits',
-  title: 'Trade on Solana without tying the trades to your wallet',
-  lede: 'Fund a private account through a privacy rail, then trade from it: perps on Phoenix from a shared pool, prediction markets on World from a second private account.',
-  tagline: 'Privacy from the public, not from the law.',
+  title: 'Keep your trades to yourself.',
+  lede: 'Trade perps and prediction markets on Solana without tying them to your wallet.',
+  status: 'Not audited, perps deposits capped. Privacy from the public, not from the law.',
 }
 
-export const FLOW = {
-  wallet: [
-    { name: 'Your wallet', note: 'Deposits USDC into a rail. Never trades' },
-    { name: 'Privacy rail', note: 'Pays round amounts, later' },
-  ],
-  alias: [
-    { name: 'Private account', note: 'Derived in your browser, lives in the tab' },
-    { name: 'Pool program', note: 'Holds collateral and positions per account' },
-    { name: 'Venues', note: 'Phoenix sees one trader, the pool. World sees a second private account' },
-  ],
-  gap: 'No transaction links the two sides directly (Cloak: none we know of yet). Amounts and timing can still narrow the link; every plan’s score says by how much.',
+export const SCENE_ALT =
+  'An engraved portrait of a woman with a sharp bob covering her eyes, a finger to her orange lips. Scrolling goes through her lips to lanes of payments, where one orange payment blends in with the rest.'
+
+export const LABELS = {
+  deposit: 'Your wallet’s deposit',
+  service: 'Privacy service',
+  accounts: 'Private accounts',
+  pool: 'The pool',
+  market: 'The market',
 }
 
-export const STEPS = [
-  {
-    title: 'Connect and derive',
-    text: 'Your browser checks your wallet against OFAC’s list, then your wallet signs one message, twice. The signature becomes a private account that lives only in this tab.',
-  },
-  {
-    title: 'Fund through a rail',
-    text: 'Pick a rail and a level: Fast, Balanced or Max. Before you confirm you see every payment, its fee, when it lands and a privacy score.',
-  },
-  {
-    title: 'Trade perps and predictions',
-    text: 'Your private account trades SOL and BTC perps through the pool’s one shared Phoenix account. A second private account trades World prediction markets. Our sponsors pay fees and rent, so trading needs no SOL.',
-  },
-  {
-    title: 'Exit to a fresh wallet',
-    text: 'Withdraw from the pool and exit through a rail to a fresh wallet, or straight to it, which links the two on-chain. Exits to your wallet, its funder, or an address they paid to open are blocked.',
-  },
+export const CAPTIONS = [
+  { title: 'Your wallet pays in.', text: 'Anyone can see this part.' },
+  { title: 'It joins everyone else’s.', text: 'A privacy service holds the money together and pays it out later, in round amounts.' },
+  { title: 'Now find yours.', text: 'No transaction we know of links your wallet to your private account. Amounts and timing can still give hints, above all where few people use the service.' },
+  { title: 'The market sees one trader.', text: 'Perps trade from one shared pool, next to everyone else. Predictions use a second private account of your own.' },
 ]
-
-export const RAILS = [
-  {
-    name: 'Privacy Cash',
-    levels: 'Fast, Balanced, Max',
-    learns: 'Its relayer sees both sides',
-    crowd: 'Its USDC pool, the largest',
-    score: 'Depends on its crowd',
-  },
-  {
-    name: 'Cloak',
-    levels: 'Fast, Balanced to fund; all three to exit',
-    learns: 'Cloak reads every note of a plan',
-    crowd: 'Tiny',
-    score: 'Mostly red',
-    tone: 'red',
-  },
-  {
-    name: 'Umbra (Nimbus)',
-    levels: 'Fast, Balanced, Max',
-    learns: 'Umbra’s context service and guardians',
-    crowd: 'Small',
-    score: 'Narrows you down more than Privacy Cash',
-    off: 'Off until the app is built with Umbra’s gateway token',
-  },
-  {
-    name: 'MagicBlock',
-    levels: 'Fast, Balanced, Max',
-    learns: 'MagicBlock’s API and enclave',
-    crowd: 'Tiny',
-    score: 'Always red: the parts add up to the deposit minus 0.1%',
-    tone: 'red',
-  },
-] satisfies { name: string; levels: string; learns: string; crowd: string; score: string; tone?: 'red'; off?: string }[]
 
 export const PUBLIC = [
-  ['Your wallet’s deposit into a rail', 'Everyone. Analytics firms label it as privacy-pool exposure'],
-  ['Your private account’s collateral and positions', 'Everyone. Who owns it is hidden'],
-  ['The pool’s total position on Phoenix', 'Everyone'],
-  ['The exit: a rail deposit, or a direct transfer to the wallet you name', 'Everyone. A direct exit links the two on-chain'],
-  ['SOL your wallet sends through Privacy Cash for a rail exit’s fee', 'Everyone. Amount and timing can link the two'],
+  { what: 'Your deposit into a privacy service', note: 'It’s public, and analytics firms label it.' },
+  { what: 'What your private accounts trade', note: 'We hide who is trading, not what.' },
+  { what: 'Amounts and timing', note: 'They can hint at who you are. Some services have few users. You see how well each payment blends in before you send it, and weak ones are marked.' },
+  { what: 'A small top-up when you cash out', note: 'Cashing out privately can need a little SOL from your wallet first. That step can link the two.' },
+  { what: 'The privacy service sees both sides', note: 'Our own servers never see your wallet. They do see your private account and IP address, and log neither.' },
 ]
 
-export const WATCHERS = [
-  ['Our servers', 'Never your wallet. The sponsor sees your private account and your IP, and logs neither (IPs held in memory for rate limits only)'],
-  ['The rail', 'Your IP and both sides of what it relays. Cloak, Umbra and MagicBlock learn which wallet funded which private account'],
-  ['Each RPC provider', 'Your IP with one side: your wallet’s, your private account’s, or an exit’s destination'],
-  ['Screening services', 'Cloak’s (likely Range) and Umbra’s (CipherOwl) get your wallet and your private account. MagicBlock says it screens with Range'],
-  ['Proving-file hosts', 'Your IP when Cloak’s files load from Google, or Umbra’s from its asset host'],
-  ['Phoenix', 'One trader: the pool'],
+export const CUSTODY = [
+  'For perps, a program on Solana holds the funds, and only your private account can withdraw yours. Withdrawals can’t be paused, though the app needs our sponsor online to send them.',
+  'One key could change that: ours, which can upgrade the program. Nobody outside the team has audited it, so it launches with a $50 limit per account.',
+  'Prediction positions sit in your second private account. The market’s operator settles them and can move them, and the stablecoin they pay out in can be frozen.',
 ]
 
-export const SAFETY = [
-  {
-    title: 'Only you can withdraw',
-    text: 'The pool program holds the funds. Only your private account can withdraw them, withdrawals can’t be paused, and no admin or keeper action moves them. One key could: the program’s upgrade authority, which can replace its code. The app sends withdrawals through our sponsor, so they wait while it is down.',
-  },
-  {
-    title: 'Caps',
-    text: 'Deposits stop at a per-account cap and a pool cap. The pool launches with $50 per account and $500 in total; the admin can change both.',
-  },
-  {
-    title: 'Insurance',
-    text: 'Bad debt is written off against an insurance fund. If it drops below zero, new orders and deposits pause; withdrawals don’t.',
-  },
-  {
-    title: 'Liquidations by anyone',
-    text: 'Margin uses Phoenix’s on-chain mark, never a price from the app. Anyone with a pool account can liquidate an unhealthy one and earn half the liquidation fee; the other half goes to insurance. Our server includes a bot that does.',
-  },
-  {
-    title: 'Not audited',
-    text: 'Internal review and tests against Phoenix’s mainnet programs, including a random-sequence solvency check. No external audit yet.',
-  },
-]
-
-export const FAQ = [
-  {
-    question: 'Does it hide me from everyone?',
-    answer:
-      'No. It is privacy from the public, not from the law. It hides which wallet owns which private account from people reading the chain. Rails, RPC providers and our sponsor each see part of it, and amounts and timing can narrow the link: every plan shows its score before you confirm.',
-  },
-  {
-    question: 'What does the rail learn?',
-    answer:
-      'Every rail sees both sides. Privacy Cash’s relayer sees your IP with your deposit and each payment to your private account. Cloak, Umbra and MagicBlock learn which wallet funded which private account.',
-  },
-  {
-    question: 'Do I need SOL?',
-    answer:
-      'Your wallet needs a little for its rail deposit (0.002 to 0.0055 SOL, by rail). Trading needs none: our sponsor pays fees and rent. A rail exit needs SOL in the private account, so your wallet sends 0.03 to 0.05 SOL through Privacy Cash and 0.01 reaches it. That step can link the two by amount and timing, and the app says so.',
-  },
-  {
-    question: 'What if the site goes down?',
-    answer:
-      'The funds stay in the pool program, and it never pauses withdrawals. The app sends withdrawals through our sponsor, so they wait while it is down or out of SOL.',
-  },
-  {
-    question: 'Which wallets work?',
-    answer:
-      'Any Solana browser wallet that supports Wallet Standard, signs messages and transactions, and gives the same signature each time it signs the same message (the app checks). Umbra also needs one that signs version 1 transactions.',
-  },
-  {
-    question: 'What does it cost?',
-    answer:
-      'Phoenix’s taker fee and a protocol fee of at most 0.1% on each fill, plus the rail’s fee, shown on each plan before you confirm. A liquidation also takes up to 1% of the value it closes: half to whoever liquidates, half to insurance. Network fees for trading are sponsored.',
-  },
-  {
-    question: 'Where is it available?',
-    answer:
-      'Not in, or to residents or citizens of, the United States, Canada, the United Kingdom, Cuba, Iran, North Korea, Syria, Russia, Belarus, Crimea, Donetsk, Luhansk or the occupied parts of Kherson and Zaporizhzhia. Don’t use a VPN to hide where you are: our servers refuse requests from blocked regions, and shhh offers no way around that.',
-  },
-]
+export const REGIONS =
+  'Not available in the US, Canada, the UK and other restricted places, and predictions are open in fewer places still. Don’t use a VPN to get around that.'
