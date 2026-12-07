@@ -9,6 +9,8 @@ const API = 'https://payments.magicblock.app/v1/spl/transfer'
 const [PROGRAM] = RAIL_META.magicblock.programs
 const VAULT = 'EgUQeWLDL8QyduApWvAPZcEitcNKQKdnNuvLm16Db8Dy'
 const PRIVATE_TRANSFER = 25
+// create and delegate the depositor's ephemeral token account; tag 2 would move any amount of its USDC
+const SETUP = [0, 4]
 const AMOUNT_OFFSET = 5
 const EXACT_OUT_OFFSET = 13
 const PART = 5_000_000n
@@ -153,6 +155,10 @@ function assertTransfer(transaction: VersionedTransaction, owner: Address, amoun
   }
   if (compiledInstructions.some((instruction) => staticAccountKeys[instruction.programIdIndex]?.toBase58() !== PROGRAM)) {
     throw new RailError('failed', "the MagicBlock transfer calls a program other than MagicBlock's token program")
+  }
+  const tags = compiledInstructions.map((instruction) => instruction.data[0]!)
+  if (new Set(tags).size !== tags.length || tags.some((tag) => tag !== PRIVATE_TRANSFER && !SETUP.includes(tag))) {
+    throw new RailError('failed', 'the MagicBlock transfer does more than set up and send one transfer')
   }
   const transfers = compiledInstructions.filter((instruction) => instruction.data[0] === PRIVATE_TRANSFER)
   const data = transfers[0]?.data

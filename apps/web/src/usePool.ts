@@ -9,9 +9,16 @@ const RETRY_MS = 5_000
 
 export type Pool = ReturnType<typeof usePool>
 
-export function usePool(alias: Address) {
+export function depositRoom({ pool, user }: Pick<Snapshot, 'pool' | 'user'>): bigint {
+  const yours = pool.userCap - (user && user.collateral > 0n ? user.collateral : 0n)
+  const everyones = pool.poolCap - pool.totalCollateral
+  const room = yours < everyones ? yours : everyones
+  return room > 0n ? room : 0n
+}
+
+export function usePool(alias: Address | undefined) {
   const [phoenix, setPhoenix] = useState<PhoenixAccounts>()
-  const [snapshot, setSnapshot] = useState<Snapshot>()
+  const [latestRead, setSnapshot] = useState<{ alias: Address | undefined; read: Snapshot }>()
   const [updatedAt, setUpdatedAt] = useState(0)
   const [pollError, setPollError] = useState<string>()
   const [status, setStatus] = useState<string>()
@@ -37,6 +44,7 @@ export function usePool(alias: Address) {
     }
   }, [])
 
+  const snapshot = latestRead?.alias === alias ? latestRead?.read : undefined
   const read = useMemo(() => (phoenix ? snapshotReader(alias, phoenix) : undefined), [alias, phoenix])
 
   async function refresh() {
@@ -45,7 +53,7 @@ export function usePool(alias: Address) {
     try {
       const next = await read()
       if (ticket !== latest.current) return
-      setSnapshot(next)
+      setSnapshot({ alias, read: next })
       setUpdatedAt(Date.now())
       setPollError(undefined)
     } catch (error) {

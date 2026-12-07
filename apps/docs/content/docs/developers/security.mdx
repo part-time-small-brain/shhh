@@ -51,7 +51,7 @@ Every change must keep these. They're enforced in code and tests where they can 
 | Part | Can | Can't |
 |---|---|---|
 | Sponsor (`api` + Kora) | Pay fees and rent for pool `open_user`, `deposit`, `withdraw`, `place_market_order` signed by one private account | Sign as the private account, move user funds, sponsor other programs |
-| Predictions sponsor (`api` + `kora-world`) | Pay fees and rent for the exact World order or Jupiter swap the server fetched for that private account in the last 90 s (once), and for its USDC account | Sign as the private account, move user funds, sponsor programs outside its list, co-sign a transaction it didn't fetch |
+| Predictions sponsor (`api` + `kora-world`) | Pay fees and rent for the exact World order or Jupiter swap the server fetched for that private account in the last 90 s (once), and for its USDC and CASH accounts | Sign as the private account, move user funds, sponsor programs outside its list, co-sign a transaction it didn't fetch |
 | Liquidator | `liquidate`, `reconcile` | Anything else |
 | Logs | JSON lines without IPs or private accounts | — |
 

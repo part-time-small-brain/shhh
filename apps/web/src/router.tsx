@@ -20,21 +20,26 @@ const pathname = () => window.location.pathname
 
 export const usePathname = () => useSyncExternalStore(subscribe, pathname, pathname)
 
-function navigate(to: string) {
+export function navigate(to: string) {
+  if (new URL(to, window.location.href).origin !== window.location.origin) return window.location.assign(to)
   if (to === pathname()) return
   window.history.pushState(null, '', to)
   window.scrollTo(0, 0)
   window.dispatchEvent(new Event('popstate'))
 }
 
-export function Link({ href, ...props }: AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }) {
+type LinkProps = AnchorHTMLAttributes<HTMLAnchorElement> & { href: string; onFollow?: () => void }
+
+export function Link({ href, onFollow, ...props }: LinkProps) {
   return (
     <a
       href={href}
       onClick={(event) => {
-        if (new URL(href, window.location.href).origin !== window.location.origin || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+        const elsewhere = new URL(href, window.location.href).origin !== window.location.origin
+        if ((elsewhere && !onFollow) || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
         event.preventDefault()
-        navigate(href)
+        if (onFollow) onFollow()
+        else navigate(href)
       }}
       {...props}
     />

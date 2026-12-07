@@ -1,6 +1,6 @@
 import { type Chunk, grossFor, level, planSweep, type PrivacyLevel } from '@shhh/core'
 import { Crowd } from './Crowd.tsx'
-import { usd } from './format.ts'
+import { usd, usdUp } from './format.ts'
 import { PAYS_OUT_ITSELF } from './plans.ts'
 import type { Plan } from './quote.ts'
 import { checksFor, FUND_APPROVALS, FUND_CHECKLISTS, FUND_COPY, FUND_SEES, SCORE_WORDS, spacing } from './railCopy.ts'
@@ -25,6 +25,11 @@ function leftover(plan: Plan): string {
   const { left } = totals(plan)
   const later = planSweep(left, plan.terms, 0) ? 'Withdraw it later.' : 'That is too little to withdraw after the fee.'
   return `${usd(left)} stays in ${RAILS[plan.rail].name} so the amounts don't match. ${later}`
+}
+
+export function offerOf(plan: Plan, deposit: bigint) {
+  const fee = PAYS_OUT_ITSELF[plan.rail] ? plan.terms.fee(deposit) : sum(plan.chunks.map((chunk) => grossFor(chunk.amount, plan.terms.fee) - chunk.amount))
+  return { fee, crowd: plan.bits && (PAYS_OUT_ITSELF[plan.rail] ? 0 : Math.round(2 ** Math.min(...plan.bits))) }
 }
 
 export function totals(plan: Plan) {
@@ -66,22 +71,24 @@ export function FundReview({ review, speed, busy, ready, onSend, onBack }: Props
         </div>
       </dl>
       <p>
-        You send {usd(review.deposit)}, {usd(totals(review).fee)} of it in fees. {arrivalText(review)} {spacing(review.rail, speed)}.
+        You send {usd(review.deposit)}, {usdUp(totals(review).fee)} of it in fees. {arrivalText(review)} {spacing(review.rail, speed)}.
       </p>
       <details>
         <summary>Every payment and the fine print</summary>
-        <table>
-          <tbody>
-            {review.chunks.map((chunk, i) => (
-              <tr key={i}>
-                <td>{usd(chunk.amount)}</td>
-                <td>{PAYS_OUT_ITSELF[review.rail] ? `within ${minutes(chunk)}` : `after ${minutes(chunk)}`}</td>
-                <td>{usd(grossFor(chunk.amount, review.terms.fee) - chunk.amount)} fee</td>
-                <td>{PAYS_OUT_ITSELF[review.rail] ? 'no crowd' : `blends in with ~${Math.round(2 ** review.bits![i]!)}`}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <div className="table-scroll">
+          <table>
+            <tbody>
+              {review.chunks.map((chunk, i) => (
+                <tr key={i}>
+                  <td>{usd(chunk.amount)}</td>
+                  <td>{PAYS_OUT_ITSELF[review.rail] ? `within ${minutes(chunk)}` : `after ${minutes(chunk)}`}</td>
+                  <td>{usdUp(grossFor(chunk.amount, review.terms.fee) - chunk.amount)} fee</td>
+                  <td>{PAYS_OUT_ITSELF[review.rail] ? 'no crowd' : `blends in with ~${Math.round(2 ** review.bits![i]!)}`}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
         <p>{FUND_COPY[review.rail]} Your deposit itself is public and analytics firms label it as a privacy-pool deposit.</p>
         <ul>
           {checksFor(FUND_CHECKLISTS[review.rail], review.sharedRpc).map((item) => (
@@ -102,10 +109,10 @@ export function FundReview({ review, speed, busy, ready, onSend, onBack }: Props
   )
 }
 
-export function FundCrowd({ plan, sending, open, paying }: { plan: Plan | undefined; sending: boolean; open: boolean; paying: boolean }) {
+export function FundCrowd({ plan, unread, sending, open, paying }: { plan: Plan | undefined; unread: boolean; sending: boolean; open: boolean; paying: boolean }) {
   if (open && !paying) return <Crowd others={0} payments={[]} title="Not done yet" text="The plan on this page says what happens next." />
   if (open) return <Crowd others={0} payments={[]} title="On its way" text="Each payment goes out on its own time. You can trade with what has landed." />
-  if (!plan) return <Crowd others={0} payments={[]} title="…" text="How many recent deposits you blend in with." />
+  if (!plan) return <Crowd others={0} payments={[]} title="?" text={unread ? "We can't count the crowd right now." : 'How many recent deposits you blend in with.'} />
   const { arrives, crowd, word } = totals(plan)
   if (plan.sharedRpc && !sending) return <Crowd others={0} payments={[]} title={word} text={privacyNote(plan)} />
   if (PAYS_OUT_ITSELF[plan.rail]) return <Crowd others={0} payments={[]} title="0" text={`${word} privacy. The amounts match your deposit, so there's no crowd to hide in.`} />

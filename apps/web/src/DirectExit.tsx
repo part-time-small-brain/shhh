@@ -1,6 +1,7 @@
 import { poolKeys, withdraw } from '@shhh/sdk'
 import { type Address, address, type Instruction, isAddress } from '@solana/kit'
 import { useState } from 'react'
+import { typedAmount } from './AmountInput.tsx'
 import type { Account } from './accounts.ts'
 import { aliasRpc, assertFreshExit, exitUsdcAccount } from './chain.ts'
 import { SHARED_RPC_REASON } from './config.ts'
@@ -54,7 +55,7 @@ export function DirectExit({ main, funder, account: { signer: alias, other }, po
         )}
         <div className="field">
           <input className="wide" placeholder="fresh wallet address" value={destination} onChange={(event) => setDestination(event.target.value)} />
-          <input placeholder="USDC amount" value={amount} onChange={(event) => setAmount(event.target.value)} />
+          <input inputMode="decimal" placeholder="USDC amount" value={amount} onChange={(event) => setAmount(typedAmount(event.target.value, amount))} />
           <button disabled={busy || waitsForMark || !live || !isAddress(destination.trim()) || !usdc || !health || usdc > health.free} onClick={() => act('Exit', exit)}>
             Exit
           </button>

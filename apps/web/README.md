@@ -19,7 +19,7 @@ The landing page and the trading app: connect, derive the private account (alias
 |---|---|---|
 | `VITE_ALIAS_RPC_URL` | yes | The alias's RPC. Ships in the bundle: restrict its key to this app's origin |
 | `VITE_OWNER_RPC_URL` | yes | The main wallet's RPC. Another provider than the alias's is recommended: on the same one (core `sameProvider`) every funding plan scores red with the reason, and "What the chain sees" warns |
-| `VITE_SERVER_URL` | no (`http://localhost:8787`) | `apps/server`: `/sponsor`, `/phoenix`, `/candles`, `/crowd`, `/predictions/*`. Set the server's `WEB_ORIGIN` to this app's origin |
+| `VITE_SERVER_URL` | no (`http://localhost:8787`) | `apps/server`: `/sponsor`, `/phoenix`, `/candles`, `/tvl`, `/crowd`, `/predictions/*`. Set the server's `WEB_ORIGIN` to this app's origin |
 | `VITE_APP_URL` | for `vite build` | The app's origin, e.g. `https://app.shhh.markets` (`http://localhost:4173` for `vite preview`), no path or trailing slash; `vite build` fails on a missing or bad value. There the app is at `/`; on any other origin `/` is the landing. `public/_redirects` and the docs' Open app link hardcode `app.shhh.markets`: keep them in step |
 | `VITE_EXIT_RPC_URL` | no | Turns on the rail exit. A third provider is recommended: sharing one with either RPC above (core `sameProvider`) scores every exit plan red with the reason |
 | `VITE_NIMBUS_GATEWAY_TOKEN` | no | Umbra's token for this app (dev@umbraprivacy.com), public in the bundle. Adds Nimbus; unset, a saved Nimbus plan can't continue |
@@ -28,11 +28,15 @@ Light and dark modes follow the system until the user picks one (`theme.ts`, kep
 
 The alias is derived per origin: localhost and production give different accounts.
 
+## Open
+
+Trade and Predict work before any wallet connects, reading only public data. Open app on the landing zooms through the portrait's lips (`landing/Welcome.tsx`), then goes to the app, which starts from the same lanes; the theme goes along in the URL hash. Connect wallet, or Fund and Exit without one, zooms back out for the steps below.
+
 ## Connect
 
-1. The user attests they are not in, or a resident or citizen of, a blocked country or region (including Crimea, Donetsk, Luhansk and the occupied parts of Kherson and Zaporizhzhia, which the server's geofence can't tell from UA) and not hiding their location. Declining stops the app.
+1. The user attests they are not in, or a resident or citizen of, a blocked country or region (including Crimea, Donetsk, Luhansk and the occupied parts of Kherson and Zaporizhzhia, which the server's geofence can't tell from UA) and not hiding their location. Declining stops connecting until a reload; looking around still works.
 2. The browser checks the main wallet, its shared accounts and its earliest funder (fee payer of its oldest transaction, owner RPC; a wallet with 10,000 or more transactions is refused, since its funder can't be found) against OFAC's list pinned in the bundle (`sanctionsRefusal` in core; refresh it before every deploy). A listed address, or a failed funder lookup, stops connecting.
-3. The wallet signs the alias message twice (`deriveAliases` in core), which makes the trading and predictions aliases. Their keys live only in the tab. `landing/Welcome.tsx` draws these steps over the landing's portrait, then opens her lips onto the app.
+3. The wallet signs the alias message twice (`deriveAliases` in core), which makes the trading and predictions aliases. Their keys live only in the tab. The steps are in `Connect.tsx`.
 
 ## Who signs what
 
@@ -93,7 +97,7 @@ Marks come from Phoenix's perp asset map (alias RPC), the account the program re
 
 ## Predictions
 
-The tab shows when `/predictions/sponsor` names a fee payer. The user first attests they are not a resident, citizen or company of World's restricted countries, which geofencing can't see; funding the predictions account waits for that too. `world.ts` checks every World order and Jupiter swap with the sdk's refusals before the alias signs it. A price lasts 40 s on screen. The first one also sets up the alias's USDC account. Open bets come from World, balances from the alias RPC.
+The screen works when `/predictions/sponsor` names a fee payer and says predictions aren't open otherwise. Once connected, the user first attests they are not a resident, citizen or company of World's restricted countries, which geofencing can't see; funding the predictions account waits for that too. `world.ts` checks every World order and Jupiter swap with the sdk's refusals before the alias signs it. A price lasts 40 s on screen. The first one also sets up the alias's USDC account. Open bets come from World, balances from the alias RPC.
 
 ## Privacy score
 

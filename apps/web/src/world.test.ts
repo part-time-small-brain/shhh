@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import build from '../../../testdata/jupiter-build.json' with { type: 'json' }
 
 vi.mock('./config.ts', () => ({ ALIAS_RPC_URL: 'https://alias.example', SERVER_URL: 'https://server.example' }))
-const { accept, chance, openEvents, quoteCashOut, quoteTrade, rulesText } = await import('./world.ts')
+const { accept, chance, openEvents, quoteSwap, quoteTrade, rulesText, worseThan } = await import('./world.ts')
 
 const ALIAS = address('9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM')
 const SPONSOR = address('CP3AjcHe7GKcnz3sfepqFDWByUiN8rWN6TC6GvUNT9Gp')
@@ -25,13 +25,13 @@ afterEach(() => vi.restoreAllMocks())
 
 describe('what the server sends', () => {
   it('never becomes an offer when the order spends another amount or is not a World transaction', async () => {
-    const order = { inputMint: USDC_MINT, outputMint: YES, inAmount: '9000000', outAmount: '2', minOutAmount: '2', executionMode: 'sync', transactionVersion: 'v1', transaction: EMPTY_TRANSACTION }
+    const order = { inputMint: CASH_MINT, outputMint: YES, inAmount: '9000000', outAmount: '2', minOutAmount: '2', executionMode: 'sync', transactionVersion: 'v1', transaction: EMPTY_TRANSACTION }
     server(order)
-    await expect(quoteTrade(ALIAS, SPONSOR, USDC_MINT, YES, 1_000_000n)).rejects.toThrow('another amount')
+    await expect(quoteTrade(ALIAS, SPONSOR, CASH_MINT, YES, 1_000_000n)).rejects.toThrow('another amount')
     server({ ...order, inAmount: '1000000' })
-    await expect(quoteTrade(ALIAS, SPONSOR, USDC_MINT, YES, 1_000_000n)).rejects.toThrow('not a v1 transaction')
+    await expect(quoteTrade(ALIAS, SPONSOR, CASH_MINT, YES, 1_000_000n)).rejects.toThrow('not a v1 transaction')
     server({ inAmount: build.inAmount, outAmount: build.outAmount, minOutAmount: '1', transaction: EMPTY_TRANSACTION })
-    await expect(quoteCashOut(ALIAS, SPONSOR, 1_000_000n)).rejects.toThrow('not a v1 transaction')
+    await expect(quoteSwap(ALIAS, SPONSOR, USDC_MINT, 1_000_000n)).rejects.toThrow('not a v1 transaction')
   })
 
   it('lists only questions that can be bet on now', async () => {
@@ -48,6 +48,15 @@ describe('rulesText', () => {
     const rulesPrimary = { template: 'If {team} wins by {deadline}, Yes. {unknown}', tokens: { team: { type: 'string', value: 'Spain' }, deadline: { type: 'timestamp', value: 1_748_419_500 } } }
     expect(rulesText(market({ rulesPrimary }) as never)).toMatch(/^If Spain wins by .*2025.*, Yes\. \{unknown\}$/)
     expect(rulesText(market() as never)).toBe('')
+  })
+})
+
+describe('worseThan', () => {
+  const at = (pays: bigint, atLeast: bigint) => ({ pays, gets: atLeast, atLeast, route: 'trade' as const, transaction: '', lastValidBlockHeight: 1n })
+
+  it('compares the price, not the size, since a swap can return a little less to bet with', () => {
+    expect(worseThan(at(9_990_000n, 19_980_000n), at(10_000_000n, 20_000_000n))).toBe(false)
+    expect(worseThan(at(10_000_000n, 19_999_999n), at(10_000_000n, 20_000_000n))).toBe(true)
   })
 })
 

@@ -1,19 +1,43 @@
-import { appPath, Link } from '../router.tsx'
-import { useDark } from '../theme.ts'
+import { useEffect, useState } from 'react'
+import { appPath, Link, navigate } from '../router.tsx'
+import { themeHash, useDark } from '../theme.ts'
 import { CUSTODY, DOCS_URL, HERO, PUBLIC, REGIONS } from './copy.ts'
 import { Scene } from './Scene.tsx'
+import { Welcome } from './Welcome.tsx'
 import './landing.css'
 
-const OpenApp = () => (
-  <Link href={appPath()} className="cta">
+const STUCK_MS = 12_000
+
+const OpenApp = ({ onFollow }: { onFollow: () => void }) => (
+  <Link href={appPath()} className="cta" onFollow={onFollow}>
     Open app
   </Link>
 )
 
 export function Landing() {
   const [dark, switchTheme] = useDark()
+  const [leaving, setLeaving] = useState(false)
+
+  useEffect(() => {
+    const comeBack = (event: PageTransitionEvent) => event.persisted && setLeaving(false)
+    window.addEventListener('pageshow', comeBack)
+    return () => window.removeEventListener('pageshow', comeBack)
+  }, [])
+  useEffect(() => {
+    if (!leaving) return
+    const timer = setTimeout(() => setLeaving(false), STUCK_MS)
+    return () => clearTimeout(timer)
+  }, [leaving])
+
   return (
     <div className="landing">
+      <link rel="prefetch" href={appPath()} />
+      {leaving && (
+        <>
+          <div className="lanes mouth" />
+          <Welcome dark={dark} startsInside={false} goesInside onInside={() => navigate(appPath().startsWith('http') ? appPath() + themeHash() : appPath())} />
+        </>
+      )}
       <header>
         <span className="brand">shhh.markets</span>
         <nav aria-label="Main">
@@ -27,7 +51,7 @@ export function Landing() {
         <Scene dark={dark}>
           <h1>{HERO.title}</h1>
           <p>{HERO.lede}</p>
-          <OpenApp />
+          <OpenApp onFollow={() => setLeaving(true)} />
           <p className="small">{HERO.status}</p>
         </Scene>
 
@@ -63,7 +87,7 @@ export function Landing() {
           Shhh.
         </p>
         <div>
-          <OpenApp />
+          <OpenApp onFollow={() => setLeaving(true)} />
           <p className="small">{REGIONS}</p>
         </div>
       </footer>

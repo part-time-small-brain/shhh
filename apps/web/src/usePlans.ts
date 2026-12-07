@@ -1,4 +1,4 @@
-import { type Chunk, planSweep, type RailTerms } from '@shhh/core'
+import { type Chunk, grossFor, planSweep, type RailTerms } from '@shhh/core'
 import { assertRecipient, type Journal, type Op, planHash, type RailId, type RailSession, type RailToken } from '@shhh/rails'
 import { ata, USDC_MINT } from '@shhh/sdk'
 import type { Address } from '@solana/kit'
@@ -18,6 +18,7 @@ type PlanRail = {
   sharedRpc: string | undefined
   to: Address | undefined
   paysOneAccount?: boolean
+  sweepExactly?: bigint
   open(plan: string, rail: RailId): Promise<RailSession>
 }
 
@@ -176,7 +177,10 @@ export function usePlans(journalReady: Promise<Journal>, rail: PlanRail) {
     if (balance === 0n && (session.arrived || expectedLeft(planOps) <= 0n)) return journal.remove(planOps.map((op) => op.id))
     if (balance === 0n) throw new Error(`${RAILS[session.rail].name} shows nothing under this plan but it should hold ${format(expectedLeft(planOps))}: keeping the plan, try again later`)
     await destinationOf(plan)
-    const chunk = planSweep(balance, await session.terms(), Math.max(...planOps.map((op) => op.atMs)))
+    const terms = await session.terms()
+    const after = Math.max(...planOps.map((op) => op.atMs))
+    const exact = rail.sweepExactly !== undefined && grossFor(rail.sweepExactly, terms.fee) <= balance ? { amount: rail.sweepExactly, atMs: after } : undefined
+    const chunk = rail.sweepExactly === undefined ? planSweep(balance, terms, after) : exact
     if (!chunk) throw new Error(`${format(balance)} is left under this plan, too little to withdraw after the rail fee`)
     await journal.add([
       { id: `${plan}:withdraw-${planOps.length - 1}`, atMs: chunk.atMs, action: { kind: 'withdraw', amount: chunk.amount }, state: 'planned' },

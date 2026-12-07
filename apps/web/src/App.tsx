@@ -1,228 +1,147 @@
-import { type AliasSigner, deriveAliases } from '@shhh/core'
-import { type Address, createSolanaRpc } from '@solana/kit'
-import type { Wallet } from '@wallet-standard/base'
+import type { Address } from '@solana/kit'
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
-import { type Account, ACCOUNT_NAMES, type AccountName } from './accounts.ts'
-import { lookupTables, runningSponsor } from './chain.ts'
-import { ORIGIN, OWNER_RPC_URL } from './config.ts'
+import { AccountMenu } from './AccountMenu.tsx'
+import { ACCOUNT_NAMES, type AccountName } from './accounts.ts'
+import { runningSponsor } from './chain.ts'
+import { Connect, ownerRpc, type Session } from './Connect.tsx'
 import { Crowd } from './Crowd.tsx'
 import { DirectExit } from './DirectExit.tsx'
-import { errorText, short } from './format.ts'
 import { DOCS_URL } from './landing/copy.ts'
+import { loadPortrait } from './landing/portrait.ts'
 import { Welcome } from './landing/Welcome.tsx'
-import { checkConnect } from './owner.ts'
 import { refreshEvery } from './plans.ts'
 import { Predictions } from './Predictions.tsx'
-import { PredictionsTerms } from './PredictionsTerms.tsx'
+import { PredictionsOff, PredictionsTerms } from './PredictionsTerms.tsx'
 import { Seen } from './Seen.tsx'
-import { StepTitle } from './StepTitle.tsx'
 import { useDark } from './theme.ts'
 import { Trade } from './Trade.tsx'
-import { usePool } from './usePool.ts'
-import { connect, type MainWallet, watchWallets } from './wallet.ts'
+import { depositRoom, type Pool, usePool } from './usePool.ts'
 import './styles.css'
 
 const loadFund = () => import('./Fund.tsx').then((module) => ({ default: module.Fund }))
 const Fund = lazy(loadFund)
 const Exit = lazy(() => import('./Exit.tsx').then((module) => ({ default: module.Exit })))
-const ownerRpc = createSolanaRpc(OWNER_RPC_URL)
-const SCREENS = ['Fund', 'Trade', 'Predictions', 'Exit'] as const
+const SCREENS = ['Trade', 'Predict', 'Fund', 'Exit'] as const
 type Screen = (typeof SCREENS)[number]
 const PREDICTIONS_RETRY_MS = 60_000
-type Accounts = Record<AccountName, Account>
 
 export function App() {
-  const [wallets, setWallets] = useState<Wallet[]>([])
-  const [attested, setAttested] = useState<boolean>()
-  const [main, setMain] = useState<MainWallet>()
-  const [funder, setFunder] = useState<Address>()
-  const [accounts, setAccounts] = useState<Accounts>()
+  const [session, setSession] = useState<Session>()
+  const [connecting, setConnecting] = useState<'open' | 'closing'>()
+  const [screen, setScreen] = useState<Screen>('Trade')
+  const [next, setNext] = useState<Screen>('Trade')
   const [predictionsSponsor, setPredictionsSponsor] = useState<Address>()
-  const [error, setError] = useState<string>()
-  const [busy, setBusy] = useState(false)
-  const [screen, setScreen] = useState<Screen>('Fund')
+  const [refused, setRefused] = useState(false)
   const [dark, switchTheme] = useDark()
-  const [inside, setInside] = useState(false)
-  const enter = useCallback(() => setInside(true), [])
   const [funding, setFunding] = useState<Partial<Record<AccountName, boolean>>>({})
   const noteFunding = useCallback((account: AccountName, open: boolean) => setFunding((now) => ({ ...now, [account]: open })), [])
-  const alias = accounts?.[screen === 'Predictions' ? 'predictions' : 'trading'].signer
 
-  useEffect(() => watchWallets(setWallets), [])
+  useEffect(() => void loadPortrait().catch(() => {}), [])
   useEffect(() => {
-    if (main) void loadFund()
-  }, [main])
+    if (connecting) void loadFund()
+  }, [connecting])
   useEffect(
-    () => (accounts && !predictionsSponsor ? refreshEvery(() => runningSponsor('/predictions/sponsor'), PREDICTIONS_RETRY_MS, (sponsor) => setPredictionsSponsor(sponsor)) : undefined),
-    [accounts, predictionsSponsor],
+    () =>
+      predictionsSponsor
+        ? undefined
+        : refreshEvery(
+            () => runningSponsor('/predictions/sponsor'),
+            PREDICTIONS_RETRY_MS,
+            (sponsor) => setPredictionsSponsor(sponsor),
+          ),
+    [predictionsSponsor],
   )
 
-  async function run(step: () => Promise<void>) {
-    setError(undefined)
-    setBusy(true)
-    try {
-      await step()
-    } catch (failure) {
-      setError(errorText(failure))
-    } finally {
-      setBusy(false)
-    }
+  function connectFor(wanted: Screen) {
+    window.scrollTo(0, 0)
+    setNext(wanted)
+    setConnecting('open')
+  }
+
+  function open(name: Screen) {
+    if (!session && (name === 'Fund' || name === 'Exit')) return connectFor(name)
+    setScreen(name)
+    if (connecting) setConnecting('closing')
   }
 
   return (
     <div className="app">
+      <div className="lanes arrival" aria-hidden="true" />
       <header>
         <span className="brand">shhh.markets</span>
-        {accounts && (
-          <nav aria-label="Screens">
-            {SCREENS.filter((name) => name !== 'Predictions' || predictionsSponsor).map((name) => (
-              <button key={name} aria-current={name === screen ? 'page' : undefined} onClick={() => setScreen(name)}>
-                {name}
-                {name === 'Fund' && (funding.trading || funding.predictions) && ' (in progress)'}
-              </button>
-            ))}
-          </nav>
-        )}
+        <nav aria-label="Screens">
+          {SCREENS.map((name) => (
+            <button key={name} aria-current={name === screen ? 'page' : undefined} onClick={() => open(name)}>
+              {name}
+              {name === 'Fund' && (funding.trading || funding.predictions) && ' (in progress)'}
+            </button>
+          ))}
+        </nav>
         <span className="tools">
-          {main && (
-            <span className="ids">
-              wallet {short(main.address)}
-              {alias && `, private account ${short(alias.address)}`}
-            </span>
-          )}
           <a href={DOCS_URL}>Docs</a>
           <button className="link" onClick={switchTheme}>
             {dark ? 'Light mode' : 'Dark mode'}
           </button>
+          {session ? (
+            <AccountMenu session={session} />
+          ) : (
+            <button className="connect" onClick={() => (connecting ? setConnecting('closing') : connectFor(screen))}>
+              {connecting ? (
+                'Back'
+              ) : (
+                <>
+                  Connect<span> wallet</span>
+                </>
+              )}
+            </button>
+          )}
         </span>
       </header>
 
-      {main && accounts && (
+      <div className="screens" inert={connecting !== undefined}>
         <Screens
           screen={screen}
-          onScreen={setScreen}
-          main={main}
-          funder={funder}
-          accounts={accounts}
+          onScreen={open}
+          onConnect={() => connectFor(screen)}
+          session={session}
           predictionsSponsor={predictionsSponsor}
           predictionsFunding={funding.predictions === true}
           onFunding={noteFunding}
         />
-      )}
-      {!inside && (
-        <Welcome dark={dark} onEntered={accounts && enter}>
-          {attested === undefined && (
-            <>
-              <h1>Before you connect.</h1>
-              <p>
-                I am not a resident or citizen of, or located in, the United States, Canada, the United Kingdom, Cuba, Iran, North Korea, Syria, Russia, Belarus, Crimea, Donetsk,
-                Luhansk or the occupied parts of Kherson and Zaporizhzhia, and I am not using a VPN or anything else to hide where I am.
-              </p>
-              <div className="actions">
-                <button onClick={() => setAttested(true)}>I confirm</button>
-                <button className="secondary" onClick={() => setAttested(false)}>
-                  I can't confirm
-                </button>
-              </div>
-              <p className="small">
-                From a blocked region our servers refuse every request, withdrawals included. Your funds stay in the pool, which never pauses withdrawals: withdraw from an allowed
-                region. shhh offers no other way.
-              </p>
-            </>
-          )}
-          {attested === false && <StepTitle>shhh is not available to you.</StepTitle>}
-
-          {attested && !main && (
-            <>
-              <StepTitle>Connect your wallet.</StepTitle>
-              <p>It pays into a privacy service and signs a few messages. It never appears in a trade, and our servers never see it.</p>
-              {wallets.length === 0 && <p>No Solana wallet found in this browser.</p>}
-              <div className="actions">
-                {wallets.map((wallet) => (
-                  <button
-                    key={wallet.name}
-                    disabled={busy}
-                    onClick={() =>
-                      run(async () => {
-                        const connected = await connect(wallet)
-                        setFunder(await checkConnect(ownerRpc, connected))
-                        setMain(connected)
-                      })
-                    }
-                  >
-                    {wallet.name}
-                  </button>
-                ))}
-              </div>
-              <details>
-                <summary>What gets checked and signed</summary>
-                <ul>
-                  <li>
-                    First, this browser checks your wallet, every account it shares and the wallet that funded it (the fee payer of its oldest transaction; a wallet with 10,000 or
-                    more transactions is refused) against the few Solana addresses OFAC lists (exact match, no exposure analysis).
-                  </li>
-                  <li>Privacy Cash's relayer screens deposits on its side, Cloak's relay each withdrawal.</li>
-                  <li>
-                    Your wallet only signs the message that creates your private accounts, the key message of each privacy rail plan, and its own deposits into the rail (funding,
-                    and SOL for an exit), and with Cloak the plan's key registration and each withdrawal request.
-                  </li>
-                </ul>
-              </details>
-            </>
-          )}
-
-          {main && !accounts && (
-            <>
-              <StepTitle>Create your private accounts.</StepTitle>
-              <p>
-                Your wallet signs a message for <code>{new URL(ORIGIN).host}</code> twice. The signature becomes the keys of two accounts that live only in this tab, one for
-                trading and one for predictions.
-              </p>
-              <div className="actions">
-                <button
-                  disabled={busy}
-                  onClick={() =>
-                    run(async () => {
-                      setAccounts(accountsOf(await deriveAliases(main, ORIGIN, 0, lookupTables)))
-                    })
-                  }
-                >
-                  Sign and create
-                </button>
-              </div>
-              <p className="small">Anyone who gets that signature controls both accounts: only sign it on this site.</p>
-            </>
-          )}
-          {error && <p className="error">{error}</p>}
+      </div>
+      {connecting && (
+        <Welcome dark={dark} startsInside goesInside={connecting === 'closing'} onInside={() => setConnecting(undefined)}>
+          <Connect
+            closing={connecting === 'closing'}
+            refused={refused}
+            onRefuse={() => setRefused(true)}
+            onConnected={(connected) => {
+              setSession(connected)
+              setScreen(next)
+              setConnecting('closing')
+            }}
+          />
         </Welcome>
       )}
     </div>
   )
 }
 
-function accountsOf({ perps, predictions }: { perps: AliasSigner; predictions: AliasSigner }): Accounts {
-  return {
-    trading: { name: 'trading', signer: perps, other: predictions.address },
-    predictions: { name: 'predictions', signer: predictions, other: perps.address },
-  }
-}
-
 type ScreensProps = {
   screen: Screen
   onScreen: (screen: Screen) => void
-  main: MainWallet
-  funder: Address | undefined
-  accounts: Accounts
+  onConnect: () => void
+  session: Session | undefined
   predictionsSponsor: Address | undefined
   predictionsFunding: boolean
   onFunding: (account: AccountName, open: boolean) => void
 }
 
-function Screens({ screen, onScreen, main, funder, accounts, predictionsSponsor, predictionsFunding, onFunding }: ScreensProps) {
+function Screens({ screen, onScreen, onConnect, session, predictionsSponsor, predictionsFunding, onFunding }: ScreensProps) {
   const [picked, setPicked] = useState<AccountName>('trading')
   const [exitsOpened, setExitsOpened] = useState<readonly AccountName[]>(['trading'])
   const [allowed, setAllowed] = useState(false)
-  const pool = usePool(accounts.trading.signer.address)
+  const pool = usePool(session?.accounts.trading.signer.address)
   const showing = (on: Screen, account: AccountName) => screen === on && picked === account
 
   // reading the other account's balances tells the RPC the two go together, so its exit loads only once asked for
@@ -230,13 +149,14 @@ function Screens({ screen, onScreen, main, funder, accounts, predictionsSponsor,
     if (screen === 'Exit') setExitsOpened((opened) => (opened.includes(picked) ? opened : [...opened, picked]))
   }, [screen, picked])
 
+  const poolClosed = closedReason(pool)
   const lock = !predictionsSponsor ? (
     <p>Predictions are off right now, so there is nothing to fund.</p>
   ) : allowed ? undefined : (
     <>
-      <p>First confirm on the Predictions screen that you may use them.</p>
-      <button className="wide" onClick={() => onScreen('Predictions')}>
-        Go to Predictions
+      <p>First confirm on the Predict screen that you may use them.</p>
+      <button className="wide" onClick={() => onScreen('Predict')}>
+        Go to Predict
       </button>
     </>
   )
@@ -254,49 +174,73 @@ function Screens({ screen, onScreen, main, funder, accounts, predictionsSponsor,
           ))}
         </fieldset>
       )}
-      {ACCOUNT_NAMES.map((name) => (
-        <div key={name} hidden={!showing('Fund', name)}>
-          <Suspense fallback={<Loading />}>
-            <Fund main={main} account={accounts[name]} visible={showing('Fund', name)} locked={name === 'predictions' ? lock : undefined} onOpenPlan={onFunding} />
-          </Suspense>
-        </div>
-      ))}
       <div hidden={screen !== 'Trade'}>
-        <Trade pool={pool} alias={accounts.trading.signer} />
+        <Trade pool={pool} alias={session?.accounts.trading.signer} onConnect={onConnect} onFund={() => onScreen('Fund')} />
       </div>
-      {predictionsSponsor && (
-        <div hidden={screen !== 'Predictions'}>
-          {!allowed && <PredictionsTerms onConfirm={() => setAllowed(true)} />}
-          {allowed && (
+      <div hidden={screen !== 'Predict'}>
+        {!predictionsSponsor && <PredictionsOff />}
+        {predictionsSponsor && session && !allowed && <PredictionsTerms onConfirm={() => setAllowed(true)} />}
+        {predictionsSponsor && (
+          <div hidden={session && !allowed}>
             <Predictions
-              alias={accounts.predictions.signer}
+              alias={allowed ? session?.accounts.predictions.signer : undefined}
               sponsor={predictionsSponsor}
-              visible={screen === 'Predictions'}
+              visible={screen === 'Predict'}
+              onConnect={onConnect}
               onFund={() => {
                 setPicked('predictions')
                 onScreen('Fund')
               }}
             />
-          )}
-        </div>
-      )}
-      {exitsOpened.map((name) => (
-        <div key={name} hidden={!showing('Exit', name)}>
-          <Suspense fallback={<Loading />}>
-            <Exit main={main} funder={funder} account={accounts[name]} />
-          </Suspense>
-          {name === 'trading' && (
-            <div className="page">
-              <DirectExit main={main} funder={funder} account={accounts.trading} pool={pool} />
-            </div>
-          )}
-          <div className="night">
-            <Seen main={main.address} account={accounts[name]} ownerRpc={ownerRpc} />
           </div>
-        </div>
-      ))}
+        )}
+      </div>
+      {session &&
+        ACCOUNT_NAMES.map((name) => (
+          <div key={name} hidden={!showing('Fund', name)}>
+            <Suspense fallback={<Loading />}>
+              <Fund
+                main={session.main}
+                account={session.accounts[name]}
+                visible={showing('Fund', name)}
+                locked={name === 'predictions' ? lock : undefined}
+                closed={name === 'trading' ? poolClosed : undefined}
+                room={name === 'trading' ? poolRoom(pool) : undefined}
+                onOpenPlan={onFunding}
+              />
+            </Suspense>
+          </div>
+        ))}
+      {session &&
+        exitsOpened.map((name) => (
+          <div key={name} hidden={!showing('Exit', name)}>
+            <Suspense fallback={<Loading />}>
+              <Exit main={session.main} funder={session.funder} account={session.accounts[name]} />
+            </Suspense>
+            {name === 'trading' && (
+              <div className="page">
+                <DirectExit main={session.main} funder={session.funder} account={session.accounts.trading} pool={pool} />
+              </div>
+            )}
+            <div className="night">
+              <Seen main={session.main.address} account={session.accounts[name]} ownerRpc={ownerRpc} />
+            </div>
+          </div>
+        ))}
     </>
   )
+}
+
+function poolRoom({ live }: Pool): bigint | undefined {
+  if (!live) return undefined
+  const left = depositRoom(live) - live.aliasUsdc
+  return left > 0n ? left : 0n
+}
+
+function closedReason({ live, pollError }: Pool): string | undefined {
+  if (!live) return pollError ? "Trading isn't open right now, so don't send money yet." : 'Checking that trading is open…'
+  if (live.pool.paused) return 'The pool is paused, so it takes no deposits right now.'
+  return depositRoom(live) === 0n ? 'The pool has no room for more from you right now.' : undefined
 }
 
 const Loading = () => (

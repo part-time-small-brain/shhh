@@ -11,7 +11,7 @@ const SPONSOR = { ...GEOFENCED, KORA_URL: 'http://kora', KORA_API_KEY: 'key' }
 const WORLD_FEE_PAYER = address('4Nd1mBQtrMJVYVfKf2PJy9NZUZdTAsp7D4xWLs4gDB4T')
 const PREDICTING = { ...SPONSOR, KORA_WORLD_URL: 'http://kora-world', WORLD_API_KEY: 'world', RPC_URL: 'http://rpc' }
 const ok = async () => ({ status: 200, body: { ok: true } })
-const predictions = { events: ok, positions: ok, order: ok, trade: ok, cashOutQuote: ok, cashOut: ok, setup: ok, prune: () => {} }
+const predictions = { events: ok, positions: ok, order: ok, trade: ok, swapQuote: ok, swap: ok, setup: ok, prune: () => {} }
 
 const servers: Server[] = []
 afterEach(() => servers.splice(0).forEach((server) => server.close()))
@@ -21,6 +21,8 @@ function deps(): Deps {
     sponsor: () => ({ feePayer: FEE_PAYER, send: async () => ({ status: 200, body: { signature: 'sig' } }) }),
     crowds: { 'privacy-cash': { deposits: () => [{ amount: 5n, at: 1 }] }, cloak: { deposits: () => [{ amount: 7n, at: 2 }] } },
     phoenix: async () => ({}) as PhoenixAccounts,
+    tvl: async () => ({}),
+    health: [],
     candles: (symbol) => (symbol === 'SOL' ? Promise.resolve([]) : undefined),
     predictions: () => ({ feePayer: WORLD_FEE_PAYER, ...predictions }),
   }
@@ -36,6 +38,13 @@ async function serve(env: Env, using = deps()) {
 }
 
 describe('handler', () => {
+  it('names the part that stopped in /health, so the monitor alerts', async () => {
+    const part = (name: string, alive: boolean) => ({ name, beat() {}, alive: () => alive })
+    const get = await serve({}, { ...deps(), health: [part('kora pool', true), part('liquidator', false)] })
+    const reply = await get('/health', undefined)
+    expect([reply.status, await reply.json()]).toEqual([503, { ok: false, down: ['liquidator'] }])
+  })
+
   it('answers CORS preflights and /health before the geofence', async () => {
     const request = await serve(SPONSOR)
     const preflight = await request('/sponsor', 'US', { method: 'OPTIONS' })
@@ -90,7 +99,7 @@ describe('handler', () => {
     ['/predictions/positions', 'GET'],
     ['/predictions/order', 'GET'],
     ['/predictions/trade', 'POST'],
-    ['/predictions/cash-out', 'POST'],
+    ['/predictions/swap', 'POST'],
     ['/predictions/setup', 'POST'],
   ])("answers 451 on %s %s from World's restricted countries that Phoenix allows, which still reach /phoenix", async (path, method) => {
     const request = await serve(PREDICTING)

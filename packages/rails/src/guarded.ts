@@ -46,7 +46,7 @@ export async function signGuarded(
 ): Promise<VersionedTransaction> {
   const checked = transaction.message.serialize()
   await beforeSending(async () => assertUnlinked(wire(checked), guard.linked, await lookupTables(guard.connection, transaction, guard)))
-  const signed = await owner.signTransaction(transaction)
+  const signed = await beforeSending(() => owner.signTransaction(transaction))
   if (!sameBytes(signed.message.serialize(), checked)) throw new RailError('failed', 'the wallet changed the deposit while signing')
   return signed
 }
@@ -59,7 +59,7 @@ export async function beforeSending<T>(call: () => Promise<T>): Promise<T> {
   }
 }
 
-export const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
+export const messageOf = (error: unknown) => String((error as { message?: unknown } | null)?.message || (typeof error === 'string' ? error : 'no reason given'))
 
 function wire(messageBytes: Uint8Array): Transaction {
   return { messageBytes, signatures: {} } as unknown as Transaction

@@ -22,7 +22,7 @@ const PREDICTIONS_DOMAIN = new TextEncoder().encode('shhh predictions alias\n')
 const UUID = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}'
 
 function aliasMessage(origin: string, wallet: Address, index: number): Uint8Array {
-  const url = URL.parse(origin)
+  const url = URL.canParse(origin) ? new URL(origin) : undefined
   if (url?.origin !== origin) throw new Error(`not an origin: ${origin}`)
   if (!Number.isSafeInteger(index) || index < 0) throw new Error(`bad alias index: ${index}`)
   return new TextEncoder().encode(
@@ -78,7 +78,7 @@ export async function deriveAlias(
 }
 
 export function noteKeyMessage(origin: string, owner: Address, plan: string): Uint8Array {
-  const url = URL.parse(origin)
+  const url = URL.canParse(origin) ? new URL(origin) : undefined
   if (url?.origin !== origin) throw new Error(`not an origin: ${origin}`)
   if (!/^[\w-]+$/.test(plan)) throw new Error(`bad plan id: ${plan}`)
   return new TextEncoder().encode(

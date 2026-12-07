@@ -1,6 +1,6 @@
-import type { Journal, Op, RailSession } from '@shhh/rails'
+import { type Journal, type Op, type RailSession, ReloadNeeded } from '@shhh/rails'
 import { address } from '@solana/kit'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { runWithdrawals } from './withdrawals.ts'
 
 const USDC = 1_000_000n
@@ -20,6 +20,29 @@ function memoryJournal(ops: Op[]): Journal {
 }
 
 describe('runWithdrawals', () => {
+  it('waits out a lost connection and still pays, but stops when a payment itself fails', async () => {
+    vi.useFakeTimers()
+    const ops: Op[] = [
+      { id: 'p:deposit', atMs: 0, action: { kind: 'deposit', amount: 100n * USDC, plan: 'p', rail: 'cloak', ownerHash: 'h' }, state: 'done', doneAt: 0 },
+      { id: 'p:withdraw-0', atMs: 0, action: { kind: 'withdraw', amount: 40n * USDC }, state: 'planned' },
+    ]
+    const offline = new Error('Failed to fetch')
+    const terms = { minWithdrawal: 0n, fee: () => USDC }
+    const withdrawTo = vi.fn(async () => 'tx')
+    const session = { terms: vi.fn(async () => terms).mockRejectedValueOnce(offline), balance: vi.fn(async () => 100n * USDC).mockRejectedValueOnce(offline), withdrawTo } as unknown as RailSession
+    const run = () => runWithdrawals('p', { journal: memoryJournal(ops), session, name: 'Cloak', to: TO, format: String, live: () => true, show: () => {}, showOps: () => {} })
+    const paid = run()
+    await vi.advanceTimersByTimeAsync(60_000)
+    await paid
+    expect(withdrawTo).toHaveBeenCalledOnce()
+    ops[1]!.state = 'planned'
+    withdrawTo.mockRejectedValueOnce(offline)
+    await expect(run()).rejects.toThrow('Failed to fetch')
+    vi.mocked(session.terms).mockRejectedValueOnce(new ReloadNeeded('reload this page'))
+    await expect(run()).rejects.toThrow('reload this page')
+    vi.useRealTimers()
+  })
+
   it('records each chunk at the fee the rail charges when it is sent, so a fee change mid-plan still settles by balance after a reload', async () => {
     const ops: Op[] = [
       { id: 'p:deposit', atMs: 0, action: { kind: 'deposit', amount: 100n * USDC, plan: 'p', rail: 'cloak', ownerHash: 'h' }, state: 'done', doneAt: 0 },

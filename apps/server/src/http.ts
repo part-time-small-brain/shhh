@@ -4,8 +4,10 @@ import type { Address } from '@solana/kit'
 import type { candleReader } from './candles.ts'
 import { CROWD_WINDOW_MS, type crowdTracker } from './crowd.ts'
 import { blockedRegion, WORLD_BLOCKED } from './geofence.ts'
+import type { Heartbeat } from './heartbeat.ts'
 import type { predictionsService } from './predictions.ts'
 import { clientIp, type sponsorService } from './sponsor.ts'
+import type { tvlReader } from './tvl.ts'
 
 const MAX_BODY_BYTES = 16_384
 const NOT_FOUND = { status: 404, body: { error: 'not found' } }
@@ -18,6 +20,8 @@ export type Deps = {
   crowds: Record<string, Pick<ReturnType<typeof crowdTracker>, 'deposits'>> | undefined
   phoenix: () => Promise<PhoenixAccounts>
   candles: ReturnType<typeof candleReader>
+  tvl: ReturnType<typeof tvlReader>
+  health: readonly Heartbeat[]
   predictions: () => (ReturnType<typeof predictionsService> & { feePayer: Address }) | undefined
 }
 
@@ -69,8 +73,8 @@ export function handler(env: Env, deps: Deps) {
       'GET /predictions/positions': () => predictions.positions(query, ip),
       'GET /predictions/order': () => predictions.order(query, ip),
       'POST /predictions/trade': () => posted(predictions.trade),
-      'GET /predictions/cash-out': () => predictions.cashOutQuote(query, ip),
-      'POST /predictions/cash-out': () => posted(predictions.cashOut),
+      'GET /predictions/swap': () => predictions.swapQuote(query, ip),
+      'POST /predictions/swap': () => posted(predictions.swap),
       'POST /predictions/setup': () => posted(predictions.setup),
     }
     const handle = Object.hasOwn(routes, route) ? routes[route] : undefined
@@ -81,7 +85,10 @@ export function handler(env: Env, deps: Deps) {
   return async (req: IncomingMessage, res: ServerResponse) => {
     const json = (status: number, body: unknown) =>
       res.writeHead(status, { 'content-type': 'application/json', ...cors }).end(JSON.stringify(body))
-    if (req.url === '/health') return json(200, { ok: true })
+    if (req.url === '/health') {
+      const down = deps.health.filter((part) => !part.alive()).map((part) => part.name)
+      return down.length ? json(503, { ok: false, down }) : json(200, { ok: true })
+    }
     if (req.method === 'OPTIONS') return res.writeHead(204, cors).end()
     const [path = '', query] = (req.url ?? '').split('?')
     const world = path.startsWith('/predictions/')
@@ -109,6 +116,12 @@ export function handler(env: Env, deps: Deps) {
       } catch {
         return json(502, { error: 'phoenix snapshot unavailable' })
       }
+    }
+    if (path === '/tvl' && req.method === 'GET') {
+      return deps.tvl().then(
+        (body) => json(200, body),
+        () => json(502, { error: 'pool sizes unavailable' }),
+      )
     }
     if (path === '/candles' && req.method === 'GET') {
       const candles = deps.candles(new URLSearchParams(query).get('symbol') ?? '')

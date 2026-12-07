@@ -1,4 +1,4 @@
-import { ata, CASH_MINT, cashOutRefusal, poolTransaction, predictionsSetup, TOKEN_2022_PROGRAM, USDC_MINT, type WorldOrder, worldOrderRefusal } from '@shhh/sdk'
+import { ata, CASH_MINT, cashSwapRefusal, poolTransaction, predictionsSetup, TOKEN_2022_PROGRAM, USDC_MINT, type WorldOrder, worldOrderRefusal } from '@shhh/sdk'
 import {
   type Address,
   createNoopSigner,
@@ -7,12 +7,13 @@ import {
   getBase64Encoder,
   getTransactionDecoder,
   partiallySignTransactionMessageWithSigners,
-  type Signature,
   type TransactionPartialSigner,
 } from '@solana/kit'
-import { aliasRpc, bytes, confirmed, json, MAYBE_SENT, tokenAmount } from './chain.ts'
+import { aliasRpc, bytes, confirmed, json, postTransaction, tokenAmount } from './chain.ts'
 import { SERVER_URL } from './config.ts'
-import { errorText } from './format.ts'
+
+const BALANCE_TRIES = 8
+const BALANCE_RETRY_MS = 1_000
 
 export type Category = 'crypto' | 'sports'
 export type Side = 'yes' | 'no'
@@ -47,7 +48,7 @@ export type Bet = {
   status: string
 }
 
-export type Offer = { pays: bigint; gets: bigint; atLeast: bigint; route: 'trade' | 'cash-out'; transaction: string; lastValidBlockHeight: bigint }
+export type Offer = { pays: bigint; gets: bigint; atLeast: bigint; route: 'trade' | 'swap'; transaction: string; lastValidBlockHeight: bigint }
 
 type Quoted = Pick<WorldOrder, 'inAmount' | 'outAmount' | 'minOutAmount'> & { transaction: string; lastValidBlockHeight: number }
 
@@ -59,17 +60,7 @@ async function ask<T>(route: string, query: Record<string, string>): Promise<T> 
 }
 
 async function send(route: string, transaction: string, lastValidBlockHeight: bigint): Promise<void> {
-  const reply = await fetch(`${SERVER_URL}/predictions/${route}`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ transaction }),
-  })
-    .then(async (response) => ({ status: response.status, ...(await json<{ signature?: string; error?: string }>(response)) }))
-    .catch((error: unknown) => ({ status: 0, signature: undefined, error: errorText(error) }))
-  const { status, signature, error } = reply
-  const notSent = status === 503 || (status >= 400 && status < 500)
-  if (!signature) throw new Error(notSent ? error : `${error}. ${MAYBE_SENT}`)
-  await confirmed(signature as Signature, lastValidBlockHeight, String)
+  await confirmed(await postTransaction(`/predictions/${route}`, transaction), lastValidBlockHeight, String)
 }
 
 export const tradable = (market: WorldMarket) => market.status === 'active' && market.accounts[CASH_MINT]?.isInitialized === true && chance(market) !== undefined
@@ -100,16 +91,16 @@ export async function openEvents(category: Category): Promise<{ event: WorldEven
 export const openBets = async (alias: Address) => (await ask<{ positions: Bet[] }>('positions', { alias })).positions
 
 export async function holdings(alias: Address): Promise<{ usdc: bigint; cash: bigint; isSetUp: boolean }> {
-  const usdcAccount = await ata(alias, USDC_MINT)
+  const accounts = [await ata(alias, USDC_MINT), await ata(alias, CASH_MINT, TOKEN_2022_PROGRAM)]
   const { value } = await aliasRpc
-    .getMultipleAccounts([usdcAccount, await ata(alias, CASH_MINT, TOKEN_2022_PROGRAM)], { encoding: 'base64', commitment: 'confirmed' })
+    .getMultipleAccounts(accounts, { encoding: 'base64', commitment: 'confirmed' })
     .send()
   const [usdc, cash] = value.map((info) => info && bytes(info.data))
-  const locked = [1, 0, 0, 0, ...getAddressEncoder().encode(usdcAccount)]
+  const locked = (data: Uint8Array | null | undefined, account: Address) => [1, 0, 0, 0, ...getAddressEncoder().encode(account)].every((byte, i) => data?.[129 + i] === byte)
   return {
     usdc: usdc ? tokenAmount(usdc) : 0n,
     cash: cash ? tokenAmount(cash) : 0n,
-    isSetUp: Boolean(usdc) && locked.every((byte, i) => usdc![129 + i] === byte),
+    isSetUp: locked(usdc, accounts[0]!) && locked(cash, accounts[1]!),
   }
 }
 
@@ -135,11 +126,11 @@ export async function quoteTrade(alias: Address, sponsor: Address, inputMint: Ad
   return offer(order, 'trade')
 }
 
-export async function quoteCashOut(alias: Address, sponsor: Address, amount: bigint): Promise<Offer> {
-  const quote = await ask<Quoted>('cash-out', { alias, amount: amount.toString() })
-  const refusal = await cashOutRefusal(new Uint8Array(getBase64Encoder().encode(quote.transaction)), sponsor, alias, amount)
+export async function quoteSwap(alias: Address, sponsor: Address, inputMint: Address, amount: bigint): Promise<Offer> {
+  const quote = await ask<Quoted>('swap', { alias, inputMint, amount: amount.toString() })
+  const refusal = await cashSwapRefusal(new Uint8Array(getBase64Encoder().encode(quote.transaction)), sponsor, { alias, inputMint, amount })
   if (refusal) throw new Error(`refused Jupiter's swap: ${refusal}`)
-  return offer(quote, 'cash-out')
+  return offer(quote, 'swap')
 }
 
 export async function accept({ route, transaction, lastValidBlockHeight }: Offer, alias: TransactionPartialSigner): Promise<void> {
@@ -147,4 +138,30 @@ export async function accept({ route, transaction, lastValidBlockHeight }: Offer
   const [signatures] = await alias.signTransactions([decoded as Parameters<typeof alias.signTransactions>[0][number]])
   const signed = { ...decoded, signatures: { ...decoded.signatures, ...signatures } }
   await send(route, getBase64EncodedWireTransaction(signed), lastValidBlockHeight)
+}
+
+async function cashOnceAbove(alias: Address, least: bigint): Promise<bigint> {
+  for (let tries = 0; tries < BALANCE_TRIES; tries++) {
+    const { cash } = await holdings(alias)
+    if (cash >= least) return cash
+    await new Promise((resolve) => setTimeout(resolve, BALANCE_RETRY_MS))
+  }
+  throw new Error('your USDC is now CASH, but its balance is slow to show. Nothing was bet: try again in a moment')
+}
+
+export const worseThan = (fresh: Offer, shown: Offer) => fresh.atLeast * shown.pays < shown.atLeast * fresh.pays
+
+// World takes CASH: swap what is missing, then bet only if the price still holds
+export async function placeBet(alias: TransactionPartialSigner, sponsor: Address, mint: Address, shown: Offer): Promise<Offer | undefined> {
+  const { cash } = await holdings(alias.address)
+  let bet = shown
+  if (cash < shown.pays) {
+    const swap = await quoteSwap(alias.address, sponsor, USDC_MINT, shown.pays - cash)
+    await accept(swap, alias)
+    const now = await cashOnceAbove(alias.address, cash + swap.atLeast)
+    bet = await quoteTrade(alias.address, sponsor, CASH_MINT, mint, now < shown.pays ? now : shown.pays)
+    if (worseThan(bet, shown)) return bet
+  }
+  await accept(bet, alias)
+  return undefined
 }

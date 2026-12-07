@@ -7,6 +7,8 @@ export function usd(quoteLots: bigint): string {
   return (Number(cents) / 100).toLocaleString('en-US', { style: 'currency', currency: 'USD' })
 }
 
+export const usdUp = (quoteLots: bigint) => usd(quoteLots + CENT - 1n)
+
 export const usdExact = (quoteLots: bigint) =>
   (Number(quoteLots) / 1e6).toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 6 })
 
@@ -18,7 +20,17 @@ export const size = (baseLots: bigint, baseLotDecimals: number, symbol: string) 
 
 export const sol = (lamports: bigint) => `${Number(lamports) / 1e9} SOL`
 
-export const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error))
+// some wallets reject with a plain object, not an Error
+export function errorText(error: unknown): string {
+  if (typeof error === 'string') return error
+  const message = (error as { message?: unknown } | null)?.message
+  return typeof message === 'string' && message ? message : 'no reason given'
+}
+
+export function cancelled(error: unknown): boolean {
+  const { code, message } = (error ?? {}) as { code?: unknown; message?: unknown }
+  return code === 4001 || !message || /user (rejected|denied|declined|cancell?ed)/i.test(String(message))
+}
 
 export const short = (value: string) => `${value.slice(0, 4)}…${value.slice(-4)}`
 

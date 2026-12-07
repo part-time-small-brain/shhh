@@ -20,7 +20,7 @@ import {
 import { describe, expect, it } from 'vitest'
 import build from '../../../testdata/jupiter-build.json' with { type: 'json' }
 import { USDC_MINT } from './instructions.ts'
-import { CASH_MINT, cashOutRefusal, cashOutTransaction, type JupiterBuild, type WorldOrder, worldOrderRefusal, type WorldRequest } from './world.ts'
+import { CASH_MINT, cashSwapRefusal, cashSwapTransaction, type JupiterBuild, type WorldOrder, worldOrderRefusal, type WorldRequest } from './world.ts'
 
 const sponsor: Address = address('CP3AjcHe7GKcnz3sfepqFDWByUiN8rWN6TC6GvUNT9Gp')
 const alias: Address = address('GmaDrppBC7P5ARKV8g3djiwP89vz1jLK23V2GBjuAEGB')
@@ -56,6 +56,7 @@ function swap2({ authority = alias, quoted = 1_414_801n, slippageBps = 500, feeB
 const PREDICT = address('prediCtPZCttYMvm2W3PtxmMxLmT1dtN7riU6Cxh6tM')
 const userSettings = (discriminator: number[]) => ({ programAddress: PREDICT, accounts: [signer(alias)], data: new Uint8Array([...discriminator, 0]) })
 const CREATE_USER_SETTINGS = [142, 100, 63, 254, 203, 50, 67, 97]
+const RESET_USER_SETTINGS = [108, 13, 100, 41, 230, 231, 49, 144]
 const UPDATE_USER_SETTINGS_V2 = [28, 203, 220, 103, 119, 152, 93, 114]
 
 function swap1(): Instruction {
@@ -90,10 +91,10 @@ const legacyTransaction = (instructions: Instruction[]) =>
     (m) => appendTransactionMessageInstructions(instructions, m),
   )))
 
-const buy: WorldRequest = { alias, inputMint: USDC_MINT, outputMint: OUTCOME, amount: 1_000_000n }
+const buy: WorldRequest = { alias, inputMint: CASH_MINT, outputMint: OUTCOME, amount: 1_000_000n }
 type Changes = { [K in keyof WorldOrder]?: WorldOrder[K] | undefined }
 const order = (changes: Changes = {}) => ({
-  inputMint: USDC_MINT,
+  inputMint: CASH_MINT,
   outputMint: OUTCOME,
   inAmount: '1000000',
   outAmount: '1414801',
@@ -108,11 +109,11 @@ describe('worldOrderRefusal', () => {
   it('accepts a World-built sponsored buy whose swap holds the quoted minimum, under World’s own compute limit', () => {
     expect(worldOrderRefusal(order(), buy, sponsor)).toBeUndefined()
     expect(worldOrderRefusal(order({ transaction: worldTransaction([swap2(), closeEmpty(sponsor)]) }), buy, sponsor)).toBeUndefined()
-    expect(worldOrderRefusal(order({ transaction: worldTransaction([userSettings(CREATE_USER_SETTINGS), swap1()]) }), buy, sponsor)).toBeUndefined()
+    expect(worldOrderRefusal(order({ transaction: worldTransaction([userSettings(CREATE_USER_SETTINGS), swap1(), userSettings(RESET_USER_SETTINGS)]) }), buy, sponsor)).toBeUndefined()
   })
 
   it.each<[string, Changes, string]>([
-    ['another output mint', { outputMint: CASH_MINT }, 'other tokens'],
+    ['another output mint', { outputMint: USDC_MINT }, 'other tokens'],
     ['a bigger input than asked', { inAmount: '1000001' }, 'another amount'],
     ['an async order', { executionMode: 'async' }, 'synchronous'],
     ['a market the sponsor would initialize', { initPredictionMarketCost: 1_000_000 }, 'not initialized'],
@@ -146,8 +147,8 @@ describe('worldOrderRefusal', () => {
     expect(worldOrderRefusal(order(changes), buy, sponsor)).toContain(reason)
   })
 
-  it('refuses a request that is not USDC against an outcome', () => {
-    expect(worldOrderRefusal(order({ inputMint: CASH_MINT }), { ...buy, inputMint: CASH_MINT }, sponsor)).toContain('USDC for an outcome')
+  it('refuses a request that is not CASH against an outcome', () => {
+    expect(worldOrderRefusal(order({ inputMint: USDC_MINT }), { ...buy, inputMint: USDC_MINT }, sponsor)).toContain('CASH for an outcome')
   })
 
   it('refuses the order for another alias or sponsor', () => {
@@ -156,10 +157,10 @@ describe('worldOrderRefusal', () => {
   })
 })
 
-describe('cashOutRefusal', () => {
+describe('cashSwapRefusal', () => {
   const jupiter = build as JupiterBuild
   const wire = (changed: JupiterBuild = jupiter, payer: Address = sponsor) =>
-    new Uint8Array(getTransactionEncoder().encode(cashOutTransaction(changed, payer)))
+    new Uint8Array(getTransactionEncoder().encode(cashSwapTransaction(changed, payer)))
   const withSwapData = (patch: (data: Buffer) => void) => {
     const changed = structuredClone(jupiter)
     const data = Buffer.from(changed.swapInstruction.data, 'base64')
@@ -169,7 +170,7 @@ describe('cashOutRefusal', () => {
   }
 
   it("accepts Jupiter's CASH to USDC route compiled under the app policy, paid by the sponsor, without Jupiter's USDC account set-up", async () => {
-    expect(await cashOutRefusal(wire(), sponsor, alias, 50_000_000n)).toBeUndefined()
+    expect(await cashSwapRefusal(wire(), sponsor, { alias, inputMint: CASH_MINT, amount: 50_000_000n })).toBeUndefined()
   })
 
   it.each<[string, () => JupiterBuild, string]>([
@@ -181,22 +182,32 @@ describe('cashOutRefusal', () => {
       const changed = structuredClone(jupiter)
       changed.swapInstruction.accounts[2]!.pubkey = '2foKAwvuvKfHjuVK6NjFG94cCTPCYWxbKRDjva9CtiJj'
       return changed
-    }, 'pay its own USDC account'],
+    }, 'own USDC and CASH accounts'],
     ['a separate destination account', () => {
       const changed = structuredClone(jupiter)
       changed.swapInstruction.accounts[7]!.pubkey = '2foKAwvuvKfHjuVK6NjFG94cCTPCYWxbKRDjva9CtiJj'
       return changed
-    }, 'pay its own USDC account'],
+    }, 'own USDC and CASH accounts'],
     ['a tip', () => ({ ...jupiter, tipInstruction: { programId: SYSTEM, accounts: [{ pubkey: sponsor, isSigner: true, isWritable: true }], data: 'AgAAAA==' } }), 'only one swap'],
     ['a cleanup instruction', () => ({ ...jupiter, cleanupInstruction: { ...jupiter.swapInstruction } }), 'only one swap'],
   ])('refuses %s', async (_, changed, reason) => {
-    expect(await cashOutRefusal(wire(changed()), sponsor, alias, 50_000_000n)).toContain(reason)
+    expect(await cashSwapRefusal(wire(changed()), sponsor, { alias, inputMint: CASH_MINT, amount: 50_000_000n })).toContain(reason)
+  })
+
+  it('takes the same route the other way only when asked to swap USDC, and no third token', async () => {
+    const swapped = structuredClone(jupiter)
+    const { accounts } = swapped.swapInstruction
+    ;[accounts[1], accounts[2], accounts[3], accounts[4]] = [accounts[2]!, accounts[1]!, accounts[4]!, accounts[3]!]
+    const ask = { alias, amount: 50_000_000n }
+    expect(await cashSwapRefusal(wire(swapped), sponsor, { ...ask, inputMint: USDC_MINT })).toBeUndefined()
+    expect(await cashSwapRefusal(wire(swapped), sponsor, { ...ask, inputMint: CASH_MINT })).toContain('own USDC and CASH accounts')
+    expect(await cashSwapRefusal(wire(), sponsor, { ...ask, inputMint: OUTCOME })).toContain('swap USDC for CASH')
   })
 
   it('refuses another amount, alias, sponsor or transaction policy', async () => {
-    expect(await cashOutRefusal(wire(), sponsor, alias, 40_000_000n)).toContain('another amount')
-    expect(await cashOutRefusal(wire(), sponsor, main, 50_000_000n)).toContain('may sign')
-    expect(await cashOutRefusal(wire(jupiter, main), sponsor, alias, 50_000_000n)).toContain('fee payer')
+    expect(await cashSwapRefusal(wire(), sponsor, { alias, inputMint: CASH_MINT, amount: 40_000_000n })).toContain('another amount')
+    expect(await cashSwapRefusal(wire(), sponsor, { alias: main, inputMint: CASH_MINT, amount: 50_000_000n })).toContain('may sign')
+    expect(await cashSwapRefusal(wire(jupiter, main), sponsor, { alias, inputMint: CASH_MINT, amount: 50_000_000n })).toContain('fee payer')
     const altered = getTransactionEncoder().encode(compileTransaction(setTransactionMessageConfig({ computeUnitLimit: 600_000 }, pipe(
       createTransactionMessage({ version: 1 }),
       (m) => setTransactionMessageFeePayerSigner(createNoopSigner(sponsor), m),
@@ -204,6 +215,6 @@ describe('cashOutRefusal', () => {
       (m) => setTransactionMessageConfig({ priorityFeeLamports: 50_000n, loadedAccountsDataSizeLimit: 64 * 1024 * 1024 }, m),
       (m) => appendTransactionMessageInstructions([{ programAddress: SYSTEM, accounts: [signer(alias)] }], m),
     ))))
-    expect(await cashOutRefusal(new Uint8Array(altered), sponsor, alias, 50_000_000n)).toContain('transaction policy')
+    expect(await cashSwapRefusal(new Uint8Array(altered), sponsor, { alias, inputMint: CASH_MINT, amount: 50_000_000n })).toContain('transaction policy')
   })
 })

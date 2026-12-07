@@ -3,18 +3,19 @@ import { openJournal, type RailId } from '@shhh/rails'
 import { ata, createAta, lockCloseAuthority, openUser, poolKeys, USDC_MINT } from '@shhh/sdk'
 import type { Address } from '@solana/kit'
 import { Connection, PublicKey } from '@solana/web3.js'
-import { type ReactNode, useEffect, useMemo, useState } from 'react'
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import type { Account, AccountName } from './accounts.ts'
 import { AmountInput, amountProblem } from './AmountInput.tsx'
 import { runningSponsor, sendSponsored, sponsorSigner } from './chain.ts'
 import { ALIAS_RPC_URL, NIMBUS_GATEWAY_TOKEN, OWNER_RPC_URL, SHARED_RPC_REASON } from './config.ts'
-import { errorText, parseAmount, usd } from './format.ts'
-import { arrivalText, FundCrowd, FundReview, totals } from './FundReview.tsx'
+import { errorText, parseAmount, usd, usdUp } from './format.ts'
+import { arrivalText, FundCrowd, FundReview, offerOf, totals } from './FundReview.tsx'
 import { PlanList } from './PlanList.tsx'
 import { FUND_LEVELS, fundingRefusal, offeredRails, ONE_BALANCE_PER_WALLET, usdcAccountSetup } from './plans.ts'
 import { fundingPlan, type Plan, type Quote, readQuote } from './quote.ts'
-import { LEVELS, railFacts, spacing } from './railCopy.ts'
+import { LEVELS, spacing } from './railCopy.ts'
 import { mainRailOwner } from './railOwners.ts'
+import { RailChoice } from './RailChoice.tsx'
 import { openRail, RAILS } from './rails.ts'
 import { StepTitle } from './StepTitle.tsx'
 import { usePlans } from './usePlans.ts'
@@ -23,6 +24,7 @@ import type { MainWallet } from './wallet.ts'
 
 const QUOTE_RETRY_MS = 20_000
 const QUOTE_AGE_MS = 10 * 60_000
+const EXAMPLE = 50_000_000n
 const owner = new Connection(OWNER_RPC_URL, 'confirmed')
 const recipient = new Connection(ALIAS_RPC_URL, 'confirmed')
 const journals = { trading: openJournal('shhh-funding'), predictions: openJournal('shhh-funding-predictions') }
@@ -54,18 +56,19 @@ async function sponsorUsdcAccount({ name, signer: alias }: Account) {
   ])
 }
 
-type Props = { main: MainWallet; account: Account; visible: boolean; locked?: ReactNode; onOpenPlan: (account: AccountName, open: boolean) => void }
+type Props = { main: MainWallet; account: Account; visible: boolean; locked?: ReactNode; closed?: string | undefined; room?: bigint | undefined; onOpenPlan: (account: AccountName, open: boolean) => void }
 
-export function Fund({ main, account, visible, locked, onOpenPlan }: Props) {
+export function Fund({ main, account, visible, locked, closed, room, onOpenPlan }: Props) {
   const alias = account.signer.address
   const forPredictions = account.name === 'predictions'
-  const [amount, setAmount] = useState('40')
+  const [amount, setAmount] = useState('')
   const [rail, setRail] = useState<RailId>('privacy-cash')
   const [picked, setSpeed] = useState<PrivacyLevel>('max')
   const [choosingRail, setChoosingRail] = useState(false)
   const [review, setReview] = useState<Plan>()
   const [quote, setQuote] = useState<Quote>()
   const [quoteError, setQuoteError] = useState<string>()
+  const known = useRef(new Map<RailId, { quote: Quote; at: number }>())
   const [quoteRound, setQuoteRound] = useState(0)
   const [setup, setSetup] = useState<'ready' | 'sponsor'>()
   const [settingUp, setSettingUp] = useState(false)
@@ -80,7 +83,22 @@ export function Fund({ main, account, visible, locked, onOpenPlan }: Props) {
     open: (plan, planRail) => openSession(main, account, plan, planRail),
   })
   const { busy, idle, ready, status } = funding
-  const requote = () => setQuoteRound((round) => round + 1)
+  const keep = (read: Quote) => read.crowd && known.current.set(read.rail, { quote: read, at: Date.now() })
+  const planned = useRef(new Map<string, { plan: Plan; at: number }>())
+  const requote = () => {
+    planned.current.clear()
+    setQuoteRound((round) => round + 1)
+  }
+
+  // payment sizes are random: every place that shows a plan must show the same one
+  function planOnce(from: Quote, amountIn: bigint, level: PrivacyLevel): Plan | string {
+    const key = `${from.rail}:${amountIn}:${level}`
+    const last = planned.current.get(key)
+    if (last && Date.now() - last.at < QUOTE_AGE_MS) return last.plan
+    const plan = fundingPlan(from, amountIn, level)
+    if (typeof plan === 'object' && plan.bits) planned.current.set(key, { plan, at: Date.now() })
+    return plan
+  }
 
   useEffect(() => onOpenPlan(account.name, !idle), [account.name, idle, onOpenPlan])
 
@@ -89,12 +107,14 @@ export function Fund({ main, account, visible, locked, onOpenPlan }: Props) {
     let live = true
     let again: ReturnType<typeof setTimeout> | undefined
     setReview(undefined)
-    setQuote(undefined)
+    const last = known.current.get(rail)
+    setQuote(last && Date.now() - last.at < QUOTE_AGE_MS ? last.quote : undefined)
     setSetup(undefined)
     setQuoteError(undefined)
     Promise.all([readQuote(rail, recipient, 'USDC'), usdcAccountSetup(rail, () => hasUsdcAccount(alias))]).then(
       ([nextQuote, nextSetup]) => {
         if (!live) return
+        keep(nextQuote)
         setQuote(nextQuote)
         setSetup(nextSetup)
         again = setTimeout(requote, QUOTE_AGE_MS)
@@ -115,9 +135,10 @@ export function Fund({ main, account, visible, locked, onOpenPlan }: Props) {
   const speeds = LEVELS.filter((option) => FUND_LEVELS[rail].includes(option.level))
   const speed = speeds.some((option) => option.level === picked) ? picked : 'fast'
   const plans = useMemo(
-    () => new Map(quote && deposit ? FUND_LEVELS[quote.rail].map((option) => [option, fundingPlan(quote, deposit, option)] as const) : []),
+    () => new Map(quote && deposit ? FUND_LEVELS[quote.rail].map((option) => [option, planOnce(quote, deposit, option)] as const) : []),
     [quote, deposit],
   )
+  const example = useMemo(() => (quote && !deposit ? planOnce(quote, EXAMPLE, speed) : undefined), [quote, deposit, speed])
   const plan = review ?? plans.get(speed)
   const chosen = typeof plan === 'object' ? plan : undefined
   const name = RAILS[chosen?.rail ?? rail].name
@@ -141,22 +162,23 @@ export function Fund({ main, account, visible, locked, onOpenPlan }: Props) {
   return (
     <div className="fund">
       <main>
-        <PlanList flow={funding} from="your wallet" to="your private account" keyOwner="your wallet" />
+        <PlanList flow={funding} from="your wallet" to="your private account" keyOwner="your wallet" holdDeposits={Boolean(locked || closed)} />
         {idle && locked}
         {form && choosingRail && (
           <>
             <StepTitle>Who should carry it?</StepTitle>
-            <fieldset>
-              <legend>Privacy service</legend>
-              {offeredRails(NIMBUS_GATEWAY_TOKEN).filter((id) => !forPredictions || !ONE_BALANCE_PER_WALLET[id]).map((id) => (
-                <label key={id} className="choice">
-                  <input type="radio" name={`rail-${account.name}`} checked={id === rail} onChange={() => setRail(id)} />
-                  <strong>{RAILS[id].name}</strong>
-                  <span className="note">{railFacts(id).tag}</span>
-                  <span className="more">{railFacts(id).text}</span>
-                </label>
-              ))}
-            </fieldset>
+            <RailChoice
+              name={`rail-${account.name}`}
+              offered={offeredRails(NIMBUS_GATEWAY_TOKEN).filter((id) => !forPredictions || !ONE_BALANCE_PER_WALLET[id])}
+              picked={rail}
+              onPick={setRail}
+              deposit={deposit || EXAMPLE}
+              onQuote={keep}
+              speed={picked}
+              recipient={recipient}
+              planFor={planOnce}
+              offerOf={offerOf}
+            />
             <button className="wide" onClick={() => setChoosingRail(false)}>
               Use {RAILS[rail].name}
             </button>
@@ -177,7 +199,7 @@ export function Fund({ main, account, visible, locked, onOpenPlan }: Props) {
                   <label key={option} className="choice">
                     <input type="radio" name={`speed-${account.name}`} checked={option === speed} onChange={() => setSpeed(option)} />
                     <strong>{label}</strong>
-                    <span className="note">{typeof offer === 'object' && `${usd(totals(offer).fee)} fee`}</span>
+                    <span className="note">{typeof offer === 'object' && `${usdUp(totals(offer).fee)} fee`}</span>
                     <span className="more">{typeof offer === 'string' ? offer : spacing(rail, option)}</span>
                   </label>
                 )
@@ -207,18 +229,22 @@ export function Fund({ main, account, visible, locked, onOpenPlan }: Props) {
                   ? `Can't quote this yet: ${quoteError}. Trying again shortly.`
                   : amountProblem(amount) ?? (quote ? chosen && arrivalText(chosen) : 'Reading fees and the crowd…')}
               </p>
-              <button className="wide" disabled={!chosen || !ready || setup !== 'ready'} onClick={() => setReview(chosen)}>
+              {closed && <p>{closed}</p>}
+              {!closed && room !== undefined && chosen && totals(chosen).arrives > room && (
+                <p className="warn">The pool takes {usd(room)} more from you. The rest would sit in your private account, and taking it out costs fees.</p>
+              )}
+              <button className="wide" disabled={!chosen || !ready || setup !== 'ready' || Boolean(closed)} onClick={() => setReview(chosen)}>
                 Continue
               </button>
             </div>
           </>
         )}
         {form && review && (
-          <FundReview review={review} speed={speed} busy={busy} ready={ready} onSend={() => void send(review)} onBack={() => setReview(undefined)} />
+          <FundReview review={review} speed={speed} busy={busy} ready={ready && !closed} onSend={() => void send(review)} onBack={() => setReview(undefined)} />
         )}
         {status && <p className="status">{status}</p>}
       </main>
-      <FundCrowd plan={form ? chosen : undefined} sending={review !== undefined} open={!idle} paying={paying} />
+      <FundCrowd plan={form ? (chosen ?? (typeof example === 'object' ? example : undefined)) : undefined} unread={quoteError !== undefined} sending={review !== undefined} open={!idle} paying={paying} />
     </div>
   )
 }

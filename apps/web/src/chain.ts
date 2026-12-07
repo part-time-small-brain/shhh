@@ -3,6 +3,7 @@ import {
   decodeMarketEntry,
   decodePool,
   decodeUserAccount,
+  EMPTY_ACCOUNT_BYTES,
   findMarketEntries,
   type MarketData,
   PERP_ASSET_MAP_ENTRY,
@@ -51,6 +52,7 @@ export type Snapshot = {
   markets: Map<number, MarketData>
   aliasUsdc: bigint
   slot: bigint
+  lamportsPerByte: bigint
 }
 
 export async function json<T>(response: Response): Promise<T> {
@@ -74,8 +76,9 @@ export async function phoenixAccounts(): Promise<PhoenixAccounts> {
   }
 }
 
-export function snapshotReader(alias: Address, phoenix: PhoenixAccounts) {
+export function snapshotReader(alias: Address | undefined, phoenix: PhoenixAccounts) {
   let entries: Promise<Map<Address, number>> | undefined
+  let lamportsPerByte: bigint | undefined
   const scan = async (orderbooks: Address[]) => {
     const { value } = await aliasRpc.getAccountInfo(phoenix.perpAssetMap, { encoding: 'base64' }).send()
     if (value?.owner !== PHOENIX_PROGRAM) throw new Error('Phoenix perp asset map not found')
@@ -85,7 +88,7 @@ export function snapshotReader(alias: Address, phoenix: PhoenixAccounts) {
     const keys = await poolKeys()
     const [poolInfo, userInfo, usdcInfo] = (
       await aliasRpc
-        .getMultipleAccounts([keys.pool, await userAccount(alias), await ata(alias, USDC_MINT)], {
+        .getMultipleAccounts([keys.pool, ...(alias ? [await userAccount(alias), await ata(alias, USDC_MINT)] : [])], {
           encoding: 'base64',
           commitment: 'confirmed',
         })
@@ -98,6 +101,7 @@ export function snapshotReader(alias: Address, phoenix: PhoenixAccounts) {
       throw error
     })
     const offsets = await entries
+    lamportsPerByte ??= (await aliasRpc.getMinimumBalanceForRentExemption(0n).send()) / EMPTY_ACCOUNT_BYTES
     const markets = new Map<number, MarketData>()
     let slot = 0n
     for (const market of pool.markets) {
@@ -121,6 +125,7 @@ export function snapshotReader(alias: Address, phoenix: PhoenixAccounts) {
       markets,
       aliasUsdc: usdcInfo ? tokenAmount(bytes(usdcInfo.data)) : 0n,
       slot,
+      lamportsPerByte,
     }
   }
 }
@@ -214,15 +219,23 @@ export async function sendSponsored(instructions: Instruction[]): Promise<string
   const { value: blockhash } = await aliasRpc.getLatestBlockhash({ commitment: 'confirmed' }).send()
   const message = poolTransaction(await sponsorSigner(), blockhash, instructions)
   const transaction = await partiallySignTransactionMessageWithSigners(message)
-  const response = await fetch(`${SERVER_URL}/sponsor`, {
+  const signature = await postTransaction('/sponsor', getBase64EncodedWireTransaction(transaction), explain)
+  await confirmed(signature, blockhash.lastValidBlockHeight)
+  return signature
+}
+
+export async function postTransaction(route: string, transaction: string, describe: (message: string) => string = String): Promise<Signature> {
+  const reply = await fetch(`${SERVER_URL}${route}`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ transaction: getBase64EncodedWireTransaction(transaction) }),
+    body: JSON.stringify({ transaction }),
   })
-  const body = await json<{ signature?: string; error?: string }>(response)
-  if (!body.signature) throw new Error(explain(body.error ?? `sponsor answered ${response.status}`))
-  await confirmed(body.signature as Signature, blockhash.lastValidBlockHeight)
-  return body.signature
+    .then(async (response) => ({ status: response.status, ...(await json<{ signature?: string; error?: string }>(response)) }))
+    .catch((error: unknown) => ({ status: 0, signature: undefined, error: errorText(error) }))
+  const { status, signature, error = `server answered ${status}` } = reply
+  const notSent = status === 503 || (status >= 400 && status < 500)
+  if (!signature) throw new Error(notSent ? describe(error) : `${error}. ${MAYBE_SENT}`)
+  return signature as Signature
 }
 
 function explain(message: string): string {

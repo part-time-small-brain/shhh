@@ -170,6 +170,23 @@ describe('journal', () => {
       expect(await opOf(await reload(journal, name), 'a')).toMatchObject({ state: 'done', doneAt: 1_765_000_000_000 })
     })
 
+    it('marks it done when the rail fee moved after planning, and records what really left', async () => {
+      const journal = await lost(freshName())
+      expect(await journal.settle('a', { railBalance: claim.railBalance - GROSS + 1n, recipient })).toBe('done')
+      expect((await opOf(journal, 'a'))?.claim?.delta).toBe(1n - GROSS)
+    })
+
+    it('never takes an empty reading for a payment whose fee moved, since the rail may just not show the funds', async () => {
+      const name = freshName()
+      const journal = await openJournal(name)
+      await journal.add([planned('a')])
+      const { amount } = planned('a').action
+      const held = { railBalance: amount + 10n, delta: -(amount + 8n) }
+      await journal.run('a', held, async () => Promise.reject(new Error('lost'))).catch(() => {})
+      expect(await journal.settle('a', { railBalance: 0n, recipient })).toBe('unknown')
+      expect(await journal.settle('a', { railBalance: 2n, recipient })).toBe('done')
+    })
+
     it('marks an unchanged balance failed only once the tx can no longer land', async () => {
       const journal = await lost(freshName())
       expect(await journal.settle('a', { railBalance: claim.railBalance, recipient })).toBe('unknown')
@@ -181,7 +198,6 @@ describe('journal', () => {
     })
 
     it.each([
-      ['an off-by-one balance', claim.railBalance - GROSS + 1n],
       ['the inputs spent but the change not yet indexed', claim.railBalance - 1_000_000_000n],
       ['a balance that moved the wrong way', claim.railBalance + GROSS],
     ])('leaves it unknown for %s', async (_, railBalance) => {

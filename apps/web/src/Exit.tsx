@@ -75,6 +75,7 @@ function ExitFlow({ main, funder, account: { name, signer: alias, other }, exitR
     sharedRpc: SHARED_RPC_REASON,
     to: alias.address,
     paysOneAccount: true,
+    sweepExactly: GAS,
     open: (plan) => openRail('privacy-cash', mainRailOwner(main), { connections: { owner, recipient: aliasRpc }, keepOut: [alias.address, other], plan, token: 'SOL' }),
   })
   const exit = usePlans(exitJournals[name], {
@@ -231,7 +232,7 @@ function ExitFlow({ main, funder, account: { name, signer: alias, other }, exitR
                 className="wide"
                 placeholder="fresh wallet address"
                 value={destination}
-                disabled={checking}
+                disabled={checking || exit.busy}
                 onChange={(event) => {
                   setDestination(event.target.value)
                   setChecked(undefined)

@@ -5,7 +5,7 @@ import { type BlockhashWithExpiryBlockHeight, type Connection, PublicKey, type V
 import { deposit, depositSPL, EncryptionService, getConfig, getUtxos, getUtxosSPL, setLogger, withdraw, withdrawSPL } from 'privacycash/utils'
 import { beforeSending, grossTo, messageOf, openChecks, serializer, signGuarded, untilBalance } from './guarded.ts'
 import { RAIL_META } from './meta.ts'
-import { type RailAdapter, RailError, type RailToken } from './rail.ts'
+import { type RailAdapter, RailError, type RailToken, ReloadNeeded } from './rail.ts'
 
 const USDC = new PublicKey(USDC_MINT)
 const RPC_TIMEOUT_MS = 10_000
@@ -76,7 +76,7 @@ function termsOf(config: Config, token: RailToken): RailTerms {
 
 async function assertSdkFees(live: Config, token: RailToken) {
   for (const key of token === 'SOL' ? (['withdraw_fee_rate', 'withdraw_rent_fee'] as const) : (['withdraw_fee_rate'] as const)) {
-    if ((await getConfig(key)) !== live[key]) throw new Error('Privacy Cash changed its fees: reload this page to continue')
+    if ((await getConfig(key)) !== live[key]) throw new ReloadNeeded('Privacy Cash changed its fees: reload this page to continue')
   }
 }
 

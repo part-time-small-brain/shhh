@@ -125,7 +125,13 @@ export async function openJournal(name: string): Promise<Journal> {
       if (!('recipient' in now)) throw new Error(`op ${id} is a withdrawal: settle it on the recipient's RPC`)
       const status = tx ? await statusOf(now.recipient, tx) : null
       if (landed(status)) return finish(id, status.err ? 'failed' : 'done')
-      if (now.railBalance === railBalance + delta) return finish(id, 'done')
+      const spent = railBalance - now.railBalance
+      const fee = -delta - op.action.amount
+      // the rail's fee can move between planning and sending; an empty reading may be a lagging index, so it must match exactly
+      if (spent === -delta || (now.railBalance > 0n && spent >= op.action.amount && spent <= -delta + fee)) {
+        await update(id, { claim: { ...op.claim, delta: -spent } })
+        return finish(id, 'done')
+      }
       return finish(id, now.railBalance === railBalance && Date.now() - at >= SETTLE_AFTER_MS ? 'failed' : 'unknown')
     },
 

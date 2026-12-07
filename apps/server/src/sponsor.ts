@@ -137,6 +137,8 @@ export function clientIp(forwardedFor: string | undefined, remote: string | unde
 
 export type Kora = (method: string, params: Record<string, unknown>) => Promise<Record<string, unknown>>
 
+const KORA_RPC_ERROR = -32093
+
 export function koraClient(url: string, apiKey: string): Kora {
   return async (method, params) => {
     const response = await fetch(url, {
@@ -146,7 +148,9 @@ export function koraClient(url: string, apiKey: string): Kora {
       signal: AbortSignal.timeout(KORA_TIMEOUT_MS),
     })
     if (!response.ok) throw new Error(`kora ${method}: HTTP ${response.status}`)
-    const body = (await response.json()) as { result?: Record<string, unknown>; error?: { message?: string } }
+    const body = (await response.json()) as { result?: Record<string, unknown>; error?: { code?: number; message?: string } }
+    // Kora also answers this after sending, when it can't confirm in time
+    if (body.error?.code === KORA_RPC_ERROR) throw new Error(`kora ${method}: ${body.error.message}`)
     if (!body.result) throw new Refused(`kora refused: ${body.error?.message ?? 'no result'}`)
     return body.result
   }
@@ -197,6 +201,8 @@ export function sponsorService(
   }
   return { send, prune }
 }
+
+export const lowBalanceLamports = (value: string | undefined) => BigInt(value || 500_000_000)
 
 export async function checkBalance(
   balance: () => Promise<bigint>,

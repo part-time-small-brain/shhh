@@ -94,24 +94,24 @@ export async function poolKeys(): Promise<PoolKeys> {
   }
 }
 
-export async function createAta(payer: TransactionSigner, owner: Address, mint: Address): Promise<Instruction> {
+export async function createAta(payer: TransactionSigner, owner: Address, mint: Address, tokenProgram: Address = TOKEN_PROGRAM): Promise<Instruction> {
   return {
     programAddress: ATA_PROGRAM,
     accounts: [
       signer(payer, AccountRole.WRITABLE_SIGNER),
-      writable(await ata(owner, mint)),
+      writable(await ata(owner, mint, tokenProgram)),
       readonly(owner),
       readonly(mint),
       readonly(SYSTEM_PROGRAM),
-      readonly(TOKEN_PROGRAM),
+      readonly(tokenProgram),
     ],
     data: u8(1),
   }
 }
 
-export function lockCloseAuthority(owner: TransactionSigner, account: Address, authority: Address): Instruction {
+export function lockCloseAuthority(owner: TransactionSigner, account: Address, authority: Address, tokenProgram: Address = TOKEN_PROGRAM): Instruction {
   return {
-    programAddress: TOKEN_PROGRAM,
+    programAddress: tokenProgram,
     accounts: [writable(account), signer(owner, AccountRole.READONLY_SIGNER)],
     data: new Uint8Array([6, 3, 1, ...key.encode(authority)]),
   }

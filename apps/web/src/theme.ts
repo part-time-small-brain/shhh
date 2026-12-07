@@ -12,6 +12,12 @@ function saved(): string | null {
 }
 
 export function restoreTheme() {
+  const handed = window.location.hash.slice(1)
+  if (handed === 'dark' || handed === 'light') {
+    setTheme(handed)
+    window.history.replaceState(null, '', window.location.pathname)
+    return
+  }
   const theme = saved()
   if (theme === 'dark' || theme === 'light') document.documentElement.dataset.theme = theme
 }
@@ -45,3 +51,6 @@ export function useDark(): [boolean, () => void] {
   const dark = useSyncExternalStore(subscribe, isDark, () => false)
   return [dark, () => setTheme(dark ? 'light' : 'dark')]
 }
+
+// each origin keeps its own localStorage, so the landing page hands the app its theme
+export const themeHash = () => (document.documentElement.dataset.theme ? `#${document.documentElement.dataset.theme}` : '')

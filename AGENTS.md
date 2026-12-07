@@ -24,9 +24,9 @@ Each folder has a README saying what goes there.
 | `packages/sdk` | Pool PDAs, instruction builders, account decoders, error codes, Phoenix account snapshot, v1 transaction policy, World and Jupiter transaction checks | TypeScript |
 | `packages/core` | Alias derivation (perps and predictions), tx guard, privacy level planner, privacy score, OFAC address check | TypeScript |
 | `packages/rails` | One adapter per privacy rail behind `RailAdapter` | TypeScript |
-| `apps/server` | Kora sponsor, liquidation bot, cached crowd sizes, geofence, World predictions proxy and sponsor | TypeScript, Node |
+| `apps/server` | Kora sponsor, liquidation bot, cached crowd sizes, geofence, World predictions proxy and sponsor, monitor with webhook alerts | TypeScript, Node |
 | `apps/web` | Trading app | TypeScript, React, Vite |
-| `deploy` | API: Docker Compose stack on a Windows host (Caddy behind a Cloudflare tunnel, server, Kora on a private network, secrets from Infisical), redeployed by `autodeploy.ps1`. Web and docs: Cloudflare Pages settings | Docker |
+| `deploy` | API: Docker Compose stack on a Windows host (Caddy behind a Cloudflare tunnel, server, monitor, Kora on a private network, Dozzle logs behind Cloudflare Access, secrets from Infisical), redeployed by `autodeploy.ps1`. Web and docs: Cloudflare Pages settings | Docker |
 | `scripts` | Ops CLIs: admin (init incl. SOL/BTC markets, fee, caps, pause, insurance, fee claims) and one-alias user flow for smoke tests | TypeScript, Node |
 
 ## Commands
@@ -43,7 +43,7 @@ POOL_ADMIN=CFupopDymBDnia6zh8vRxY6oKJp8WPaKahv4ooFebyEw cargo build-sbf --arch v
 PHOENIX_MAINNET_BPF_PROGRAMS=1 cargo test -p pool --test '*'
 ```
 
-The integration tests load `target/deploy/pool.so` (build it first, with `POOL_ADMIN` set to the LiteSVM fixture payer as above; mainnet builds set the real admin) and fetch Phoenix's mainnet programs, so they run locally only. CI runs the unit tests. The tests set Phoenix's deposit cooldown to mainnet's value (0 slots).
+The integration tests load `target/deploy/pool.so` (build it first, with `POOL_ADMIN` set to the LiteSVM fixture payer as above; mainnet builds set the real admin: that fixture key is public, so never deploy a `.so` built with it, and run `admin init` in the same session as the deploy) and fetch Phoenix's mainnet programs, so they run locally only. CI runs the unit tests. The tests set Phoenix's deposit cooldown to mainnet's value (0 slots).
 
 Toolchain: Node 24, pnpm, Rust 1.95, Solana CLI 4.x with `cargo build-sbf --arch v3`. Program tests run in LiteSVM against Phoenix's mainnet programs (see `Ellipsis-Labs/rise-public/rust/litesvm-test`).
 
@@ -76,7 +76,7 @@ Toolchain: Node 24, pnpm, Rust 1.95, Solana CLI 4.x with `cargo build-sbf --arch
 
 1. Only the alias that owns a UserAccount can withdraw from it, and only free collateral at the current mark. No admin or keeper action moves user funds. The upgrade authority could; it is one disclosed key and the UI says so.
 2. Withdrawals can never be paused. Admin can only set caps, pause new orders and deposits (never unpause while insurance is negative), add a market within the fixed bounds in `programs/pool/src/instructions/set_config.rs`, disable a market, set flat fees within the ceilings there and the rent receiver, and hand the admin role to a key that co-signs. Existing market params never change. Deposits and `fund_insurance` stop while Phoenix's deposit cooldown is non-zero, so no deposit can delay withdrawals.
-3. Margin, PnL and funding use Phoenix's on-chain mark price and cumulative funding for that market, never a client-supplied price. A mark older than `MAX_MARK_AGE_SLOTS` rejects orders, liquidations, and withdrawals by users with open positions. Users with no open position can always withdraw, unless Phoenix itself blocks the pool's withdrawals (its own marks stale).
+3. Margin, PnL and funding use Phoenix's on-chain mark price and cumulative funding for that market, never a client-supplied price. A mark older than `MAX_MARK_AGE_SLOTS` rejects orders, liquidations, and withdrawals by users with open positions. Users with no open position can always withdraw, unless Phoenix itself blocks the pool's withdrawals (its own marks stale, or the price of any spot asset someone sent the pool's trader).
 4. Phoenix taker fees on every fill are debited from the user's collateral. Bad debt is written off against `insurance`; insurance below zero pauses new orders and deposits, and each withdrawal then pays what is asked but debits `ceil(amount × total_collateral / (total_collateral + insurance))` plus `withdraw_fee`, so every leaver takes a share of the deficit in proportion to collateral (open PnL isn't counted) instead of leaving it to whoever withdraws last. Margin added during a deficit is shared the same way.
 5. Integer math in Phoenix lots and ticks, checked arithmetic, overflow errors, never wraps. Rounding always favours the pool: user credits round down, user debits round up.
 6. Every order updates the user's position from the actual Phoenix fill, not the requested size or price. `reduce_only` applies to the user's position and is never forwarded to Phoenix.

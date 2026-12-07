@@ -9,6 +9,7 @@ export function PlanList({
   keyOwner,
   needs,
   sweep = true,
+  holdDeposits = false,
 }: {
   flow: ReturnType<typeof usePlans>
   from: string
@@ -16,6 +17,7 @@ export function PlanList({
   keyOwner: string
   needs?: string | undefined
   sweep?: boolean
+  holdDeposits?: boolean
 }) {
   const { busy, format } = flow
   return flow.plans.map(({ id, ops, rail, next }) => {
@@ -51,7 +53,7 @@ export function PlanList({
         {flow.sharedRpc && (next.kind === 'deposit' || next.kind === 'withdraw') && <p className="warn">{flow.sharedRpc}</p>}
         {next.kind === 'deposit' && depositOp && (
           <>
-            <button disabled={busy || needs !== undefined} onClick={() => flow.depositAgain(id, depositOp.action.amount)}>
+            <button disabled={busy || needs !== undefined || holdDeposits} onClick={() => flow.depositAgain(id, depositOp.action.amount)}>
               Deposit again
             </button>
             {next.discardable && (
@@ -76,11 +78,13 @@ export function PlanList({
             <p className={next.refused.length > 0 ? 'warn' : ''}>
               {finishedText(name, next.refused.map((op) => format(op.action.amount)).join(', '), paysOutItself, from, to)}
             </p>
-            {sweep && flow.idle && flow.sharedRpc && !paysOutItself && <p className="warn">{flow.sharedRpc}</p>}
-            {sweep && flow.idle && (
-              <button disabled={busy || needs !== undefined} onClick={() => flow.sweep(id, ops)}>
-                {paysOutItself ? 'Clear plan' : "Withdraw what's left"}
-              </button>
+            {(sweep || !ops.some((op) => op.action.kind === 'withdraw' && op.state === 'done')) && flow.idle && (
+              <>
+                {flow.sharedRpc && !paysOutItself && <p className="warn">{flow.sharedRpc}</p>}
+                <button disabled={busy || needs !== undefined} onClick={() => flow.sweep(id, ops)}>
+                  {paysOutItself ? 'Clear plan' : sweep ? "Withdraw what's left" : 'Try again'}
+                </button>
+              </>
             )}
           </>
         )}
