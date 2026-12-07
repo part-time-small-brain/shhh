@@ -11,7 +11,7 @@ const idleFlow = { busy: false, ready: true, draft: undefined, clearDraft: () =>
 describe('PlanForm', () => {
   it("locks the amount, levels and preview while the caller is busy, even when this form's own flow is idle", () => {
     const html = renderToStaticMarkup(
-      <PlanForm flow={idleFlow} busy rail="privacy-cash" amount="10" onAmount={() => {}} level="balanced" onLevel={() => {}} checklists={FUND_CHECKLISTS} />,
+      <PlanForm flow={idleFlow} busy rail="privacy-cash" amount="10" onAmount={() => {}} level="max" onLevel={() => {}} checklists={FUND_CHECKLISTS} />,
     )
     expect(html.match(/<(input|button)[^>]*>/g)?.every((tag) => tag.includes('disabled'))).toBe(true)
   })

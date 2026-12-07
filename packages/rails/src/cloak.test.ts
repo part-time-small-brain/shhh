@@ -261,7 +261,7 @@ describe('cloak adapter', () => {
 
   it('lands every planned chunk exactly under the pool fee math, over the recipient RPC, signed by the owner, with no affiliate code', async () => {
     const session = await open()
-    for (const level of ['fast', 'balanced', 'max'] as const) {
+    for (const level of ['fast', 'max'] as const) {
       for (const { amount } of planFunding(10_000n * USDC, level, await session.terms())) {
         await expect(session.withdrawTo(aliasAddress, amount)).resolves.toBe('sig')
         const [, to, gross, opts] = sdk.partialWithdraw.mock.calls.at(-1)!
@@ -288,7 +288,7 @@ describe('cloak adapter', () => {
   it('grosses up with the fee read at send time, not the one planned with', async () => {
     sdk.fixedFee = 400_000n
     const session = await open()
-    const chunks = planFunding(1_000n * USDC, 'balanced', await session.terms())
+    const chunks = planFunding(1_000n * USDC, 'max', await session.terms())
     sdk.fixedFee = 470_000n
     for (const { amount } of chunks) await session.withdrawTo(aliasAddress, amount)
     expect(sdk.relayed.map((gross) => gross - cloakFee(gross))).toEqual(chunks.map((c) => c.amount))

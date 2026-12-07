@@ -204,7 +204,7 @@ describe('privacy cash adapter', () => {
 
   it('lands every planned chunk exactly under the SDK fee math', async () => {
     const session = await open()
-    for (const level of ['fast', 'balanced', 'max'] as const) {
+    for (const level of ['fast', 'max'] as const) {
       for (const { amount } of planFunding(10_000n * USDC, level, await session.terms())) {
         await expect(session.withdrawTo(aliasAddress, amount)).resolves.toBe('sig')
       }
@@ -227,7 +227,7 @@ describe('privacy cash adapter', () => {
   it('still lands the exact amount when the fixed fee rises between planning and sending', async () => {
     sdk.rent = 0.397
     const session = await open()
-    const chunks = planFunding(1_000n * USDC, 'balanced', await session.terms())
+    const chunks = planFunding(1_000n * USDC, 'max', await session.terms())
     sdk.rent = 0.409
     for (const { amount } of chunks) await expect(session.withdrawTo(aliasAddress, amount)).resolves.toBe('sig')
     const sent = sdk.withdrawSPL.mock.calls.map(([call]) => BigInt(call.base_units))

@@ -60,7 +60,7 @@ function ExitFlow({ main, funder, alias, exitRpc }: Props & { exitRpc: Connectio
   const [checking, setChecking] = useState(false)
   const [refusal, setRefusal] = useState<string>()
   const [amount, setAmount] = useState('')
-  const [level, setLevel] = useState<PrivacyLevel>('balanced')
+  const [level, setLevel] = useState<PrivacyLevel>('max')
   const [rail, setRail] = useState<RailId>('privacy-cash')
   const [gasLater, setGasLater] = useState(true)
   const checkedWallet = checkedFor(checked, rail)
@@ -116,7 +116,7 @@ function ExitFlow({ main, funder, alias, exitRpc }: Props & { exitRpc: Connectio
       </h2>
       <p>
         Your private account deposits USDC into a privacy rail ({EXIT_RAILS.map((id) => RAILS[id].name).join(', ')}), then it
-        pays round amounts to a fresh wallet: no direct on-chain link we know of (Cloak's withdrawals carry a screening-quote field we haven't decoded); amounts and timing can still narrow it, especially with Fast.
+        pays round amounts to a fresh wallet: no direct on-chain link we know of (Cloak's withdrawals carry a screening-quote field we haven't decoded); amounts and timing can still narrow it, especially with Quickly.
         Withdraw from the pool to your private account first.
       </p>
       <ul className="facts">

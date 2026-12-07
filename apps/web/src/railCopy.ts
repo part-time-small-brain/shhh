@@ -82,9 +82,9 @@ export const EXIT_CHECKLISTS: Record<RailId, string[]> = {
 
 export const FUND_COPY: Record<RailId, string> = {
   'privacy-cash':
-    'Your wallet deposits USDC into Privacy Cash. Privacy Cash then pays round amounts that differ from your deposit to your private account: no direct on-chain link; amounts and timing can still narrow it, especially with Fast.',
+    'Your wallet deposits USDC into Privacy Cash. Privacy Cash then pays round amounts that differ from your deposit to your private account: no direct on-chain link; amounts and timing can still narrow it, especially with Quickly.',
   cloak:
-    "Your wallet deposits USDC into Cloak. Cloak's relay then pays round amounts that differ from your deposit to your private account. No on-chain link we know of yet: each withdrawal carries a screening-quote field we haven't decoded, so it may name your wallet. Amounts and timing can narrow it, and Cloak itself learns the link. Your wallet signs each withdrawal request, so keep the tab open and approve each one when it comes. Fast and Balanced only.",
+    "Your wallet deposits USDC into Cloak. Cloak's relay then pays round amounts that differ from your deposit to your private account. No on-chain link we know of yet: each withdrawal carries a screening-quote field we haven't decoded, so it may name your wallet. Amounts and timing can narrow it, and Cloak itself learns the link. Your wallet signs each withdrawal request, so keep the tab open and approve each one when it comes. Quickly only.",
   nimbus:
     "Your wallet registers with Nimbus once, a public transaction tying it to a Nimbus platform wallet, then deposits USDC. Nimbus's relayer then pays round amounts that differ from your deposit to your private account: no direct on-chain link; amounts and timing can still narrow it, and Nimbus itself learns the link. Needs a wallet that signs version 1 transactions.",
   magicblock:
@@ -92,9 +92,9 @@ export const FUND_COPY: Record<RailId, string> = {
 }
 
 export const FUND_NOTES: Record<RailId, string> = {
-  'privacy-cash': 'Fast, Balanced or Max',
-  cloak: 'Fast or Balanced, your wallet signs each withdrawal',
-  nimbus: 'Fast, Balanced or Max, public registration',
+  'privacy-cash': 'Quietly or Quickly',
+  cloak: 'Quickly only, your wallet signs each withdrawal',
+  nimbus: 'Quietly or Quickly, public registration',
   magicblock: 'Pays out with this tab closed',
 }
 
@@ -111,9 +111,8 @@ export const TRADE_OFF: Record<RailId, { text: string; tone?: Level }> = {
 export const UNAVAILABLE: Partial<Record<RailId, string>> = { nimbus: "Needs Umbra's gateway token" }
 
 export const LEVELS: { level: PrivacyLevel; label: string; spacing: string }[] = [
-  { level: 'fast', label: 'Fast', spacing: 'one withdrawal 1–3 minutes after the deposit, keep this tab open' },
-  { level: 'balanced', label: 'Balanced', spacing: '3 withdrawals a few minutes apart, keep this tab open' },
-  { level: 'max', label: 'Max', spacing: '5 withdrawals over a few hours, keep this tab open' },
+  { level: 'max', label: 'Quietly', spacing: '5 payments over 2.5 to 7.5 hours' },
+  { level: 'fast', label: 'Quickly', spacing: '1 payment in 1 to 3 minutes' },
 ]
 
 const span = (ms: number) => (ms < 7_200_000 ? `${ms / 60_000} minutes` : `${ms / 3_600_000} hours`)

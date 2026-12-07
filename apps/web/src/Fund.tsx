@@ -47,7 +47,7 @@ export function Fund({ main, aliasSigner }: { main: MainWallet; aliasSigner: Ali
   const [sponsored, setSponsored] = useState(0)
   const [amount, setAmount] = useState('')
   const [rail, setRail] = useState<RailId>('privacy-cash')
-  const [privacyLevel, setLevel] = useState<PrivacyLevel>('balanced')
+  const [privacyLevel, setLevel] = useState<PrivacyLevel>('max')
   const funding = usePlans(journal, {
     token: 'USDC',
     owner: { address: main.address, rpc: owner },
@@ -96,7 +96,7 @@ export function Fund({ main, aliasSigner }: { main: MainWallet; aliasSigner: Ali
             disabled={busy}
             onPick={(id) => {
               setRail(id)
-              if (!FUND_LEVELS[id].includes(privacyLevel)) setLevel('balanced')
+              if (!FUND_LEVELS[id].includes(privacyLevel)) setLevel('fast')
               funding.clearDraft()
             }}
             notes={(id) => FUND_NOTES[id]}

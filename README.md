@@ -15,7 +15,7 @@ Every trade on Solana is public and tied to the wallet that made it. Anyone can 
 ## How it works
 
 1. **Private account.** Your wallet signs one message, twice. The signature becomes a private account (alias) that lives only in your browser tab. Your browser checks your wallet against OFAC's sanctioned addresses first, so none of our servers sees it.
-2. **Fund through a rail.** Pick a rail and a privacy level (Fast, Balanced, Max) and see every payment, its fee, when it lands and a privacy score before you confirm. The rail pays the private account later, in round amounts on every rail but MagicBlock, so no transaction we know of holds both sides.
+2. **Fund through a rail.** Pick a rail and a speed (Quietly or Quickly) and see every payment, its fee, when it lands and a privacy score before you confirm. The rail pays the private account later, in round amounts on every rail but MagicBlock, so no transaction we know of holds both sides.
 3. **Trade on a venue.** Trading needs no SOL: our sponsors pay fees and rent. On the perps pool, small flat fees pay that back.
 4. **Exit.** Withdraw, then exit through a rail to a fresh wallet; a rail exit needs a little SOL in the private account, which your wallet sends through Privacy Cash. Exits to your wallet, its funder, or anything seen this session are blocked.
 
@@ -46,10 +46,10 @@ The private account, rails, exit checks and transaction guard work the same for 
 
 | Rail | Funding | Exit | Who learns wallet → private account |
 |---|---|---|---|
-| Privacy Cash | Fast, Balanced, Max | yes | its relayer sees both sides |
-| Cloak | Fast, Balanced | yes | Cloak |
-| Umbra (Nimbus) | Fast, Balanced, Max | yes | Umbra; off until the app is built with Umbra's gateway token |
-| MagicBlock | Fast, Balanced, Max | yes | MagicBlock; always scores red, since the parts add up to the deposit minus 0.1% |
+| Privacy Cash | Quietly, Quickly | yes | its relayer sees both sides |
+| Cloak | Quickly | yes | Cloak |
+| Umbra (Nimbus) | Quietly, Quickly | yes | Umbra; off until the app is built with Umbra's gateway token |
+| MagicBlock | Quietly, Quickly | yes | MagicBlock; always scores red, since the parts add up to the deposit minus 0.1% |
 
 Every host each rail talks to: [`packages/rails`](packages/rails/README.md). It gives privacy from the public, not from the rails, our sponsors or the law.
 
