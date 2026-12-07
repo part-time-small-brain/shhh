@@ -73,7 +73,9 @@ export function usePlans(journalReady: Promise<Journal>, rail: PlanRail) {
 
   async function destinationOf(plan: string): Promise<Address> {
     const to = destination()
-    if (rail.paysOneAccount) await assertRecipient(byPlan(await (await journalReady).resume()).get(plan) ?? [], to)
+    const planOps = byPlan(await (await journalReady).resume()).get(plan) ?? []
+    // plans from before predictions recorded no recipient: only the trading account existed then
+    if (planOps.some(({ action }) => action.kind === 'deposit' && action.toHash)) await assertRecipient(planOps, to)
     return to
   }
 
@@ -172,7 +174,7 @@ export function usePlans(journalReady: Promise<Journal>, rail: PlanRail) {
     const journal = await journalReady
     if (balance === 0n && (session.arrived || expectedLeft(planOps) <= 0n)) return journal.remove(planOps.map((op) => op.id))
     if (balance === 0n) throw new Error(`${RAILS[session.rail].name} shows nothing under this plan but it should hold ${format(expectedLeft(planOps))}: keeping the plan, try again later`)
-    destination()
+    await destinationOf(plan)
     const chunk = planSweep(balance, await session.terms(), Math.max(...planOps.map((op) => op.atMs)))
     if (!chunk) throw new Error(`${format(balance)} is left under this plan, too little to withdraw after the rail fee`)
     await journal.add([

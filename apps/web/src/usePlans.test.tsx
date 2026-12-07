@@ -59,7 +59,7 @@ describe('starting a plan', () => {
     expect(journal.add.mock.invocationCallOrder[0]).toBeLessThan(journal.run.mock.invocationCallOrder[0]!)
   })
 
-  it('deposits into a plan only while it still pays the account it was started for', async () => {
+  it('deposits into a plan only while it still pays the account it was started for, and into older plans that recorded none', async () => {
     const other = address('EXntTHNmsPq6PU24cMxgo4CzcAwxWA9VP4gpdpKbUDVk')
     const toHash = await planHash('p', ALIAS)
     const resume = vi.spyOn(journal, 'resume').mockResolvedValue([{ id: 'p:deposit', atMs: 0, action: { kind: 'deposit', plan: 'p', toHash }, state: 'planned' }] as never)
@@ -67,6 +67,9 @@ describe('starting a plan', () => {
     expect(journal.run).not.toHaveBeenCalled()
     await flow(ALIAS, true).start(plan)
     expect(journal.run).toHaveBeenCalledOnce()
+    resume.mockResolvedValue([{ id: 'p:deposit', atMs: 0, action: { kind: 'deposit', plan: 'p' }, state: 'planned' }] as never)
+    await flow(ALIAS, true).start(plan)
+    expect(journal.run).toHaveBeenCalledTimes(2)
     resume.mockRestore()
   })
 })
