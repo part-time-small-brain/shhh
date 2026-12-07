@@ -6,7 +6,6 @@ import {
   liquidate,
   openUser,
   type PhoenixAccounts,
-  placeMarketOrder,
   poolKeys,
   poolTransaction,
   userAccount,
@@ -29,15 +28,9 @@ import {
   setTransactionMessageLifetimeUsingBlockhash,
   type TransactionSigner,
 } from '@solana/kit'
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import { addressBucket, clientIp, type Kora, Refused, sponsorService, windowed } from './sponsor.ts'
+import { describe, expect, it } from 'vitest'
+import { addressBucket, checkBalance, clientIp, type Kora, Refused, sponsorService, windowed } from './sponsor.ts'
 
-const SIGNERS = [
-  'So11111111111111111111111111111111111111112',
-  'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v',
-  'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA',
-  'ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL',
-]
 const LIFETIME = { blockhash: '11111111111111111111111111111111' as Blockhash, lastValidBlockHeight: 0n }
 const sponsor = createNoopSigner(address('4Nd1mBQtrMJVYVfKf2PJy9NZUZdTAsp7D4xWLs4gDB4T'))
 const alias = createNoopSigner(address('9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM'))
@@ -53,32 +46,14 @@ const phoenix: PhoenixAccounts = {
 const wire = (instructions: Instruction[], feePayer: TransactionSigner = sponsor) =>
   getBase64EncodedWireTransaction(compileTransaction(poolTransaction(feePayer, LIFETIME, instructions)))
 const aliasDeposit = async (signer: TransactionSigner = alias) => deposit(signer, await poolKeys(), phoenix, 1n)
-const aliasWithdraw = async (signer: TransactionSigner = alias, amount = 1_000_000n) =>
-  withdraw(signer, await poolKeys(), phoenix, await ata(signer.address, address('EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v')), amount)
-const aliasOrder = async (reduceOnly: boolean, signer: TransactionSigner = alias) =>
-  placeMarketOrder(signer, await poolKeys(), phoenix, {
-    marketIndex: 0,
-    orderbook: address('71Si24E4uc3oCaPbPZTozC1ptSNNqygjjebxSmErSsC2'),
-    side: 'sell',
-    baseLots: 1n,
-    limitPriceTicks: 1n,
-    reduceOnly,
-  })
-
-function service(lamportsPerHour = 1_000_000_000, kora?: Kora, exitLamportsPerHour = 1_000_000_000) {
+function service(kora?: Kora) {
   const calls: Record<string, unknown>[] = []
   const logs: string[] = []
   const fake: Kora = async (method, params) => {
     calls.push({ method, ...params })
     return { signature: 'sig' }
   }
-  const { send } = sponsorService(
-    kora ?? fake,
-    sponsor.address,
-    (event) => logs.push(event),
-    lamportsPerHour,
-    exitLamportsPerHour,
-  )
+  const { send } = sponsorService(kora ?? fake, sponsor.address, (event) => logs.push(event))
   return { send, calls, logs }
 }
 
@@ -142,12 +117,10 @@ describe("the private account's USDC account", () => {
     ]
   }
 
-  it('is created and locked against closing with its pool account, paid by the sponsor and counted in the budget', async () => {
+  it('is created and locked against closing with its pool account, paid by the sponsor', async () => {
     const { send, calls } = service()
     expect((await send(wire(await setup()), '1.1.1.1')).status).toBe(200)
     expect(calls).toHaveLength(1)
-    const tight = service(3_567_840 + 2_039_279)
-    expect((await tight.send(wire(await setup()), '1.1.1.1')).status).toBe(503)
   })
 
   it('is refused for any other program, payer, owner, mint, account, order, data, lock authority or count, and without open_user or the lock', async () => {
@@ -192,29 +165,29 @@ describe("the private account's USDC account", () => {
 })
 
 describe('concurrent requests', () => {
-  it('reserve the budget before Kora answers, so a burst cannot overspend it', async () => {
+  it('reserve the per-alias limit before Kora answers, so a burst cannot overrun it', async () => {
     let release = () => {}
     const gate = new Promise<void>((resolve) => (release = resolve))
     const slow: Kora = async () => {
       await gate
       return { signature: 'sig' }
     }
-    const { send } = sponsorService(slow, sponsor.address, () => {}, 2 * 60_000, 0)
-    const signers = [alias, other, createNoopSigner(address('So11111111111111111111111111111111111111112'))]
-    const transactions = await Promise.all(signers.map(async (signer) => wire([await aliasDeposit(signer)])))
-    const burst = transactions.map((transaction, i) => send(transaction, `10.1.0.${i}`))
+    const { send } = sponsorService(slow, sponsor.address, () => {})
+    const transaction = wire([await aliasDeposit()])
+    const burst = Array.from({ length: 11 }, (_, i) => send(transaction, `10.1.0.${i}`))
     await new Promise((resolve) => setTimeout(resolve, 50))
     release()
-    const statuses = (await Promise.all(burst)).map((reply) => reply.status).sort()
-    expect(statuses).toEqual([200, 200, 503])
+    const statuses = (await Promise.all(burst)).map((reply) => reply.status)
+    expect(statuses.filter((status) => status === 200)).toHaveLength(10)
+    expect(statuses.filter((status) => status === 429)).toHaveLength(1)
   })
 
   it('gives the reservation back when Kora refuses', async () => {
     const refusing: Kora = async () => {
       throw new Refused('kora refused: simulation failed')
     }
-    const { send } = sponsorService(refusing, sponsor.address, () => {}, 60_000, 0)
-    for (let i = 0; i < 5; i++) expect((await send(wire([await aliasDeposit()]), '1.1.1.1')).status).toBe(400)
+    const { send } = sponsorService(refusing, sponsor.address, () => {})
+    for (let i = 0; i < 12; i++) expect((await send(wire([await aliasDeposit()]), `10.2.0.${i}`)).status).toBe(400)
   })
 })
 
@@ -245,62 +218,6 @@ describe('sponsor limits', () => {
     expect((await send(open, '2001:db8:1:3::1')).status).toBe(200)
   })
 
-  it('stops sponsoring when the hourly lamport budget is spent, counting open_user rent', async () => {
-    const { send } = service(3_627_840)
-    expect((await send(wire([await openUser(alias, sponsor)]), '1.1.1.1')).status).toBe(200)
-    expect((await send(wire([await aliasDeposit(other)]), '2.2.2.2')).status).toBe(200)
-    expect((await send(wire([await aliasDeposit(other)]), '3.3.3.3')).status).toBe(503)
-  })
-
-  it('keeps exits sponsored after spam spends the main budget, from a budget of their own', async () => {
-    const { send } = service(3_627_840, undefined, 120_000)
-    expect((await send(wire([await openUser(alias, sponsor)]), '1.1.1.1')).status).toBe(200)
-    expect((await send(wire([await aliasDeposit(other)]), '2.2.2.2')).status).toBe(200)
-    expect((await send(wire([await aliasDeposit(other)]), '3.3.3.3')).status).toBe(503)
-    expect((await send(wire([await aliasOrder(false, other)]), '3.3.3.3')).status).toBe(503)
-    expect((await send(wire([await aliasWithdraw(other)]), '3.3.3.3')).status).toBe(200)
-    expect((await send(wire([await aliasOrder(true, other)]), '3.3.3.3')).status).toBe(200)
-    expect((await send(wire([await aliasWithdraw(other)]), '3.3.3.3')).status).toBe(503)
-  })
-
-  it('charges a transaction that mixes an exit with anything else, or withdraws dust, to the main budget', async () => {
-    const { send } = service(0, undefined, 1_000_000_000)
-    expect((await send(wire([await aliasWithdraw(alias, 999_999n)]), '1.1.1.1')).status).toBe(503)
-    expect((await send(wire([await aliasWithdraw(alias, 1_000_000n)]), '1.1.1.1')).status).toBe(200)
-    expect((await send(wire([await aliasWithdraw(), await aliasDeposit()]), '1.1.1.1')).status).toBe(503)
-    expect((await send(wire([await aliasWithdraw(), await aliasOrder(false)]), '1.1.1.1')).status).toBe(503)
-    expect((await send(wire([await aliasWithdraw(), await aliasOrder(true)]), '1.1.1.1')).status).toBe(200)
-  })
-
-  it('caps exits per alias per hour so funded aliases cannot drain the exit budget', async () => {
-    vi.useFakeTimers({ toFake: ['Date'] })
-    const { send } = service()
-    const exit = wire([await aliasWithdraw()])
-    for (let i = 0; i < 12; i++) {
-      if (i === 10) vi.advanceTimersByTime(61_000)
-      expect((await send(exit, `10.0.0.${i}`)).status).toBe(200)
-    }
-    expect((await send(exit, '10.0.1.1')).status).toBe(429)
-    expect((await send(wire([await aliasWithdraw(other)]), '10.0.1.1')).status).toBe(200)
-    vi.advanceTimersByTime(3_600_000)
-    expect((await send(exit, '10.0.1.1')).status).toBe(200)
-  })
-
-  it('caps exits per address so many aliases behind one address cannot drain the exit budget', async () => {
-    vi.useFakeTimers({ toFake: ['Date'] })
-    const { send } = service()
-    const signers = Array.from({ length: 4 }, (_, i) => createNoopSigner(address(SIGNERS[i] ?? '')))
-    let sent = 0
-    for (const signer of signers) {
-      for (let i = 0; i < 10 && sent < 30; i++, sent++) {
-        expect((await send(wire([await aliasWithdraw(signer)]), '7.7.7.7')).status).toBe(200)
-      }
-      vi.advanceTimersByTime(61_000)
-    }
-    expect((await send(wire([await aliasWithdraw(signers[3])]), '7.7.7.7')).status).toBe(429)
-    expect((await send(wire([await aliasWithdraw(signers[3])]), '8.8.8.8')).status).toBe(200)
-  })
-
   it('refuses a transaction with nothing in it', async () => {
     const { send, calls } = service()
     expect((await send(wire([]), '1.1.1.1')).status).toBe(400)
@@ -317,19 +234,15 @@ describe('sponsor limits', () => {
   })
 })
 
-afterEach(() => {
-  vi.useRealTimers()
-})
-
 describe('sponsor plumbing', () => {
   it('maps Kora refusals to 400 and Kora outages to 502, logging both without addresses', async () => {
-    const refused = service(1_000_000_000, async () => {
+    const refused = service(async () => {
       throw new Refused('kora refused: insufficient funds')
     })
-    const down = service(1_000_000_000, async () => {
+    const down = service(async () => {
       throw new Error('kora signAndSendTransaction: HTTP 401')
     })
-    const silent = service(1_000_000_000, async () => ({}))
+    const silent = service(async () => ({}))
     const transaction = wire([await aliasDeposit()])
     expect(await refused.send(transaction, '1.1.1.1')).toEqual({ status: 400, body: { error: 'kora refused: insufficient funds' } })
     expect((await down.send(transaction, '1.1.1.1')).status).toBe(502)
@@ -342,5 +255,24 @@ describe('sponsor plumbing', () => {
     expect(clientIp('6.6.6.6, 1.1.1.1', '10.0.0.1', false)).toBe('10.0.0.1')
     expect(clientIp(undefined, '10.0.0.1', true)).toBe('10.0.0.1')
     expect(addressBucket('::ffff:1.2.3.4')).toBe('1.2.3.4')
+  })
+})
+
+describe('sponsor balance', () => {
+  it('logs when the sponsor runs low, and when its balance cannot be read, without throwing', async () => {
+    const logs: [string, Record<string, unknown>][] = []
+    const log = (event: string, data: Record<string, unknown>) => logs.push([event, data])
+    await checkBalance(async () => 600_000_000n, 500_000_000n, log)
+    expect(logs).toEqual([])
+    await checkBalance(async () => 499_999_999n, 500_000_000n, log)
+    expect(logs).toEqual([['sponsor-balance-low', { lamports: '499999999', lowLamports: '500000000' }]])
+    await checkBalance(
+      async () => {
+        throw new Error('rpc down')
+      },
+      500_000_000n,
+      log,
+    )
+    expect(logs.at(-1)).toEqual(['sponsor-balance-unknown', { error: 'rpc down' }])
   })
 })

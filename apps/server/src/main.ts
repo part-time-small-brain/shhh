@@ -5,7 +5,7 @@ import { type Clients, rpcChain, watchUsers } from './chain.ts'
 import { CROWD_VAULTS, crowdTracker } from './crowd.ts'
 import { handler, sponsoring } from './http.ts'
 import { tick } from './liquidator.ts'
-import { koraClient, sponsorService } from './sponsor.ts'
+import { checkBalance, koraClient, sponsorService } from './sponsor.ts'
 
 const port = Number(process.env.PORT ?? 8787)
 const PHOENIX_REFRESH_MS = 10 * 60_000
@@ -14,6 +14,8 @@ const log = (event: string, data: Record<string, unknown>) =>
   console.log(JSON.stringify({ at: new Date().toISOString(), event, ...data }))
 
 const SPONSOR_RETRY_MS = 10_000
+const LOW_BALANCE_LAMPORTS = BigInt(process.env.SPONSOR_LOW_BALANCE_LAMPORTS ?? 500_000_000)
+const BALANCE_CHECK_MS = 5 * 60_000
 
 async function connectSponsor(): Promise<ReturnType<typeof sponsorService> & { feePayer: Address }> {
   const url = process.env.KORA_URL ?? ''
@@ -29,11 +31,16 @@ async function connectSponsor(): Promise<ReturnType<typeof sponsorService> & { f
       )
       if (open) throw new Error('Kora answers without an API key; refusing to sponsor through it')
       const feePayer = address(String((await kora('getPayerSigner', {})).signer_address))
-      const lamportsPerHour = Number(process.env.SPONSOR_LAMPORTS_PER_HOUR ?? 100_000_000)
-      const exitLamportsPerHour = Number(process.env.SPONSOR_EXIT_LAMPORTS_PER_HOUR ?? 30_000_000)
-      const service = sponsorService(kora, feePayer, log, lamportsPerHour, exitLamportsPerHour)
+      const service = sponsorService(kora, feePayer, log)
       setInterval(service.prune, 60_000).unref()
-      log('sponsor-ready', { feePayer, lamportsPerHour, exitLamportsPerHour })
+      if (process.env.RPC_URL) {
+        const rpc = createSolanaRpc(process.env.RPC_URL)
+        const check = () =>
+          checkBalance(async () => (await rpc.getBalance(feePayer).send()).value, LOW_BALANCE_LAMPORTS, log)
+        void check()
+        setInterval(check, BALANCE_CHECK_MS).unref()
+      }
+      log('sponsor-ready', { feePayer })
       return { ...service, feePayer }
     } catch (error) {
       log('sponsor-unavailable', { error: error instanceof Error ? error.message : String(error) })
