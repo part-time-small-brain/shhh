@@ -7,7 +7,7 @@ export const NAV = [
 ]
 
 export const HERO = {
-  status: 'In development · not audited · small caps',
+  status: 'In development · not live yet · not audited · capped deposits',
   title: 'Trade Phoenix perps without tying the trades to your wallet',
   lede: 'Fund a private account through a privacy rail and trade SOL and BTC perps from a shared pool. Phoenix sees one trader: the pool.',
   tagline: 'Privacy from the public, not from the law.',
@@ -41,7 +41,7 @@ export const STEPS = [
   },
   {
     title: 'Exit to a fresh wallet',
-    text: 'Withdraw from the pool and exit through a rail to a fresh wallet. Exits to your wallet, its funder, or an address they paid to open are blocked.',
+    text: 'Withdraw from the pool and exit through a rail to a fresh wallet, or straight to it, which links the two on-chain. Exits to your wallet, its funder, or an address they paid to open are blocked.',
   },
 ]
 
@@ -55,7 +55,7 @@ export const RAILS = [
   },
   {
     name: 'Cloak',
-    levels: 'Fast, Balanced',
+    levels: 'Fast, Balanced to fund; all three to exit',
     learns: 'Cloak reads every note of a plan',
     crowd: 'Tiny: about 1,400 USDC (2026-12-05)',
     score: 'Mostly red',
@@ -91,18 +91,19 @@ export const WATCHERS = [
   ['Our servers', 'Never your wallet. The sponsor sees your private account and your IP, and logs neither (IPs held in memory for rate limits only)'],
   ['The rail', 'Your IP and both sides of what it relays. Cloak, Umbra and MagicBlock learn which wallet funded which private account'],
   ['Each RPC provider', 'Your IP with one side: your wallet’s, your private account’s, or an exit’s destination'],
+  ['Screening services', 'Cloak’s (likely Range) and Umbra’s (CipherOwl) get your wallet and your private account. MagicBlock says it screens with Range'],
   ['Proving-file hosts', 'Your IP when Cloak’s files load from Google, or Umbra’s from its asset host'],
   ['Phoenix', 'One trader: the pool'],
 ]
 
 export const SAFETY = [
   {
-    title: 'Non-custodial',
-    text: 'The pool program holds the funds. Only your private account can withdraw them, withdrawals can’t be paused, and no admin or keeper action moves them. The program’s upgrade key could: it is one disclosed key.',
+    title: 'Only you can withdraw',
+    text: 'The pool program holds the funds. Only your private account can withdraw them, withdrawals can’t be paused, and no admin or keeper action moves them. One key could: the program’s upgrade authority, which can replace its code. Today the app sends withdrawals through our sponsor, so they wait while it is down.',
   },
   {
     title: 'Caps',
-    text: 'Deposits stop at a per-account cap and a pool cap, kept small while the program is unaudited.',
+    text: 'Deposits stop at a per-account cap and a pool cap. The pool launches with $50 per account and $500 in total; the admin can change both.',
   },
   {
     title: 'Insurance',
@@ -110,7 +111,7 @@ export const SAFETY = [
   },
   {
     title: 'Liquidations by anyone',
-    text: 'Margin uses Phoenix’s on-chain mark, never a price from the app. Anyone with a pool account can liquidate an unhealthy one and earn half the liquidation fee; the other half goes to insurance. We run a bot that does.',
+    text: 'Margin uses Phoenix’s on-chain mark, never a price from the app. Anyone with a pool account can liquidate an unhealthy one and earn half the liquidation fee; the other half goes to insurance. Our server includes a bot that does.',
   },
   {
     title: 'Not audited',
@@ -120,7 +121,7 @@ export const SAFETY = [
 
 export const FAQ = [
   {
-    question: 'Is it anonymous?',
+    question: 'Does it hide me from everyone?',
     answer:
       'No. It is privacy from the public, not from the law. It hides which wallet owns which private account from people reading the chain. Rails, RPC providers and our sponsor each see part of it, and amounts and timing can narrow the link: every plan shows its score before you confirm.',
   },
@@ -142,12 +143,12 @@ export const FAQ = [
   {
     question: 'Which wallets work?',
     answer:
-      'Any Solana browser wallet that supports Wallet Standard and signs messages and transactions. Umbra also needs one that signs version 1 transactions.',
+      'Any Solana browser wallet that supports Wallet Standard, signs messages and transactions, and gives the same signature each time it signs the same message (the app checks). Umbra also needs one that signs version 1 transactions.',
   },
   {
     question: 'What does it cost?',
     answer:
-      'Phoenix’s taker fee on each fill, a protocol fee of at most 0.1%, and the rail’s fee, shown on each plan before you confirm. A liquidation costs up to 1% of the value it closes. Network fees for trading are sponsored.',
+      'Phoenix’s taker fee and a protocol fee of at most 0.1% on each fill, plus the rail’s fee, shown on each plan before you confirm. A liquidation also takes up to 1% of the value it closes: half to whoever liquidates, half to insurance. Network fees for trading are sponsored.',
   },
   {
     question: 'Where is it available?',
