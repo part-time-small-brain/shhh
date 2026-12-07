@@ -9,6 +9,7 @@ import { tick } from './liquidator.ts'
 import { monitor } from './monitor.ts'
 import { predictionsService } from './predictions.ts'
 import { checkBalance, type Kora, koraClient, lowBalanceLamports, sponsorService } from './sponsor.ts'
+import { tvlReader } from './tvl.ts'
 import { jupiterApi, worldApi } from './world.ts'
 
 const port = Number(process.env.PORT ?? 8787)
@@ -112,7 +113,7 @@ function startServer() {
   let sponsor: Awaited<ReturnType<typeof connectSponsor>> | undefined
   let predictions: Awaited<ReturnType<typeof connectPredictions>> | undefined
   const env = process.env
-  createServer(handler(env, { sponsor: () => sponsor, crowds, phoenix, candles: candleReader(), predictions: () => predictions })).listen(port)
+  createServer(handler(env, { sponsor: () => sponsor, crowds, phoenix, candles: candleReader(), tvl: tvlReader(), predictions: () => predictions })).listen(port)
   if (sponsoring(env)) void connectSponsor().then((ready) => (sponsor = ready))
   if (predicting(env)) void connectPredictions().then((ready) => (predictions = ready))
   log('server-started', { port, sponsor: sponsoring(env), predictions: predicting(env), geofence: env.COUNTRY_HEADER ?? 'off' })

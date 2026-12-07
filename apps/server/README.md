@@ -18,7 +18,7 @@ Kora sponsor, liquidation bot, crowd sizes per rail vault, geofence, and the Wor
 | `PORT` | `8787` | |
 | `ALERT_WEBHOOK_URL`, `HEALTH_URL`, `SPONSOR_ADDRESS`, `PREDICTIONS_SPONSOR_ADDRESS`, `LIQUIDATOR_ADDRESS`, `MONITOR_STATE_FILE` | – | [Monitor](#monitor) only. Without `ALERT_WEBHOOK_URL` alerts are only logged; without `MONITOR_STATE_FILE` open alerts are kept in memory only; any other unset one skips its check |
 
-Routes: `/health` (before the geofence), `/phoenix` (Phoenix account snapshot, 10-minute cache), `/candles?symbol=` (SOL or BTC, 24 h of 15-minute Phoenix candles, 30-second cache, so Phoenix never sees a visitor's IP), `/crowd?rail=`, `/sponsor` (GET `{ feePayer }`, `null` when no sponsor runs here; POST `{ transaction }` base64 → `{ signature }`), `/predictions/*` ([Predictions](#predictions)).
+Routes: `/health` (before the geofence), `/phoenix` (Phoenix account snapshot, 10-minute cache), `/candles?symbol=` (SOL or BTC, 24 h of 15-minute Phoenix candles, 30-second cache, so Phoenix never sees a visitor's IP), `/tvl` (each rail's USDC pool in dollars from [Shielded Sol](https://www.shieldedsol.com), 10-minute cache, so it never sees a visitor's IP), `/crowd?rail=`, `/sponsor` (GET `{ feePayer }`, `null` when no sponsor runs here; POST `{ transaction }` base64 → `{ signature }`), `/predictions/*` ([Predictions](#predictions)).
 
 ## Monitor
 
@@ -127,4 +127,4 @@ With `COUNTRY_HEADER`, every route but `/health` and CORS preflights answers 451
 - Crimea, Donetsk, Luhansk and the occupied parts of Kherson and Zaporizhzhia can report as UA and get through: only the web app's attestation covers them.
 - Won't start with a Kora var or `WORLD_API_KEY` but no `COUNTRY_HEADER` (unless `GEOFENCE=off`), or with `COUNTRY_HEADER` but no `TRUST_PROXY=1`.
 - The header is only trustworthy if the server accepts traffic from the proxy alone (Cloudflare IP ranges or authenticated origin pulls).
-- Withdrawals get the 451 too; funds wait in the pool, which never pauses withdrawals. The app says so before connecting.
+- Withdrawals get the 451 too; funds wait in the pool, which never pauses withdrawals. The docs say so.

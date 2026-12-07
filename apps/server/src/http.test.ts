@@ -21,6 +21,7 @@ function deps(): Deps {
     sponsor: () => ({ feePayer: FEE_PAYER, send: async () => ({ status: 200, body: { signature: 'sig' } }) }),
     crowds: { 'privacy-cash': { deposits: () => [{ amount: 5n, at: 1 }] }, cloak: { deposits: () => [{ amount: 7n, at: 2 }] } },
     phoenix: async () => ({}) as PhoenixAccounts,
+    tvl: async () => ({}),
     candles: (symbol) => (symbol === 'SOL' ? Promise.resolve([]) : undefined),
     predictions: () => ({ feePayer: WORLD_FEE_PAYER, ...predictions }),
   }
