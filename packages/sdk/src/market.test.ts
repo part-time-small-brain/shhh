@@ -19,6 +19,10 @@ import {
   PERP_ASSET_MAP_FIRST_ENTRY,
   PERP_ASSET_MAP_STRIDE,
   closeOrder,
+  orderFees,
+  ORDERBOOK_FEE_BYTES,
+  reducesOnly,
+  takerFeeMicro,
   isStale,
   limitTicks,
   usdPerUnit,
@@ -233,5 +237,37 @@ describe('orders the program will accept', () => {
   it('closes with the opposite side and the full size', () => {
     expect(closeOrder(position(0, 25n, -1n))).toEqual({ side: 'sell', baseLots: 25n })
     expect(closeOrder(position(0, -7n, 1n))).toEqual({ side: 'buy', baseLots: 7n })
+  })
+
+  it('reduces only against the held side, never past flat and never from flat, like the program', () => {
+    expect(reducesOnly(25n, 'sell', 25n)).toBe(true)
+    expect(reducesOnly(-7n, 'buy', 3n)).toBe(true)
+    expect(reducesOnly(25n, 'buy', 1n)).toBe(false)
+    expect(reducesOnly(-7n, 'sell', 1n)).toBe(false)
+    expect(reducesOnly(25n, 'sell', 26n)).toBe(false)
+    expect(reducesOnly(-7n, 'buy', 8n)).toBe(false)
+    expect(reducesOnly(0n, 'sell', 1n)).toBe(false)
+  })
+})
+
+describe('order fees', () => {
+  const realSolHeader = Uint8Array.from(
+    atob('QQEo8aYOVrwBAgAAAAAAAHSLjgIAAAAABlaIHAAAAAAAAAAAAAAAAFNPTAAAAAAAAAAAAAAAAABkAAAAAAAAAGwDJAUAAAAABlaIHAAAAAAf6SUAAAAAAOxViBwAAAAAXgEAADIAAADbT6tkBQAAAHvHWjlGAAAAAAAAAAAAAAA='),
+    (char) => char.charCodeAt(0),
+  )
+
+  it('reads the default taker fee from a mainnet SOL orderbook header and refuses other accounts', () => {
+    expect(takerFeeMicro(realSolHeader)).toBe(350)
+    expect(takerFeeMicro(realSolHeader.subarray(0, ORDERBOOK_FEE_BYTES))).toBe(350)
+    expect(() => takerFeeMicro(realSolHeader.subarray(0, ORDERBOOK_FEE_BYTES - 1))).toThrow('not a Phoenix orderbook header')
+    expect(() => takerFeeMicro(entry(SOL, 1n, 1n, 0n))).toThrow('not a Phoenix orderbook header')
+  })
+
+  it('rounds the taker and protocol fees up to the next quote lot, so the estimate never undershoots the debit', () => {
+    const pool = { feeBps: 5, orderFee: 10_000n }
+    expect(orderFees(1_000_000n, pool, 350)).toEqual({ taker: 350n, protocol: 500n, flat: 10_000n, total: 10_850n })
+    expect(orderFees(1_000_001n, pool, 350)).toEqual({ taker: 351n, protocol: 501n, flat: 10_000n, total: 10_852n })
+    expect(orderFees(1n, pool, 1)).toEqual({ taker: 1n, protocol: 1n, flat: 10_000n, total: 10_002n })
+    expect(orderFees(0n, pool, 350).total).toBe(10_000n)
   })
 })
