@@ -26,7 +26,7 @@ import { sponsorSigner } from './chain.ts'
 import { SLIPPAGE_BPS } from './config.ts'
 import { attempt, parseAmount, price, size, usd, usdExact } from './format.ts'
 import { OrderSentence, type Side } from './OrderSentence.tsx'
-import type { Pool } from './usePool.ts'
+import { depositRoom, type Pool } from './usePool.ts'
 
 const keys = poolKeys()
 const SYMBOLS = ['SOL', 'BTC']
@@ -79,7 +79,7 @@ export function Trade({ pool: { live, health, waitsForMark, updatedAt, pollError
   const baseLots = data && wanted ? wanted / markOf(data) : 0n
   const notional = data ? baseLots * markOf(data) : 0n
   const usdcAmount = parseAmount(amount, 6)
-  const depositRoom = pool.userCap - (user && user.collateral > 0n ? user.collateral : 0n)
+  const room = depositRoom(live)
   const solIndex = pool.markets.find((candidate) => candidate.symbol === 'SOL')?.index
   const sol = solIndex === undefined ? undefined : markets.get(solIndex)
   const setup = sol ? setupFee(pool, user ?? null, sol, true, lamportsPerByte) : 0n
@@ -258,7 +258,7 @@ export function Trade({ pool: { live, health, waitsForMark, updatedAt, pollError
                 <div className="field">
                   <input aria-label="USDC to move" inputMode="decimal" placeholder="USDC to move" value={amount} onChange={(event) => setAmount(typedAmount(event.target.value, amount))} />
                   <button
-                    disabled={busy || pool.paused || !usdcAmount || usdcAmount > aliasUsdc || credit === 0n || credit > depositRoom}
+                    disabled={busy || pool.paused || !usdcAmount || usdcAmount > aliasUsdc || credit === 0n || credit > room}
                     onClick={() =>
                       act('Deposit', async () => [...(user ? [] : [await openUser(alias, await sponsorSigner())]), await deposit(alias, await keys, phoenix, usdcAmount!)])
                     }
@@ -278,6 +278,7 @@ export function Trade({ pool: { live, health, waitsForMark, updatedAt, pollError
                   {feeList.length > 0 && ` Fees for the network costs we pay for you: ${feeList.join(', ')}.`}
                   {usdcAmount && credit > 0n ? ` Moving ${usd(usdcAmount)} in credits ${usd(credit)}.` : ''}
                   {usdcAmount && credit === 0n ? ' A deposit has to be more than its fees.' : ''}
+                  {credit > room ? ` The pool has room for ${usd(room)} from you right now.` : ''}
                 </p>
                 {pool.insurance < 0n && (
                   <p className="warn">

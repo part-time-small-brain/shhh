@@ -1,4 +1,4 @@
-import type { Journal, Op, RailSession } from '@shhh/rails'
+import { type Journal, type Op, type RailSession, ReloadNeeded } from '@shhh/rails'
 import { address } from '@solana/kit'
 import { describe, expect, it, vi } from 'vitest'
 import { runWithdrawals } from './withdrawals.ts'
@@ -38,6 +38,8 @@ describe('runWithdrawals', () => {
     ops[1]!.state = 'planned'
     withdrawTo.mockRejectedValueOnce(offline)
     await expect(run()).rejects.toThrow('Failed to fetch')
+    vi.mocked(session.terms).mockRejectedValueOnce(new ReloadNeeded('reload this page'))
+    await expect(run()).rejects.toThrow('reload this page')
     vi.useRealTimers()
   })
 

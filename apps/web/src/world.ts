@@ -14,6 +14,9 @@ import { aliasRpc, bytes, confirmed, json, MAYBE_SENT, tokenAmount } from './cha
 import { SERVER_URL } from './config.ts'
 import { errorText } from './format.ts'
 
+const BALANCE_TRIES = 8
+const BALANCE_RETRY_MS = 1_000
+
 export type Category = 'crypto' | 'sports'
 export type Side = 'yes' | 'no'
 
@@ -149,6 +152,15 @@ export async function accept({ route, transaction, lastValidBlockHeight }: Offer
   await send(route, getBase64EncodedWireTransaction(signed), lastValidBlockHeight)
 }
 
+async function cashOnceAbove(alias: Address, least: bigint): Promise<bigint> {
+  for (let tries = 0; tries < BALANCE_TRIES; tries++) {
+    const { cash } = await holdings(alias)
+    if (cash >= least) return cash
+    await new Promise((resolve) => setTimeout(resolve, BALANCE_RETRY_MS))
+  }
+  throw new Error('your USDC is now CASH, but its balance is slow to show. Nothing was bet: try again in a moment')
+}
+
 export const worseThan = (fresh: Offer, shown: Offer) => fresh.atLeast * shown.pays < shown.atLeast * fresh.pays
 
 // World takes CASH: swap what is missing, then bet only if the price still holds
@@ -156,8 +168,9 @@ export async function placeBet(alias: TransactionPartialSigner, sponsor: Address
   const { cash } = await holdings(alias.address)
   let bet = shown
   if (cash < shown.pays) {
-    await accept(await quoteSwap(alias.address, sponsor, USDC_MINT, shown.pays - cash), alias)
-    const now = (await holdings(alias.address)).cash
+    const swap = await quoteSwap(alias.address, sponsor, USDC_MINT, shown.pays - cash)
+    await accept(swap, alias)
+    const now = await cashOnceAbove(alias.address, cash + swap.atLeast)
     bet = await quoteTrade(alias.address, sponsor, CASH_MINT, mint, now < shown.pays ? now : shown.pays)
     if (worseThan(bet, shown)) return bet
   }

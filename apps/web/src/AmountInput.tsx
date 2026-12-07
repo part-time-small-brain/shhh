@@ -9,7 +9,7 @@ export function amountProblem(text: string): string | undefined {
 
 // a comma becomes a dot: dropping it would turn 40,5 into 405
 export function typedAmount(text: string, before: string): string {
-  const amount = text.replace(',', '.')
+  const amount = text.replace(/[\s$]|usdc/gi, '').replace(',', '.')
   return /^\d{0,9}(\.\d{0,6})?$/.test(amount) ? amount : before
 }
 
@@ -27,7 +27,12 @@ export function AmountInput({ id, label, value, disabled = false, onChange }: { 
         aria-invalid={value !== '' && amountProblem(value) !== undefined}
         style={{ width: `${Math.min(12, Math.max(1, value.length)) * 0.53 + 0.08}em` }}
         spellCheck={false}
-        onChange={(event) => onChange(typedAmount(event.target.value, value))}
+        onChange={({ target }) => {
+          const next = typedAmount(target.value, value)
+          const caret = (target.selectionStart ?? 0) - (target.value.length - next.length)
+          if (next !== target.value) requestAnimationFrame(() => target.setSelectionRange(caret, caret))
+          onChange(next)
+        }}
       />
     </span>
   )

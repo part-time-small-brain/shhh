@@ -76,6 +76,7 @@ function ExitFlow({ main, funder, account: { name, signer: alias, other }, exitR
     recipient: aliasRpc,
     to: alias.address,
     paysOneAccount: true,
+    sweepExactly: GAS,
     open: (plan) => openRail('privacy-cash', mainRailOwner(main), { connections: { owner, recipient: aliasRpc }, keepOut: [alias.address, other], plan, token: 'SOL' }),
   })
   const exit = usePlans(exitJournals[name], {

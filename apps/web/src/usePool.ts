@@ -9,6 +9,13 @@ const RETRY_MS = 5_000
 
 export type Pool = ReturnType<typeof usePool>
 
+export function depositRoom({ pool, user }: Pick<Snapshot, 'pool' | 'user'>): bigint {
+  const yours = pool.userCap - (user && user.collateral > 0n ? user.collateral : 0n)
+  const everyones = pool.poolCap - pool.totalCollateral
+  const room = yours < everyones ? yours : everyones
+  return room > 0n ? room : 0n
+}
+
 export function usePool(alias: Address | undefined) {
   const [phoenix, setPhoenix] = useState<PhoenixAccounts>()
   const [latestRead, setSnapshot] = useState<{ alias: Address | undefined; read: Snapshot }>()

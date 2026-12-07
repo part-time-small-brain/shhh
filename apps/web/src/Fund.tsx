@@ -121,7 +121,7 @@ export function Fund({ main, account, visible, locked, closed, room, onOpenPlan 
   })
   const { busy, idle, ready, status } = funding
   const keep = (read: Quote) => read.crowd && known.current.set(read.rail, { quote: read, at: Date.now() })
-  const planned = useRef(new Map<string, Plan>())
+  const planned = useRef(new Map<string, { plan: Plan; at: number }>())
   const requote = () => {
     planned.current.clear()
     setQuoteRound((round) => round + 1)
@@ -130,9 +130,11 @@ export function Fund({ main, account, visible, locked, closed, room, onOpenPlan 
   // payment sizes are random: every place that shows a plan must show the same one
   function planOnce(from: Quote, amountIn: bigint, level: PrivacyLevel): Plan | string {
     const key = `${from.rail}:${amountIn}:${level}`
-    const made = planned.current.get(key) ?? tryPlan(from, amountIn, level)
-    if (typeof made === 'object' && made.bits) planned.current.set(key, made)
-    return made
+    const last = planned.current.get(key)
+    if (last && Date.now() - last.at < QUOTE_AGE_MS) return last.plan
+    const plan = tryPlan(from, amountIn, level)
+    if (typeof plan === 'object' && plan.bits) planned.current.set(key, { plan, at: Date.now() })
+    return plan
   }
 
   useEffect(() => onOpenPlan(account.name, !idle), [account.name, idle, onOpenPlan])
@@ -304,18 +306,20 @@ export function Fund({ main, account, visible, locked, closed, room, onOpenPlan 
             </p>
             <details>
               <summary>Every payment and the fine print</summary>
-              <table>
-                <tbody>
-                  {review.chunks.map((chunk, i) => (
-                    <tr key={i}>
-                      <td>{usd(chunk.amount)}</td>
-                      <td>{PAYS_OUT_ITSELF[review.rail] ? `within ${minutes(chunk)}` : `after ${minutes(chunk)}`}</td>
-                      <td>{usdUp(grossFor(chunk.amount, review.terms.fee) - chunk.amount)} fee</td>
-                      <td>{PAYS_OUT_ITSELF[review.rail] ? 'no crowd' : `blends in with ~${Math.round(2 ** review.bits![i]!)}`}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+              <div className="table-scroll">
+                <table>
+                  <tbody>
+                    {review.chunks.map((chunk, i) => (
+                      <tr key={i}>
+                        <td>{usd(chunk.amount)}</td>
+                        <td>{PAYS_OUT_ITSELF[review.rail] ? `within ${minutes(chunk)}` : `after ${minutes(chunk)}`}</td>
+                        <td>{usdUp(grossFor(chunk.amount, review.terms.fee) - chunk.amount)} fee</td>
+                        <td>{PAYS_OUT_ITSELF[review.rail] ? 'no crowd' : `blends in with ~${Math.round(2 ** review.bits![i]!)}`}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
               <p>{FUND_COPY[review.rail]} Your deposit itself is public and analytics firms label it as a privacy-pool deposit.</p>
               <ul>
                 {FUND_CHECKLISTS[review.rail].map((item) => (

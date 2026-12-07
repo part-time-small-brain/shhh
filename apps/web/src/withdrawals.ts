@@ -1,5 +1,5 @@
 import { grossFor } from '@shhh/core'
-import { type Journal, type Op, RailError, type RailSession } from '@shhh/rails'
+import { type Journal, type Op, RailError, type RailSession, ReloadNeeded } from '@shhh/rails'
 import type { Address } from '@solana/kit'
 import { errorText } from './format.ts'
 import { arrivalCheck, byPlan, nextStep } from './plans.ts'
@@ -40,7 +40,8 @@ export async function runWithdrawals(plan: string, { journal, session, name, to,
       try {
         return { value: await call }
       } catch (error) {
-        show(`Couldn't reach ${name} (${errorText(error)}). Trying again shortly. Keep this tab open.`)
+        if (error instanceof ReloadNeeded) throw error
+        show(`Couldn't reach ${name} (${errorText(error)}). Trying again shortly.${session.arrived ? '' : ' Keep this tab open.'}`)
         await sleep(RETRY_MS)
         return undefined
       }

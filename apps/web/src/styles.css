@@ -116,7 +116,7 @@
 .app .amount.empty { border-color: transparent; background: linear-gradient(var(--hot) 0 0) right bottom / 0.62em 5px no-repeat; animation: blink 1.1s steps(1) infinite; }
 @keyframes blink { 50% { background-size: 0 5px; } }
 .app h1 select { padding: 0; border: 0; border-bottom: 4px solid var(--hot); background: var(--ground); color: inherit; font: inherit; letter-spacing: inherit; cursor: pointer; }
-.app .markets { display: flex; gap: 10px 28px; border: 0; }
+.app .markets { display: flex; flex-wrap: wrap; gap: 10px 28px; border: 0; }
 .app .markets label { white-space: nowrap; display: inline-flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; font-variant-numeric: tabular-nums; }
 .app .amount input:not([type='radio']) { min-height: 0; min-width: 0; padding: 0; border: 0; letter-spacing: inherit; }
 .app fieldset { min-width: 0; padding: 0; border: 0; border-bottom: 1px solid var(--rule); }
