@@ -17,7 +17,6 @@ type PlanRail = {
   recipient: Connection
   sharedRpc: string | undefined
   to: Address | undefined
-  paysOneAccount?: boolean
   sweepExactly?: bigint
   open(plan: string, rail: RailId): Promise<RailSession>
 }
@@ -76,7 +75,7 @@ export function usePlans(journalReady: Promise<Journal>, rail: PlanRail) {
   async function destinationOf(plan: string): Promise<Address> {
     const to = destination()
     const planOps = byPlan(await (await journalReady).resume()).get(plan) ?? []
-    // plans from before predictions recorded no recipient: only the trading account existed then
+    // older plans recorded no recipient
     if (planOps.some(({ action }) => action.kind === 'deposit' && action.toHash)) await assertRecipient(planOps, to)
     return to
   }
@@ -118,7 +117,7 @@ export function usePlans(journalReady: Promise<Journal>, rail: PlanRail) {
       {
         id: `${plan.id}:deposit`,
         atMs: 0,
-        action: { kind: 'deposit', amount: plan.deposit, plan: plan.id, rail: plan.rail, ownerHash: await ownerHash(plan.id, rail.owner.address), ...(rail.paysOneAccount && { toHash: await planHash(plan.id, destination()) }) },
+        action: { kind: 'deposit', amount: plan.deposit, plan: plan.id, rail: plan.rail, ownerHash: await ownerHash(plan.id, rail.owner.address), toHash: await planHash(plan.id, destination()) },
         state: 'planned',
       },
       ...plan.chunks.map((chunk, i) => ({

@@ -11,15 +11,15 @@ import {
 
 export const USDC_MINT = address('EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v')
 export const TOKEN_PROGRAM = address('TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA')
+const CASH_MINT = address('CASHx9KJUStyftLFWGvEVf59SGeG9sh5FfcnZMVPCASH')
+const TOKEN_2022_PROGRAM = address('TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb')
 const ASSOCIATED_TOKEN_PROGRAM = address('ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL')
 
 export async function walletLinks(owner: Address): Promise<Address[]> {
   const { encode } = getAddressEncoder()
-  const [usdcAccount] = await getProgramDerivedAddress({
-    programAddress: ASSOCIATED_TOKEN_PROGRAM,
-    seeds: [encode(owner), encode(TOKEN_PROGRAM), encode(USDC_MINT)],
-  })
-  return [owner, usdcAccount]
+  const tokenAccount = async (program: Address, mint: Address) =>
+    (await getProgramDerivedAddress({ programAddress: ASSOCIATED_TOKEN_PROGRAM, seeds: [encode(owner), encode(program), encode(mint)] }))[0]
+  return [owner, await tokenAccount(TOKEN_PROGRAM, USDC_MINT), await tokenAccount(TOKEN_2022_PROGRAM, CASH_MINT)]
 }
 
 export function assertUnlinked(

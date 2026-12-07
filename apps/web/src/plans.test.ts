@@ -142,11 +142,17 @@ describe('usdcAccountSetup and fundingRefusal', () => {
     expect(await usdcAccountSetup('magicblock', unasked)).toBe('ready')
   })
 
+  const hiding = (id: RailId, link = true) => ({ id, name: id, hides: { link, amount: false } })
+
   it('refuses Cloak funding until the private account has a USDC account, pointing at the set-up, never Privacy Cash', async () => {
-    expect(await fundingRefusal('cloak', async () => false)).toContain('use Set up for Cloak first')
-    expect(await fundingRefusal('cloak', async () => true)).toBeUndefined()
-    expect(await fundingRefusal('privacy-cash', unasked)).toBeUndefined()
-    expect(await fundingRefusal('nimbus', unasked)).toBeUndefined()
+    expect(await fundingRefusal(hiding('cloak'), async () => false)).toContain('use Set up for Cloak first')
+    expect(await fundingRefusal(hiding('cloak'), async () => true)).toBeUndefined()
+    expect(await fundingRefusal(hiding('privacy-cash'), unasked)).toBeUndefined()
+    expect(await fundingRefusal(hiding('nimbus'), unasked)).toBeUndefined()
+  })
+
+  it('refuses funding through a rail that hides only amounts, before looking anything up', async () => {
+    expect(await fundingRefusal(hiding('privacy-cash', false), unasked)).toContain("can't fund a private account")
   })
 })
 

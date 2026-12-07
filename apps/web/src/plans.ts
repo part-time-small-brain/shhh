@@ -1,5 +1,5 @@
 import type { PrivacyLevel } from '@shhh/core'
-import type { Op, RailId, RailToken } from '@shhh/rails'
+import type { Op, RailAdapter, RailId, RailToken } from '@shhh/rails'
 import { type Address, getBase16Decoder } from '@solana/kit'
 import { sol, usd } from './format.ts'
 
@@ -74,8 +74,9 @@ export async function usdcAccountSetup(rail: RailId, aliasHasUsdcAccount: () => 
   return CREATES_USDC_ACCOUNT[rail] || (await aliasHasUsdcAccount()) ? 'ready' : 'sponsor'
 }
 
-export async function fundingRefusal(rail: RailId, aliasHasUsdcAccount: () => Promise<boolean>): Promise<string | undefined> {
-  if ((await usdcAccountSetup(rail, aliasHasUsdcAccount)) === 'ready') return undefined
+export async function fundingRefusal(rail: Pick<RailAdapter, 'id' | 'name' | 'hides'>, aliasHasUsdcAccount: () => Promise<boolean>): Promise<string | undefined> {
+  if (!rail.hides.link) return `${rail.name} doesn't hide who pays whom, so it can't fund a private account`
+  if ((await usdcAccountSetup(rail.id, aliasHasUsdcAccount)) === 'ready') return undefined
   return "Cloak does not create your private account's USDC account and your wallet must not: use Set up for Cloak first"
 }
 
