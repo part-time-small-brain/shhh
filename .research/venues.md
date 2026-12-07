@@ -6,7 +6,7 @@ Research date: **2026-12-03** (UTC ~14:00-15:30). Read-only. No wallets were cre
 - **VERIFIED** = primary source (URL), live API/RPC response, or SDK source today.
 - **UNVERIFIED** = secondary source or inference.
 
-**Scope (per user):** v1 uses **Phoenix** for perps and **World** for prediction markets. Other venues are parked at the bottom (§3) as "later".
+**Scope:** Phoenix perps remain the hackathon build. The [World integration decision and build handoff (2026-12-07)](#decision-and-build-handoff-2026-12-07) supersedes the original World API research.
 
 ---
 
@@ -14,18 +14,14 @@ Research date: **2026-12-03** (UTC ~14:00-15:30). Read-only. No wallets were cre
 
 | | **Phoenix (perps)** | **World (prediction markets)** |
 |---|---|---|
-| Can a fresh USDC-only alias trade with **0 SOL**? | **Yes, verified by SDK source and simulation.** Registration rent, ATA rent and tx fees can all be paid by a third-party fee payer (our Kora/relayer). The alias only signs | **Yes in principle** via DFlow `GET /order?sponsor=<relayer>` (sponsor pays tx fee and token-account creation). **Blocked on access:** needs a DFlow **production API key** (form, "2-5 days") or World "API access" (form). World's own app proxy now requires a Cloudflare Turnstile JWT bound to world.xyz |
+| Can a fresh USDC-only alias trade with **0 SOL**? | **Yes, verified by SDK source and simulation.** Registration rent, ATA rent and tx fees can all be paid by a third-party fee payer (our Kora/relayer). The alias only signs | **Unsigned builds verified** with World sponsorship; a live zero-SOL round trip is still open. |
 | SOL the relayer fronts per new alias | Trader account (maxPositions 32) **8,371,840 lamports ≈ 0.00837 SOL** (128 → 0.0279 SOL) + PhUSD ATA **1,488,440 ≈ 0.00149 SOL** + fees. **≈0.010 SOL total** | Outcome-token ATA (Token-2022) ≈0.0015 SOL + user-settings PDA (113 B) 1,224,280 ≈ **0.00122 SOL** + CASH ATA if needed + fees. **≈0.003-0.005 SOL** (UNVERIFIED exact set of accounts) |
-| Auth | None for trading or reads (JWT only for referral onboarding and notifications). Phoenix onboarder co-signs registration via API | DFlow `x-api-key` (prod) |
-| KYC | None | None ("World does not require KYC", UNVERIFIED third-party quote of support page) |
-| Geo | ToS excludes **US, Canada, UK** + sanctioned; prohibits VPN/proxy to evade | ToS: sanctioned + "countries identified on this page"; third party lists 64 incl. US/UK/CA/FR/DE/AU/JP/**IN**/UAE. World's `check-jurisdiction` returned **403 from our IN egress** |
-| Our revenue | **Flight builder codes** (our bps on routed orders) + referral program (20% of fees, needs $10k volume) | DFlow **`platformFeeScale` (World swaps) + `feeAccount`** |
+| Auth | None for trading or reads (JWT only for referral onboarding and notifications). Phoenix onboarder co-signs registration via API | World `x-api-key`; keep server-side |
+| KYC | None | Requirements for our interface not verified |
+| Geo | ToS excludes **US, Canada, UK** + sanctioned; prohibits VPN/proxy to evade | Enforce [World's restricted jurisdictions and eligibility rules](https://docs.world.xyz/countries) |
+| Our revenue | **Flight builder codes** (our bps on routed orders) + referral program (20% of fees, needs $10k volume) | [World platform fees](https://docs.world.xyz/concepts/fees); skip for first build |
 | Liquidity | DefiLlama: **$23.59m 24h, $176.9m 7d, $1.085b 30d** (2026-12-03). Phoenix API `day_volume_usd` summed over 115 markets: **$59.9m** (BTC $22.1m, SOL $8.9m) | DefiLlama: **$5.35m 7d, $19.98m 30d, TVL $205k** (2026-12-03). On-chain: **8,396** market accounts, **70,470** user-settings PDAs (≈ traders ever) |
-| v1 effort | ~1.5-2 days (SDK is ix-level, everything documented) | ~1.5 days *after* a key arrives. Without a key there is no directional trading path |
-
-**Bottom line.**
-- Phoenix is a clean fit and can be built today.
-- World is the right product fit (no KYC, gasless-by-design, native Solana). It is **access-blocked**: submit the **DFlow API-key form** and **World request-access form** today, and keep a fallback ready (see §2.9).
+| Initial effort (Dec 3 estimate) | ~1.5-2 days (SDK is ix-level, everything documented) | Superseded; see build handoff below. |
 
 ---
 
@@ -176,6 +172,32 @@ Risks:
 ---
 
 ## 2. World (world.xyz) prediction markets
+
+### Decision and build handoff (2026-12-07)
+
+**Technically feasible; hold the private flow.** [World Terms §7](https://docs.world.xyz/terms-of-service) prohibits using mixers, obfuscation tools or other means to obscure fund origins or destinations in connection with its services. Get written clarification under the applicable terms that permits the exact proposed rails for both funding and exit before building or testing that flow. API access is not permission. If World does not permit it, defer World for Nameless's private flow; do not route around the restriction.
+
+If cleared, build a separate Predictions tab with its own browser-held alias, funding and balance. No Phoenix pool, shared collateral or on-chain program change. Trades, amounts, positions and payouts remain public under the prediction alias. Reusing the perps alias or transferring directly between aliases would link the two. See [launch checks](checks.md#later-world-predictions-launch-checks).
+
+| Verified read-only check | Result |
+|---|---|
+| World discovery | `GET /api/v1/events` on `api.world.xyz` returned HTTP 200 with active BTC market `WXBTC60M-26DEC070400-60`. |
+| World trade builds | `GET /order` on `quote-api.world.xyz` returned unsigned synchronous v1 transactions for USDC → YES and YES → USDC on that market. `sponsorExec=false` also built both with the test sponsor as fee payer and sponsor + alias + Lander as required signers. No separate DFlow key used. |
+| World standalone cash-out | CASH → USDC returned `route_not_found` for 1, 10 and 50 CASH. This does not block early sells, which can return USDC directly. |
+| Jupiter standalone cash-out | Jupiter Swap API `GET /swap/v2/order` quoted 1 CASH → 0.999653 USDC. `GET /swap/v2/build` quoted 50 CASH → 49.982675 USDC and returned v1 instructions with a separate payer requested, no lookup tables, and alias as a swap signer. Both routes used Manifest. Quotes are snapshots, not guarantees. |
+
+No transactions were signed, submitted, or simulated by us. Test addresses were disposable and unfunded. NO builds, sponsored rent, and real execution remain unverified. World builds used a 50,000-lamport priority fee and 600–700k compute units. The priority fee matched our policy; the compute limit did not.
+
+**Build order if the proposed flow is cleared**
+
+1. **Fund Predictions.** Derive and sign with a dedicated alias in the browser. Separate the USDC ATA setup in [`Fund.tsx`](../apps/web/src/Fund.tsx) from the current `open_user`/pool path. Bind funding, exit and gas plans to the intended alias so a reload or tab switch cannot change recipients. Do not move collateral between aliases.
+2. **Buy and sell.** Query [World's catalog](https://docs.world.xyz/recipes/discover-markets), but show and trade only initialized markets allowed under Terms §6(k) and applicable law. Start with synchronous orders. Use [World `/order`](https://docs.world.xyz/api/order/order) with `transactionVersion=v1` and `sponsorExec=false` for sponsored trades. Browser validates quote bounds and partially signs with the alias; capped sponsor co-signs. Backend forwards that partially signed transaction to [Lander](https://docs.world.xyz/concepts/transaction-submission) using the server-only key. Lander adds its signature and submits. Confirm via alias RPC and check expiry before retrying.
+3. **Convert settlement and exit.** [World auto-redemption](https://docs.world.xyz/concepts/auto-redemption) pays CASH to the holder by default and can refund rent to the outcome account owner even if sponsored. Verify payout receiver, close authority and refund; keep payouts on the prediction alias. Keep auto-close enabled for the first build. If disabled later, create the alias's CASH ATA before settlement. Add **Convert to USDC** with [Jupiter `/swap/v2/build`](https://developers.jup.ag/docs/api-reference/swap/build) (`transactionVersion=1`): show fees and min received, compile with the validated payer and config, have the alias sign and capped sponsor co-sign, then submit through alias RPC. Credit the alias's own USDC account, then reuse the USDC exit flow. Jupiter first; no aggregator abstraction. Exit rail gas requirements still apply.
+4. **Enforce signing, sponsorship and eligibility.** Keep the [pool sponsor](../apps/server/src/sponsor.ts) unchanged. Use a separate capped fees-and-rent policy. Allowlist top-level and CPI programs; verify signers, mints, accounts, destinations and refunds. Block cross-venue transactions and exits to either alias or its token accounts. Resolve World's 600–700k versus Nameless's 1.4M compute limit and enforce exact app-wide config before signing. Enforce [World's jurisdiction rules](https://docs.world.xyz/countries) and screening. No main-wallet identifiers in quotes. Disclose that providers see the alias and trade details and that gas rails may see both wallets.
+
+World [API endpoints and auth](https://docs.world.xyz/api-access/endpoints). Mints: [CASH](https://docs.world.xyz/recipes/world-quickstart) `CASHx9KJUStyftLFWGvEVf59SGeG9sh5FfcnZMVPCASH`; [Solana USDC](https://developers.jup.ag/docs/swap) `EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v` (both 6 decimals).
+
+> Dec 3 historical research follows, including §4 relayer suggestions and §5 access questions. Use the Dec 7 decision above for World access, routing, eligibility and sponsorship.
 
 ### 2.1 What it is
 - Solana-native prediction market launched **2026-07-01** inside Phantom ("Predictions" tab) and at world.xyz. Positions are YES/NO **Token-2022** tokens in the user's wallet. Collateral and payout are in **CASH** (Bridge/Stripe stablecoin `CASHx9KJUStyftLFWGvEVf59SGeG9sh5FfcnZMVPCASH`, Token-2022, 6 dp; issuer has freeze, permanent-delegate and clawback authority).

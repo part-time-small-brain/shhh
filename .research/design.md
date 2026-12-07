@@ -109,5 +109,5 @@ One way: $1,000 costs $3.91 / $4.73 / $5.55; $10,000 costs $35.41 / $36.23 / $37
 
 ## Later
 
-- World prediction markets in the pool: internal YES/NO matching by minting pairs through World's permissionless `split`, leftovers through a capped executor or DFlow on-chain orders (`checks.md`, Later).
+- [World Predictions](venues.md#decision-and-build-handoff-2026-12-07): technically feasible with a separate alias and Jupiter for CASH → USDC. Private funding and exit blocked pending written clearance under World Terms §7. No Phoenix pool or shared collateral.
 - Encrypted ledger, internal netting, limit orders and TP/SL, more markets, more rails.
