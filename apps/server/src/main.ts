@@ -30,9 +30,10 @@ async function connectSponsor(): Promise<ReturnType<typeof sponsorService> & { f
       if (open) throw new Error('Kora answers without an API key; refusing to sponsor through it')
       const feePayer = address(String((await kora('getPayerSigner', {})).signer_address))
       const lamportsPerHour = Number(process.env.SPONSOR_LAMPORTS_PER_HOUR ?? 100_000_000)
-      const service = sponsorService(kora, feePayer, log, lamportsPerHour)
+      const exitLamportsPerHour = Number(process.env.SPONSOR_EXIT_LAMPORTS_PER_HOUR ?? 30_000_000)
+      const service = sponsorService(kora, feePayer, log, lamportsPerHour, exitLamportsPerHour)
       setInterval(service.prune, 60_000).unref()
-      log('sponsor-ready', { feePayer, lamportsPerHour })
+      log('sponsor-ready', { feePayer, lamportsPerHour, exitLamportsPerHour })
       return { ...service, feePayer }
     } catch (error) {
       log('sponsor-unavailable', { error: error instanceof Error ? error.message : String(error) })
