@@ -235,13 +235,13 @@ export function Predictions({ alias, sponsor, visible, onConnect, onFund }: Prop
                   <button className="wide hot" onClick={onConnect}>
                     Connect wallet
                   </button>
-                ) : money && spend && spend > money.usdc + money.cash ? (
-                  <button className="wide" onClick={onFund}>
-                    Add money
-                  </button>
                 ) : buying ? (
                   <button className="wide hot" disabled={busy} onClick={() => void take(buying)}>
                     Bet {usd(buying.offer.pays)} on {buying.subject}
+                  </button>
+                ) : money && spend && spend > money.usdc + money.cash ? (
+                  <button className="wide" onClick={onFund}>
+                    Add money
                   </button>
                 ) : (
                   <button
