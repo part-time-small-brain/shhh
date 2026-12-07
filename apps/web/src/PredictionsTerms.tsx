@@ -18,3 +18,13 @@ export function PredictionsTerms({ onConfirm }: { onConfirm: () => void }) {
     </div>
   )
 }
+
+export const PredictionsOff = () => (
+  <div className="trade">
+    <main>
+      <h1>What happens next?</h1>
+      <p>Predictions aren't open here yet.</p>
+    </main>
+    <Odds market={undefined} />
+  </div>
+)

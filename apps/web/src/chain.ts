@@ -74,7 +74,7 @@ export async function phoenixAccounts(): Promise<PhoenixAccounts> {
   }
 }
 
-export function snapshotReader(alias: Address, phoenix: PhoenixAccounts) {
+export function snapshotReader(alias: Address | undefined, phoenix: PhoenixAccounts) {
   let entries: Promise<Map<Address, number>> | undefined
   const scan = async (orderbooks: Address[]) => {
     const { value } = await aliasRpc.getAccountInfo(phoenix.perpAssetMap, { encoding: 'base64' }).send()
@@ -85,7 +85,7 @@ export function snapshotReader(alias: Address, phoenix: PhoenixAccounts) {
     const keys = await poolKeys()
     const [poolInfo, userInfo, usdcInfo] = (
       await aliasRpc
-        .getMultipleAccounts([keys.pool, await userAccount(alias), await ata(alias, USDC_MINT)], {
+        .getMultipleAccounts([keys.pool, ...(alias ? [await userAccount(alias), await ata(alias, USDC_MINT)] : [])], {
           encoding: 'base64',
           commitment: 'confirmed',
         })

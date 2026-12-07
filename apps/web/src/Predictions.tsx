@@ -32,7 +32,7 @@ const OFFER_MS = 40_000
 const SHOWN_MARKETS = 4
 
 type Deal = { kind: 'buy' | 'sell' | 'cash-out'; subject: string; offer: Offer }
-type Props = { alias: TransactionPartialSigner; sponsor: Address; visible: boolean; onFund: () => void }
+type Props = { alias: TransactionPartialSigner | undefined; sponsor: Address; visible: boolean; onConnect: () => void; onFund: () => void }
 
 const shares = (atoms: bigint) => (Number(atoms / 10_000n) / 100).toLocaleString('en-US')
 const closes = (market: WorldMarket) => localTime(market.closeTime)
@@ -40,14 +40,14 @@ const atomsOf = (value: string) => BigInt(/^\d+/.exec(value)?.[0] ?? '0')
 const SIDES = { yes: 'Yes', no: 'No' }
 const DONE = { buy: 'Bet placed', sell: 'Sold', 'cash-out': 'Now in USDC' }
 
-export function Predictions({ alias, sponsor, visible, onFund }: Props) {
+export function Predictions({ alias, sponsor, visible, onConnect, onFund }: Props) {
   const [category, setCategory] = useState<Category>('crypto')
   const [events, setEvents] = useState<Awaited<ReturnType<typeof openEvents>>>()
   const [money, setMoney] = useState<Awaited<ReturnType<typeof holdings>>>()
   const [bets, setBets] = useState<Bet[]>()
   const [picked, setPicked] = useState<{ question: string; market: WorldMarket }>()
   const [side, setSide] = useState<Side>('yes')
-  const [stake, setStake] = useState('10')
+  const [stake, setStake] = useState('')
   const [deal, setDeal] = useState<Deal>()
   const [status, setStatus] = useState<string>()
   const [busy, setBusy] = useState(false)
@@ -64,25 +64,25 @@ export function Predictions({ alias, sponsor, visible, onFund }: Props) {
   }, [category, visible])
   useEffect(
     () =>
-      visible
+      visible && alias
         ? refreshEvery(
             () => holdings(alias.address),
             ACCOUNT_REFRESH_MS,
             (next) => next && setMoney(next),
           )
         : undefined,
-    [alias.address, visible, busy],
+    [alias, visible, busy],
   )
   useEffect(
     () =>
-      visible
+      visible && alias
         ? refreshEvery(
             () => openBets(alias.address),
             ACCOUNT_REFRESH_MS,
             (next) => next && setBets(next),
           )
         : undefined,
-    [alias.address, visible, busy],
+    [alias, visible, busy],
   )
   useEffect(() => {
     if (!deal) return
@@ -102,18 +102,19 @@ export function Predictions({ alias, sponsor, visible, onFund }: Props) {
     }
   }
 
-  const quote = (kind: Deal['kind'], subject: string, read: () => Promise<Offer>) =>
+  const quote = (kind: Deal['kind'], subject: string, read: (alias: Address) => Promise<Offer>) =>
     step('Asking for a price', async () => {
+      if (!alias) return
       setDeal(undefined)
       if (!(await holdings(alias.address)).isSetUp) await setUpPredictions(alias, sponsor)
-      setDeal({ kind, subject, offer: await read() })
+      setDeal({ kind, subject, offer: await read(alias.address) })
       setStatus(undefined)
     })
 
   const take = ({ kind, subject, offer }: Deal) =>
     step('Sending', async () => {
       setDeal(undefined)
-      await accept(offer, alias)
+      if (alias) await accept(offer, alias)
       setStatus(`${DONE[kind]}: ${subject}.`)
     })
 
@@ -224,7 +225,11 @@ export function Predictions({ alias, sponsor, visible, onFund }: Props) {
                         : `Next you'll see World's price before you bet.${money?.isSetUp === false ? ' The first time, this also sets up your account on-chain, which we pay for.' : ''}`)}
                   </p>
                 )}
-                {money && spend && spend > money.usdc ? (
+                {!alias ? (
+                  <button className="wide hot" onClick={onConnect}>
+                    Connect wallet
+                  </button>
+                ) : money && spend && spend > money.usdc ? (
                   <button className="wide" onClick={onFund}>
                     Add money
                   </button>
@@ -239,7 +244,7 @@ export function Predictions({ alias, sponsor, visible, onFund }: Props) {
                     onClick={() => {
                       const { yesMint, noMint } = market.accounts[CASH_MINT]!
                       const mint = side === 'yes' ? yesMint : noMint
-                      void quote('buy', SIDES[side], () => quoteTrade(alias.address, sponsor, USDC_MINT, mint, spend!))
+                      void quote('buy', SIDES[side], (address) => quoteTrade(address, sponsor, USDC_MINT, mint, spend!))
                     }}
                   >
                     See the price
@@ -257,86 +262,90 @@ export function Predictions({ alias, sponsor, visible, onFund }: Props) {
         <Odds market={listed} />
       </div>
 
-      <div className="page">
-        <section>
-          <h2>Your bets.</h2>
-          {bets?.length === 0 && <p className="hint">Nothing open.</p>}
-          {!bets && <p className="hint">Loading…</p>}
-          {bets && bets.length > 0 && (
-            <div className="table-scroll">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Question</th>
-                    <th>Your side</th>
-                    <th>Shares</th>
-                    <th>Paid</th>
-                    <th>Worth now</th>
-                    <th />
-                  </tr>
-                </thead>
-                <tbody>
-                  {bets.map((bet) => (
-                    <tr key={bet.outcomeMint}>
-                      <td className="wrap">{bet.marketTitle}</td>
-                      <td>{bet.outcome === 'yes' ? 'Yes' : 'No'}</td>
-                      <td>{shares(atomsOf(bet.size))}</td>
-                      <td>{usd(atomsOf(bet.costBasisUsd))}</td>
-                      <td>{bet.marketValueUsd ? usd(atomsOf(bet.marketValueUsd)) : '–'}</td>
-                      <td className="end">
-                        {bet.status === 'active' ? (
-                          <button
-                            className="secondary small"
-                            disabled={busy}
-                            onClick={() =>
-                              void quote('sell', `${bet.outcome === 'yes' ? 'Yes' : 'No'} on ${bet.marketTitle}`, () =>
-                                quoteTrade(alias.address, sponsor, bet.outcomeMint, USDC_MINT, atomsOf(bet.size)),
-                              )
-                            }
-                          >
-                            Sell
-                          </button>
-                        ) : (
-                          <span className="hint">{bet.status === 'determined' ? 'Settling' : 'No buyers now'}</span>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-          {status && <p className="status">{status}</p>}
-          {deal?.kind === 'sell' && <Confirm deal={deal} busy={busy} onTake={() => void take(deal)} />}
-        </section>
-      </div>
-      <div className="night">
-        <section className="page split">
-          <h2>Your money.</h2>
-          <div>
-            <dl className="stats">
-              <div>
-                <dt>In your predictions account</dt>
-                <dd>{money ? usd(money.usdc) : '–'}</dd>
-              </div>
-              <div>
-                <dt>Winnings, paid in CASH</dt>
-                <dd>{money ? usd(money.cash) : '–'}</dd>
-              </div>
-            </dl>
-            {money && money.cash > 0n && (
-              <button disabled={busy} onClick={() => void quote('cash-out', 'winnings', () => quoteCashOut(alias.address, sponsor, money.cash))}>
-                Turn winnings into USDC
-              </button>
-            )}
-            {deal?.kind === 'cash-out' && <Confirm deal={deal} busy={busy} onTake={() => void take(deal)} />}
-            <p className="hint">
-              Everyone can see this account's bets, not whose it is. World, its router and Jupiter see the account and each trade, never your wallet. Our server and our RPC
-              provider can tell that this and your trading account are used together. World pays winners on its own after a question settles.
-            </p>
+      {alias && (
+        <>
+          <div className="page">
+            <section>
+              <h2>Your bets.</h2>
+              {bets?.length === 0 && <p className="hint">Nothing open.</p>}
+              {!bets && <p className="hint">Loading…</p>}
+              {bets && bets.length > 0 && (
+                <div className="table-scroll">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Question</th>
+                        <th>Your side</th>
+                        <th>Shares</th>
+                        <th>Paid</th>
+                        <th>Worth now</th>
+                        <th />
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {bets.map((bet) => (
+                        <tr key={bet.outcomeMint}>
+                          <td className="wrap">{bet.marketTitle}</td>
+                          <td>{bet.outcome === 'yes' ? 'Yes' : 'No'}</td>
+                          <td>{shares(atomsOf(bet.size))}</td>
+                          <td>{usd(atomsOf(bet.costBasisUsd))}</td>
+                          <td>{bet.marketValueUsd ? usd(atomsOf(bet.marketValueUsd)) : '–'}</td>
+                          <td className="end">
+                            {bet.status === 'active' ? (
+                              <button
+                                className="secondary small"
+                                disabled={busy}
+                                onClick={() =>
+                                  void quote('sell', `${bet.outcome === 'yes' ? 'Yes' : 'No'} on ${bet.marketTitle}`, (address) =>
+                                    quoteTrade(address, sponsor, bet.outcomeMint, USDC_MINT, atomsOf(bet.size)),
+                                  )
+                                }
+                              >
+                                Sell
+                              </button>
+                            ) : (
+                              <span className="hint">{bet.status === 'determined' ? 'Settling' : 'No buyers now'}</span>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+              {status && <p className="status">{status}</p>}
+              {deal?.kind === 'sell' && <Confirm deal={deal} busy={busy} onTake={() => void take(deal)} />}
+            </section>
           </div>
-        </section>
-      </div>
+          <div className="night">
+            <section className="page split">
+              <h2>Your money.</h2>
+              <div>
+                <dl className="stats">
+                  <div>
+                    <dt>In your predictions account</dt>
+                    <dd>{money ? usd(money.usdc) : '–'}</dd>
+                  </div>
+                  <div>
+                    <dt>Winnings, paid in CASH</dt>
+                    <dd>{money ? usd(money.cash) : '–'}</dd>
+                  </div>
+                </dl>
+                {money && money.cash > 0n && (
+                  <button disabled={busy} onClick={() => void quote('cash-out', 'winnings', (address) => quoteCashOut(address, sponsor, money.cash))}>
+                    Turn winnings into USDC
+                  </button>
+                )}
+                {deal?.kind === 'cash-out' && <Confirm deal={deal} busy={busy} onTake={() => void take(deal)} />}
+                <p className="hint">
+                  Everyone can see this account's bets, not whose it is. World, its router and Jupiter see the account and each trade, never your wallet. Our server and our RPC
+                  provider can tell that this and your trading account are used together. World pays winners on its own after a question settles.
+                </p>
+              </div>
+            </section>
+          </div>
+        </>
+      )}
     </>
   )
 }

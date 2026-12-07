@@ -1,0 +1,43 @@
+import type { Address } from '@solana/kit'
+import { useEffect, useRef, useState } from 'react'
+import type { Session } from './Connect.tsx'
+import { short } from './format.ts'
+
+export function AccountMenu({ session: { main, accounts } }: { session: Session }) {
+  const menu = useRef<HTMLDetailsElement>(null)
+  const [copied, setCopied] = useState<Address>()
+  const rows: [string, Address][] = [
+    ['Your wallet', main.address],
+    ['Trading account', accounts.trading.signer.address],
+    ['Predictions account', accounts.predictions.signer.address],
+  ]
+
+  useEffect(() => {
+    const close = (event: Event) => {
+      const left = event instanceof KeyboardEvent ? event.key === 'Escape' : !menu.current?.contains(event.target as Node)
+      if (left) menu.current?.removeAttribute('open')
+    }
+    window.addEventListener('pointerdown', close)
+    window.addEventListener('keydown', close)
+    return () => {
+      window.removeEventListener('pointerdown', close)
+      window.removeEventListener('keydown', close)
+    }
+  }, [])
+
+  return (
+    <details className="menu" ref={menu}>
+      <summary>{short(main.address)}</summary>
+      <ul>
+        {rows.map(([label, address]) => (
+          <li key={label}>
+            <span>{label}</span>
+            <button className="link" onClick={() => void navigator.clipboard.writeText(address).then(() => setCopied(address), () => {})}>
+              {copied === address ? 'Copied' : short(address)}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </details>
+  )
+}

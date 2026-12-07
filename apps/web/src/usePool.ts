@@ -9,7 +9,7 @@ const RETRY_MS = 5_000
 
 export type Pool = ReturnType<typeof usePool>
 
-export function usePool(alias: Address) {
+export function usePool(alias: Address | undefined) {
   const [phoenix, setPhoenix] = useState<PhoenixAccounts>()
   const [snapshot, setSnapshot] = useState<Snapshot>()
   const [updatedAt, setUpdatedAt] = useState(0)
