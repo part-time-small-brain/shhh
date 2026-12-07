@@ -1,11 +1,22 @@
-.welcome { position: relative; box-sizing: border-box; min-height: 100vh; display: flex; align-items: center; }
+html:has(.welcome) { overflow: hidden; }
+.welcome { position: fixed; inset: 0; z-index: 2; overflow-y: auto; }
+.welcome.inward { pointer-events: none; }
+.welcome .face { position: relative; box-sizing: border-box; min-height: 100%; display: flex; align-items: center; }
 .welcome canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
-.welcome .words { position: relative; box-sizing: border-box; display: flex; flex-direction: column; align-items: flex-start; gap: clamp(12px, 2.2vh, 22px); width: min(700px, 40vw); padding: clamp(96px, 13vh, 130px) 0 32px var(--gutter); transition: opacity 0.3s ease; }
-.welcome.entering { position: fixed; inset: 0; z-index: 2; pointer-events: none; }
-.welcome.entering .words { opacity: 0; }
+.welcome .words { position: relative; box-sizing: border-box; display: flex; flex-direction: column; align-items: flex-start; gap: clamp(12px, 2.2vh, 22px); width: min(700px, 40vw); padding: clamp(96px, 13vh, 130px) 0 32px var(--gutter); animation: appear 0.35s 1.1s ease both; }
+.welcome.inward .words { animation: vanish 0.2s ease both; }
+@keyframes appear { from { opacity: 0; } }
+@keyframes vanish { to { opacity: 0; } }
+
+/* what is behind her lips: the landing page ends on it and the app starts from it */
+.lanes { background: repeating-linear-gradient(transparent 0 21px, #d6dad9 21px 22px, transparent 22px 44px) #111312; }
+.mouth { position: fixed; inset: 0; z-index: 1; animation: appear 0.25s ease both; }
 
 @media (max-width: 759px), (max-aspect-ratio: 1/1) {
-  .welcome { align-items: flex-start; }
-  .welcome:not(.entering) { padding-bottom: 400px; }
-  .welcome .words { width: 100%; padding: 24px var(--gutter) 0; }
+  .welcome .face { align-items: flex-start; }
+  .welcome .face:has(.words) { padding-bottom: 400px; }
+  .welcome .words { width: 100%; padding: 130px var(--gutter) 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .welcome .words, .welcome.inward .words, .mouth { animation: none; }
 }

@@ -11,7 +11,7 @@ export function Odds({ market }: { market: WorldMarket | undefined }) {
       </div>
       <div className="caption" aria-live="polite">
         <strong>{odds === undefined ? '?' : percent(odds)}</strong>
-        <p>{market ? 'is what the market gives Yes.' : 'Pick a question to see what the market thinks.'}</p>
+        <p>{market ? 'is what the market gives Yes.' : 'What the market thinks.'}</p>
       </div>
     </aside>
   )

@@ -13,8 +13,9 @@ import { errorText, parseAmount, usd } from './format.ts'
 import { PlanList } from './PlanList.tsx'
 import { FUND_LEVELS, fundingRefusal, offeredRails, ONE_BALANCE_PER_WALLET, PAYS_OUT_ITSELF, usdcAccountSetup } from './plans.ts'
 import { type Plan, type Quote, quotedPlan, readQuote } from './quote.ts'
-import { FUND_APPROVALS, FUND_CHECKLISTS, FUND_COPY, FUND_SEES, LEVELS, railFacts, SCORE_WORDS, spacing } from './railCopy.ts'
+import { FUND_APPROVALS, FUND_CHECKLISTS, FUND_COPY, FUND_SEES, LEVELS, SCORE_WORDS, spacing } from './railCopy.ts'
 import { mainRailOwner } from './railOwners.ts'
+import { RailChoice } from './RailChoice.tsx'
 import { openRail, RAILS } from './rails.ts'
 import { StepTitle } from './StepTitle.tsx'
 import { usePlans } from './usePlans.ts'
@@ -80,6 +81,11 @@ function leftover(plan: Plan): string {
   return `${usd(left)} stays in ${RAILS[plan.rail].name} so the amounts don't match. ${later}`
 }
 
+function offerOf(plan: Plan, deposit: bigint) {
+  const fee = PAYS_OUT_ITSELF[plan.rail] ? plan.terms.fee(deposit) : sum(plan.chunks.map((chunk) => grossFor(chunk.amount, plan.terms.fee) - chunk.amount))
+  return { fee, crowd: plan.bits && (PAYS_OUT_ITSELF[plan.rail] ? 0 : Math.round(2 ** Math.min(...plan.bits))) }
+}
+
 function totals(plan: Plan) {
   const arrives = sum(plan.chunks.map((chunk) => chunk.amount))
   const gross = sum(plan.chunks.map((chunk) => grossFor(chunk.amount, plan.terms.fee)))
@@ -92,7 +98,7 @@ type Props = { main: MainWallet; account: Account; visible: boolean; locked?: Re
 export function Fund({ main, account, visible, locked, onOpenPlan }: Props) {
   const alias = account.signer.address
   const forPredictions = account.name === 'predictions'
-  const [amount, setAmount] = useState('40')
+  const [amount, setAmount] = useState('')
   const [rail, setRail] = useState<RailId>('privacy-cash')
   const [picked, setSpeed] = useState<PrivacyLevel>('max')
   const [choosingRail, setChoosingRail] = useState(false)
@@ -178,17 +184,17 @@ export function Fund({ main, account, visible, locked, onOpenPlan }: Props) {
         {form && choosingRail && (
           <>
             <StepTitle>Who should carry it?</StepTitle>
-            <fieldset>
-              <legend>Privacy service</legend>
-              {offeredRails(NIMBUS_GATEWAY_TOKEN).filter((id) => !forPredictions || !ONE_BALANCE_PER_WALLET[id]).map((id) => (
-                <label key={id} className="choice">
-                  <input type="radio" name={`rail-${account.name}`} checked={id === rail} onChange={() => setRail(id)} />
-                  <strong>{RAILS[id].name}</strong>
-                  <span className="note">{railFacts(id).tag}</span>
-                  <span className="more">{railFacts(id).text}</span>
-                </label>
-              ))}
-            </fieldset>
+            <RailChoice
+              name={`rail-${account.name}`}
+              offered={offeredRails(NIMBUS_GATEWAY_TOKEN).filter((id) => !forPredictions || !ONE_BALANCE_PER_WALLET[id])}
+              picked={rail}
+              onPick={setRail}
+              deposit={deposit || undefined}
+              speed={picked}
+              recipient={recipient}
+              planFor={tryPlan}
+              offerOf={offerOf}
+            />
             <button className="wide" onClick={() => setChoosingRail(false)}>
               Use {RAILS[rail].name}
             </button>
@@ -315,7 +321,7 @@ export function Fund({ main, account, visible, locked, onOpenPlan }: Props) {
 function FundCrowd({ plan, sending, open, paying }: { plan: Plan | undefined; sending: boolean; open: boolean; paying: boolean }) {
   if (open && !paying) return <Crowd others={0} payments={[]} title="Not done yet" text="The plan on this page says what happens next." />
   if (open) return <Crowd others={0} payments={[]} title="On its way" text="Each payment goes out on its own time. You can trade with what has landed." />
-  if (!plan) return <Crowd others={0} payments={[]} title="…" text="How many recent deposits you blend in with." />
+  if (!plan) return <Crowd others={0} payments={[]} title="?" text="How many recent deposits you blend in with." />
   const { arrives, crowd, word } = totals(plan)
   if (PAYS_OUT_ITSELF[plan.rail]) return <Crowd others={0} payments={[]} title="0" text={`${word} privacy. The amounts match your deposit, so there's no crowd to hide in.`} />
   if (!sending) return <Crowd others={crowd - 1} payments={[]} title={String(crowd)} text={`${word} privacy. That's about how many recent deposits you blend in with, after penalties for short waits.`} />

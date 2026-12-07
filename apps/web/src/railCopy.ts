@@ -119,15 +119,6 @@ export const FUND_APPROVALS: Record<RailId, string> = {
 
 export const SCORE_WORDS: Record<Level, string> = { green: 'Strong', yellow: 'Fair', red: 'Weak' }
 
-export function railFacts(rail: RailId): { tag: string; text: string } {
-  return {
-    'privacy-cash': { tag: 'Recommended', text: 'The biggest crowd, so the best privacy here. Its relayer sees both sides.' },
-    cloak: { tag: 'Quickly only', text: 'Tiny crowd, and Cloak learns which private account is yours. Needs a one-time set-up first, and your wallet signs each payment.' },
-    nimbus: { tag: 'Small crowd', text: 'Nimbus learns which private account is yours. Your wallet registers with it once, in public.' },
-    magicblock: { tag: 'Always weak', text: 'Pays out with this tab closed, but the payments add up to your deposit, so anyone can match them.' },
-  }[rail]
-}
-
 export const exitNote = (rail: RailId, openPlans: readonly (RailId | undefined)[]) =>
   relayerCreatesAccount(rail, openPlans) ? "Creates the fresh wallet's USDC account" : 'Fresh wallet needs a USDC account'
 

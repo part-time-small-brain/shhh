@@ -18,13 +18,14 @@ async function readCandles(symbol: string): Promise<Candle[]> {
 const dollars = (value: number) => value.toLocaleString('en-US', { style: 'currency', currency: 'USD' })
 
 export function Chart({ symbol, lines }: { symbol: string; lines: PriceLine[] }) {
-  const [candles, setCandles] = useState<Candle[]>()
+  const [candles, setCandles] = useState<Candle[] | null>()
   useEffect(() => {
     setCandles(undefined)
-    return refreshEvery(() => readCandles(symbol), REFRESH_MS, setCandles)
+    return refreshEvery(() => readCandles(symbol), REFRESH_MS, (next) => setCandles((shown) => next ?? shown ?? null))
   }, [symbol])
 
-  if (!candles?.length) return <p className="no-chart">No price history right now. The price and your positions still update from the chain.</p>
+  if (candles === undefined) return null
+  if (!candles?.length) return <p className="no-chart">No price history right now.</p>
   const high = Math.max(...candles.map((candle) => candle.high))
   const low = Math.min(...candles.map((candle) => candle.low))
   const margin = (high - low) * 0.12 || high * 0.01
@@ -32,7 +33,8 @@ export function Chart({ symbol, lines }: { symbol: string; lines: PriceLine[] })
   const bottom = low - margin
   const y = (price: number) => ((top - price) / (top - bottom)) * HEIGHT
   const step = WIDTH / candles.length
-  const shown = lines.filter(({ price }) => price < top && price > bottom)
+  const now: PriceLine = { label: 'Now', price: candles.at(-1)!.close, kind: 'mark' }
+  const shown = (lines.length ? lines : [now]).filter(({ price }) => price < top && price > bottom)
 
   return (
     <div className="chart">

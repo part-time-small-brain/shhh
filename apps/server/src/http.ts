@@ -6,6 +6,7 @@ import { CROWD_WINDOW_MS, type crowdTracker } from './crowd.ts'
 import { blockedRegion, WORLD_BLOCKED } from './geofence.ts'
 import type { predictionsService } from './predictions.ts'
 import { clientIp, type sponsorService } from './sponsor.ts'
+import type { tvlReader } from './tvl.ts'
 
 const MAX_BODY_BYTES = 16_384
 const NOT_FOUND = { status: 404, body: { error: 'not found' } }
@@ -18,6 +19,7 @@ export type Deps = {
   crowds: Record<string, Pick<ReturnType<typeof crowdTracker>, 'deposits'>> | undefined
   phoenix: () => Promise<PhoenixAccounts>
   candles: ReturnType<typeof candleReader>
+  tvl: ReturnType<typeof tvlReader>
   predictions: () => (ReturnType<typeof predictionsService> & { feePayer: Address }) | undefined
 }
 
@@ -109,6 +111,12 @@ export function handler(env: Env, deps: Deps) {
       } catch {
         return json(502, { error: 'phoenix snapshot unavailable' })
       }
+    }
+    if (path === '/tvl' && req.method === 'GET') {
+      return deps.tvl().then(
+        (body) => json(200, body),
+        () => json(502, { error: 'pool sizes unavailable' }),
+      )
     }
     if (path === '/candles' && req.method === 'GET') {
       const candles = deps.candles(new URLSearchParams(query).get('symbol') ?? '')
