@@ -1,16 +1,18 @@
 import type { MouseEvent, ReactElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { HERO } from './landing/copy.ts'
 
 vi.mock('./App.tsx', () => ({ App: () => <p>trading app</p> }))
 const { Root } = await import('./Root.tsx')
 const { Link } = await import('./router.tsx')
 
-function visit(pathname: string) {
+const APP_URL = 'https://app.shhh.markets'
+
+function visit(pathname: string, origin = 'http://localhost:5173') {
   const pushed: string[] = []
   const window = Object.assign(new EventTarget(), {
-    location: { pathname },
+    location: { pathname, origin },
     history: {
       pushState: (_state: unknown, _title: string, to: string) => {
         pushed.push(to)
@@ -53,6 +55,42 @@ describe('Root', () => {
   })
 })
 
+describe('Root with VITE_APP_URL', () => {
+  beforeEach(() => vi.stubEnv('VITE_APP_URL', APP_URL))
+  afterEach(() => vi.unstubAllEnvs())
+
+  it('renders the app at / on the app origin', async () => {
+    visit('/', APP_URL)
+    const html = await render()
+    expect(html).toContain('trading app')
+    expect(html).not.toContain(HERO.title)
+  })
+
+  it.each(['/app', '/app/', '//', '/nope'])('renders the landing, linking to /, at %s on the app origin', async (path) => {
+    visit(path, APP_URL)
+    const html = await render()
+    expect(html).not.toContain('trading app')
+    expect(html).toContain('href="/"')
+  })
+
+  it.each(['/', '/app', '/app/'])('never renders the app at %s on another origin and links to the app origin', async (path) => {
+    visit(path, 'https://shhh.markets')
+    const html = await render()
+    expect(html).not.toContain('trading app')
+    expect(html).toContain(`href="${APP_URL}/"`)
+    expect(html).not.toMatch(/href="\/(app)?\/?"/)
+  })
+
+  it.each(['https://app.shhh.markets/', 'https://app.shhh.markets/app', 'app.shhh.markets', 'https://app.shhh.markets:443'])(
+    'refuses VITE_APP_URL %s',
+    (url) => {
+      vi.stubEnv('VITE_APP_URL', url)
+      visit('/', APP_URL)
+      expect(() => renderToStaticMarkup(<Root />)).toThrow('VITE_APP_URL')
+    },
+  )
+})
+
 describe('Link', () => {
   it('moves from the landing to the app without a page load and tells subscribers', async () => {
     const { window, pushed } = visit('/')
@@ -72,6 +110,12 @@ describe('Link', () => {
       expect(pushed).toEqual([])
     },
   )
+
+  it('leaves a link to another origin to the browser', () => {
+    const { pushed } = visit('/', 'https://shhh.markets')
+    expect(click(`${APP_URL}/`)).not.toHaveBeenCalled()
+    expect(pushed).toEqual([])
+  })
 
   it('adds no history entry for a link to the current page', () => {
     const { pushed } = visit('/app')

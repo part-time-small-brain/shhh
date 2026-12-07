@@ -1,6 +1,11 @@
 import { type AnchorHTMLAttributes, useSyncExternalStore } from 'react'
 
-export const APP_PATH = '/app'
+export function appPath(): string {
+  const appUrl: string | undefined = import.meta.env.VITE_APP_URL
+  if (!appUrl) return '/app/'
+  if (!URL.canParse(appUrl) || new URL(appUrl).origin !== appUrl) throw new Error('VITE_APP_URL must be an origin: no path, no trailing slash')
+  return window.location.origin === appUrl ? '/' : `${appUrl}/`
+}
 
 function subscribe(listener: () => void) {
   window.addEventListener('popstate', listener)
@@ -23,7 +28,7 @@ export function Link({ href, ...props }: AnchorHTMLAttributes<HTMLAnchorElement>
     <a
       href={href}
       onClick={(event) => {
-        if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+        if (!href.startsWith('/') || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
         event.preventDefault()
         navigate(href)
       }}

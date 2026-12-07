@@ -81,7 +81,7 @@ describe('magicblock adapter', () => {
     connections: { owner: ownerRpc as unknown as Connection, recipient: recipientRpc as unknown as Connection },
     keyBasePath: '',
     keepOut: [alias],
-    origin: 'https://shhh.markets',
+    origin: 'https://app.shhh.markets',
     plan: 'p1',
     token: 'USDC' as const,
     ...overrides,

@@ -7,8 +7,9 @@ The landing page and the trading app: connect, derive the private account (alias
 | Path | Shows |
 |---|---|
 | `/` and any unknown path | The landing page (`src/landing/`, all copy in `copy.ts`). It loads no app, rail, wallet or Solana code (`src/landing/bundle.test.ts`) |
-| `/app` | The app, loaded on demand. The host must serve `index.html` for it |
-| `/docs` | A plain link to the docs site served separately on the same host |
+| `/app` | Without `VITE_APP_URL`: the app, loaded on demand. The host must serve `index.html` for it |
+| `/` on `VITE_APP_URL` | The app, at `/` on that origin only. On every other origin `/` is the landing and its app links point there; Pages redirects `/app` there (`public/_redirects`) |
+| `/docs` | Redirected to `docs.shhh.markets` on Pages; the landing links there |
 
 ## Run
 
@@ -19,6 +20,7 @@ The landing page and the trading app: connect, derive the private account (alias
 | `VITE_ALIAS_RPC_URL` | yes | The alias's RPC. Ships in the bundle: restrict its key to this app's origin |
 | `VITE_OWNER_RPC_URL` | yes | The main wallet's RPC. Use another provider than the alias's: the rails refuse the same provider (core `sameProvider`) |
 | `VITE_SERVER_URL` | no (`http://localhost:8787`) | `apps/server`: `/sponsor`, `/phoenix`, `/crowd`. Set the server's `WEB_ORIGIN` to this app's origin |
+| `VITE_APP_URL` | no | The app's origin, e.g. `https://app.shhh.markets`, no path or trailing slash. There the app is at `/`; on any other origin `/` is the landing |
 | `VITE_EXIT_RPC_URL` | no | A third provider: turns on the rail exit, which stays off if it shares a provider (core `sameProvider`) with either RPC above |
 | `VITE_NIMBUS_GATEWAY_TOKEN` | no | Umbra's token for this app (dev@umbraprivacy.com), public in the bundle. Adds Nimbus; unset, a saved Nimbus plan can't continue |
 

@@ -1,12 +1,13 @@
 import { lazy, Suspense } from 'react'
 import { Landing } from './landing/Landing.tsx'
-import { APP_PATH, usePathname } from './router.tsx'
+import { appPath, usePathname } from './router.tsx'
 
 const App = lazy(() => import('./App.tsx').then((module) => ({ default: module.App })))
 
 export function Root() {
   const path = usePathname()
-  if (path !== APP_PATH && path !== `${APP_PATH}/`) return <Landing />
+  const app = appPath()
+  if (path !== app && `${path}/` !== app) return <Landing />
   return (
     <Suspense
       fallback={

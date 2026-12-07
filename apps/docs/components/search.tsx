@@ -11,10 +11,9 @@ import {
   SearchDialogOverlay,
   type SharedProps,
 } from "fumadocs-ui/components/dialog/search";
-import { docsUrl } from "@/lib/paths";
 
 export default function Search(props: SharedProps) {
-  const search = useStaticSearch({ from: docsUrl("/search.json") });
+  const search = useStaticSearch({ from: "/search.json" });
   return (
     <SearchDialog {...search} {...props}>
       <SearchDialogOverlay />
