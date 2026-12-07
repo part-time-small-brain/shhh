@@ -5,9 +5,10 @@ One Docker Compose stack behind a Cloudflare tunnel. Secrets come from Infisical
 | Service | What | Reachable from |
 |---|---|---|
 | `web` | Caddy: the built app and the docs (`/docs/`) on `APP_HOST`, and the `api` service on `API_HOST` | the tunnel only |
-| `api` | `apps/server` with the sponsor, `/phoenix` and `/crowd` | `web` |
+| `api` | `apps/server` with the sponsor, `/phoenix`, `/crowd` and `/predictions/*` | `web` |
 | `liquidator` | `apps/server` with only the liquidator, so its key stays out of the internet-facing process | outbound only, own network |
-| `kora` | Kora 3.0.0 with `apps/server/kora/*.toml` | `api` only (internal network, plus egress for the RPC) |
+| `kora` | Kora 3.0.0 with `apps/server/kora/kora.toml`: the pool sponsor | `api` only (internal network, plus egress for the RPC) |
+| `kora-world` | The same image with `kora-world.toml` and its own key (`KORA_WORLD_SPONSOR_PRIVATE_KEY`): the predictions sponsor | `api` only, like `kora` |
 | `tunnel` | cloudflared | outbound only |
 
 `api` and `liquidator` share the `app` image: `apps/server` and its production dependencies only (`pnpm deploy --prod`), plus `testdata/`.
@@ -15,7 +16,7 @@ One Docker Compose stack behind a Cloudflare tunnel. Secrets come from Infisical
 ## Run
 
 1. Copy `env.example` to `.env`.
-2. Run the Infisical agent with `infisical/agent-config.yaml` (fill the project id) to write the five secret files to `SECRETS_ROOT`.
+2. Run the Infisical agent with `infisical/agent-config.yaml` (fill the project id) to write the eight secret files to `SECRETS_ROOT` (`WORLD_API_KEY` and `JUPITER_API_KEY` may be empty: no predictions, keyless Jupiter).
 3. Point the tunnel's two public hostnames at `http://web:80`.
 4. `docker compose --env-file .env up -d --build` from this folder.
 
@@ -33,8 +34,8 @@ One Docker Compose stack behind a Cloudflare tunnel. Secrets come from Infisical
 
 ## Before going live
 
-1. Fund the Kora sponsor key: about 0.5 SOL covers ~89 new accounts with their USDC accounts.
+1. Fund the Kora sponsor key: about 0.5 SOL covers ~89 new accounts with their USDC accounts. Fund the predictions sponsor key separately: each trade costs it 0.000065 SOL in fees (50,000 priority plus three signatures), a first buy in a market about 0.0033 SOL more in rent (outcome account and World's user settings, estimated, unverified), each USDC setup 0.002 SOL.
 2. Fund the liquidator key with a little SOL and open its own pool account (`pnpm user open` in `scripts/`; without it the liquidator crash-loops).
 3. Restrict every RPC key in the web bundle to `APP_HOST`.
 4. Bridge networks are isolated: `docker exec nameless-web-1 wget -T3 -qO- http://<kora egress IP>:8080/` must time out (Docker Engine on Linux blocks it; OrbStack on macOS doesn't).
-5. Geofence: from a US exit, `curl -H 'CF-IPCountry: DE' https://$API_HOST/phoenix` must answer 451 (Cloudflare overwrites the header).
+5. Geofence: from a US exit, `curl -H 'CF-IPCountry: DE' https://$API_HOST/phoenix` must answer 451 (Cloudflare overwrites the header). From a French or German exit, `https://$API_HOST/predictions/sponsor` must answer 451 while `/phoenix` answers 200.

@@ -1,6 +1,6 @@
 # @nameless/server
 
-Kora sponsor, liquidation bot, crowd sizes per rail vault, geofence. Never sees alias keys or the main wallet: sanctions screening runs in the web app (`sanctionsRefusal` in `packages/core`). Logs are JSON lines without IPs or aliases; IPs stay in memory for the limit windows only.
+Kora sponsor, liquidation bot, crowd sizes per rail vault, geofence, and the World predictions proxy with its own sponsor. Never sees alias keys or the main wallet: sanctions screening runs in the web app (`sanctionsRefusal` in `packages/core`). Logs are JSON lines without IPs or aliases; IPs stay in memory for the limit windows only.
 
 | Env | Default | Effect |
 |---|---|---|
@@ -8,6 +8,8 @@ Kora sponsor, liquidation bot, crowd sizes per rail vault, geofence. Never sees 
 | `LIQUIDATOR_KEYPAIR` | – | Starts the liquidator (secret key as a JSON byte array) |
 | `LIQUIDATOR_INTERVAL_MS` | `5000` | Liquidator tick |
 | `KORA_URL`, `KORA_API_KEY` | – | Both set: starts the sponsor |
+| `KORA_WORLD_URL`, `KORA_API_KEY`, `WORLD_API_KEY` | – | All set: starts [Predictions](#predictions) with its own Kora |
+| `JUPITER_API_KEY` | keyless | Jupiter key for cash-out builds; keyless allows 0.5 requests a second for the whole server |
 | `SPONSOR_LOW_BALANCE_LAMPORTS` | 0.5 SOL | Logs `sponsor-balance-low` every 5 minutes while the sponsor holds less (needs `RPC_URL`) |
 | `WEB_ORIGIN` | – | CORS origin; starts the crowd |
 | `COUNTRY_HEADER` | off | Turns the geofence on (Cloudflare: `CF-IPCountry`) |
@@ -15,7 +17,7 @@ Kora sponsor, liquidation bot, crowd sizes per rail vault, geofence. Never sees 
 | `GEOFENCE` | – | `off`: sponsor without a geofence, for development |
 | `PORT` | `8787` | |
 
-Routes: `/health` (before the geofence), `/phoenix` (Phoenix account snapshot, 10-minute cache), `/crowd?rail=`, `/sponsor` (GET `{ feePayer }`, `null` when no sponsor runs here; POST `{ transaction }` base64 → `{ signature }`).
+Routes: `/health` (before the geofence), `/phoenix` (Phoenix account snapshot, 10-minute cache), `/crowd?rail=`, `/sponsor` (GET `{ feePayer }`, `null` when no sponsor runs here; POST `{ transaction }` base64 → `{ signature }`), `/predictions/*` ([Predictions](#predictions)).
 
 ## Liquidator
 
@@ -60,6 +62,41 @@ RUST_LOG=warn KORA_API_KEY=... KORA_SPONSOR_PRIVATE_KEY='[..secret bytes..]' \
 - `RUST_LOG=warn` because Kora logs every request at info. Turn off proxy access logs for `/sponsor` too: IP plus time matches the on-chain transaction.
 - `force_sig_verify` stays off: Kora would verify before adding its own signature and refuse everything.
 
+## Predictions
+
+World prediction markets for a separate private account (core `deriveAliases(...).predictions`). The World key stays here; the browser never sees it. A second Kora (`kora/kora-world.toml`, its own sponsor key) pays fees and rent, so the pool sponsor's policy and allowlist stay unchanged. Specification: `.research/venues.md` (Decision and build handoff).
+
+| Route | Request | Reply |
+|---|---|---|
+| `GET /predictions/sponsor` | – | `{ feePayer }`, `null` when predictions are off here |
+| `GET /predictions/events` | `category` (`crypto` or `sports`), optional `limit`, `cursor`, `seriesTicker` | World's `/api/v1/events` with `status=active&withNestedMarkets=true`, events of that category only |
+| `GET /predictions/order` | `alias`, `inputMint`, `outputMint`, `amount` (atoms): USDC → outcome to buy, outcome → USDC to sell | World's `/order` reply (`inAmount`, `outAmount`, `minOutAmount`, `transaction`, `lastValidBlockHeight`, …) |
+| `POST /predictions/trade` | `{ transaction }`: that order, partially signed by the alias | `{ signature }` once Kora co-signed and World's Lander took it |
+| `GET /predictions/cash-out` | `alias`, `amount` (CASH atoms) | `{ transaction, inAmount, outAmount, minOutAmount, lastValidBlockHeight }`: Jupiter's CASH → USDC route, compiled here |
+| `POST /predictions/cash-out` | `{ transaction }`: that swap, signed by the alias | `{ signature }` once Kora signed and sent it |
+| `POST /predictions/setup` | `{ transaction }`: sdk `predictionsSetup` in `poolTransaction`, signed by the alias | `{ signature }` |
+
+| Check | Rule |
+|---|---|
+| Markets | A buy needs World's market for that outcome mint active, initialized, under CASH, in an event of category `crypto` or `sports` (World Terms §6(k) rules out death, crime, politics, war and more). A sell needs only a World outcome mint, so a holding is never stuck |
+| Order | Sent to World with only `userPublicKey`, the mints, `amount`, `transactionVersion=v1`, `sponsor`, `sponsorExec=false`, `outcomeAccountRentRecipient` = sponsor (rent of emptied outcome accounts comes back) and the app's priority fee. Nothing else the browser sends is forwarded (no destination, payout receiver or fee account) |
+| Trade | sdk `worldOrderRefusal` on World's reply; then the server co-signs only that exact message, once, within 90 s. Kora must return it unchanged before it goes to Lander |
+| Cash-out | Jupiter `/swap/v2/build` with the alias as taker and the sponsor as payer, 50 bps slippage; sdk `cashOutRefusal` caps the loss at 1% (min received ≥ 99% of the CASH in). Co-signed only as built here, once, within 90 s |
+| Setup | Byte-equal to sdk `predictionsSetup` for the signing alias: the sponsor creates the alias's USDC account and the alias locks its close authority to the account itself, so its rent can't be taken back |
+| Kora | `kora-world.toml`: v1 only, at most 3 signatures, 0.006 SOL a transaction, and only DFlow, World (`prediCt…`), its makers (JanusFi, BisonFi), Jupiter, Manifest, System, Token, Token-2022, ATA, top level and CPI. CASH's transfer hook authority is mutable, so `transfer_hook_policy = "allow_all"` with USDC and CASH as the only allowed tokens |
+
+| Limit | Value |
+|---|---|
+| Requests per IP (IPv6 per /64), every predictions route | 30 a minute |
+| Co-signs per alias | 10 a minute |
+| Buys per IP | 20 an hour: a fresh alias's first buy pays World's user-settings rent (0.0012 SOL), which its owner can close back to itself. Sells are never capped |
+| Setups per IP | 3 an hour |
+
+- Compute limit: World sets its own (600–700k observed), and the check takes anything up to the app's 1.4M; the priority fee and loaded-data limit must match the app's exactly. v1 charges the priority fee as a flat lamport amount, so World's limit doesn't change what the sponsor pays.
+- No platform fee and no payback: the sponsor pays every predictions transaction. Watch `sponsor-balance-low` with `"sponsor":"predictions"`.
+- World's input amount sits inside its route actions, which aren't decoded; the browser shows `inAmount` and signs only its own order.
+- Not verified on mainnet: World `/order` with these parameters, Kora signing a transaction Lander still has to sign, the inner programs of World's USDC → CASH route (add a program to `kora-world.toml` only after reading why Kora refused it), and where auto-redemption sends an outcome account's rent. `.research/checks.md` P1–P4.
+
 ## Crowd
 
 | `rail` | USDC vault | Caveat |
@@ -75,9 +112,9 @@ RUST_LOG=warn KORA_API_KEY=... KORA_SPONSOR_PRIVATE_KEY='[..secret bytes..]' \
 
 ## Geofence
 
-With `COUNTRY_HEADER`, every route but `/health` and CORS preflights answers 451 for US, CA, GB, CU, IR, KP, SY, RU, BY ([Phoenix's terms](https://www.phoenix.trade/terms-of-service), updated 2026-11-23), `XX` (unknown), `T1` (Tor), or a missing header.
+With `COUNTRY_HEADER`, every route but `/health` and CORS preflights answers 451 for US, CA, GB, CU, IR, KP, SY, RU, BY ([Phoenix's terms](https://www.phoenix.trade/terms-of-service), updated 2026-11-23), `XX` (unknown), `T1` (Tor), or a missing header. `/predictions/*` also answers 451 for every country on [World's list](https://docs.world.xyz/countries) (read 2026-12-07): AU, BE, BI, CF, CD, ET, FR, DE, IQ, IT, JP, LB, LY, MM, NL, NI, PL, SG, SO, SS, SD, TW, TH, UM, VE, YE, ZW.
 
 - Crimea, Donetsk, Luhansk and the occupied parts of Kherson and Zaporizhzhia can report as UA and get through: only the web app's attestation covers them.
-- Won't start with a Kora var but no `COUNTRY_HEADER` (unless `GEOFENCE=off`), or with `COUNTRY_HEADER` but no `TRUST_PROXY=1`.
+- Won't start with a Kora var or `WORLD_API_KEY` but no `COUNTRY_HEADER` (unless `GEOFENCE=off`), or with `COUNTRY_HEADER` but no `TRUST_PROXY=1`.
 - The header is only trustworthy if the server accepts traffic from the proxy alone (Cloudflare IP ranges or authenticated origin pulls).
 - Withdrawals get the 451 too; funds wait in the pool, which never pauses withdrawals. The app says so before connecting.

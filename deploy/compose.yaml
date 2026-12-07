@@ -6,28 +6,37 @@ x-app: &app
   build: { context: .., dockerfile: deploy/Dockerfile, target: app }
   restart: unless-stopped
 
+x-kora: &kora
+  image: nameless-kora
+  platform: linux/amd64
+  build: { context: .., dockerfile: deploy/Dockerfile, target: kora }
+  restart: unless-stopped
+  networks: [kora, kora-egress]
+
 services:
   kora:
-    image: nameless-kora
-    platform: linux/amd64
-    build: { context: .., dockerfile: deploy/Dockerfile, target: kora }
-    restart: unless-stopped
+    <<: *kora
     environment: [RUST_LOG=warn]
     secrets: [RPC_URL, KORA_API_KEY, KORA_SPONSOR_PRIVATE_KEY]
-    networks: [kora, kora-egress]
+
+  kora-world:
+    <<: *kora
+    environment: [RUST_LOG=warn, KORA_CONFIG=kora-world.toml]
+    secrets: [RPC_URL, KORA_API_KEY, { source: KORA_WORLD_SPONSOR_PRIVATE_KEY, target: KORA_SPONSOR_PRIVATE_KEY }]
 
   api:
     <<: *app
     environment:
       - PORT=8787
       - KORA_URL=http://kora:8080
+      - KORA_WORLD_URL=http://kora-world:8080
       - WEB_ORIGIN=https://${APP_HOST:?}
       - COUNTRY_HEADER=CF-IPCountry
       - TRUST_PROXY=1
       - SPONSOR_LOW_BALANCE_LAMPORTS
-    secrets: [RPC_URL, KORA_API_KEY]
+    secrets: [RPC_URL, KORA_API_KEY, WORLD_API_KEY, JUPITER_API_KEY]
     networks: [default, kora]
-    depends_on: [kora]
+    depends_on: [kora, kora-world]
 
   liquidator:
     <<: *app
@@ -71,5 +80,8 @@ secrets:
   RPC_URL: { file: "${SECRETS_ROOT:?}/RPC_URL" }
   KORA_API_KEY: { file: "${SECRETS_ROOT:?}/KORA_API_KEY" }
   KORA_SPONSOR_PRIVATE_KEY: { file: "${SECRETS_ROOT:?}/KORA_SPONSOR_PRIVATE_KEY" }
+  KORA_WORLD_SPONSOR_PRIVATE_KEY: { file: "${SECRETS_ROOT:?}/KORA_WORLD_SPONSOR_PRIVATE_KEY" }
+  WORLD_API_KEY: { file: "${SECRETS_ROOT:?}/WORLD_API_KEY" }
+  JUPITER_API_KEY: { file: "${SECRETS_ROOT:?}/JUPITER_API_KEY" }
   LIQUIDATOR_KEYPAIR: { file: "${SECRETS_ROOT:?}/LIQUIDATOR_KEYPAIR" }
   TUNNEL_TOKEN: { file: "${SECRETS_ROOT:?}/TUNNEL_TOKEN" }

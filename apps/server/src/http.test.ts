@@ -8,6 +8,10 @@ import { type Deps, type Env, handler } from './http.ts'
 const FEE_PAYER = address('CFupopDymBDnia6zh8vRxY6oKJp8WPaKahv4ooFebyEw')
 const GEOFENCED = { COUNTRY_HEADER: 'CF-IPCountry', TRUST_PROXY: '1', WEB_ORIGIN: 'https://app.example' }
 const SPONSOR = { ...GEOFENCED, KORA_URL: 'http://kora', KORA_API_KEY: 'key' }
+const WORLD_FEE_PAYER = address('4Nd1mBQtrMJVYVfKf2PJy9NZUZdTAsp7D4xWLs4gDB4T')
+const PREDICTING = { ...SPONSOR, KORA_WORLD_URL: 'http://kora-world', WORLD_API_KEY: 'world' }
+const ok = async () => ({ status: 200, body: { ok: true } })
+const predictions = { events: ok, order: ok, trade: ok, cashOutQuote: ok, cashOut: ok, setup: ok, prune: () => {} }
 
 const servers: Server[] = []
 afterEach(() => servers.splice(0).forEach((server) => server.close()))
@@ -17,6 +21,7 @@ function deps(): Deps {
     sponsor: () => ({ feePayer: FEE_PAYER, send: async () => ({ status: 200, body: { signature: 'sig' } }) }),
     crowds: { 'privacy-cash': { deposits: () => [{ amount: 5n, at: 1 }] }, cloak: { deposits: () => [{ amount: 7n, at: 2 }] } },
     phoenix: async () => ({}) as PhoenixAccounts,
+    predictions: () => ({ feePayer: WORLD_FEE_PAYER, ...predictions }),
   }
 }
 
@@ -78,7 +83,47 @@ describe('handler', () => {
     expect((await request('/crowd?rail=constructor', 'DE')).status).toBe(404)
   })
 
+  it.each([
+    ['/predictions/events?category=crypto', 'GET'],
+    ['/predictions/order', 'GET'],
+    ['/predictions/trade', 'POST'],
+    ['/predictions/cash-out', 'POST'],
+    ['/predictions/setup', 'POST'],
+  ])("answers 451 on %s %s from World's restricted countries that Phoenix allows, which still reach /phoenix", async (path, method) => {
+    const request = await serve(PREDICTING)
+    const body = method === 'POST' ? JSON.stringify({ transaction: 'AA==' }) : null
+    for (const country of ['FR', 'DE', 'JP', 'SG', 'AU', 'TH', 'US', 'XX', undefined]) {
+      expect((await request(path, country, { method, body })).status, String(country)).toBe(451)
+    }
+    expect((await request('/phoenix', 'FR')).status).toBe(200)
+    expect((await request(path, 'IN', { method, body })).status).toBe(200)
+  })
+
+  it('serves predictions only with a World key and its own Kora, telling the app when none runs', async () => {
+    const off = await serve(SPONSOR)
+    expect(await (await off('/predictions/sponsor', 'IN')).json()).toEqual({ feePayer: null })
+    expect((await off('/predictions/order', 'IN')).status).toBe(404)
+    const on = await serve(PREDICTING)
+    expect(await (await on('/predictions/sponsor', 'IN')).json()).toEqual({ feePayer: WORLD_FEE_PAYER })
+    expect((await on('/predictions/trade', 'IN')).status).toBe(404)
+    expect((await on('/predictions/unknown', 'IN')).status).toBe(404)
+    expect((await on('/predictions/trade', 'IN', { method: 'POST', body: '{}' })).status).toBe(400)
+    expect((await on('/predictions/trade', 'IN', { method: 'POST', body: 'x'.repeat(20_000) })).status).toBe(400)
+  })
+
+  it('answers 503 while the predictions sponsor connects and 502 when World or Jupiter fail', async () => {
+    const starting = await serve(PREDICTING, { ...deps(), predictions: () => undefined })
+    expect((await starting('/predictions/order', 'IN')).status).toBe(503)
+    const failing = await serve(PREDICTING, {
+      ...deps(),
+      predictions: () => ({ feePayer: WORLD_FEE_PAYER, ...predictions, order: async () => Promise.reject(new Error('timeout')) }),
+    })
+    expect((await failing('/predictions/order', 'IN')).status).toBe(502)
+  })
+
   it.each<[Env, string]>([
+    [{ WORLD_API_KEY: 'world' }, 'GEOFENCE=off'],
+    [{ KORA_WORLD_URL: 'http://kora-world' }, 'GEOFENCE=off'],
     [{ KORA_URL: 'http://kora' }, 'GEOFENCE=off'],
     [{ KORA_API_KEY: 'key', TRUST_PROXY: '1' }, 'GEOFENCE=off'],
     [{ COUNTRY_HEADER: 'CF-IPCountry' }, 'TRUST_PROXY=1'],

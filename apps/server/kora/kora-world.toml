@@ -1,0 +1,52 @@
+[kora]
+rate_limit = 20
+cors_allow_origins = []
+
+[kora.enabled_methods]
+liveness = true
+estimate_transaction_fee = false
+get_supported_tokens = false
+get_payer_signer = true
+sign_transaction = true
+sign_and_send_transaction = true
+transfer_transaction = false
+get_blockhash = false
+get_config = false
+get_version = false
+estimate_bundle_fee = false
+sign_and_send_bundle = false
+sign_bundle = false
+
+[validation]
+max_allowed_lamports = 6000000
+max_priority_fee_lamports = 50000
+max_signatures = 3
+price_source = "Mock"
+allowed_transaction_versions = [1]
+allowed_programs = [
+  "DF1ow4tspfHX9JwWJsAb9epbkA8hmpSEAtxXy1V27QBH",
+  "prediCtPZCttYMvm2W3PtxmMxLmT1dtN7riU6Cxh6tM",
+  "JanusXpm3gsW3c9ErNoUgHppL8dGLvZKB7uekkJEYFP",
+  "2DNbzPochEcyCcWMbL4d9S3u9QqQEj5bbe6cSZFvKsbh",
+  "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4",
+  "MNFSTqtC93rEfYHB6hF82sKdZpUDFWkViLByLd1k1Ms",
+  "11111111111111111111111111111111",
+  "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+  "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+  "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL",
+]
+allowed_tokens = ["EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", "CASHx9KJUStyftLFWGvEVf59SGeG9sh5FfcnZMVPCASH"]
+allowed_spl_paid_tokens = ["EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"]
+disallowed_accounts = []
+
+[validation.fee_payer_policy.system]
+allow_transfer = true
+allow_create_account = true
+
+[validation.token_2022]
+transfer_hook_policy = "allow_all"
+blocked_mint_extensions = []
+blocked_account_extensions = []
+
+[validation.price]
+type = "free"

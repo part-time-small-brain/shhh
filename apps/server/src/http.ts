@@ -2,19 +2,25 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { PhoenixAccounts } from '@nameless/sdk'
 import type { Address } from '@solana/kit'
 import { CROWD_WINDOW_MS, type crowdTracker } from './crowd.ts'
-import { blockedRegion } from './geofence.ts'
+import { blockedRegion, WORLD_BLOCKED } from './geofence.ts'
+import type { predictionsService } from './predictions.ts'
 import { clientIp, type sponsorService } from './sponsor.ts'
 
 const MAX_BODY_BYTES = 16_384
+const NOT_FOUND = { status: 404, body: { error: 'not found' } }
+
+type Reply = { status: number; body: unknown }
 
 export type Env = Record<string, string | undefined>
 export type Deps = {
   sponsor: () => (Pick<ReturnType<typeof sponsorService>, 'send'> & { feePayer: Address }) | undefined
   crowds: Record<string, Pick<ReturnType<typeof crowdTracker>, 'deposits'>> | undefined
   phoenix: () => Promise<PhoenixAccounts>
+  predictions: () => (ReturnType<typeof predictionsService> & { feePayer: Address }) | undefined
 }
 
 export const sponsoring = (env: Env) => Boolean(env.KORA_URL && env.KORA_API_KEY)
+export const predicting = (env: Env) => Boolean(env.KORA_WORLD_URL && env.KORA_API_KEY && env.WORLD_API_KEY)
 
 async function readBody(req: IncomingMessage): Promise<string> {
   let body = ''
@@ -27,7 +33,7 @@ async function readBody(req: IncomingMessage): Promise<string> {
 
 export function handler(env: Env, deps: Deps) {
   const countryHeader = env.COUNTRY_HEADER?.toLowerCase()
-  if ((env.KORA_URL || env.KORA_API_KEY) && !countryHeader && env.GEOFENCE !== 'off') {
+  if ((env.KORA_URL || env.KORA_API_KEY || env.KORA_WORLD_URL || env.WORLD_API_KEY) && !countryHeader && env.GEOFENCE !== 'off') {
     throw new Error('sponsoring without a geofence: set COUNTRY_HEADER, or GEOFENCE=off in development')
   }
   if (countryHeader && env.TRUST_PROXY !== '1') {
@@ -41,13 +47,48 @@ export function handler(env: Env, deps: Deps) {
     return clientIp(Array.isArray(forwardedFor) ? forwardedFor.join(',') : forwardedFor, req.socket.remoteAddress, env.TRUST_PROXY === '1')
   }
 
+  async function predictionsReply(route: string, query: URLSearchParams, req: IncomingMessage): Promise<Reply> {
+    if (!predicting(env)) return route === 'GET /predictions/sponsor' ? { status: 200, body: { feePayer: null } } : NOT_FOUND
+    const predictions = deps.predictions()
+    if (!predictions) return { status: 503, body: { error: 'sponsor starting' } }
+    const ip = ipOf(req)
+    const posted = async (handle: (transaction: string, ip: string) => Promise<Reply>): Promise<Reply> => {
+      let transaction
+      try {
+        transaction = (JSON.parse(await readBody(req)) as { transaction?: unknown }).transaction
+      } catch {
+        return { status: 400, body: { error: 'bad request' } }
+      }
+      return typeof transaction === 'string' ? handle(transaction, ip) : { status: 400, body: { error: 'send { transaction: base64 }' } }
+    }
+    const routes: Record<string, () => Promise<Reply>> = {
+      'GET /predictions/sponsor': async () => ({ status: 200, body: { feePayer: predictions.feePayer } }),
+      'GET /predictions/events': () => predictions.events(query, ip),
+      'GET /predictions/order': () => predictions.order(query, ip),
+      'POST /predictions/trade': () => posted(predictions.trade),
+      'GET /predictions/cash-out': () => predictions.cashOutQuote(query, ip),
+      'POST /predictions/cash-out': () => posted(predictions.cashOut),
+      'POST /predictions/setup': () => posted(predictions.setup),
+    }
+    const handle = Object.hasOwn(routes, route) ? routes[route] : undefined
+    if (!handle) return NOT_FOUND
+    return handle().catch(() => ({ status: 502, body: { error: 'upstream unavailable' } }))
+  }
+
   return async (req: IncomingMessage, res: ServerResponse) => {
     const json = (status: number, body: unknown) =>
       res.writeHead(status, { 'content-type': 'application/json', ...cors }).end(JSON.stringify(body))
     if (req.url === '/health') return json(200, { ok: true })
     if (req.method === 'OPTIONS') return res.writeHead(204, cors).end()
-    if (countryHeader && blockedRegion(req.headers[countryHeader])) return json(451, { error: 'not available in your region' })
-    const [path, query] = (req.url ?? '').split('?')
+    const [path = '', query] = (req.url ?? '').split('?')
+    const world = path.startsWith('/predictions/')
+    if (countryHeader && blockedRegion(req.headers[countryHeader], world ? WORLD_BLOCKED : undefined)) {
+      return json(451, { error: 'not available in your region' })
+    }
+    if (world) {
+      const { status, body } = await predictionsReply(`${req.method} ${path}`, new URLSearchParams(query), req)
+      return json(status, body)
+    }
     if (path === '/crowd' && req.method === 'GET') {
       const rail = new URLSearchParams(query).get('rail') ?? ''
       const crowd = deps.crowds && Object.hasOwn(deps.crowds, rail) ? deps.crowds[rail] : undefined
