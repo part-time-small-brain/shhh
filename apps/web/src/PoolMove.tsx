@@ -3,7 +3,7 @@ import type { TransactionPartialSigner } from '@solana/kit'
 import { useState } from 'react'
 import { amountProblem, typedAmount } from './AmountInput.tsx'
 import { sponsorSigner } from './chain.ts'
-import { parseAmount, usd, usdExact } from './format.ts'
+import { dollarsText, parseAmount, usd, usdExact } from './format.ts'
 import { depositRoom, type Pool } from './usePool.ts'
 
 type Way = 'in' | 'out'
@@ -14,6 +14,11 @@ export function deficitShare(amount: bigint, { insurance, totalCollateral }: { i
   const backed = totalCollateral + insurance
   if (insurance >= 0n || backed <= 0n) return 0n
   return (amount * totalCollateral + backed - 1n) / backed - amount
+}
+
+export function depositMax(held: bigint, room: bigint, fees: bigint): bigint {
+  if (room === 0n) return 0n
+  return held < room + fees ? held : room + fees
 }
 
 export function PoolMove({ alias, pool: { live, health, waitsForMark, busy, status, act } }: { alias: TransactionPartialSigner; pool: Pool }) {
@@ -29,6 +34,7 @@ export function PoolMove({ alias, pool: { live, health, waitsForMark, busy, stat
   const room = depositRoom(live)
   const share = usdc ? deficitShare(usdc, pool) : 0n
   const free = health?.free ?? 0n
+  const max = way === 'in' ? depositMax(aliasUsdc, room, pool.depositFee + setup) : free
   const keys = poolKeys()
 
   const problem =
@@ -71,7 +77,12 @@ export function PoolMove({ alias, pool: { live, health, waitsForMark, busy, stat
         </div>
       </dl>
       <label className="box">
-        <span>USDC</span>
+        <span className="box-head">
+          USDC
+          <button type="button" className="link" disabled={max === 0n} onClick={() => setAmount(dollarsText(max))}>
+            Max
+          </button>
+        </span>
         <input inputMode="decimal" placeholder="0.00" value={amount} onChange={(event) => setAmount(typedAmount(event.target.value, amount))} />
       </label>
       {way === 'in' ? (

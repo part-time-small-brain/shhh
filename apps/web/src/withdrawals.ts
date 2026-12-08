@@ -32,7 +32,7 @@ export async function runWithdrawals(plan: string, { journal, session, name, to,
       show(
         session.arrived
           ? `${name} pays within ${minutes} min. You can close this tab.`
-          : `Next withdrawal in ${minutes} min. Keep this tab open.`,
+          : `Next withdrawal in ${minutes} min. If you close this tab, it waits until you come back.`,
       )
       await sleep(Math.min(next.waitMs, RETRY_MS))
       continue
@@ -42,7 +42,7 @@ export async function runWithdrawals(plan: string, { journal, session, name, to,
         return { value: await call }
       } catch (error) {
         if (error instanceof ReloadNeeded) throw error
-        show(`Couldn't reach ${name} (${errorText(error)}). Trying again.${session.arrived ? '' : ' Keep this tab open.'}`)
+        show(`Couldn't reach ${name} (${errorText(error)}). Trying again.`)
         await sleep(RETRY_MS)
         return undefined
       }
@@ -79,7 +79,7 @@ export async function runWithdrawals(plan: string, { journal, session, name, to,
           throw new RailError('refused', `${name}'s fee went up, so ${format(next.op.action.amount)} no longer fits`)
         })
       }
-      show(`Waiting for ${name}. Keep this tab open.`)
+      show(`Waiting for ${name}.`)
       await sleep(RETRY_MS)
       continue
     }

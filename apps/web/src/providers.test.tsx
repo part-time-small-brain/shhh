@@ -45,7 +45,7 @@ function configure(urls: { owner: string; alias: string; exit?: string }) {
 async function exitPage(urls: { owner: string; alias: string; exit: string }) {
   configure(urls)
   const { Exit } = await import('./Exit.tsx')
-  return renderToStaticMarkup(<Exit main={{ address: MAIN } as never} funder={undefined} account={{ name: 'trading', signer: { address: ALIAS }, other: MAIN } as never} />)
+  return renderToStaticMarkup(<Exit main={{ address: MAIN } as never} funder={undefined} account={{ name: 'trading', signer: { address: ALIAS }, other: MAIN } as never} visible />)
 }
 
 async function fundPage(urls: { owner: string; alias: string }) {
@@ -69,10 +69,10 @@ async function funding(urls: { owner: string; alias: string }, quote = QUOTE) {
   }
 }
 
-async function directExit(urls: { owner: string; alias: string }) {
+async function directExit(urls: { owner: string; alias: string }, health: { free: bigint } | null = { free: 5_000_000n }) {
   configure(urls)
   const { DirectExit } = await import('./DirectExit.tsx')
-  const pool = { live: undefined, health: undefined, waitsForMark: false, pollError: undefined, busy: false, status: undefined, act: () => {} }
+  const pool = { live: undefined, health: health ?? undefined, waitsForMark: false, busy: false, status: undefined, act: () => {} }
   return renderToStaticMarkup(<DirectExit main={{ address: MAIN } as never} funder={undefined} account={{ name: 'trading', signer: { address: ALIAS }, other: MAIN } as never} pool={pool as never} />)
 }
 
@@ -173,5 +173,11 @@ describe('RPC providers', () => {
     const exit = await exitPage({ owner: a, alias: b, exit: 'https://exit.example' })
     expect(exit).toContain('blend in with about')
     expect(exit).not.toContain(SHARED_WARNING)
+  })
+
+  it('hides the direct exit when the pool owes nothing, instead of an empty form under a warning', async () => {
+    const [, a, b] = ONE_PROVIDER[0]!
+    expect(await directExit({ owner: a, alias: b }, { free: 0n })).toBe('')
+    expect(await directExit({ owner: a, alias: b }, null)).toBe('')
   })
 })

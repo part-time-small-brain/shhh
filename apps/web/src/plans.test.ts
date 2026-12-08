@@ -2,7 +2,7 @@ import { MAGICBLOCK_LEVELS, type Op, planMagicBlock, type RailId } from '@shhh/r
 import { address } from '@solana/kit'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { GAS } from './gas.ts'
-import { answerWithin, arrivalCheck, byPlan, type Checked, checkedFor, depositShortfall, exitNeedsGas, expectedLeft, foldedInto, fundingRefusal, nextStep, offeredRails, ownerHash, railOf, recordedRail, RegionBlocked, refreshEvery, relayerCreatesAccount, usdcAccountSetup } from './plans.ts'
+import { answerWithin, arrivalCheck, byPlan, type Checked, checkedFor, depositShortfall, exitNeedsGas, expectedLeft, foldedInto, fundingRefusal, nextStep, offeredRails, ownerHash, railOf, recordedRail, RegionBlocked, refreshEvery, relayerCreatesAccount, stuckLeft, usdcAccountSetup } from './plans.ts'
 
 const MINUTE = 60_000
 const T = 1_765_000_000_000
@@ -292,6 +292,27 @@ describe('expectedLeft', () => {
     ]
     expect(expectedLeft(plan)).toBe(USDC)
     expect(expectedLeft([...plan, chunk(4, 30, 'done', moved(-USDC))])).toBe(0n)
+  })
+})
+
+describe('stuckLeft', () => {
+  const moved = (delta: bigint) => ({ claim: { railBalance: 0n, delta, at: T } })
+  const privacyCash = { minWithdrawal: 2n * USDC, fee: (gross: bigint) => 357_632n + (gross * 35n) / 10_000n }
+  const left = (amount: bigint) => [deposit('done', moved(10n * USDC)), chunk(0, 5, 'done', moved(amount - 10n * USDC))]
+
+  it("names what a finished plan leaves behind when the rail can't pay it out after its fee and minimum", () => {
+    expect(stuckLeft(left(490_000n), privacyCash)).toBe(490_000n)
+    expect(stuckLeft(left(2n * USDC + 360_000n), privacyCash)).toBe(2n * USDC + 360_000n)
+  })
+
+  it('leaves a withdrawable rest or an empty plan alone, so the sweep button stays', () => {
+    expect(stuckLeft(left(3n * USDC), privacyCash)).toBeUndefined()
+    expect(stuckLeft(left(0n), privacyCash)).toBeUndefined()
+  })
+
+  it('never calls a Nimbus rest stuck, since one balance per wallet lets a later plan pay it out', () => {
+    const nimbus = left(490_000n).map((op) => (op.action.kind === 'deposit' ? { ...op, action: { ...op.action, rail: 'nimbus' as const } } : op))
+    expect(stuckLeft(nimbus, privacyCash)).toBeUndefined()
   })
 })
 

@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import { PAYS_OUT_ITSELF } from './plans.ts'
 import { RAILS } from './rails.ts'
 import type { usePlans } from './usePlans.ts'
@@ -20,7 +21,7 @@ export function PlanList({
   holdDeposits?: boolean
 }) {
   const { busy, format } = flow
-  return flow.plans.map(({ id, ops, rail, next }) => {
+  return flow.plans.map(({ id, ops, rail, next, stuck }) => {
     const depositOp = ops.find((op) => op.action.kind === 'deposit')
     const name = rail ? RAILS[rail].name : 'the rail'
     const paysOutItself = rail !== undefined && PAYS_OUT_ITSELF[rail]
@@ -41,11 +42,11 @@ export function PlanList({
         </div>
         {paysOutItself ? (
           <p className="status">
-            {name} plan <code>{id}</code>: pays out by itself.
+            {name} plan <PlanId id={id} />: pays out by itself.
           </p>
         ) : (
           <p className="status">
-            {name} plan <code>{id}</code>: back this up. Getting the money out needs this id and {keyOwner}.
+            {name} plan <PlanId id={id} />: back this up. Getting the money out needs this id and {keyOwner}.
           </p>
         )}
         {needs && next.kind !== 'settle' && <p>{needs}</p>}
@@ -75,9 +76,16 @@ export function PlanList({
         {next.kind === 'finished' && (
           <>
             <p className={next.refused.length > 0 ? 'warn' : ''}>
-              {finishedText(name, next.refused.map((op) => format(op.action.amount)).join(', '), paysOutItself, from, to)}
+              {sweep && stuck !== undefined
+                ? `Plan finished. ${format(stuck)} stays in ${name}, too little to withdraw after its fee. That gap keeps what arrived from matching what you sent.`
+                : finishedText(name, next.refused.map((op) => format(op.action.amount)).join(', '), paysOutItself, from, to)}
             </p>
-            {(sweep || !ops.some((op) => op.action.kind === 'withdraw' && op.state === 'done')) && flow.idle && (
+            {sweep && stuck !== undefined && flow.idle && (
+              <button className="secondary" disabled={busy} onClick={() => flow.discard(ops)}>
+                Clear plan
+              </button>
+            )}
+            {!(sweep && stuck !== undefined) && (sweep || !ops.some((op) => op.action.kind === 'withdraw' && op.state === 'done')) && flow.idle && (
               <>
                 {flow.sharedRpc && !paysOutItself && <p className="warn">{flow.sharedRpc}</p>}
                 <button disabled={busy || needs !== undefined} onClick={() => flow.sweep(id, ops)}>
@@ -98,4 +106,22 @@ function finishedText(name: string, refused: string, paysOutItself: boolean, fro
     return `${name} hasn't fully paid ${refused}, a day late. It may have stopped the transfer or refunded ${from}: check there. A late payment still reaches ${to}, and a later ${name} plan may count it as its own.`
   }
   return `${refused ? `${name} refused ${refused}.` : 'Plan finished.'} What's left is still in ${name} under this plan.`
+}
+
+const COPIED_MS = 1_500
+
+function PlanId({ id }: { id: string }) {
+  const [copied, setCopied] = useState(false)
+
+  useEffect(() => {
+    if (!copied) return
+    const timer = setTimeout(() => setCopied(false), COPIED_MS)
+    return () => clearTimeout(timer)
+  }, [copied])
+
+  return (
+    <button type="button" className="link" title="Copy" onClick={() => void navigator.clipboard.writeText(id).then(() => setCopied(true), () => {})}>
+      <code>{copied ? 'Copied' : id}</code>
+    </button>
+  )
 }

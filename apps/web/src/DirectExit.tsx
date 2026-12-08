@@ -20,10 +20,11 @@ type Props = {
   pool: Pool
 }
 
-export function DirectExit({ main, funder, account: { signer: alias, other }, pool: { live, health, waitsForMark, pollError, blocked, busy, status, act } }: Props) {
+export function DirectExit({ main, funder, account: { signer: alias, other }, pool: { live, health, waitsForMark, busy, status, act } }: Props) {
   const [destination, setDestination] = useState('')
   const [amount, setAmount] = useState('')
   const usdc = parseAmount(amount, 6)
+  if ((!health || health.free === 0n) && !status) return null
 
   async function exit(): Promise<Instruction[]> {
     const wallet = address(destination.trim())
@@ -35,9 +36,7 @@ export function DirectExit({ main, funder, account: { signer: alias, other }, po
     <section className="split">
       <h2>Or straight from the pool</h2>
       <div>
-        <p>
-          {health ? `You can take out ${usd(health.free)}.` : live ? 'You have nothing in the pool.' : blocked ? "Trading isn't available where you are." : pollError ? "Can't read the pool right now." : 'Loading…'}
-        </p>
+        <p>You can take out {usd(health?.free ?? 0n)}.</p>
         {waitsForMark && <p className="warn">Phoenix's price is out of date: withdrawals wait while you have open positions.</p>}
         {live && live.pool.insurance < 0n && (
           <p className="warn">The pool is short after a loss. The amount above already counts your share.</p>
