@@ -100,8 +100,8 @@
 .app .warn button { margin-top: 10px; }
 .app summary { cursor: pointer; font-weight: 600; }
 .app details > :not(summary) { margin-top: 10px; }
-.app :is(.facts, .checklist, details ul) { margin: 0; padding-left: 18px; }
-.app :is(.facts, .checklist, details ul) li { margin-bottom: 4px; }
+.app :is(.checklist, details ul) { margin: 0; padding-left: 18px; }
+.app :is(.checklist, details ul) li { margin-bottom: 4px; }
 .app .badge { display: inline-block; padding: 1px 8px; border-radius: 99px; font-size: 12px; font-weight: 700; text-transform: capitalize; background: var(--panel-2); }
 .app .badge.green { background: color-mix(in srgb, var(--good) 18%, transparent); }
 .app .badge.yellow { background: color-mix(in srgb, var(--caution) 18%, transparent); }
