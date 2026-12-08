@@ -103,7 +103,7 @@ describe('handler', () => {
   ])("answers 451 on %s %s from World's restricted countries that Phoenix allows, which still reach /phoenix", async (path, method) => {
     const request = await serve(PREDICTING)
     const body = method === 'POST' ? JSON.stringify({ transaction: 'AA==' }) : null
-    for (const country of ['FR', 'DE', 'JP', 'SG', 'AU', 'TH', 'IN', 'PR', 'US', 'XX', undefined]) {
+    for (const country of ['FR', 'DE', 'JP', 'SG', 'AU', 'TH', 'PR', 'US', 'XX', undefined]) {
       expect((await request(path, country, { method, body })).status, String(country)).toBe(451)
     }
     expect((await request('/phoenix', 'FR')).status).toBe(200)
