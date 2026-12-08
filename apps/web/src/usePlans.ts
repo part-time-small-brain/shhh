@@ -21,6 +21,7 @@ type PlanRail = {
   open(plan: string, rail: RailId): Promise<RailSession>
   prepare?: ((deposit: bigint, rail: RailId) => Promise<void>) | undefined
   onPaid?: ((amount: bigint) => void) | undefined
+  paysOutAll?: boolean
 }
 
 export async function walletBalances(rpc: Connection, wallet: Address): Promise<{ lamports: bigint; usdc: bigint }> {
@@ -185,6 +186,7 @@ export function usePlans(journalReady: Promise<Journal>, rail: PlanRail) {
       show: setStatus,
       showOps: setOps,
       onPaid: rail.onPaid,
+      paysOutAll: rail.paysOutAll,
     })
   }
 
