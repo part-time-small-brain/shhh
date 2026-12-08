@@ -50,6 +50,8 @@ describe('quotedPlan', () => {
     const paid = [{ amount: 60n * USDC, atMs: DAY }, { amount: 39n * USDC, atMs: 3 * DAY }]
     const plan = quotedPlan({ rail: 'privacy-cash', terms: terms(USDC / 10n), crowd }, own, paid, undefined)
     expect(plan.bits).toHaveLength(3)
+    expect(plan.similar).toBe(300)
+    expect(quotedPlan({ rail: 'magicblock', terms: terms(USDC / 10n), crowd }, own, paid, undefined).similar).toBe(0)
     expect(Math.round(2 ** plan.bits![2]!)).toBe(Math.round(2 ** (Math.log2(300) - 1)))
     expect(quotedPlan({ rail: 'magicblock', terms: terms(USDC / 10n), crowd }, own, paid, undefined).bits).toHaveLength(2)
   })

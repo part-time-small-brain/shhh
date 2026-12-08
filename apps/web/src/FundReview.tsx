@@ -15,6 +15,7 @@ const RAIL_SOL: Record<RailId, string> = {
   nimbus: '~0.003 SOL, first time',
   magicblock: '0.00453928 SOL',
 }
+const HOUR = 3_600_000
 const SUM_LINK = 'The payments add up to your deposit minus 0.1%, so anyone can match them.'
 
 const sum = (amounts: bigint[]) => amounts.reduce((total, amount) => total + amount, 0n)
@@ -35,9 +36,12 @@ function leftover(plan: Plan): string {
   return `${usd(left)} stays in ${RAILS[plan.rail].name} so the amounts don't match. ${later}`
 }
 
+const similarText = ({ similar }: Plan) => `${similar || 'no'} similar ${similar === 1 ? 'deposit' : 'deposits'} this week`
+const comesOut = ({ chunks }: Plan) => (chunks.at(-1)!.atMs < HOUR ? 'within minutes' : 'the same day')
+
 export function offerOf(plan: Plan, deposit: bigint) {
   const fee = PAYS_OUT_ITSELF[plan.rail] ? plan.terms.fee(deposit) : sum(plan.chunks.map((chunk) => grossFor(chunk.amount, plan.terms.fee) - chunk.amount))
-  return { fee, crowd: plan.bits && (PAYS_OUT_ITSELF[plan.rail] ? 0 : Math.round(2 ** Math.min(...plan.bits))) }
+  return { fee, crowd: plan.bits && `${PAYS_OUT_ITSELF[plan.rail] ? 'amounts match' : similarText(plan)}, ${totals(plan).word.toLowerCase()} privacy` }
 }
 
 export function totals(plan: Plan) {
@@ -50,7 +54,7 @@ export function totals(plan: Plan) {
 function privacyNote(plan: Plan): string {
   if (plan.sharedRpc) return PAYS_OUT_ITSELF[plan.rail] ? `${plan.sharedRpc} ${SUM_LINK}` : plan.sharedRpc
   if (PAYS_OUT_ITSELF[plan.rail]) return SUM_LINK
-  return `Your payments, each and added up, blend in with about ${totals(plan).crowd} comparable deposits from the last 7 days, after penalties for short waits and using the same token in and out. Amounts and timing can still narrow it down.`
+  return `There were ${similarText(plan)}. Yours comes out ${comesOut(plan)} and in the same token, so we count you as blending in with about ${totals(plan).crowd}. Amounts and timing can still narrow it down.`
 }
 
 export type Landing = { pool: Pick<Pool, 'depositFee'>; setup: bigint }
@@ -180,11 +184,12 @@ export function FundReview({ review, speed, busy, ready, landing, onSend, onBack
 export function FundCrowd({ plan, unread, sending, open, paying }: { plan: Plan | undefined; unread: boolean; sending: boolean; open: boolean; paying: boolean }) {
   if (open && !paying) return <Crowd others={0} payments={[]} title="Not done yet" text="The plan on this page says what happens next." />
   if (open) return <Crowd others={0} payments={[]} title="On its way" text="Each payment goes out on its own time. You can trade with what has landed." />
-  if (!plan) return <Crowd others={0} payments={[]} title="?" text={unread ? "We can't count the crowd right now." : 'How many recent deposits you blend in with.'} />
-  const { arrives, crowd, word } = totals(plan)
+  if (!plan) return <Crowd others={0} payments={[]} title="?" text={unread ? "We can't count the crowd right now." : 'How many deposits looked like yours this week.'} />
+  const { arrives, word } = totals(plan)
+  const similar = plan.similar ?? 0
   if (plan.sharedRpc && !sending) return <Crowd others={0} payments={[]} title={word} text={privacyNote(plan)} />
   if (PAYS_OUT_ITSELF[plan.rail]) return <Crowd others={0} payments={[]} title="0" text={`${word} privacy. The amounts match your deposit, so there's no crowd to hide in.`} />
-  if (!sending) return <Crowd others={crowd - 1} payments={[]} title={String(crowd)} text={`${word} privacy. That's about how many recent deposits you blend in with, after penalties for short waits.`} />
+  if (!sending) return <Crowd others={similar} payments={[]} title={String(similar)} text={`similar ${similar === 1 ? 'deposit' : 'deposits'} this week. ${word} privacy: yours comes out ${comesOut(plan)}.`} />
   const payments = plan.chunks.map((chunk) => ({ label: `${usd(chunk.amount)}, ${minutes(chunk)}`, at: chunk.atMs }))
   return <Crowd others={0} payments={payments} title={usd(arrives)} text={`Arriving in ${payments.length === 1 ? '1 payment' : `${payments.length} payments`} through ${RAILS[plan.rail].name}.`} />
 }

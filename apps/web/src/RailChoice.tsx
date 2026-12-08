@@ -11,7 +11,7 @@ import { RAILS } from './rails.ts'
 
 const EXTRA_FEE: Partial<Record<RailId, string>> = { magicblock: ' + 0.0045 SOL' }
 
-type Offer = { fee: bigint; crowd: number | undefined }
+type Offer = { fee: bigint; crowd: string | undefined }
 type Props = {
   name: string
   offered: RailId[]
@@ -74,7 +74,7 @@ export function RailChoice({ name, offered, picked, onPick, deposit, onQuote, sp
               {rail === 'privacy-cash' && <small>Recommended</small>}
             </strong>
             <span className="note">{offer ? `${usdUp(offer.fee)}${EXTRA_FEE[rail] ?? ''} fee` : found ? 'Amount too small' : ''}</span>
-            <span className="more">{[pool !== undefined && `${compact(pool)} USDC pool`, offer?.crowd !== undefined && `hides among ${offer.crowd}`].filter(Boolean).join(', ')}</span>
+            <span className="more">{[pool !== undefined && `${compact(pool)} USDC pool`, offer?.crowd].filter(Boolean).join(', ')}</span>
           </label>
         )
       })}
