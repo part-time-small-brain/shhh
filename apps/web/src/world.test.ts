@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import build from '../../../testdata/jupiter-build.json' with { type: 'json' }
 
 vi.mock('./config.ts', () => ({ ALIAS_RPC_URL: 'https://alias.example', SERVER_URL: 'https://server.example' }))
-const { accept, cents, chance, history, openEvents, quoteSwap, quoteTrade, rulesText, worseThan } = await import('./world.ts')
+const { accept, cents, chance, history, openEvents, quoteSwap, quoteTrade, rulesText, swapFor, worseThan } = await import('./world.ts')
 
 const ALIAS = address('9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM')
 const SPONSOR = address('CP3AjcHe7GKcnz3sfepqFDWByUiN8rWN6TC6GvUNT9Gp')
@@ -70,7 +70,7 @@ describe('rulesText', () => {
 })
 
 describe('worseThan', () => {
-  const at = (pays: bigint, atLeast: bigint) => ({ pays, gets: atLeast, atLeast, route: 'trade' as const, transaction: '', lastValidBlockHeight: 1n })
+  const at = (pays: bigint, atLeast: bigint) => ({ pays, gets: atLeast, atLeast, fee: 0n, route: 'trade' as const, transaction: '', lastValidBlockHeight: 1n })
 
   it('compares the price, not the size, since a swap can return a little less to bet with', () => {
     expect(worseThan(at(9_990_000n, 19_980_000n), at(10_000_000n, 20_000_000n))).toBe(false)
@@ -78,9 +78,17 @@ describe('worseThan', () => {
   })
 })
 
+describe('swapFor', () => {
+  it('swaps the missing CASH plus the $0.01 swap fee, never less than the server sponsors, never more USDC than there is', () => {
+    expect(swapFor(5_000_000n, 100_000_000n)).toBe(5_010_000n)
+    expect(swapFor(1n, 100_000_000n)).toBe(20_001n)
+    expect(swapFor(5_000_000n, 3_000_000n)).toBe(3_000_000n)
+  })
+})
+
 describe('sending', () => {
   const alias = { address: ALIAS, signTransactions: async () => [{}] } as never
-  const offer = { pays: 1n, gets: 1n, atLeast: 1n, route: 'trade' as const, transaction: '', lastValidBlockHeight: 1n }
+  const offer = { pays: 1n, gets: 1n, atLeast: 1n, fee: 0n, route: 'trade' as const, transaction: '', lastValidBlockHeight: 1n }
 
   it('warns against betting twice only when the trade may have landed', async () => {
     const kit = await import('@solana/kit')

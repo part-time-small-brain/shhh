@@ -1,4 +1,4 @@
-import { CASH_MINT } from '@shhh/sdk'
+import { CASH_MINT, SWAP_FEE } from '@shhh/sdk'
 import type { Address, TransactionPartialSigner } from '@solana/kit'
 import { useEffect, useState } from 'react'
 import { AmountInput, amountProblem } from './AmountInput.tsx'
@@ -145,7 +145,7 @@ export function Predictions({ alias, sponsor, visible, onConnect, onPortfolio }:
   const ask = market && askOf(market, side)
   const estimate = spend && ask ? BigInt(Math.floor(Number(spend) / Number(ask))) : undefined
   const buying = deal?.kind === 'buy' ? deal : undefined
-  const short = money && spend && spend > money.usdc + money.cash
+  const short = money && spend && spend + (money.cash < spend ? SWAP_FEE : 0n) > money.usdc + money.cash
   const query = search.trim().toLowerCase()
   const found = events?.filter(({ event }) => event.title.toLowerCase().includes(query))
 
@@ -291,7 +291,7 @@ export function Predictions({ alias, sponsor, visible, onConnect, onPortfolio }:
                       {money && money.cash < buying.offer.pays && (
                         <div>
                           <dt>USDC swapped to CASH first</dt>
-                          <dd>via Jupiter (Manifest), up to 0.5% slippage</dd>
+                          <dd>via Jupiter (Manifest), up to 0.5% slippage, {usd(SWAP_FEE)} fee</dd>
                         </div>
                       )}
                       <div className="total">
@@ -316,12 +316,12 @@ export function Predictions({ alias, sponsor, visible, onConnect, onPortfolio }:
                     </>
                   )}
                   <div>
-                    <dt>Fees</dt>
-                    <dd>In World's price</dd>
+                    <dt>Our fee</dt>
+                    <dd>{buying ? usd(buying.offer.fee) : 'About 1%, at least $0.01, in the price'}</dd>
                   </div>
                   <div>
                     <dt>Network fees</dt>
-                    <dd>Paid by our sponsor</dd>
+                    <dd>Paid by our sponsor, out of our fee</dd>
                   </div>
                 </dl>
                 <p className="hint">
@@ -458,7 +458,8 @@ export function Predictions({ alias, sponsor, visible, onConnect, onPortfolio }:
           {deal?.kind === 'sell' && (
             <div className="warn">
               <p>
-                {deal.subject}: sell {shares(deal.offer.pays)} shares for {usd(deal.offer.gets)}, at least {usd(deal.offer.atLeast)}.
+                {deal.subject}: sell {shares(deal.offer.pays)} shares for {usd(deal.offer.gets)}, at least {usd(deal.offer.atLeast)}
+                {deal.offer.fee > 0n && `, after our ${usd(deal.offer.fee)} fee`}.
               </p>
               <button disabled={busy} onClick={() => void take(deal)}>
                 Sell

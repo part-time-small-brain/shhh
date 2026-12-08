@@ -1,4 +1,4 @@
-import { CASH_MINT, USDC_MINT } from '@shhh/sdk'
+import { CASH_MINT, SWAP_FEE, USDC_MINT } from '@shhh/sdk'
 import type { Address, TransactionPartialSigner } from '@solana/kit'
 import { useEffect, useState } from 'react'
 import { amountProblem, typedAmount } from './AmountInput.tsx'
@@ -95,12 +95,12 @@ export function Swap({ alias, sponsor, money, onDone }: { alias: TransactionPart
           <dd>Jupiter, Manifest only</dd>
         </div>
         <div>
-          <dt>Platform fee</dt>
-          <dd>none</dd>
+          <dt>Our fee</dt>
+          <dd>{`${usd(SWAP_FEE)}, out of the USDC you ${intoCash ? 'swap' : 'get'}`}</dd>
         </div>
         <div>
           <dt>Network fee</dt>
-          <dd>paid by our sponsor</dd>
+          <dd>paid by our sponsor, out of our fee</dd>
         </div>
         {offer && (
           <>

@@ -1,4 +1,4 @@
-import { CASH_MINT, cashSwapRefusal, cashSwapTransaction, type JupiterBuild, USDC_MINT, type WorldOrder, worldOrderRefusal, type WorldRequest } from '@shhh/sdk'
+import { CASH_MINT, cashSwapRefusal, cashSwapTransaction, type JupiterBuild, SWAP_FEE, sponsorFeeAccounts, swapFee, USDC_MINT, type WorldOrder, worldFee, worldOrderRefusal, type WorldRequest } from '@shhh/sdk'
 import { type Address, address, generateKeyPairSigner, getTransactionEncoder } from '@solana/kit'
 import { orderParams, swapParams } from './predictions.ts'
 import { jupiterApi, type Upstream, worldApi } from './world.ts'
@@ -14,6 +14,7 @@ if (!key) throw new Error('set WORLD_API_KEY')
 const world = worldApi(key)
 const alias = (await generateKeyPairSigner()).address
 const sponsor = (await generateKeyPairSigner()).address
+const { cash: feeAccount } = await sponsorFeeAccounts(sponsor)
 let failed = false
 
 async function check(name: string, run: () => Promise<string>) {
@@ -31,10 +32,11 @@ function answered<T>({ status, body }: Upstream): T {
 }
 
 async function order(request: WorldRequest) {
-  const reply = answered<WorldOrder>(await world.order(orderParams(request, sponsor)))
-  const refusal = worldOrderRefusal(reply, request, sponsor)
+  const reply = answered<WorldOrder>(await world.order(orderParams(request, sponsor, feeAccount)))
+  const refusal = worldOrderRefusal(reply, request, sponsor, feeAccount)
   if (refusal) throw new Error(`World answered, but our sponsor would refuse it: ${refusal}`)
-  return `${reply.inAmount} in, ${reply.outAmount} out`
+  if (worldFee(reply) <= 0n) throw new Error('World answered without our fee')
+  return `${reply.inAmount} in, ${reply.outAmount} out, ${worldFee(reply)} fee`
 }
 
 let outcome: Address | undefined
@@ -55,8 +57,9 @@ if (outcome) {
 }
 for (const [name, inputMint] of [['USDC to CASH', USDC_MINT], ['CASH to USDC', CASH_MINT]] as const) {
   await check(name, async () => {
-    const build = answered<JupiterBuild>(await jupiterApi(process.env.JUPITER_API_KEY).build(swapParams(alias, inputMint, ONE, sponsor)))
-    const wire = new Uint8Array(getTransactionEncoder().encode(cashSwapTransaction(build, sponsor)))
+    const swapped = inputMint === USDC_MINT ? ONE - SWAP_FEE : ONE
+    const build = answered<JupiterBuild>(await jupiterApi(process.env.JUPITER_API_KEY).build(swapParams(alias, inputMint, swapped, sponsor)))
+    const wire = new Uint8Array(getTransactionEncoder().encode(cashSwapTransaction(build, sponsor, await swapFee(alias, sponsor))))
     const refusal = await cashSwapRefusal(wire, sponsor, { alias, inputMint, amount: ONE })
     if (refusal) throw new Error(`Jupiter answered, but our sponsor would refuse it: ${refusal}`)
     return `${build.inAmount} in, ${build.outAmount} out`

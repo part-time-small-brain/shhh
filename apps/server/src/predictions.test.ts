@@ -1,4 +1,4 @@
-import { ata, CASH_MINT, lockCloseAuthority, poolTransaction, predictionsSetup, TOKEN_2022_PROGRAM, USDC_MINT } from '@shhh/sdk'
+import { ata, CASH_MINT, lockCloseAuthority, poolTransaction, predictionsSetup, sponsorFeeAccounts, TOKEN_2022_PROGRAM, USDC_MINT } from '@shhh/sdk'
 import {
   AccountRole,
   type Address,
@@ -37,16 +37,28 @@ const WORLD_LANDER = address('LanderCPY8SMqLtqft8QHJSWe1efUTo8BSsqyGM6jXA')
 const DFLOW = address('DF1ow4tspfHX9JwWJsAb9epbkA8hmpSEAtxXy1V27QBH')
 const LIFETIME = { blockhash: '11111111111111111111111111111111' as Blockhash, lastValidBlockHeight: 0n }
 const IP = '203.0.113.9'
+const FEES = await sponsorFeeAccounts(sponsor)
 
-function worldTransaction({ feeBps = 0, blockhash = '11111111111111111111111111111111' } = {}) {
+function worldTransaction({ feeBps = 0, blockhash = '11111111111111111111111111111111', from = CASH_MINT as Address, to = YES as Address } = {}) {
+  const readonly = (account: string) => ({ address: address(account), role: AccountRole.READONLY })
   const swap2: Instruction = {
     programAddress: DFLOW,
     accounts: [
-      { address: address('TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA'), role: AccountRole.READONLY },
-      { address: address('ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL'), role: AccountRole.READONLY },
-      { address: address('11111111111111111111111111111111'), role: AccountRole.READONLY },
+      readonly('TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA'),
+      readonly('ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL'),
+      readonly('11111111111111111111111111111111'),
       { address: alias, role: AccountRole.READONLY_SIGNER },
+      readonly('8xeaWCsJYxRoudEZGJWURdfrtFhLYZz9b4iHJnW5tb3d'),
+      readonly(DFLOW),
+      readonly(DFLOW),
+      readonly('Sysvar1nstructions1111111111111111111111111'),
+      readonly('TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb'),
+      readonly(from),
+      { address: to, role: AccountRole.WRITABLE },
+      { address: sponsor, role: AccountRole.WRITABLE },
       { address: WORLD_LANDER, role: AccountRole.READONLY_SIGNER },
+      { address: alias, role: AccountRole.READONLY_SIGNER },
+      { address: FEES.cash, role: AccountRole.WRITABLE },
     ],
     data: new Uint8Array([65, 75, 63, 76, 235, 91, 91, 136, 0, 0, 0, 0, ...getU64Encoder().encode(1_414_801n), ...getU16Encoder().encode(500), ...getU16Encoder().encode(feeBps), 0]),
   }
@@ -59,7 +71,8 @@ function worldTransaction({ feeBps = 0, blockhash = '111111111111111111111111111
   )))
 }
 
-const worldOrder = (params: Record<string, string>, transaction = worldTransaction()) => ({
+const worldOrder = (params: Record<string, string>, transaction = worldTransaction({ from: address(params.inputMint!), to: address(params.outputMint!) }), fee: string | null = '24550') => ({
+  platformFee: fee && { amount: fee, feeBps: 245, mode: params.inputMint === CASH_MINT ? 'inputMint' : 'outputMint' },
   inputMint: params.inputMint,
   outputMint: params.outputMint,
   inAmount: params.amount,
@@ -84,7 +97,9 @@ function tokenAccount(closeAuthority?: Address) {
 const aliasUsdc = await ata(alias, USDC_MINT)
 const aliasCash = await ata(alias, CASH_MINT, TOKEN_2022_PROGRAM)
 
-function setup({ category = 'crypto', initialized = true, order = worldOrder, kora, usdc = tokenAccount(aliasUsdc), cash = tokenAccount(aliasCash), log, history = () => ({ status: 200, body: { candlesticks: [] } }) }: {
+function setup({ category = 'crypto', initialized = true, order = worldOrder, kora, usdc = tokenAccount(aliasUsdc), cash = tokenAccount(aliasCash), log, history = () => ({ status: 200, body: { candlesticks: [] } }), feeAccounts = true, held = 0n }: {
+  feeAccounts?: boolean
+  held?: bigint
   category?: string
   history?: (params: Record<string, string>) => Upstream
   initialized?: boolean
@@ -123,7 +138,16 @@ function setup({ category = 'crypto', initialized = true, order = worldOrder, ko
     return method === 'signTransaction' ? { signed_transaction: params.transaction } : { signature: 'sent' }
   }
   const accounts: Address[] = []
-  const account = async (address: Address) => (accounts.push(address), address === aliasUsdc ? usdc : address === aliasCash ? cash : null)
+  const holding = new Uint8Array(165)
+  new DataView(holding.buffer).setBigUint64(64, held, true)
+  const aliasOutcomes = Promise.all([ata(alias, YES, TOKEN_2022_PROGRAM), ata(alias, NO, TOKEN_2022_PROGRAM)])
+  const account = async (address: Address) => {
+    accounts.push(address)
+    if (address === aliasUsdc) return usdc
+    if (address === aliasCash) return cash
+    if ((address === FEES.cash || address === FEES.usdc) && feeAccounts) return tokenAccount()
+    return (await aliasOutcomes).includes(address) ? holding : null
+  }
   const service = predictionsService({ world, jupiter, kora: kora ?? fake, sponsor, account, log: (event, data) => {
     logs.push(event)
     log?.(event, data)
@@ -152,6 +176,8 @@ describe('predictions orders', () => {
       outcomeAccountRentRecipient: sponsor,
       slippageBps: '500',
       prioritizationFeeLamports: '50000',
+      platformFeeScale: '20',
+      feeAccount: FEES.cash,
     }])
     const transaction = await signed(String(quoted.body.transaction))
     expect(await service.trade(transaction, IP)).toEqual({ status: 200, body: { signature: 'landed' } })
@@ -282,6 +308,33 @@ describe('predictions orders', () => {
     expect(koraCalls).toEqual([])
   })
 
+  it('raises the fee scale once for an order whose fee would not pay its transaction, so every order pays at least $0.01', async () => {
+    const { service, orders } = setup({ order: (params) => worldOrder(params, undefined, String(Math.floor((4613 * Number(params.platformFeeScale)) / 20))) })
+    expect((await service.order(buyQuery(), IP)).status).toBe(200)
+    expect(orders.map((params) => params.platformFeeScale)).toEqual(['20', '45'])
+  })
+
+  it('refuses an order too small to pay $0.01 even at the highest scale, unless it sells the whole position', async () => {
+    const tiny = (params: Record<string, string>) => worldOrder(params, undefined, '100')
+    const sell = buyQuery({ inputMint: YES, outputMint: CASH_MINT })
+    const { service, koraCalls } = setup({ order: tiny, held: 1_000_000n })
+    expect((await service.order(buyQuery(), IP)).body.error).toContain('too small to pay its $0.01 fee')
+    expect((await service.order(buyQuery({ inputMint: YES, outputMint: CASH_MINT, amount: '999999' }), IP)).body.error).toContain('too small')
+    expect((await service.order(sell, IP)).status).toBe(200)
+    expect((await setup({ order: (params) => worldOrder(params, undefined, null), held: 1_000_000n }).service.order(sell, IP)).status).toBe(200)
+    expect((await setup({ order: (params) => worldOrder(params, undefined, null) }).service.order(buyQuery(), IP)).body.error).toContain('too small')
+    expect(koraCalls).toEqual([])
+  })
+
+  it("refuses to quote anything until the sponsor's fee accounts exist, without asking World or Jupiter", async () => {
+    const { service, orders, builds, logs } = setup({ feeAccounts: false })
+    expect((await service.order(buyQuery(), IP)).status).toBe(503)
+    expect((await service.swapQuote(new URLSearchParams({ alias, inputMint: CASH_MINT, amount: '50000000' }), IP)).status).toBe(503)
+    expect(orders).toEqual([])
+    expect(builds).toEqual([])
+    expect(logs).toContain('predictions-fee-accounts-missing')
+  })
+
   it("passes World's own refusal through as 400", async () => {
     const { service } = setup({ order: () => ({ status: 400, body: { code: 'route_not_found', msg: 'Route not found' } }) })
     expect(await service.order(buyQuery(), IP)).toEqual({ status: 400, body: { error: 'Route not found', code: 'route_not_found' } })
@@ -378,7 +431,7 @@ describe('predictions swap', () => {
   it("builds Jupiter's CASH to USDC route with the alias as taker and the sponsor as payer, then sends that exact swap once", async () => {
     const { service, builds, koraCalls } = setup()
     const quoted = await quote(service)
-    expect(quoted.body).toMatchObject({ inAmount: '50000000', outAmount: '49988647', minOutAmount: '49738704', lastValidBlockHeight: 456_521_992 })
+    expect(quoted.body).toMatchObject({ inAmount: '50000000', outAmount: '49978647', minOutAmount: '49728704', fee: '10000', lastValidBlockHeight: 456_521_992 })
     expect(builds).toEqual([{ inputMint: CASH_MINT, outputMint: USDC_MINT, amount: '50000000', taker: alias, payer: sponsor, slippageBps: '50', dexes: 'Manifest' }])
     const transaction = await signed(String(quoted.body.transaction))
     expect(await service.swap(transaction, IP)).toEqual({ status: 200, body: { signature: 'sent' } })
@@ -390,7 +443,7 @@ describe('predictions swap', () => {
   it('asks for USDC to CASH the same way, refuses a route that goes the other way, and any other token', async () => {
     const { service, builds } = setup()
     const reply = await service.swapQuote(new URLSearchParams({ alias, inputMint: USDC_MINT, amount: '50000000' }), IP)
-    expect(builds[0]).toMatchObject({ inputMint: USDC_MINT, outputMint: CASH_MINT })
+    expect(builds[0]).toMatchObject({ inputMint: USDC_MINT, outputMint: CASH_MINT, amount: '49990000' })
     expect(String(reply.body.error)).toContain('own USDC and CASH accounts')
     expect((await service.swapQuote(new URLSearchParams({ alias, inputMint: YES, amount: '1' }), IP)).status).toBe(400)
   })
@@ -405,6 +458,12 @@ describe('predictions swap', () => {
     }
     vi.advanceTimersByTime(61_000)
     expect((await swapOnce()).body.error).toContain('too many swaps from this address')
+  })
+
+  it('refuses a swap too small to pay its $0.01 fee before asking Jupiter', async () => {
+    const { service, builds } = setup()
+    expect((await quote(service, '20000')).body.error).toContain('$0.01 fee')
+    expect(builds).toEqual([])
   })
 
   it('refuses a Jupiter route that does not match the asked amount, and never records it', async () => {
