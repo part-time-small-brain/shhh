@@ -1,6 +1,7 @@
 import {
   afterOrder,
   closeOrder,
+  fundingPayment,
   isStale,
   limitTicks,
   liquidationMark,
@@ -21,6 +22,7 @@ import { type Candle, Chart, dollars, type PriceLine, useCandles } from './Chart
 import { phoenixTakerFeeMicro } from './chain.ts'
 import { SLIPPAGE_BPS } from './config.ts'
 import { attempt, dollarsText, parseAmount, price, size, usd, usdExact } from './format.ts'
+import { PoolIn } from './PoolMove.tsx'
 import type { Pool } from './usePool.ts'
 import './trade.css'
 
@@ -58,7 +60,8 @@ function Change({ stats }: { stats: ReturnType<typeof day> }) {
 
 const percentText = (micro: number) => `${(micro / 10_000).toLocaleString('en-US', { maximumFractionDigits: 4 })}%`
 
-export function Trade({ pool: { live, health, waitsForMark, pollError, blocked, status, busy, act }, alias, onConnect, onPortfolio }: Props) {
+export function Trade({ pool: account, alias, onConnect, onPortfolio }: Props) {
+  const { live, health, waitsForMark, pollError, blocked, status, busy, act } = account
   const [picked, setPicked] = useState<string>()
   const [picking, setPicking] = useState(false)
   const [side, setSide] = useState<Side>('buy')
@@ -327,10 +330,10 @@ export function Trade({ pool: { live, health, waitsForMark, pollError, blocked, 
             </button>
           ) : noMoney ? (
             <>
-              <button className="wide hot" onClick={onPortfolio}>
+              <PoolIn alias={alias} pool={account} />
+              <button className={aliasUsdc > 0n ? 'wide' : 'wide hot'} onClick={onPortfolio}>
                 Deposit
               </button>
-              <p className="hint">Add money in Portfolio first{aliasUsdc > 0n ? `: ${usd(aliasUsdc)} is waiting in your private account` : ''}.</p>
             </>
           ) : (
             <button
@@ -411,7 +414,7 @@ export function Trade({ pool: { live, health, waitsForMark, pollError, blocked, 
                       <th>Size</th>
                       <th>Entry</th>
                       <th>Mark</th>
-                      <th>PnL, before funding</th>
+                      <th>PnL</th>
                       <th>Liquidation</th>
                       <th />
                     </tr>
@@ -424,7 +427,7 @@ export function Trade({ pool: { live, health, waitsForMark, pollError, blocked, 
                       const long = position.baseLots > 0n
                       const liquidates = attempt(() => liquidationMark(user, pool, markets, position.marketIndex))
                       const close = closeOrder(position)
-                      const pnl = target && unrealizedPnl(position, markOf(target))
+                      const pnl = target && unrealizedPnl(position, markOf(target)) + fundingPayment(position, target.cumulativeFunding)
                       return (
                         <tr key={position.marketIndex}>
                           <td>

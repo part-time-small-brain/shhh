@@ -52,6 +52,7 @@ describe('runWithdrawals', () => {
     let railBalance = 100n * USDC
     let flatFee = USDC
     const balances: bigint[] = []
+    const paid: bigint[] = []
     const session: RailSession = {
       async terms() {
         const charged = flatFee
@@ -66,7 +67,8 @@ describe('runWithdrawals', () => {
         return 'tx'
       },
     }
-    await runWithdrawals('p', { journal: memoryJournal(ops), session, name: 'Cloak', to: TO, format: String, live: () => true, show: () => {}, showOps: () => {} })
+    await runWithdrawals('p', { journal: memoryJournal(ops), session, name: 'Cloak', to: TO, format: String, live: () => true, show: () => {}, showOps: () => {}, onPaid: (amount) => paid.push(amount) })
+    expect(paid).toEqual([40n * USDC, 40n * USDC])
     const settled = ops.slice(1).map((op) => op.claim!.railBalance + op.claim!.delta)
     expect(settled).toEqual(balances)
     expect(balances).toEqual([59n * USDC, 16n * USDC])

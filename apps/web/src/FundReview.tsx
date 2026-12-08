@@ -58,6 +58,7 @@ export type Landing = { pool: Pick<Pool, 'depositFee'>; setup: bigint }
 export function FundCosts({ plan, landing }: { plan: Plan; landing: Landing | undefined }) {
   const { arrives, fee, left } = totals(plan)
   const name = RAILS[plan.rail].name
+  const poolFees = (landing?.pool.depositFee ?? 0n) * BigInt(plan.chunks.length)
   return (
     <dl className="kv costs">
       <div>
@@ -88,7 +89,7 @@ export function FundCosts({ plan, landing }: { plan: Plan; landing: Landing | un
         <>
           <div>
             <dt>Pool deposit fee</dt>
-            <dd>−{usdExact(landing.pool.depositFee)}</dd>
+            <dd>−{usdExact(poolFees)}</dd>
           </div>
           {landing.setup > 0n && (
             <div>
@@ -98,7 +99,7 @@ export function FundCosts({ plan, landing }: { plan: Plan; landing: Landing | un
           )}
           <div className="total">
             <dt>To trade with</dt>
-            <dd>{usd(depositCredit(arrives, landing.pool, landing.setup))}</dd>
+            <dd>{usd(depositCredit(arrives, { depositFee: poolFees }, landing.setup))}</dd>
           </div>
         </>
       )}
@@ -132,7 +133,7 @@ export function FundReview({ review, speed, busy, ready, landing, onSend, onBack
 
 export function FundCrowd({ plan, unread, sending, open, paying }: { plan: Plan | undefined; unread: boolean; sending: boolean; open: boolean; paying: boolean }) {
   if (open && !paying) return <Crowd others={0} payments={[]} title="Not done yet" text="See the plan on this page." />
-  if (open) return <Crowd others={0} payments={[]} title="On its way" text="What has landed is in your private account." />
+  if (open) return <Crowd others={0} payments={[]} title="On its way" text="What has landed is ready to use." />
   if (!plan) return <Crowd others={0} payments={[]} title="?" text={unread ? "We can't count the crowd right now." : 'Similar deposits this week.'} />
   const { arrives } = totals(plan)
   const similar = plan.similar ?? 0

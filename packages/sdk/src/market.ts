@@ -88,7 +88,7 @@ export const reducesOnly = (heldLots: bigint, side: 'buy' | 'sell', baseLots: bi
 
 const abs = (value: bigint) => (value < 0n ? -value : value)
 
-function fundingPayment(position: Position, cumulativeFunding: bigint): bigint {
+export function fundingPayment(position: Position, cumulativeFunding: bigint): bigint {
   return -(cumulativeFunding - position.fundingSnapshot) * position.baseLots
 }
 

@@ -19,6 +19,7 @@ type PlanRail = {
   to: Address | undefined
   sweepExactly?: bigint
   open(plan: string, rail: RailId): Promise<RailSession>
+  onPaid?: ((amount: bigint) => void) | undefined
 }
 
 export async function walletBalances(rpc: Connection, wallet: Address): Promise<{ lamports: bigint; usdc: bigint }> {
@@ -167,6 +168,7 @@ export function usePlans(journalReady: Promise<Journal>, rail: PlanRail) {
       live: () => mounted.current,
       show: setStatus,
       showOps: setOps,
+      onPaid: rail.onPaid,
     })
   }
 
@@ -174,7 +176,10 @@ export function usePlans(journalReady: Promise<Journal>, rail: PlanRail) {
     const journal = await journalReady
     for (const op of planOps.filter((candidate) => candidate.state === 'unknown')) {
       if (op.action.kind === 'deposit') await journal.settle(op.id, { owner: rail.owner.rpc })
-      else await journal.settle(op.id, { railBalance: await (await sessionFor(plan)).balance(), recipient: rail.recipient })
+      else {
+        const state = await journal.settle(op.id, { railBalance: await (await sessionFor(plan)).balance(), recipient: rail.recipient })
+        if (state === 'done') rail.onPaid?.(op.action.amount)
+      }
     }
   }
 

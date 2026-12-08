@@ -5,7 +5,7 @@ import type { Session } from './session.ts'
 import { DirectExit } from './DirectExit.tsx'
 import { usd } from './format.ts'
 import { refreshEvery } from './plans.ts'
-import { PoolMove } from './PoolMove.tsx'
+import { PoolIn, PoolOut, useAutoDeposit } from './PoolMove.tsx'
 import { PredictionsTerms } from './PredictionsTerms.tsx'
 import { Swap } from './Swap.tsx'
 import { depositRoom, type Pool } from './usePool.ts'
@@ -16,7 +16,7 @@ const Fund = lazy(() => import('./Fund.tsx').then((module) => ({ default: module
 const Exit = lazy(() => import('./Exit.tsx').then((module) => ({ default: module.Exit })))
 const MONEY_REFRESH_MS = 20_000
 const NAMES: Record<AccountName, string> = { trading: 'Trading account', predictions: 'Predictions account' }
-const ACTIONS = { deposit: 'Deposit', withdraw: 'Withdraw', move: { trading: 'Pool', predictions: 'Swap' } } as const
+const ACTIONS = { deposit: 'Deposit', withdraw: 'Withdraw', move: 'Swap' } as const
 export type Action = keyof typeof ACTIONS
 
 type PredictionsGate = { sponsor: Address | undefined; blocked: boolean; allowed: boolean; onAllow: () => void }
@@ -37,8 +37,10 @@ export function Portfolio({ session, pool, visible, account, onAccount, action: 
   const [opened, setOpened] = useState<readonly AccountName[]>(['trading'])
   const [money, setMoney] = useState<Awaited<ReturnType<typeof holdings>>>()
   const [moneyRound, setMoneyRound] = useState(0)
-  const action = asked === 'move' && account === 'trading' && !pool.live ? 'deposit' : asked
+  const action = asked === 'move' && account === 'trading' ? 'deposit' : asked
   const predictionsAlias = session.accounts.predictions.signer
+
+  useAutoDeposit(session.accounts.trading.signer, pool)
 
   // reading the other account's balances tells the RPC the two go together, so it loads only once asked for
   useEffect(() => {
@@ -83,15 +85,21 @@ export function Portfolio({ session, pool, visible, account, onAccount, action: 
 
       <section className="panel">
         <div className="tabs" role="tablist" aria-label="What to do">
-          {(Object.keys(ACTIONS) as Action[]).filter((name) => name !== 'move' || account === 'predictions' || pool.live).map((name) => (
+          {(Object.keys(ACTIONS) as Action[]).filter((name) => name !== 'move' || account === 'predictions').map((name) => (
             <button key={name} role="tab" aria-selected={name === action} onClick={() => onAction(name)}>
-              {name === 'move' ? ACTIONS.move[account] : ACTIONS[name]}
+              {ACTIONS[name]}
             </button>
           ))}
         </div>
         <div className="panel-body">
+          {account === 'trading' && pool.status && (
+            <p role="status" className="status">
+              {pool.status}
+            </p>
+          )}
           {ACCOUNT_NAMES.map((name) => (
             <div key={name} hidden={action !== 'deposit' || account !== name}>
+              {name === 'trading' && <PoolIn alias={session.accounts.trading.signer} pool={pool} />}
               <Suspense fallback={<p className="hint">Loading…</p>}>
                 <Fund
                   main={session.main}
@@ -108,18 +116,13 @@ export function Portfolio({ session, pool, visible, account, onAccount, action: 
           ))}
           {opened.map((name) => (
             <div key={name} hidden={action !== 'withdraw' || account !== name} className="pf-withdraw">
-              {name === 'trading' && pool.health && pool.health.free > 0n && (
-                <p className="warn">
-                  {usd(pool.health.free)} is still in the pool. Move it out first on the Pool tab.
-                </p>
-              )}
+              {name === 'trading' && <PoolOut alias={session.accounts.trading.signer} pool={pool} />}
               <Suspense fallback={<p className="hint">Loading…</p>}>
-                <Exit main={session.main} funder={session.funder} account={session.accounts[name]} />
+                <Exit main={session.main} funder={session.funder} account={session.accounts[name]} aliasUsdc={name === 'trading' ? pool.live?.aliasUsdc : undefined} />
               </Suspense>
               {name === 'trading' && pool.live && <DirectExit main={session.main} funder={session.funder} account={session.accounts.trading} pool={pool} />}
             </div>
           ))}
-          {action === 'move' && account === 'trading' && <PoolMove alias={session.accounts.trading.signer} pool={pool} />}
           {action === 'move' &&
             account === 'predictions' &&
             (predictions.sponsor && predictions.allowed ? (

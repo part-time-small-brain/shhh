@@ -18,9 +18,10 @@ type Run = {
   live: () => boolean
   show: (status: string) => void
   showOps: (ops: Op[]) => void
+  onPaid?: ((amount: bigint) => void) | undefined
 }
 
-export async function runWithdrawals(plan: string, { journal, session, name, to, format, live, show, showOps }: Run) {
+export async function runWithdrawals(plan: string, { journal, session, name, to, format, live, show, showOps, onPaid }: Run) {
   while (live()) {
     const current = await journal.resume()
     showOps(current)
@@ -67,6 +68,7 @@ export async function runWithdrawals(plan: string, { journal, session, name, to,
         if (check === 'overdue') throw new RailError('refused', `${name} paid ${format(arrived.amount)} of ${format(expected)} by a day after its window ended`)
         return arrived.tx
       })
+      onPaid?.(expected)
       continue
     }
     const held = await read(session.balance())
@@ -84,5 +86,6 @@ export async function runWithdrawals(plan: string, { journal, session, name, to,
       continue
     }
     await journal.run(next.op.id, { railBalance: balance, delta: -gross }, () => session.withdrawTo(to, next.op.action.amount))
+    onPaid?.(next.op.action.amount)
   }
 }

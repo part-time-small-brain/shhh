@@ -20,7 +20,7 @@ type Props = {
   pool: Pool
 }
 
-export function DirectExit({ main, funder, account: { signer: alias, other }, pool: { live, health, waitsForMark, pollError, blocked, busy, status, act } }: Props) {
+export function DirectExit({ main, funder, account: { signer: alias, other }, pool: { live, health, waitsForMark, pollError, blocked, busy, act } }: Props) {
   const [destination, setDestination] = useState('')
   const [amount, setAmount] = useState('')
   const usdc = parseAmount(amount, 6)
@@ -51,7 +51,6 @@ export function DirectExit({ main, funder, account: { signer: alias, other }, po
             Exit
           </button>
         </div>
-        {status && <p role="status">{status}</p>}
       </div>
     </section>
   )

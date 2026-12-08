@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('./config.ts', () => ({ ALIAS_RPC_URL: 'https://alias.example', SERVER_URL: 'https://server.example' }))
-const { capNote, deficitShare } = await import('./PoolMove.tsx')
+const { deficitShare, hasLanded, moveProblem } = await import('./PoolMove.tsx')
 
 describe('deficitShare', () => {
   it('is zero while insurance is not negative', () => {
@@ -20,9 +20,33 @@ describe('deficitShare', () => {
   })
 })
 
-describe('capNote', () => {
-  it('names a set cap and says nothing when caps are off', () => {
-    expect(capNote(50_000_000n)).toBe('Max $50.00 per account. ')
-    expect(capNote(2n ** 64n - 1n)).toBe('')
+describe('what moves into the pool by itself', () => {
+  const USDC = 1_000_000n
+  const live = (aliasUsdc: bigint, pool: object = {}) =>
+    ({
+      pool: { markets: [], depositFee: 10_000n, userCap: 50n * USDC, poolCap: 500n * USDC, totalCollateral: 0n, paused: false, chargeRent: true, ...pool },
+      user: null,
+      markets: new Map(),
+      aliasUsdc,
+      usdcLockedToPool: false,
+      lamportsPerByte: 6_960n,
+    }) as never
+
+  it('follows payments that landed, never the balance, so money taken out to withdraw stays out', () => {
+    expect(hasLanded(0n, { live: live(40n * USDC), busy: false })).toBe(false)
+    expect(hasLanded(10n * USDC, { live: live(40n * USDC), busy: false })).toBe(true)
+  })
+
+  it('waits until the RPC shows the money and no other transaction is running', () => {
+    expect(hasLanded(10n * USDC, { live: undefined, busy: false })).toBe(false)
+    expect(hasLanded(10n * USDC, { live: live(9n * USDC), busy: false })).toBe(false)
+    expect(hasLanded(10n * USDC, { live: live(10n * USDC), busy: true })).toBe(false)
+  })
+
+  it('leaves it in the private account when the pool would refuse it', () => {
+    expect(moveProblem(live(0n), 10n * USDC)).toBeUndefined()
+    expect(moveProblem(live(0n), 10_000n)).toBe('Too little to move into the pool.')
+    expect(moveProblem(live(0n, { paused: true }), 10n * USDC)).toBe('Deposits are paused.')
+    expect(moveProblem(live(0n), 60n * USDC)).toBe('The pool has room for $50.00 more from you.')
   })
 })

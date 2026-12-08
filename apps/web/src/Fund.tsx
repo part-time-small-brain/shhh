@@ -1,6 +1,6 @@
 import type { PrivacyLevel } from '@shhh/core'
 import { openJournal, type RailId } from '@shhh/rails'
-import { ata, createAta, lockCloseAuthority, openUser, poolKeys, setupFee, USDC_MINT } from '@shhh/sdk'
+import { ata, createAta, lockCloseAuthority, openUser, poolKeys, USDC_MINT } from '@shhh/sdk'
 import type { Address } from '@solana/kit'
 import { Connection, PublicKey } from '@solana/web3.js'
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
@@ -12,6 +12,7 @@ import { dollarsText, errorText, parseAmount, usd, usdUp } from './format.ts'
 import { FundCosts, feeOf, FundCrowd, FundReview, type Landing, totals } from './FundReview.tsx'
 import { PlanList } from './PlanList.tsx'
 import { FUND_LEVELS, fundingRefusal, offeredRails, ONE_BALANCE_PER_WALLET, refreshEvery, usdcAccountSetup } from './plans.ts'
+import { accountRent } from './PoolMove.tsx'
 import { fundingPlan, type Plan, type Quote, readQuote } from './quote.ts'
 import { LEVELS, spacing } from './railCopy.ts'
 import { mainRailOwner } from './railOwners.ts'
@@ -72,9 +73,7 @@ type Props = {
 function landingOf(pool: Pool | undefined): Landing | undefined {
   const live = pool?.live
   if (!live) return undefined
-  const sol = live.pool.markets.find((market) => market.symbol === 'SOL')
-  const data = sol && live.markets.get(sol.index)
-  return { pool: live.pool, setup: data ? setupFee(live.pool, live.user ?? null, data, live.usdcLockedToPool, live.lamportsPerByte) : 0n }
+  return { pool: live.pool, setup: accountRent(live) }
 }
 
 export function Fund({ main, account, visible, locked, closed, room, pool, onOpenPlan }: Props) {
@@ -99,6 +98,7 @@ export function Fund({ main, account, visible, locked, closed, room, pool, onOpe
     recipient,
     sharedRpc: SHARED_RPC_REASON,
     to: alias,
+    onPaid: pool?.noteLanded,
     open: (plan, planRail) => openSession(main, account, plan, planRail),
   })
   const { busy, idle, ready, status } = funding
