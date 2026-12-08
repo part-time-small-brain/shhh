@@ -2,6 +2,7 @@ import { grossFor, walletLinks } from '@shhh/core'
 import { type Address, getBase58Decoder } from '@solana/kit'
 import {
   AddressLookupTableAccount,
+  ComputeBudgetProgram,
   type Connection,
   Keypair,
   PublicKey,
@@ -327,6 +328,23 @@ describe('magicblock adapter', () => {
       await expect((await magicBlock.open(changing, options())).deposit(10_010_000n, onSigned, route())).rejects.toMatchObject({ outcome: 'failed', message: expect.stringContaining('changed') })
       expect(noted).toEqual([])
       expect(sent).toEqual([])
+    })
+
+    it('sends the transfer as the wallet signed it when the wallet only added its own priority fee', async () => {
+      const pricing = {
+        ...owner(),
+        signTransaction: async (tx: VersionedTransaction) => {
+          const lookups = await Promise.all(tx.message.addressTableLookups.map(async ({ accountKey }) => (await ownerRpc.getAddressLookupTable(accountKey)).value!))
+          const { payerKey, recentBlockhash, instructions } = TransactionMessage.decompile(tx.message, { addressLookupTableAccounts: lookups })
+          const priced = [ComputeBudgetProgram.setComputeUnitPrice({ microLamports: 50_000 }), ...instructions]
+          const edited = new VersionedTransaction(new TransactionMessage({ payerKey, recentBlockhash, instructions: priced }).compileToV0Message(lookups))
+          edited.signatures[0] = SIGNATURE
+          return edited
+        },
+      }
+      expect(await (await magicBlock.open(pricing, options())).deposit(10_010_000n, onSigned, route())).toBe(SIGNED)
+      expect(VersionedTransaction.deserialize(sent[0]!).message.compiledInstructions).toHaveLength(2)
+      expect(noted).toEqual([`${SIGNED} ${OUR_BLOCKHASH.lastValidBlockHeight} after 0 sent`])
     })
 
     it('does not send a transfer whose signature could not be recorded', async () => {

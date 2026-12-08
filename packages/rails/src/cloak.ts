@@ -17,7 +17,7 @@ import {
   type Utxo,
   UtxoAlreadySpentError,
 } from '@cloak.dev/sdk'
-import { cloakRequest, noteKeyMessage, signDeterministic, USDC_MINT as USDC } from '@shhh/core'
+import { cloakRequest, noteKeyMessage, sameBytes, signDeterministic, USDC_MINT as USDC } from '@shhh/core'
 import { getBase58Decoder, type SignatureDictionary, type TransactionPartialSigner } from '@solana/kit'
 import { VersionedMessage, VersionedTransaction } from '@solana/web3.js'
 import { beforeSending, grossTo, messageOf, openChecks, serializer, signGuarded, untilBalance } from './guarded.ts'
@@ -114,6 +114,9 @@ export const cloak: RailAdapter = {
                 if (!invokes(transaction, CLOAK_PROGRAM_ID)) throw new RailError('failed', 'the owner only signs the Cloak deposit itself')
                 const { lastValidBlockHeight } = latest
                 const done = await signGuarded(owner, transaction, { connection: connections.owner, linked, tables: RAIL_META.cloak })
+                if (!sameBytes(done.message.serialize(), wired.messageBytes)) {
+                  throw new RailError('failed', 'the wallet changed the deposit while signing, and Cloak only takes the signature: pick another rail or wallet')
+                }
                 const signature = getBase58Decoder().decode(done.signatures[0]!)
                 await beforeSending(() => onSigned({ signature, lastValidBlockHeight: Number(lastValidBlockHeight) }))
                 signed = signature

@@ -25,7 +25,7 @@ Every change must keep these. They're enforced in code and tests where they can 
 3. Only rails that hide the wallet → private account link on-chain can fund it.
 4. No default withdrawal recipient. Exits to your wallet, any address seen this session, or your wallet's funder are blocked.
 5. You pick a level and see its fee, time and score before confirming. Pool rails pay round amounts that differ from the deposit; MagicBlock can't, so its copy says so. Exits have no max button.
-6. One app-wide policy for compute and priority fees. No memos, names or referrers.
+6. One app-wide policy for compute and priority fees on every transaction the app builds; your wallet may still set its own fee on the deposit it signs. No memos, names or referrers.
 7. The private account uses its own RPC. The app loads no third-party scripts, and neither does this site.
 8. The sponsor only pays fees and rent, for allowlisted programs, under a per-transaction lamport cap; the pool's flat fees pay it back. The liquidation bot only calls `liquidate` and `reconcile`. Neither can move user funds.
 9. We never help anyone get around a geoblock or screening. Copy says "privacy from the public", never "anonymous" or "untraceable".
