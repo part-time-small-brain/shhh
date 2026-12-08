@@ -172,6 +172,19 @@ export function payable(debit: bigint, pool: Pick<Pool, 'insurance' | 'totalColl
   return backed <= 0n ? 0n : (debit * backed) / pool.totalCollateral
 }
 
+export function afterOrder(user: UserAccount, marketIndex: number, baseLots: bigint, market: MarketData, fees: bigint): UserAccount {
+  const held = user.positions.find((position) => position.marketIndex === marketIndex)
+  const total = (held?.baseLots ?? 0n) + baseLots
+  const virtualQuoteLots = (held?.virtualQuoteLots ?? 0n) - baseLots * markOf(market)
+  const funding = held ? fundingPayment(held, market.cumulativeFunding) : 0n
+  const others = user.positions.filter((position) => position !== held)
+  return {
+    ...user,
+    collateral: user.collateral + funding - fees + (total === 0n ? virtualQuoteLots : 0n),
+    positions: total === 0n ? others : [...others, { marketIndex, baseLots: total, virtualQuoteLots, fundingSnapshot: market.cumulativeFunding }],
+  }
+}
+
 export function liquidationMark(
   user: UserAccount,
   pool: Pool,

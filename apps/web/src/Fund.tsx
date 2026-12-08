@@ -73,7 +73,7 @@ function landingOf(pool: Pool | undefined): Landing | undefined {
   if (!live) return undefined
   const sol = live.pool.markets.find((market) => market.symbol === 'SOL')
   const data = sol && live.markets.get(sol.index)
-  return { pool: live.pool, setup: data ? setupFee(live.pool, live.user ?? null, data, true, live.lamportsPerByte) : 0n }
+  return { pool: live.pool, setup: data ? setupFee(live.pool, live.user ?? null, data, live.usdcLockedToPool, live.lamportsPerByte) : 0n }
 }
 
 export function Fund({ main, account, visible, locked, closed, room, pool, onOpenPlan }: Props) {
@@ -175,7 +175,7 @@ export function Fund({ main, account, visible, locked, closed, room, pool, onOpe
   }
 
   const form = idle && !locked
-  const paying = funding.plans.some((plan) => plan.next.kind === 'withdraw')
+  const paying = funding.plans.some(funding.isPaying)
 
   return (
     <div className="fund">

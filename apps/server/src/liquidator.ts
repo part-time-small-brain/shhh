@@ -75,44 +75,51 @@ async function trySimulate(chain: Chain, context: Context, event: string, data: 
   }
 }
 
+const abs = (value: bigint) => (value < 0n ? -value : value)
+
 export async function tick(chain: Chain, context: Context): Promise<void> {
   const poolBytes = await chain.pool()
   const pool = decodePool(poolBytes)
 
   const sync = [reconcile(context.keys)]
+  let unchecked = 0
+  let stuck = 0
   const synced = await chain.simulate(sync)
   if (synced.err !== null) {
+    stuck++
     context.log('reconcile-failed', { error: describe(synced.err) })
   } else if (synced.poolAfter && absorbs(pool, decodePool(synced.poolAfter))) {
-    await trySend(chain, context, 'reconcile', {}, sync)
+    if (!(await trySend(chain, context, 'reconcile', {}, sync))) stuck++
   }
 
-  let unchecked = 0
-  for (const [account, user] of context.users) {
-    if (user.owner === context.signer.address) continue
-    for (const position of user.positions) {
-      const market = pool.markets.find((candidate) => candidate.index === position.marketIndex)
-      if (!market) continue
-      const instructions = [
-        await liquidate(context.signer, account, context.keys, context.phoenix, market.index, market.phoenixMarket),
-      ]
-      const data = { user: account, market: market.symbol }
-      const simulated = await trySimulate(chain, context, 'liquidate', data, instructions)
-      if (!simulated) {
-        unchecked++
-        continue
-      }
-      const { err } = simulated
-      if (err === null) {
-        await trySend(chain, context, 'liquidate', data, instructions)
-      } else if (customError(err) !== NOT_LIQUIDATABLE) {
-        context.log('liquidate-skipped', { ...data, error: describe(err) })
-      }
+  const largestFirst = [...context.users]
+    .filter(([, user]) => user.owner !== context.signer.address)
+    .flatMap(([account, user]) => user.positions.map((position) => ({ account, position, size: abs(position.virtualQuoteLots) })))
+    .sort((a, b) => (a.size === b.size ? 0 : a.size < b.size ? 1 : -1))
+  for (const { account, position } of largestFirst) {
+    const market = pool.markets.find((candidate) => candidate.index === position.marketIndex)
+    if (!market) continue
+    const instructions = [
+      await liquidate(context.signer, account, context.keys, context.phoenix, market.index, market.phoenixMarket),
+    ]
+    const data = { user: account, market: market.symbol }
+    const simulated = await trySimulate(chain, context, 'liquidate', data, instructions)
+    if (!simulated) {
+      unchecked++
+      continue
+    }
+    const { err } = simulated
+    if (err === null) {
+      if (!(await trySend(chain, context, 'liquidate', data, instructions))) stuck++
+    } else if (customError(err) !== NOT_LIQUIDATABLE) {
+      stuck++
+      context.log('liquidate-skipped', { ...data, error: describe(err) })
     }
   }
 
   // ends the pass as failed, so the heartbeat stops
   if (unchecked > 0) throw new Error(`${unchecked} positions could not be checked`)
+  if (stuck > 0) throw new Error(`${stuck} liquidations or reconciles are failing`)
 
   if (pool.rentReceiver === NO_RECEIVER) return
   const slot = await chain.slot()

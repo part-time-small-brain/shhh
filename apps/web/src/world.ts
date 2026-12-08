@@ -2,14 +2,13 @@ import { ata, CASH_MINT, cashSwapRefusal, poolTransaction, predictionsSetup, SMA
 import {
   type Address,
   createNoopSigner,
-  getAddressEncoder,
   getBase64EncodedWireTransaction,
   getBase64Encoder,
   getTransactionDecoder,
   partiallySignTransactionMessageWithSigners,
   type TransactionPartialSigner,
 } from '@solana/kit'
-import { aliasRpc, bytes, confirmed, json, postTransaction, tokenAmount } from './chain.ts'
+import { aliasRpc, bytes, closesOnlyBy, confirmed, json, postTransaction, tokenAmount } from './chain.ts'
 import { SERVER_URL } from './config.ts'
 
 const BALANCE_TRIES = 8
@@ -113,11 +112,10 @@ export async function holdings(alias: Address): Promise<{ usdc: bigint; cash: bi
     .getMultipleAccounts(accounts, { encoding: 'base64', commitment: 'confirmed' })
     .send()
   const [usdc, cash] = value.map((info) => info && bytes(info.data))
-  const locked = (data: Uint8Array | null | undefined, account: Address) => [1, 0, 0, 0, ...getAddressEncoder().encode(account)].every((byte, i) => data?.[129 + i] === byte)
   return {
     usdc: usdc ? tokenAmount(usdc) : 0n,
     cash: cash ? tokenAmount(cash) : 0n,
-    isSetUp: locked(usdc, accounts[0]!) && locked(cash, accounts[1]!),
+    isSetUp: closesOnlyBy(usdc, accounts[0]!) && closesOnlyBy(cash, accounts[1]!),
   }
 }
 

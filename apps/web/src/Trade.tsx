@@ -1,4 +1,5 @@
 import {
+  afterOrder,
   closeOrder,
   isStale,
   limitTicks,
@@ -238,8 +239,11 @@ export function Trade({ pool: { live, health, waitsForMark, pollError, blocked, 
   const heldLots = held?.baseLots ?? 0n
   const fees = orderFees(notional, pool, taker ?? 0)
   const liquidation = user && held && attempt(() => liquidationMark(user, pool, markets, held.marketIndex))
+  const ordered =
+    user && market && data && baseLots > 0n ? afterOrder(user, market.index, side === 'buy' ? baseLots : -baseLots, data, fees.total) : undefined
+  const liquidatesAt = ordered && market ? attempt(() => liquidationMark(ordered, pool, markets, market.index)) : liquidation
   const noMoney = !user || (user.collateral <= 0n && user.positions.length === 0)
-  const perDollarMicro = market ? BigInt((market.imBps + pool.feeBps) * 100 + (taker ?? 0)) : 0n
+  const perDollarMicro = market ? BigInt((market.imBps + pool.feeBps) * 100 + (taker ?? 0)) + SLIPPAGE_BPS * 100n : 0n
   const maxNotional = market && health && health.free > pool.orderFee ? ((health.free - pool.orderFee) * MICRO) / perDollarMicro : 0n
   const reduceRefusal = !reduceOnly
     ? undefined
@@ -344,7 +348,7 @@ export function Trade({ pool: { live, health, waitsForMark, pollError, blocked, 
           <dl className="kv info">
             <div>
               <dt>Est. liquidation price</dt>
-              <dd className="yellow">{liquidation ? price(liquidation, places) : '–'}</dd>
+              <dd className="yellow">{liquidatesAt ? price(liquidatesAt, places) : '–'}</dd>
             </div>
             <div>
               <dt>Expected price</dt>

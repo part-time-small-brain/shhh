@@ -76,7 +76,7 @@ Both projects build from the repo root on pushes to `main`, with `NODE_VERSION=2
 
 | Project | Build | Output | Custom domains | Build variables |
 |---|---|---|---|---|
-| `shhh-web` | `pnpm --filter @shhh/web build` | `apps/web/dist` | `shhh.markets`, `app.shhh.markets` | `VITE_APP_URL=https://app.shhh.markets`, `VITE_SERVER_URL=https://api.shhh.markets`, `VITE_ALIAS_RPC_URL`, `VITE_OWNER_RPC_URL`, `VITE_EXIT_RPC_URL` (a different provider each is recommended: one provider serving two sides scores their plans red), optional `VITE_NIMBUS_GATEWAY_TOKEN` |
+| `shhh-web` | `pnpm --filter @shhh/web build` | `apps/web/dist` | `shhh.markets`, `app.shhh.markets` | `VITE_APP_URL=https://app.shhh.markets`, `VITE_SERVER_URL=https://api.shhh.markets`, `VITE_ALIAS_RPC_URL`, `VITE_OWNER_RPC_URL`, `VITE_EXIT_RPC_URL` (a different provider each is recommended: one provider serving two sides gives their plans no crowd), optional `VITE_NIMBUS_GATEWAY_TOKEN` |
 | `shhh-docs` | `pnpm --filter @shhh/docs build` | `apps/docs/out` | `docs.shhh.markets` | none besides the three above |
 
 Every `VITE_*` value ships in the public bundle. Shared-provider detection compares the RPC host's last two labels: keep every URL of one provider on the same domain. Headers are in each app's `public/_headers`; `apps/web/public/_redirects` sends `/docs/*` to `docs.shhh.markets` and `/app` and `/app/*` to the same path on `app.shhh.markets` on both web hosts. `apps/web/dist` has no `404.html`, so Pages serves `index.html` for unknown paths; the docs serve their own `404.html`.
@@ -92,7 +92,7 @@ Every `VITE_*` value ships in the public bundle. Shared-provider detection compa
 
 ## Before going live
 
-1. Fund the Kora sponsor key: about 0.5 SOL covers ~89 new accounts with their USDC accounts. Fund the predictions sponsor key separately: each trade costs it 0.000065 SOL in fees (50,000 priority plus three signatures), a first buy in a market about 0.0016 SOL more in rent (the outcome account, back when it empties), each set-up (USDC and CASH accounts) 0.003 SOL. Trades and swaps pay it back in CASH and USDC: create its USDC and CASH accounts first, or predictions quotes answer 503.
+1. Fund the Kora sponsor key: about 0.5 SOL covers ~89 new accounts with their USDC accounts. Fund the predictions sponsor key separately: each trade costs it 0.000065 SOL in fees (50,000 priority plus three signatures), a first buy in a market about 0.0016 SOL more in rent (the outcome account, back when a sale empties it but not when World redeems it), each set-up (USDC and CASH accounts) 0.003 SOL. Trades and swaps pay it back in CASH and USDC: create its USDC and CASH accounts first, or predictions quotes answer 503.
 2. Fund the liquidator key with a little SOL and open its own pool account (`pnpm user open` in `scripts/`; without it the liquidator crash-loops).
 3. Restrict every RPC key in the web bundle to `app.shhh.markets`.
 4. Bridge networks are isolated: on the host, `docker exec shhh-web-1 wget -T3 -qO- http://<kora egress IP>:8080/` must time out.

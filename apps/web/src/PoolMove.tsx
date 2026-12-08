@@ -20,11 +20,11 @@ export function PoolMove({ alias, pool: { live, health, waitsForMark, busy, stat
   const [way, setWay] = useState<Way>('in')
   const [amount, setAmount] = useState('')
   if (!live) return null
-  const { pool, user, markets, aliasUsdc, lamportsPerByte, phoenix } = live
+  const { pool, user, markets, aliasUsdc, usdcLockedToPool, lamportsPerByte, phoenix } = live
   const usdc = parseAmount(amount, 6)
   const solMarket = pool.markets.find((market) => market.symbol === 'SOL')
   const sol = solMarket && markets.get(solMarket.index)
-  const setup = sol ? setupFee(pool, user ?? null, sol, true, lamportsPerByte) : 0n
+  const setup = sol ? setupFee(pool, user ?? null, sol, usdcLockedToPool, lamportsPerByte) : 0n
   const credit = usdc ? depositCredit(usdc, pool, setup) : 0n
   const room = depositRoom(live)
   const share = usdc ? deficitShare(usdc, pool) : 0n

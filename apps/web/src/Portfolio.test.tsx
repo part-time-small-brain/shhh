@@ -64,6 +64,7 @@ describe('Portfolio', () => {
     const open = await html({ account: 'trading', action: 'withdraw', live: true })
     expect(open).toContain('>Pool<')
     expect(open).toContain('data-direct')
+    expect(await html({ account: 'trading', action: 'move' })).toContain('aria-selected="true">Deposit<')
   })
 
   it('holds trading deposits until the region check answers, then lets them through even if the pool is not readable, except where trading is blocked', async () => {

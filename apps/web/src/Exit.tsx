@@ -247,7 +247,7 @@ function ExitFlow({ main, funder, account: { name, signer: alias, other }, exitR
         {gas.status && <p className="status">{gas.status}</p>}
         {exit.status && <p className="status">{exit.status}</p>}
       </main>
-      <ExitCrowd draft={exit.draft} paying={exit.plans.some((plan) => plan.next.kind === 'withdraw')} balances={balances} />
+      <ExitCrowd draft={exit.draft} paying={exit.plans.some(exit.isPaying)} balances={balances} />
     </div>
   )
 }

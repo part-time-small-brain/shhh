@@ -2,9 +2,10 @@ import { grossFor } from '@shhh/core'
 import { type Journal, type Op, RailError, type RailSession, ReloadNeeded } from '@shhh/rails'
 import type { Address } from '@solana/kit'
 import { errorText } from './format.ts'
-import { arrivalCheck, byPlan, nextStep } from './plans.ts'
+import { arrivalCheck, byPlan, expectedLeft, nextStep } from './plans.ts'
 
 const RETRY_MS = 30_000
+const FEE_WAIT_MS = 3_600_000
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
@@ -72,6 +73,12 @@ export async function runWithdrawals(plan: string, { journal, session, name, to,
     if (!held) continue
     const balance = held.value
     if (balance < gross) {
+      const fee = gross - next.op.action.amount
+      if (next.waitMs < -FEE_WAIT_MS && balance > 0n && balance + fee >= expectedLeft(planOps)) {
+        await journal.run(next.op.id, { railBalance: balance, delta: -gross }, async () => {
+          throw new RailError('refused', `${name}'s fee went up, so ${format(next.op.action.amount)} no longer fits`)
+        })
+      }
       show(`Waiting for ${name}. Keep this tab open.`)
       await sleep(RETRY_MS)
       continue

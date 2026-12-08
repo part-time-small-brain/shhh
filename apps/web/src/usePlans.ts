@@ -6,7 +6,7 @@ import { type Connection, PublicKey } from '@solana/web3.js'
 import { useEffect, useRef, useState } from 'react'
 import { tokenAmount } from './chain.ts'
 import { errorText, sol, usd } from './format.ts'
-import { byPlan, depositShortfall, expectedLeft, foldedInto, nextStep, ownerHash, railOf, recordedRail } from './plans.ts'
+import { byPlan, depositShortfall, expectedLeft, foldedInto, nextStep, ownerHash, PAYS_OUT_ITSELF, railOf, recordedRail } from './plans.ts'
 import { assertStillQuoted, type Plan, quotedPlan, readQuote } from './quote.ts'
 import { RAILS } from './rails.ts'
 import { runWithdrawals } from './withdrawals.ts'
@@ -52,6 +52,15 @@ export function usePlans(journalReady: Promise<Journal>, rail: PlanRail) {
 
   const plans = [...byPlan(ops)].map(([id, planOps]) => ({ id, ops: planOps, rail: railOf(planOps), next: nextStep(planOps, Date.now()) }))
   const idle = plans.every((plan) => plan.next.kind === 'finished')
+  const isPaying = (plan: (typeof plans)[number]) => plan.next.kind === 'withdraw' && (busy || Boolean(plan.rail && PAYS_OUT_ITSELF[plan.rail]))
+  const needsTab = busy && plans.some((plan) => plan.next.kind === 'withdraw' && plan.rail && !PAYS_OUT_ITSELF[plan.rail])
+
+  useEffect(() => {
+    if (!needsTab) return
+    const ask = (event: BeforeUnloadEvent) => event.preventDefault()
+    window.addEventListener('beforeunload', ask)
+    return () => window.removeEventListener('beforeunload', ask)
+  }, [needsTab])
 
   async function step(label: string, work: () => Promise<void>) {
     setBusy(true)
@@ -195,6 +204,7 @@ export function usePlans(journalReady: Promise<Journal>, rail: PlanRail) {
     ready,
     plans,
     idle,
+    isPaying,
     draft,
     status,
     busy,
