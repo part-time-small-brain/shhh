@@ -18,7 +18,7 @@ The landing page and the trading app: connect, derive the private account (alias
 | Env | Required | Effect |
 |---|---|---|
 | `VITE_ALIAS_RPC_URL` | yes | The alias's RPC. Ships in the bundle: restrict its key to this app's origin |
-| `VITE_OWNER_RPC_URL` | yes | The main wallet's RPC. Another provider than the alias's is recommended: on the same one (core `sameProvider`) every funding plan scores red with the reason, and "What the chain sees" warns |
+| `VITE_OWNER_RPC_URL` | yes | The main wallet's RPC. Another provider than the alias's is recommended: on the same one (core `sameProvider`) every funding plan scores red with the reason |
 | `VITE_SERVER_URL` | no (`http://localhost:8787`) | `apps/server`: `/sponsor`, `/phoenix`, `/candles`, `/tvl`, `/crowd`, `/predictions/*`. Set the server's `WEB_ORIGIN` to this app's origin |
 | `VITE_APP_URL` | for `vite build` | The app's origin, e.g. `https://app.shhh.markets` (`http://localhost:4173` for `vite preview`), no path or trailing slash; `vite build` fails on a missing or bad value. There the app is at `/`; on any other origin `/` is the landing. `public/_redirects` and the docs' Open app link hardcode `app.shhh.markets`: keep them in step |
 | `VITE_EXIT_RPC_URL` | no | Turns on the rail exit. A third provider is recommended: sharing one with either RPC above (core `sameProvider`) scores every exit plan red with the reason |
@@ -71,7 +71,7 @@ Funding, SOL gas and rail exit plans all run through `src/usePlans.ts` (withdraw
 
 - **Speeds.** Quickly (`fast`): one chunk 1–3 min after the deposit lands. Quietly (`max`): 5 over a few hours. The tab must stay open until the last chunk. Cloak funding offers Quickly only (the wallet signs each withdrawal request, valid 300 s); every other rail and every exit offers both. No max button.
 - **Quote.** `quote.ts` reads the rail's fees and crowd without a signature, so each chunk, its fee, arrival and score show before the wallet signs anything. No score, no deposit button. Starting a plan reads the fees again over the depositor's RPC, so this check adds no request on the recipient's RPC just before the deposit, and stops before any signature if one rose (`assertStillQuoted`). Quotes load only while Deposit is on screen and expire after 10 minutes.
-- **Accounts.** The predictions alias has its own journals (`shhh-funding-predictions`, `shhh-exit-gas-predictions`, `shhh-exit-predictions`). Funding and gas plans record the alias they pay (`planHash`) and refuse any other. Its balances, Withdraw and "What the chain sees" load only once it is picked in Portfolio, since reading its balance shows the alias RPC both aliases.
+- **Accounts.** The predictions alias has its own journals (`shhh-funding-predictions`, `shhh-exit-gas-predictions`, `shhh-exit-predictions`). Funding and gas plans record the alias they pay (`planHash`) and refuse any other. Its balances and Withdraw load only once it is picked in Portfolio, since reading its balance shows the alias RPC both aliases.
 - **Screens.** Trade, Predict and Portfolio stay mounted and only hide, and so do both accounts' Deposit and every Withdraw opened: unmounting one stops its withdrawals.
 - **Journal.** IndexedDB, one tab at a time. Ops are keyed `<plan>:deposit`, `<plan>:withdraw-<i>`; the deposit op records the rail and a salted hash of the depositor, never its address. A resumed plan reopens its recorded rail; one from another wallet refuses to run.
 - **Timing.** Each withdrawal waits its own gap after the previous one landed (`nextStep`), so overdue chunks never go back to back. The fee is read when each chunk is sent; a rail balance below its gross means wait and retry.
@@ -97,7 +97,7 @@ One page per account (Trading or Predictions), the only place money moves:
 | Withdraw | Rail exit; direct exit from the pool | Rail exit |
 | Pool / Swap | Private account ↔ pool: deposit fee and rent in, withdrawal fee and any shortfall share out (`PoolMove.tsx`) | USDC ↔ CASH through the server's Jupiter route (`Swap.tsx`) |
 
-Each tab shows its fees where the money moves: the rail's fee per payment and the SOL its depositor pays, the pool's deposit fee, first-deposit rent and withdrawal fee read from the pool account, and Jupiter's quote for a swap. Trade's order panel adds Phoenix's taker fee from the orderbook header (`takerFeeMicro`). "What the chain sees" folds under the tabs.
+Each tab shows its fees where the money moves: the rail's fee per payment and the SOL its depositor pays, the pool's deposit fee, first-deposit rent and withdrawal fee read from the pool account, and Jupiter's quote for a swap. Trade's order panel adds Phoenix's taker fee from the orderbook header (`takerFeeMicro`).
 
 ## Exit checks
 
@@ -123,18 +123,6 @@ Each chunk counts comparable USDC deposits into the plan's rail (at least its gr
 | MagicBlock | tiny | always 0 bits: its one arrival is within a fee of the deposit |
 
 Under the score sits the operator checklist (copy in `src/railCopy.ts`); passed checks (lines ending in ": yes") fold under "Operator checklist". When the plan's two sides share an RPC provider, the score (on Deposit: Weak, in the privacy row and the side panel) gives that reason instead of the crowd size, the different-providers check is left out, and open plans repeat the reason above Deposit again, Continue and Withdraw what's left. MagicBlock funding gives both reasons: the shared provider and its parts adding up to the deposit.
-
-## What the chain sees
-
-On request, reads the latest 300 transactions of the alias and its pool account (alias RPC) and of the main wallet (owner RPC), each merged with its USDC account's, so with two providers neither gets both sides. When both RPCs share a provider it still reads, under a warning that the provider can link the two, and the verdict is red.
-
-| Verdict | When |
-|---|---|
-| Red | A transaction holds both sides (accounts, lookup-table accounts or token-account owners), or both RPCs share a provider (the reason, then `On-chain:` and what the chain shows) |
-| Yellow | Not both histories read completely, a transaction unreadable or undated, or a deposit into a rail on one side and a receipt from it on the other under an hour apart |
-| Green | Everything else |
-
-Rail transactions (Privacy Cash, Cloak, Nimbus, MagicBlock's token and delegation programs) are named as deposits into or receipts from that rail. A successful `liquidate` naming the pool account shows as a liquidation.
 
 ## Third-party hosts
 

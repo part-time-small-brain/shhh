@@ -1,13 +1,12 @@
 import type { Address } from '@solana/kit'
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { ACCOUNT_NAMES, type AccountName } from './accounts.ts'
-import { type Session, ownerRpc } from './Connect.tsx'
+import type { Session } from './Connect.tsx'
 import { DirectExit } from './DirectExit.tsx'
 import { usd } from './format.ts'
 import { refreshEvery } from './plans.ts'
 import { PoolMove } from './PoolMove.tsx'
 import { PredictionsTerms } from './PredictionsTerms.tsx'
-import { Seen } from './Seen.tsx'
 import { Swap } from './Swap.tsx'
 import { depositRoom, type Pool } from './usePool.ts'
 import { holdings } from './world.ts'
@@ -125,12 +124,6 @@ export function Portfolio({ session, pool, visible, account, onAccount, action, 
         </div>
       </section>
 
-      {opened.map((name) => (
-        <details key={name} className="panel pf-seen" hidden={account !== name}>
-          <summary>What the chain sees</summary>
-          <Seen main={session.main.address} account={session.accounts[name]} ownerRpc={ownerRpc} />
-        </details>
-      ))}
     </div>
   )
 }
@@ -184,8 +177,8 @@ function poolRoom({ live }: Pool): bigint | undefined {
   return left > 0n ? left : 0n
 }
 
-function closedReason({ live, pollError, blocked }: Pool): string | undefined {
-  if (!live) return blocked ? "Trading isn't available where you are, so don't send money." : pollError ? "Trading isn't open right now, so don't send money yet." : 'Checking that trading is open…'
+function closedReason({ live, blocked }: Pool): string | undefined {
+  if (!live) return blocked ? "Trading isn't available where you are." : undefined
   if (live.pool.paused) return 'The pool is paused, so it takes no deposits right now.'
   return depositRoom(live) === 0n ? 'The pool has no room for more from you right now.' : undefined
 }

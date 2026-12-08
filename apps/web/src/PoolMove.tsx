@@ -17,7 +17,7 @@ export function deficitShare(amount: bigint, { insurance, totalCollateral }: { i
 export function PoolMove({ alias, pool: { live, health, waitsForMark, busy, status, act }, waiting }: { alias: TransactionPartialSigner; pool: Pool; waiting: string | undefined }) {
   const [way, setWay] = useState<Way>('in')
   const [amount, setAmount] = useState('')
-  if (!live) return <p className="hint">{waiting}</p>
+  if (!live) return waiting ? <p className="hint">{waiting}</p> : null
   const { pool, user, markets, aliasUsdc, lamportsPerByte, phoenix } = live
   const usdc = parseAmount(amount, 6)
   const solMarket = pool.markets.find((market) => market.symbol === 'SOL')

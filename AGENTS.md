@@ -70,7 +70,7 @@ Toolchain: Node 24, pnpm, Rust 1.95, Solana CLI 4.x with `cargo build-sbf --arch
 7. Alias traffic uses its own RPC context. The web app loads zero third-party scripts.
 8. The sponsor only pays fees and rent, for allowlisted programs, under a per-transaction lamport cap; the pool's flat fees pay it back. The separate predictions sponsor has no fee to recover, so it is capped per address and in total per hour. The liquidation bot only calls `liquidate`, the permissionless `reconcile`, and `close_account` on accounts that never deposited, 7 days after opening, rent to the rent receiver. Neither can move user funds.
 9. We never help a user get around a venue's or rail's geoblock or screening. Copy says "privacy from the public", never "untraceable" or "anonymous".
-10. The privacy score and "what the chain sees" panel tell the truth, including when the answer is bad.
+10. The privacy score tells the truth, including when the answer is bad.
 
 ## Program rules (non-negotiable)
 

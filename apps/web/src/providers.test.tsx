@@ -10,7 +10,7 @@ vi.mock('@shhh/rails', async (original) => ({ ...(await original<typeof import('
 
 const MAIN = address('97rSMQUukMDjA7PYErccyx7ZxbHvSDaeXp2ig5BwSrTf')
 const ALIAS = address('9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM')
-const SEEN_WARNING = 'One RPC provider serves your wallet and your private account'
+const SHARED_WARNING = 'One RPC provider serves your wallet and your private account'
 const EXIT_FLOW = 'Your private account deposits USDC into a privacy rail'
 const escaped = (text: string) => text.replaceAll("'", '&#x27;')
 const USDC = 1_000_000n
@@ -55,12 +55,6 @@ async function fundPage(urls: { owner: string; alias: string }) {
   return renderToStaticMarkup(
     <Fund main={{ address: MAIN } as never} account={{ name: 'trading', signer: { address: ALIAS }, other: MAIN } as never} visible onOpenPlan={() => {}} />,
   )
-}
-
-async function seenPanel(urls: { owner: string; alias: string }) {
-  configure(urls)
-  const { Seen } = await import('./Seen.tsx')
-  return renderToStaticMarkup(<Seen main={MAIN} account={{ name: 'trading', signer: { address: ALIAS } } as never} ownerRpc={{} as never} />)
 }
 
 async function funding(urls: { owner: string; alias: string }, quote = QUOTE) {
@@ -115,19 +109,6 @@ describe('RPC providers', () => {
   it.each([...ONE_PROVIDER, ...TWO_PROVIDERS])("keeps exits on whether or not the exit RPC shares a provider with the wallet's or private account's RPC: %s", async (_, a, b) => {
     expect(await exitPage({ owner: a, alias: 'https://alias.example', exit: b })).toContain(EXIT_FLOW)
     expect(await exitPage({ owner: 'https://owner.example', alias: a, exit: b })).toContain(EXIT_FLOW)
-  })
-
-  it.each(ONE_PROVIDER)('lets the panel read through one provider, warning first that it can link both sides and never claiming it gets only one: %s', async (_, a, b) => {
-    const html = await seenPanel({ owner: a, alias: b })
-    expect(html.indexOf(SEEN_WARNING)).toBeGreaterThan(-1)
-    expect(html.indexOf(SEEN_WARNING)).toBeLessThan(html.indexOf('Checks the last'))
-    expect(html).toMatch(/<button>Check<\/button>/)
-  })
-
-  it.each(TWO_PROVIDERS)('reads %s with no warning', async (_, a, b) => {
-    const html = await seenPanel({ owner: a, alias: b })
-    expect(html).not.toContain(SEEN_WARNING)
-    expect(html).toMatch(/<button>Check<\/button>/)
   })
 
   it.each(ONE_PROVIDER)('marks a funding plan weak with the reason in the review and the side panel, whatever the crowd, when the wallet and private account share a provider: %s', async (_, a, b) => {
@@ -189,11 +170,11 @@ describe('RPC providers', () => {
     expect(await directExit({ owner: a, alias: b })).not.toContain(DIRECT_EXIT_WARNING)
     vi.resetModules()
     previewing(OPEN_PLAN)
-    expect(await fundPage({ owner: a, alias: b })).not.toContain(SEEN_WARNING)
+    expect(await fundPage({ owner: a, alias: b })).not.toContain(SHARED_WARNING)
     vi.resetModules()
     const exit = await exitPage({ owner: a, alias: b, exit: 'https://exit.example' })
     expect(exit).toContain('<span class="badge green">green</span>')
     expect(exit).not.toContain('Privacy score: red')
-    expect(exit).not.toContain(SEEN_WARNING)
+    expect(exit).not.toContain(SHARED_WARNING)
   })
 })
