@@ -3,7 +3,7 @@ export const DOCS_URL = 'https://docs.shhh.markets'
 export const HERO = {
   title: 'Keep your trades to yourself.',
   lede: 'Trade perps and prediction markets on Solana without tying them to your wallet.',
-  status: 'Not audited, perps deposits capped. Privacy from the public, not from the law.',
+  status: 'Not audited. Privacy from the public, not from the law.',
 }
 
 export const SCENE_ALT =
@@ -32,9 +32,9 @@ export const PUBLIC = [
 ]
 
 export const CUSTODY = [
-  'For perps, a program on Solana holds the funds, and only your private account can withdraw yours. Withdrawals can’t be paused, though the app needs our sponsor online to send them.',
-  'One key could change that: ours, which can upgrade the program. Nobody outside the team has audited it.',
-  'Prediction positions sit in your second private account. The market’s operator settles them and can move them, and the stablecoin they pay out in can be frozen.',
+  'Perps funds sit in a program on Solana. Only your private account can withdraw yours, and withdrawals can’t be paused.',
+  'We hold the one key that can upgrade that program. Nobody outside the team has audited it.',
+  'Predictions sit in your second private account, under the market’s own rules.',
 ]
 
 export const REGIONS =

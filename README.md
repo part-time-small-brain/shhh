@@ -6,7 +6,7 @@ Private trading on Solana. Fund a private account through a privacy rail, then t
 
 [Docs](apps/docs/content/docs) (served at `docs.shhh.markets`) · [Architecture](apps/docs/content/docs/developers/architecture.mdx) · [Security model](apps/docs/content/docs/developers/security.mdx) · [Privacy model](apps/docs/content/docs/privacy-model.mdx)
 
-The pool program is not audited. Deposits are capped.
+The pool program is not audited, and deposits have no cap.
 
 ## The problem
 
