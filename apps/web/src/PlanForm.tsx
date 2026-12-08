@@ -3,7 +3,7 @@ import { planMagicBlock, type RailId } from '@shhh/rails'
 import type { Connection } from '@solana/web3.js'
 import { useEffect, useMemo, useState } from 'react'
 import { amountProblem, typedAmount } from './AmountInput.tsx'
-import { errorText, parseAmount, usd, usdUp } from './format.ts'
+import { errorText, parseAmount, usd, usdExact, usdUp } from './format.ts'
 import { feeOf, totals } from './FundReview.tsx'
 import { PAYS_OUT_ITSELF } from './plans.ts'
 import { PlanPreview } from './PlanPreview.tsx'
@@ -45,10 +45,11 @@ type Props = {
   held: bigint | undefined
   recipient: Connection
   canStart: boolean
+  poolCost?: ((deposit: bigint) => bigint) | undefined
   onPlan: (plan: Plan | undefined) => void
 }
 
-export function PlanForm({ name, flow, busy, offered, rail, onRail, note, amount, onAmount, level, onLevel, held, recipient, canStart, onPlan }: Props) {
+export function PlanForm({ name, flow, busy, offered, rail, onRail, note, amount, onAmount, level, onLevel, held, recipient, canStart, poolCost, onPlan }: Props) {
   const [choosing, setChoosing] = useState(false)
   const [quotes, setQuotes] = useState<Partial<Record<RailId, Quote>>>({})
   const [quoteError, setQuoteError] = useState<string>()
@@ -87,6 +88,7 @@ export function PlanForm({ name, flow, busy, offered, rail, onRail, note, amount
   )
   const offer = plans.get(level)
   const chosen = typeof offer === 'object' ? offer : undefined
+  const toLeavePool = (chosen && poolCost?.(chosen.deposit)) ?? 0n
   const overspent = held !== undefined && deposit !== undefined && deposit > held
 
   useEffect(() => onPlan(chosen), [chosen])
@@ -154,6 +156,7 @@ export function PlanForm({ name, flow, busy, offered, rail, onRail, note, amount
         </p>
       </fieldset>
       {chosen && !overspent && <PlanPreview plan={chosen} />}
+      {toLeavePool > 0n && !overspent && <p className="hint">Plus {usdExact(toLeavePool)} to take it out of the pool.</p>}
       <div className="foot">
         <p>
           {quoteError

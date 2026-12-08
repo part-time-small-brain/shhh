@@ -20,10 +20,10 @@ const recipientRpc = {}
 const journal = { resume: async () => [], add: vi.fn(async () => {}), remove: async () => {}, run: vi.fn(async () => {}) }
 const open = vi.fn()
 
-function flow(to: Address = ALIAS) {
+function flow(to: Address = ALIAS, prepare?: (deposit: bigint) => Promise<void>) {
   let captured: ReturnType<typeof usePlans> | undefined
   function Capture() {
-    captured = usePlans(Promise.resolve(journal) as never, { token: 'USDC', owner: { address: OWNER, rpc: ownerRpc as never }, recipient: recipientRpc as never, sharedRpc: undefined, to, open })
+    captured = usePlans(Promise.resolve(journal) as never, { token: 'USDC', owner: { address: OWNER, rpc: ownerRpc as never }, recipient: recipientRpc as never, sharedRpc: undefined, to, open, prepare })
     return null
   }
   renderToStaticMarkup(<Capture />)
@@ -42,6 +42,18 @@ describe('starting a plan', () => {
   it('asks for no signature and records nothing when a fee rose since the quote', async () => {
     fees.now = 400_001n
     await flow().start(plan)
+    expect(open).not.toHaveBeenCalled()
+    expect(journal.add).not.toHaveBeenCalled()
+  })
+
+  it('takes money out of the pool only once the fees still hold, and records nothing when that fails', async () => {
+    const prepare = vi.fn(async () => Promise.reject(new Error('InsufficientMargin')))
+    fees.now = 400_001n
+    await flow(ALIAS, prepare).start(plan)
+    expect(prepare).not.toHaveBeenCalled()
+    fees.now = 400_000n
+    await flow(ALIAS, prepare).start(plan)
+    expect(prepare).toHaveBeenCalledWith(plan.deposit)
     expect(open).not.toHaveBeenCalled()
     expect(journal.add).not.toHaveBeenCalled()
   })
