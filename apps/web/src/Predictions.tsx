@@ -20,6 +20,7 @@ import {
   openEvents,
   percent,
   placeBet,
+  PRICE_MOVED,
   quoteTrade,
   rulesText,
   smallestBet,
@@ -133,7 +134,10 @@ export function Predictions({ alias, sponsor, visible, onConnect, onPortfolio }:
       if (!alias || !sponsor) return
       // an amount left in place would offer the same bet again at once
       setStake('')
-      const moved = await placeBet(alias, sponsor, outcome, offer)
+      const moved = await placeBet(alias, sponsor, outcome, offer).catch((error: unknown) => {
+        if (errorText(error) === PRICE_MOVED) return offer
+        throw error
+      })
       if (moved) setStake(dollarsText(moved.pays))
       setStatus({ kind: 'buy', text: moved ? 'The price moved, so nothing was bet. Here is the new one.' : `${DONE.buy}: ${SIDES[side]}.` })
     })
