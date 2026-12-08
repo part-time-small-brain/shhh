@@ -72,10 +72,13 @@ export function DirectExit({ main, funder, account: { signer: alias, other }, po
           <dt>Fee</dt>
           <dd>{usdExact(poolCost(usdc || 1n, live.pool))}</dd>
         </div>
+        <div>
+          <dt>Link to this wallet</dt>
+          <dd>Public</dd>
+        </div>
       </dl>
       {problem && <p className="hint">{problem}</p>}
       {live.pool.insurance < 0n && <p className="warn">The pool is short after a loss. The fee includes your share.</p>}
-      <p className="warn">This links your private account to that wallet on-chain.</p>
       {SHARED_RPC_REASON && <p className="warn">Your network provider also reads the fresh wallet, so it can link all three.</p>}
       <button className="wide hot" disabled={busy || !usdc || problem !== undefined || !isAddress(destination.trim())} onClick={() => void act('Withdraw', exit)}>
         Withdraw {usdc ? usd(usdc) : ''}
