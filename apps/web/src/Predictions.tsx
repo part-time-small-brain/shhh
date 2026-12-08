@@ -333,10 +333,9 @@ export function Predictions({ alias, sponsor, visible, onConnect, onPortfolio }:
                     <dd>Included</dd>
                   </div>
                 </dl>
-                <p className="hint">
-                  {offer
-                    ? "$1 a share if you're right, nothing if not. A cancelled question can pay both sides a part."
-                    : (listed ? stake && amountProblem(stake) : 'Not listed right now.') ||
+                {!offer && (
+                  <p className="hint">
+                    {(listed ? stake && amountProblem(stake) : 'Not listed right now.') ||
                       (tooSmall
                         ? `The smallest bet at this price is ${usd(least)}.`
                         : short
@@ -344,7 +343,8 @@ export function Predictions({ alias, sponsor, visible, onConnect, onPortfolio }:
                           : refusedSize
                             ? 'This bet is too small at this price.'
                             : error)}
-                </p>
+                  </p>
+                )}
                 {!sponsor ? (
                   <button className="wide" disabled>
                     Not available where you are
