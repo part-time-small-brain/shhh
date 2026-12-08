@@ -19,7 +19,7 @@ type PlanRail = {
   to: Address | undefined
   sweepExactly?: bigint
   open(plan: string, rail: RailId): Promise<RailSession>
-  prepare?: ((deposit: bigint, rail: RailId) => Promise<void>) | undefined
+  prepare?: ((deposit: bigint, rail: RailId, say: (status: string) => void) => Promise<void>) | undefined
   onPaid?: ((amount: bigint) => void) | undefined
   paysOutAll?: boolean
 }
@@ -133,7 +133,7 @@ export function usePlans(journalReady: Promise<Journal>, rail: PlanRail) {
       setDraft(undefined)
       throw error
     }
-    await rail.prepare?.(plan.deposit, plan.rail)
+    await rail.prepare?.(plan.deposit, plan.rail, setStatus)
     await assertFunded(plan.deposit, plan.rail)
     const session = Object.assign(await rail.open(plan.id, plan.rail), { rail: plan.rail })
     sessions.current.set(plan.id, session)
@@ -160,7 +160,7 @@ export function usePlans(journalReady: Promise<Journal>, rail: PlanRail) {
   async function depositAgain(plan: string, amount: bigint) {
     const { rail: railId } = await sessionFor(plan)
     await destinationOf(plan)
-    await rail.prepare?.(amount, railId)
+    await rail.prepare?.(amount, railId, setStatus)
     await assertFunded(amount, railId)
     const chunks = (byPlan(ops).get(plan) ?? []).flatMap((op) => (op.action.kind === 'withdraw' ? [{ amount: op.action.amount, atMs: op.atMs }] : []))
     await depositAndRun(plan, amount, chunks)
@@ -169,6 +169,7 @@ export function usePlans(journalReady: Promise<Journal>, rail: PlanRail) {
   async function depositAndRun(plan: string, amount: bigint, chunks: readonly Chunk[]) {
     const session = await sessionFor(plan)
     const route = { to: await destinationOf(plan), chunks }
+    setStatus(`Sending it to ${RAILS[session.rail].name}. This can take a minute or two…`)
     await (await journalReady).run(`${plan}:deposit`, { railBalance: 0n, delta: amount }, (onSigned, firstTry) => session.deposit(amount, onSigned, route, firstTry))
     await withdrawals(plan)
   }

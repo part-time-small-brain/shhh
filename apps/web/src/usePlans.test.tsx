@@ -53,7 +53,7 @@ describe('starting a plan', () => {
     expect(prepare).not.toHaveBeenCalled()
     fees.now = 400_000n
     await flow(ALIAS, prepare).start(plan)
-    expect(prepare).toHaveBeenCalledWith(plan.deposit, plan.rail)
+    expect(prepare).toHaveBeenCalledWith(plan.deposit, plan.rail, expect.any(Function))
     expect(open).not.toHaveBeenCalled()
     expect(journal.add).not.toHaveBeenCalled()
   })

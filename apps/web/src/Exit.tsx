@@ -79,10 +79,14 @@ function ExitFlow({ main, funder, account: { name, signer: alias, other }, visib
   })
   const read = () => walletBalances(aliasRpc, alias.address)
 
-  async function prepare(deposit: bigint, planRail: RailId) {
+  async function prepare(deposit: bigint, planRail: RailId, say: (status: string) => void) {
     const short = exitNeedsGas((await read()).lamports, [planRail])
-    await cover(deposit + (short ? GAS_PRICE : 0n), async () => (await read()).usdc, (amount) => source!.takeOut(amount))
+    await cover(deposit + (short ? GAS_PRICE : 0n), async () => (await read()).usdc, (amount) => {
+      say('Gathering your USDC…')
+      return source!.takeOut(amount)
+    })
     if (!short) return
+    say('Getting SOL for the network fee…')
     await cover(1n, async () => (exitNeedsGas((await read()).lamports, [planRail]) ? 0n : 1n), async () => sendSponsored(await buyGas(alias, (await sponsorSigner()).address)))
   }
 
