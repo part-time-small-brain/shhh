@@ -116,6 +116,7 @@ export const orderParams = ({ alias, inputMint, outputMint, amount }: WorldReque
   outcomeAccountRentRecipient: sponsor,
   slippageBps: MAX_TRADE_SLIPPAGE_BPS.toString(),
   prioritizationFeeLamports: TRANSACTION_CONFIG.priorityFeeLamports.toString(),
+  dynamicComputeUnitLimit: 'true',
   platformFeeScale: feeScale.toString(),
   feeAccount,
 })

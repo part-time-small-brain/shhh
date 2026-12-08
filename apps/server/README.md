@@ -107,7 +107,7 @@ World prediction markets for a separate private account (core `deriveAliases(...
 | Set-ups | 3 an hour per IP and 20 an hour in total |
 | Slippage | Orders ask World for at most 5% (`slippageBps`, which covers both legs) and any order whose minimum received is more than 5% under its quote is refused |
 
-- Compute limit: World sets its own (600–700k observed), and the check takes anything up to the app's 1.4M; the priority fee and loaded-data limit must match the app's exactly. v1 charges the priority fee as a flat lamport amount, so World's limit doesn't change what the sponsor pays.
+- Compute limit: orders ask World to size it by simulation (`dynamicComputeUnitLimit`; its default 200k ran out on some buys), and the check takes anything up to the app's 1.4M; the priority fee and loaded-data limit must match the app's exactly. v1 charges the priority fee as a flat lamport amount, so World's limit doesn't change what the sponsor pays.
 - Trades and swaps pay the sponsor back in CASH and USDC; set-ups don't. Swap the fees to SOL now and then, and watch `sponsor-balance-low` with `"sponsor":"predictions"`.
 - Before going live, create the predictions sponsor's USDC account and its CASH (Token-2022) account. Until both exist, quotes answer 503 and log `predictions-fee-accounts-missing`.
 - World's input amount sits inside its route actions, which aren't decoded; the browser shows `inAmount` and signs only its own order.
