@@ -16,11 +16,11 @@ const SPONSOR = '11111111111111111111111111111111'
 const account = (name: string) => ({ name, signer: { address: name }, other: '' })
 const session = { main: { address: 'main' }, funder: undefined, accounts: { trading: account('trading'), predictions: account('predictions') } }
 
-async function html(props: { account: 'trading' | 'predictions'; action: 'deposit' | 'withdraw' | 'move'; sponsor?: string | undefined; allowed?: boolean }) {
+async function html(props: { account: 'trading' | 'predictions'; action: 'deposit' | 'withdraw' | 'move'; sponsor?: string | undefined; allowed?: boolean; live?: boolean }) {
   const { prelude } = await prerender(
     <Portfolio
       session={session as never}
-      pool={{ live: undefined, pollError: undefined, blocked: false } as never}
+      pool={{ live: props.live ? { pool: { paused: false }, user: null, aliasUsdc: 0n } : undefined, pollError: undefined, blocked: false } as never}
       visible
       account={props.account}
       onAccount={() => {}}
@@ -53,5 +53,14 @@ describe('Portfolio', () => {
     }
     expect(await html({ account: 'trading', action: 'deposit' })).toContain('data-fund="trading" data-locked="no"')
     expect(await html({ account: 'predictions', action: 'move', sponsor: SPONSOR, allowed: true })).toContain('data-swap')
+  })
+
+  it('shows the Pool tab and the direct exit only once the pool can be read', async () => {
+    const closed = await html({ account: 'trading', action: 'withdraw' })
+    expect(closed).not.toContain('>Pool<')
+    expect(closed).not.toContain('data-direct')
+    const open = await html({ account: 'trading', action: 'withdraw', live: true })
+    expect(open).toContain('>Pool<')
+    expect(open).toContain('data-direct')
   })
 })

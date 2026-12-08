@@ -82,7 +82,7 @@ export function Portfolio({ session, pool, visible, account, onAccount, action, 
 
       <section className="panel">
         <div className="tabs" role="tablist" aria-label="What to do">
-          {(Object.keys(ACTIONS) as Action[]).map((name) => (
+          {(Object.keys(ACTIONS) as Action[]).filter((name) => name !== 'move' || account === 'predictions' || pool.live).map((name) => (
             <button key={name} role="tab" aria-selected={name === action} onClick={() => onAction(name)}>
               {name === 'move' ? ACTIONS.move[account] : ACTIONS[name]}
             </button>
@@ -110,10 +110,10 @@ export function Portfolio({ session, pool, visible, account, onAccount, action, 
               <Suspense fallback={<p className="hint">Loading…</p>}>
                 <Exit main={session.main} funder={session.funder} account={session.accounts[name]} />
               </Suspense>
-              {name === 'trading' && <DirectExit main={session.main} funder={session.funder} account={session.accounts.trading} pool={pool} />}
+              {name === 'trading' && pool.live && <DirectExit main={session.main} funder={session.funder} account={session.accounts.trading} pool={pool} />}
             </div>
           ))}
-          {action === 'move' && account === 'trading' && <PoolMove alias={session.accounts.trading.signer} pool={pool} waiting={closedReason(pool)} />}
+          {action === 'move' && account === 'trading' && <PoolMove alias={session.accounts.trading.signer} pool={pool} />}
           {action === 'move' &&
             account === 'predictions' &&
             (predictions.sponsor && predictions.allowed ? (

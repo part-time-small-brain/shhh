@@ -221,6 +221,7 @@ export function Trade({ pool: { live, health, waitsForMark, pollError, blocked, 
             </button>
           </div>
           {!alias && !blocked && connectLink('positions')}
+          {alias && <p className="hint empty">No open positions.</p>}
         </section>
       </div>
     )
