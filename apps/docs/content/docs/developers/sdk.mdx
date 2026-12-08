@@ -16,7 +16,7 @@ description: The hand-written TypeScript client for the pool program.
 | `decodePool`, `decodeUserAccount`, `USER_ACCOUNT_FILTERS` | Account decoders and a `getProgramAccounts` filter |
 | `POOL_ERRORS` | Error codes 6000–6014 by name |
 | `decodeMarketEntry`, `findMarketEntries`, `markOf`, `isStale` | Read marks and funding from Phoenix's perp asset map, byte for byte as the program does |
-| `depositCredit`, `margin`, `payable`, `requirement`, `liquidationMark`, `unrealizedPnl`, `limitTicks`, `closeOrder` | Margin math (`free` is what a withdrawal can pay after its fee and any insurance shortfall; `setupFee` and `rentFee` price the first deposit's rent like the program, `depositCredit` is what a deposit credits after its fees, `closeDestination` is where a close sends rent, `isAbandoned` says when anyone may close an account), liquidation price, order limits, close orders |
+| `depositCredit`, `margin`, `payable`, `requirement`, `liquidationMark`, `afterOrder`, `unrealizedPnl`, `limitTicks`, `closeOrder` | Margin math (`free` is what a withdrawal can pay after its fee and any insurance shortfall; `setupFee` and `rentFee` price the first deposit's rent like the program, `depositCredit` is what a deposit credits after its fees, `closeDestination` is where a close sends rent, `isAbandoned` says when anyone may close an account), liquidation price (also as it would be after an order), order limits, close orders |
 | `loadPhoenixAccounts()` | Phoenix's global accounts from `perp-api.phoenix.trade`, checked against the pinned program, config and mints |
 | `poolTransaction(feePayer, blockhash, instructions)`, `TRANSACTION_CONFIG` | The app-wide v1 transaction policy |
 | `CASH_MINT` | World's settlement mint |

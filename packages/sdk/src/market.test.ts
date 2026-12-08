@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import vectors from '../../../testdata/vectors.json' with { type: 'json' }
 import type { Pool, Position, UserAccount } from './accounts.ts'
 import {
+  afterOrder,
   decodeMarketEntry,
   findMarketEntries,
   liquidationMark,
@@ -217,6 +218,20 @@ describe('liquidation mark', () => {
       checked++
     }
     expect(checked).toBeGreaterThan(250)
+  })
+
+  it('moves with the order being placed: equity drops by the fees alone, and a bigger long liquidates sooner', () => {
+    const market = { ...marketAt(1_100n), cumulativeFunding: 3n }
+    const markets = new Map([[0, market]])
+    const held = user(30_000n, [position(0, 50n, -50_000n)])
+    const before = margin(held, pool, markets)
+    for (const lots of [100n, -20n, -50n, -120n]) {
+      const after = afterOrder(held, 0, lots, market, 7n)
+      expect(margin(after, pool, markets).equity, String(lots)).toBe(before.equity - 7n)
+      expect(after.positions.map(({ baseLots }) => baseLots)).toEqual(lots === -50n ? [] : [50n + lots])
+    }
+    expect(liquidationMark(afterOrder(held, 0, 100n, market, 7n), pool, markets, 0)!).toBeGreaterThan(liquidationMark(held, pool, markets, 0)!)
+    expect(afterOrder(user(30_000n, []), 0, -5n, market, 0n).positions).toEqual([{ marketIndex: 0, baseLots: -5n, virtualQuoteLots: 5_500n, fundingSnapshot: 3n }])
   })
 })
 
