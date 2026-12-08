@@ -125,6 +125,17 @@ export async function setUpPredictions(alias: TransactionPartialSigner, sponsor:
   await send('setup', getBase64EncodedWireTransaction(await partiallySignTransactionMessageWithSigners(message)), blockhash.lastValidBlockHeight)
 }
 
+const settingUp = new Map<Address, Promise<void>>()
+
+export function ensureSetUp(alias: TransactionPartialSigner, sponsor: Address): Promise<void> {
+  const running = settingUp.get(alias.address)
+  if (running) return running
+  const work = holdings(alias.address).then(({ isSetUp }) => (isSetUp ? undefined : setUpPredictions(alias, sponsor)))
+  settingUp.set(alias.address, work)
+  work.catch(() => settingUp.delete(alias.address))
+  return work
+}
+
 const offer = (quote: Quoted, route: Offer['route'], fee: bigint): Offer => ({
   pays: BigInt(quote.inAmount),
   fee,

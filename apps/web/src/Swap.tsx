@@ -1,29 +1,24 @@
 import { CASH_MINT, SMALLEST_SWAP, SWAP_FEE, USDC_MINT } from '@shhh/sdk'
 import type { Address, TransactionPartialSigner } from '@solana/kit'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { amountProblem, typedAmount } from './AmountInput.tsx'
 import { errorText, parseAmount, usd } from './format.ts'
-import { accept, holdings, type Offer, quoteSwap, setUpPredictions } from './world.ts'
+import { useOffer } from './useOffer.ts'
+import { accept, type holdings, type Offer, quoteSwap } from './world.ts'
 
-const OFFER_MS = 40_000
 type Money = Awaited<ReturnType<typeof holdings>>
 
-export function Swap({ alias, sponsor, money, onDone }: { alias: TransactionPartialSigner; sponsor: Address; money: Money | undefined; onDone: () => void }) {
+type Props = { alias: TransactionPartialSigner; sponsor: Address; money: Money | undefined; visible: boolean; onDone: () => void }
+
+export function Swap({ alias, sponsor, money, visible, onDone }: Props) {
   const [intoCash, setIntoCash] = useState(false)
   const [amount, setAmount] = useState('')
-  const [offer, setOffer] = useState<Offer>()
   const [status, setStatus] = useState<string>()
   const [busy, setBusy] = useState(false)
   const from = intoCash ? 'USDC' : 'CASH'
   const to = intoCash ? 'CASH' : 'USDC'
   const held = money ? (intoCash ? money.usdc : money.cash) : 0n
   const spend = parseAmount(amount, 6)
-
-  useEffect(() => {
-    if (!offer) return
-    const timer = setTimeout(() => setOffer(undefined), OFFER_MS)
-    return () => clearTimeout(timer)
-  }, [offer])
 
   async function step(label: string, work: () => Promise<void>) {
     setBusy(true)
@@ -37,18 +32,11 @@ export function Swap({ alias, sponsor, money, onDone }: { alias: TransactionPart
     }
   }
 
-  const quote = () =>
-    step('Asking Jupiter for a price', async () => {
-      if (!(await holdings(alias.address)).isSetUp) await setUpPredictions(alias, sponsor)
-      setOffer(await quoteSwap(alias.address, sponsor, intoCash ? USDC_MINT : CASH_MINT, spend!))
-      setStatus(undefined)
-    })
-
   const take = (taken: Offer) =>
     step('Swapping', async () => {
-      setOffer(undefined)
-      await accept(taken, alias)
+      // an amount left in place would offer the same swap again at once
       setAmount('')
+      await accept(taken, alias)
       setStatus(`Swapped ${usd(taken.pays)} ${from} for ${to}.`)
       onDone()
     })
@@ -58,6 +46,9 @@ export function Swap({ alias, sponsor, money, onDone }: { alias: TransactionPart
       ? undefined
       : (amountProblem(amount) ??
         (spend! < SMALLEST_SWAP ? 'Swap more than $0.02.' : money && spend! > held ? `You have ${usd(held)} ${from}.` : undefined))
+  const ready = visible && !busy && money && spend && !problem
+  const inputMint = intoCash ? USDC_MINT : CASH_MINT
+  const { offer, error, retry } = useOffer(ready ? `${inputMint}:${spend}` : undefined, alias, sponsor, (address, payer) => quoteSwap(address, payer, inputMint, spend!))
 
   return (
     <div className="move">
@@ -67,10 +58,7 @@ export function Swap({ alias, sponsor, money, onDone }: { alias: TransactionPart
             key={String(option)}
             aria-pressed={intoCash === option}
             disabled={busy}
-            onClick={() => {
-              setIntoCash(option)
-              setOffer(undefined)
-            }}
+            onClick={() => setIntoCash(option)}
           >
             {option ? 'USDC to CASH' : 'CASH to USDC'}
           </button>
@@ -85,7 +73,7 @@ export function Swap({ alias, sponsor, money, onDone }: { alias: TransactionPart
           disabled={busy}
           onChange={(event) => {
             setAmount(typedAmount(event.target.value, amount))
-            setOffer(undefined)
+            setStatus(undefined)
           }}
         />
       </label>
@@ -123,14 +111,14 @@ export function Swap({ alias, sponsor, money, onDone }: { alias: TransactionPart
           </>
         )}
       </dl>
-      {problem && <p className="hint">{problem}</p>}
+      {(problem ?? error) && <p className="hint">{problem ?? error}</p>}
       {offer ? (
         <button className="wide hot" disabled={busy} onClick={() => void take(offer)}>
           Swap {usd(offer.pays)} {from}
         </button>
       ) : (
-        <button className="wide" disabled={busy || !money || !spend || problem !== undefined} onClick={() => void quote()}>
-          See the price
+        <button className="wide" disabled={!error} onClick={retry}>
+          {error ? 'Try again' : ready ? 'Getting the price…' : 'Swap'}
         </button>
       )}
       {status && (

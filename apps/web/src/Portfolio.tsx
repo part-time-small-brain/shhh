@@ -132,7 +132,7 @@ export function Portfolio({ session, pool, visible, account, onAccount, action: 
           {action === 'move' &&
             account === 'predictions' &&
             (predictions.sponsor && predictions.allowed ? (
-              <Swap alias={predictionsAlias} sponsor={predictions.sponsor} money={money} onDone={() => setMoneyRound((round) => round + 1)} />
+              <Swap alias={predictionsAlias} sponsor={predictions.sponsor} money={money} visible={visible} onDone={() => setMoneyRound((round) => round + 1)} />
             ) : (
               (lock ?? null)
             ))}
