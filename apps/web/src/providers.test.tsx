@@ -10,16 +10,15 @@ vi.mock('@shhh/rails', async (original) => ({ ...(await original<typeof import('
 
 const MAIN = address('97rSMQUukMDjA7PYErccyx7ZxbHvSDaeXp2ig5BwSrTf')
 const ALIAS = address('9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM')
-const SHARED_WARNING = 'One RPC provider serves your wallet and your private account'
-const EXIT_FLOW = 'Sends USDC from your private account to a fresh wallet'
+const SHARED_WARNING = 'One network provider serves your wallet and private account'
+const EXIT_FLOW = 'Sends USDC to a fresh wallet'
 const escaped = (text: string) => text.replaceAll("'", '&#x27;')
 const USDC = 1_000_000n
 const DAY = 86_400_000
 const BIG_CROWD = { windowMs: 7 * DAY, deposits: Array.from({ length: 10_000 }, () => ({ amount: 100n * USDC, at: Date.now() - DAY })) }
 const QUOTE: Quote = { rail: 'privacy-cash', terms: { minWithdrawal: USDC, fee: (gross: bigint) => gross / 1_000n }, crowd: BIG_CROWD }
 const SUM_LINK = 'The payments add up to your deposit minus 0.1%, so anyone can match them.'
-const FUND_RPC = 'Wallet and private account use different RPC providers: yes'
-const DIRECT_EXIT_WARNING = 'This RPC also reads the fresh wallet'
+const DIRECT_EXIT_WARNING = 'Your network provider also reads the fresh wallet'
 const OPEN_PLAN = [
   { id: 'p1:deposit', atMs: 0, action: { kind: 'deposit', amount: 10n, plan: 'p1', rail: 'privacy-cash', ownerHash: 'h' }, state: 'planned' },
   { id: 'p1:withdraw-0', atMs: 60_000, action: { kind: 'withdraw', amount: 5n }, state: 'planned' },
@@ -115,7 +114,6 @@ describe('RPC providers', () => {
     const { plan, reason, review, crowd } = await funding({ owner: a, alias: b })
     expect(plan.bits!.every((bits) => bits === 0)).toBe(true)
     expect(review).toContain(`<p>${reason}</p>`)
-    expect(review).not.toContain(FUND_RPC)
     expect(crowd).toContain(`<strong>0</strong><p>${reason}</p>`)
   })
 
@@ -162,7 +160,6 @@ describe('RPC providers', () => {
     const { plan, review, crowd } = await funding({ owner: a, alias: b })
     expect(plan.sharedRpc).toBeUndefined()
     expect(review).toContain('<p>There were ')
-    expect(review).toContain(FUND_RPC)
     expect(crowd).toContain('this week. Yours comes out')
     vi.resetModules()
     expect((await funding({ owner: a, alias: b }, { ...QUOTE, rail: 'magicblock' })).review).toContain(`<p>${SUM_LINK}</p>`)

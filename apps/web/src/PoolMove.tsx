@@ -43,12 +43,12 @@ export function PoolMove({ alias, pool: { live, health, waitsForMark, busy, stat
               : credit > room
                 ? `The pool has room for ${usd(room)} more from you.`
                 : pool.paused
-                  ? 'The pool is paused: no deposits right now. Withdrawals still work.'
+                  ? 'Deposits are paused. Withdrawals still work.'
                   : undefined
           : usdc! > free
             ? `You can take out ${usd(free)}.`
             : waitsForMark
-              ? "Phoenix's mark is stale: withdrawals with open positions wait until it updates."
+              ? "Phoenix's price is out of date: withdrawals wait while you have open positions."
               : undefined))
 
   return (
@@ -66,7 +66,7 @@ export function PoolMove({ alias, pool: { live, health, waitsForMark, busy, stat
           <dd>{usd(aliasUsdc)}</dd>
         </div>
         <div>
-          <dt>Withdrawable from the pool</dt>
+          <dt>Withdrawable</dt>
           <dd>{health ? usd(free) : usd(0n)}</dd>
         </div>
       </dl>
@@ -86,7 +86,7 @@ export function PoolMove({ alias, pool: { live, health, waitsForMark, busy, stat
           </div>
           {setup > 0n && (
             <div>
-              <dt>First deposit: rent for your pool account</dt>
+              <dt>Account rent, first deposit only</dt>
               <dd>−{usdExact(setup)}</dd>
             </div>
           )}
@@ -107,12 +107,12 @@ export function PoolMove({ alias, pool: { live, health, waitsForMark, busy, stat
           </div>
           {share > 0n && (
             <div>
-              <dt>Your share of the pool's shortfall</dt>
+              <dt>Share of the pool's loss</dt>
               <dd>+{usdExact(share)}</dd>
             </div>
           )}
           <div className="total">
-            <dt>Taken from your collateral</dt>
+            <dt>From your collateral</dt>
             <dd>{usd((usdc ?? 0n) + pool.withdrawFee + share)}</dd>
           </div>
         </dl>
@@ -120,8 +120,7 @@ export function PoolMove({ alias, pool: { live, health, waitsForMark, busy, stat
       {problem && <p className="hint">{problem}</p>}
       {pool.insurance < 0n && (
         <p className="warn">
-          The pool is {usd(-pool.insurance)} short after a loss its insurance couldn't cover. Each withdrawal pays what you ask for and takes a share of the shortfall in proportion to
-          your collateral, and so does any margin you add now. Withdrawable above already counts it.
+          The pool is {usd(-pool.insurance)} short after a loss. Withdrawals and added margin pay a share of it, already counted in Withdrawable.
         </p>
       )}
       {way === 'in' ? (
@@ -141,7 +140,7 @@ export function PoolMove({ alias, pool: { live, health, waitsForMark, busy, stat
           Move {usd(usdc ?? 0n)} to your private account
         </button>
       )}
-      <p className="hint">{capNote(pool.userCap)}The pool fees above pay for the network fees.</p>
+      <p className="hint">{capNote(pool.userCap)}Network fees included.</p>
       {status && <p className="status">{status}</p>}
     </div>
   )

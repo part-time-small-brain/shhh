@@ -4,7 +4,7 @@ const USDC_DECIMALS = 6
 
 export function amountProblem(text: string): string | undefined {
   if (!text) return 'Type an amount.'
-  return parseAmount(text, USDC_DECIMALS) ? undefined : 'Enter an amount in dollars, like 40 or 40.50.'
+  return parseAmount(text, USDC_DECIMALS) ? undefined : 'Enter an amount, like 40.50.'
 }
 
 // a comma becomes a dot: dropping it would turn 40,5 into 405

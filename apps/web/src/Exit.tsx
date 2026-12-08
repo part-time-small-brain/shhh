@@ -15,7 +15,7 @@ import { PlanList } from './PlanList.tsx'
 import { PlanForm } from './PlanForm.tsx'
 import { answerWithin, type Checked, checkedFor, exitNeedsGas, offeredRails, refreshEvery, relayerCreatesAccount } from './plans.ts'
 import type { Plan } from './quote.ts'
-import { EXIT_CHECKLISTS, exitNote, gasScore, SHARED_EXIT_RPC } from './railCopy.ts'
+import { exitNote, gasScore, SHARED_EXIT_RPC } from './railCopy.ts'
 import { RailPicker } from './RailPicker.tsx'
 import { aliasRailOwner, mainRailOwner } from './railOwners.ts'
 import { openRail } from './rails.ts'
@@ -26,7 +26,7 @@ const EXIT_RPC_WAIT_MS = 10_000
 const BALANCE_REFRESH_MS = 30_000
 const EXIT_RAILS = offeredRails(NIMBUS_GATEWAY_TOKEN)
 const NEEDS_DESTINATION =
-  'Check the destination wallet to continue. A MagicBlock plan already told MagicBlock where to pay: check that same wallet, or its arrivals count as missing and the plan ends as unpaid.'
+  'Check the same fresh wallet as before to continue.'
 
 const owner = new Connection(OWNER_RPC_URL, 'confirmed')
 const aliasRpc = new Connection(ALIAS_RPC_URL, 'confirmed')
@@ -38,7 +38,7 @@ type Props = { main: MainWallet; funder: Address | undefined; account: Account }
 
 export function Exit(props: Props) {
   const exitUrl = EXIT_RPC_URL
-  if (!exitUrl) return <ExitUnavailable reason="Set VITE_EXIT_RPC_URL to exit through a privacy rail." />
+  if (!exitUrl) return <ExitUnavailable reason="Set VITE_EXIT_RPC_URL to turn this on." />
   const shared = [OWNER_RPC_URL, ALIAS_RPC_URL].some((url) => sameProvider(url, exitUrl))
   return <ExitFlow {...props} exitRpc={new Connection(exitUrl, 'confirmed')} sharedRpc={shared ? SHARED_EXIT_RPC : undefined} />
 }
@@ -115,7 +115,7 @@ function ExitFlow({ main, funder, account: { name, signer: alias, other }, exitR
     <div className="fund">
       <main className="steps">
         <p className="hint">
-          {name === 'trading' ? 'Sends USDC from your private account to a fresh wallet.' : 'Sends USDC to a fresh wallet. Swap CASH to USDC first (Swap tab).'}
+          {name === 'trading' ? 'Sends USDC to a fresh wallet.' : 'Sends USDC to a fresh wallet. Swap CASH first.'}
         </p>
         {empty && <p>No USDC in this account yet.</p>}
         {!empty && (needsGas || gas.plans.length > 0) && (
@@ -123,8 +123,8 @@ function ExitFlow({ main, funder, account: { name, signer: alias, other }, exitR
             <h2>{`1. Add ${sol(GAS)} for fees`}</h2>
             {needsGas && gas.idle && (
               <>
-                <p>Your wallet puts 0.03–0.05 SOL into Privacy Cash; {sol(GAS)} reaches your private account, the rest stays there.</p>
-                <p className="warn">This step can link your wallet to this account: Privacy Cash sees both, and every exit gets exactly {sol(GAS)}. {gasScore(gas.sharedRpc)}</p>
+                <p>Your wallet puts 0.03–0.05 SOL into Privacy Cash. {sol(GAS)} reaches your private account. The rest stays there, and this app can't withdraw it.</p>
+                <p className="warn">Amount and timing can link your wallet to this account. {gasScore(gas.sharedRpc)}</p>
                 <div className="row">
                   <button
                     className={gasLater ? '' : 'selected'}
@@ -161,15 +161,11 @@ function ExitFlow({ main, funder, account: { name, signer: alias, other }, exitR
                 {gas.draft && (
                   <>
                     <p>
-                      Rail fee: {sol(grossFor(GAS, gas.draft.terms.fee) - GAS)}. Stays in Privacy Cash under this plan:{' '}
-                      {sol(gas.draft.deposit - grossFor(GAS, gas.draft.terms.fee))}, never sent to your private account so its total doesn't match your deposit. Arrives{' '}
-                      {gas.draft.chunks[0]!.atMs === 0
-                        ? "right away, which also lets the private account's RPC see it check for the SOL seconds after your deposit"
-                        : `after ${Math.round(gas.draft.chunks[0]!.atMs / 60_000)} min`}
-                      .
+                      Fee: {sol(grossFor(GAS, gas.draft.terms.fee) - GAS)}. Stays in Privacy Cash: {sol(gas.draft.deposit - grossFor(GAS, gas.draft.terms.fee))}. Arrives{' '}
+                      {gas.draft.chunks[0]!.atMs === 0 ? 'right away' : `after ${Math.round(gas.draft.chunks[0]!.atMs / 60_000)} min`}.
                     </p>
                     <button disabled={busy || !gas.ready} onClick={() => gas.start(gas.draft!)}>
-                      Deposit {sol(gas.draft.deposit)} from your wallet and start
+                      Deposit {sol(gas.draft.deposit)} from your wallet
                     </button>
                   </>
                 )}
@@ -228,7 +224,7 @@ function ExitFlow({ main, funder, account: { name, signer: alias, other }, exitR
             {refusal && <p className="error">{refusal}</p>}
             {checkedWallet && (
               <p>
-                Withdrawals go to <code>{checkedWallet}</code>.
+                Pays <code>{checkedWallet}</code>.
               </p>
             )}
             <PlanList flow={exit} from="your private account" to="the fresh wallet" keyOwner="your private account" needs={checkedWallet ? undefined : NEEDS_DESTINATION} />
@@ -241,7 +237,6 @@ function ExitFlow({ main, funder, account: { name, signer: alias, other }, exitR
                 onAmount={setAmount}
                 level={level}
                 onLevel={setLevel}
-                checklists={EXIT_CHECKLISTS}
                 from="your private account"
                 canPreview={(deposit) => Boolean(checkedWallet && balances && deposit <= balances.usdc)}
                 canStart={Boolean(checkedWallet)}
@@ -258,7 +253,7 @@ function ExitFlow({ main, funder, account: { name, signer: alias, other }, exitR
 }
 
 function ExitCrowd({ draft, paying, balances }: { draft: Plan | undefined; paying: boolean; balances: Balances | undefined }) {
-  if (paying) return <Crowd others={0} payments={[]} title="On its way" text="Each payment reaches the fresh wallet on its own time." />
+  if (paying) return <Crowd others={0} payments={[]} title="On its way" text="Payments are going to the fresh wallet." />
   if (draft) {
     const payments = draft.chunks.map(({ amount, atMs }) => ({ label: usd(amount), at: atMs }))
     return <Crowd others={0} payments={payments} title={usd(draft.chunks.reduce((total, { amount }) => total + amount, 0n))} text="Arriving at the fresh wallet." />

@@ -291,8 +291,8 @@ export function Predictions({ alias, sponsor, visible, onConnect, onPortfolio }:
                       </div>
                       {money && money.cash < buying.offer.pays && (
                         <div>
-                          <dt>USDC swapped to CASH first</dt>
-                          <dd>via Jupiter (Manifest), up to 0.5% slippage, {usd(SWAP_FEE)} fee</dd>
+                          <dt>Swap to CASH first</dt>
+                          <dd>{usd(SWAP_FEE)} fee, up to 0.5% slippage</dd>
                         </div>
                       )}
                       <div className="total">
@@ -318,7 +318,7 @@ export function Predictions({ alias, sponsor, visible, onConnect, onPortfolio }:
                   )}
                   <div>
                     <dt>Our fee</dt>
-                    <dd>{buying ? usd(buying.offer.fee) : 'Up to 2%, less the likelier the outcome, at least $0.01'}</dd>
+                    <dd>{buying ? usd(buying.offer.fee) : 'Up to 2%, min $0.01'}</dd>
                   </div>
                   <div>
                     <dt>Network fees</dt>
@@ -327,11 +327,11 @@ export function Predictions({ alias, sponsor, visible, onConnect, onPortfolio }:
                 </dl>
                 <p className="hint">
                   {buying
-                    ? "Each share pays $1 if you're right and nothing if you're not. A cancelled question can pay both sides a part."
-                    : (listed ? stake && amountProblem(stake) : "World isn't listing this question right now.") ||
+                    ? "$1 a share if you're right, nothing if not. A cancelled question can pay both sides a part."
+                    : (listed ? stake && amountProblem(stake) : 'Not listed right now.') ||
                       (short
-                        ? `Your predictions account has ${usd(money.usdc + money.cash)}, and swapping USDC to CASH costs ${usd(SWAP_FEE)} (at least $0.02 a swap).`
-                        : `You'll see the exact price before you bet.${money?.isSetUp === false ? ' The first bet also sets up your account, on us.' : ''}`)}
+                        ? `You have ${usd(money.usdc + money.cash)}. Swaps to CASH cost ${usd(SWAP_FEE)} and must be over $0.02.`
+                        : "You'll see the exact price first.")}
                 </p>
                 {!sponsor ? (
                   <button className="wide" disabled>
@@ -404,7 +404,7 @@ export function Predictions({ alias, sponsor, visible, onConnect, onPortfolio }:
           {!alias && <p className="hint">{sponsor ? 'Connect a wallet to see your bets.' : "Betting isn't available where you are."}</p>}
           {alias && !bets && <p className="hint">Loading…</p>}
           {alias && bets?.length === 0 && <p className="hint">Nothing open.</p>}
-          {alias && <p className="hint">Bets are public. Our server and RPC provider can tell your two private accounts go together.</p>}
+          {alias && <p className="hint">Bets are public. shhh and its network provider can tell your two private accounts go together.</p>}
           {alias && bets && bets.length > 0 && (
             <div className="table-scroll">
               <table>

@@ -56,7 +56,7 @@ export function Portfolio({ session, pool, visible, account, onAccount, action, 
   )
 
   const lock = !predictions.sponsor ? (
-    <p className="warn">{predictions.blocked ? "Predictions aren't available where you are, so there is nothing to fund." : 'Predictions are off right now, so there is nothing to fund.'}</p>
+    <p className="warn">{predictions.blocked ? "Predictions aren't available where you are." : 'Predictions are off right now.'}</p>
   ) : predictions.allowed ? undefined : (
     <PredictionsTerms onConfirm={predictions.onAllow} />
   )
@@ -109,7 +109,7 @@ export function Portfolio({ session, pool, visible, account, onAccount, action, 
             <div key={name} hidden={action !== 'withdraw' || account !== name} className="pf-withdraw">
               {name === 'trading' && pool.health && pool.health.free > 0n && (
                 <p className="warn">
-                  {usd(pool.health.free)} is still in the pool. Move it to your private account first on the Pool tab.
+                  {usd(pool.health.free)} is still in the pool. Move it out first on the Pool tab.
                 </p>
               )}
               <Suspense fallback={<p className="hint">Loading…</p>}>
@@ -184,6 +184,6 @@ function poolRoom({ live }: Pool): bigint | undefined {
 
 function closedReason({ live, reachable, blocked }: Pool): string | undefined {
   if (!live) return blocked ? "Trading isn't available where you are." : reachable ? undefined : 'Loading…'
-  if (live.pool.paused) return 'The pool is paused, so it takes no deposits right now.'
-  return depositRoom(live) === 0n ? 'The pool has no room for more from you right now.' : undefined
+  if (live.pool.paused) return 'Deposits are paused.'
+  return depositRoom(live) === 0n ? 'The pool has no room for more from you.' : undefined
 }

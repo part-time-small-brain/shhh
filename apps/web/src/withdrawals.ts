@@ -30,7 +30,7 @@ export async function runWithdrawals(plan: string, { journal, session, name, to,
       const minutes = Math.ceil(next.waitMs / 60_000)
       show(
         session.arrived
-          ? `${name} pays out by itself within ${minutes} min; this tab only checks that it arrived. You can close it and come back.`
+          ? `${name} pays within ${minutes} min. You can close this tab.`
           : `Next withdrawal in ${minutes} min. Keep this tab open.`,
       )
       await sleep(Math.min(next.waitMs, RETRY_MS))
@@ -41,7 +41,7 @@ export async function runWithdrawals(plan: string, { journal, session, name, to,
         return { value: await call }
       } catch (error) {
         if (error instanceof ReloadNeeded) throw error
-        show(`Couldn't reach ${name} (${errorText(error)}). Trying again shortly.${session.arrived ? '' : ' Keep this tab open.'}`)
+        show(`Couldn't reach ${name} (${errorText(error)}). Trying again.${session.arrived ? '' : ' Keep this tab open.'}`)
         await sleep(RETRY_MS)
         return undefined
       }
@@ -72,7 +72,7 @@ export async function runWithdrawals(plan: string, { journal, session, name, to,
     if (!held) continue
     const balance = held.value
     if (balance < gross) {
-      show(`Waiting for ${name} to show the funds for the next withdrawal. Keep this tab open.`)
+      show(`Waiting for ${name}. Keep this tab open.`)
       await sleep(RETRY_MS)
       continue
     }

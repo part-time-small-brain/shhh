@@ -122,7 +122,7 @@ Each chunk counts comparable USDC deposits into the plan's rail (at least its gr
 | Nimbus | small | Nimbus learns the link |
 | MagicBlock | tiny | always 0 bits: its one arrival is within a fee of the deposit |
 
-Under the score sits the operator checklist (copy in `src/railCopy.ts`); passed checks (lines ending in ": yes") fold under "Operator checklist". When the plan's two sides share an RPC provider, the preview, review and side panel give that reason instead of the crowd size, the different-providers check is left out, and open plans repeat the reason above Deposit again, Continue and Withdraw what's left. MagicBlock funding gives both reasons: the shared provider and its parts adding up to the deposit.
+The exit preview, and Details in the deposit review, say what each service and shhh can see (copy in `src/railCopy.ts`). When the plan's two sides share an RPC provider, the preview, review and side panel give that reason instead of the crowd size, and open plans repeat the reason above Deposit again, Continue and Withdraw what's left. MagicBlock funding gives both reasons: the shared provider and its parts adding up to the deposit.
 
 ## Third-party hosts
 
