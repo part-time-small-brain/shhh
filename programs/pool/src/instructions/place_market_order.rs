@@ -28,6 +28,8 @@ pub struct PlaceMarketOrderArgs {
 
 const FIXED_ACCOUNTS: usize = 10;
 const MAX_CPI_ACCOUNTS: usize = 16;
+// each match costs about 8.4k compute units: more could fail the whole transaction
+const MATCH_LIMIT: u64 = 64;
 
 pub struct Fill {
     pub base_lots: i64,
@@ -95,7 +97,7 @@ pub fn execute(
             min_base_lots_to_fill: 0,
             min_quote_lots_to_fill: 0,
             self_trade_behavior: SelfTradeBehavior::CancelProvide,
-            match_limit: None,
+            match_limit: Some(MATCH_LIMIT),
             client_order_id: 0,
             last_valid_slot: None,
             order_flags: OrderFlags::None,

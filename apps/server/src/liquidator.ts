@@ -1,5 +1,6 @@
 import {
   closeAccount,
+  closeInsurancePosition,
   decodePool,
   isAbandoned,
   liquidate,
@@ -31,6 +32,8 @@ const NOT_LIQUIDATABLE = 6003
 const INVALID_ACCOUNT = 6008
 const NO_RECEIVER = '11111111111111111111111111111111'
 const CLOSE_USDC_ACCOUNT = 4
+// one transaction matches at most 64 orders, so a large position takes several
+const MAX_FILLS = 20
 
 function customError(err: unknown): number | undefined {
   const failure = (err as { InstructionError?: [unknown, { Custom?: number | bigint }] } | null)?.InstructionError
@@ -75,6 +78,23 @@ async function trySimulate(chain: Chain, context: Context, event: string, data: 
   }
 }
 
+// sends until the program has nothing left to close
+async function closeAll(chain: Chain, context: Context, event: string, data: Record<string, unknown>, instructions: Instruction[], done: (err: unknown) => boolean) {
+  for (let fills = 0; fills < MAX_FILLS; fills++) {
+    const simulated = await trySimulate(chain, context, event, data, instructions)
+    if (!simulated) return 'unchecked'
+    if (simulated.err !== null) {
+      if (done(simulated.err)) return 'closed'
+      context.log(`${event}-skipped`, { ...data, error: describe(simulated.err) })
+      return 'stuck'
+    }
+    if (!(await trySend(chain, context, event, data, instructions))) return 'stuck'
+  }
+  return 'closed'
+}
+
+const notLiquidatable = (err: unknown) => customError(err) === NOT_LIQUIDATABLE
+const nothingInsured = (err: unknown) => (err as { InstructionError?: [unknown, unknown] }).InstructionError?.[1] === 'InvalidArgument'
 const abs = (value: bigint) => (value < 0n ? -value : value)
 
 export async function tick(chain: Chain, context: Context): Promise<void> {
@@ -82,14 +102,13 @@ export async function tick(chain: Chain, context: Context): Promise<void> {
   const pool = decodePool(poolBytes)
 
   const sync = [reconcile(context.keys)]
-  let unchecked = 0
-  let stuck = 0
+  const results = { closed: 0, unchecked: 0, stuck: 0 }
   const synced = await chain.simulate(sync)
   if (synced.err !== null) {
-    stuck++
+    results.stuck++
     context.log('reconcile-failed', { error: describe(synced.err) })
   } else if (synced.poolAfter && absorbs(pool, decodePool(synced.poolAfter))) {
-    if (!(await trySend(chain, context, 'reconcile', {}, sync))) stuck++
+    if (!(await trySend(chain, context, 'reconcile', {}, sync))) results.stuck++
   }
 
   const largestFirst = [...context.users]
@@ -103,23 +122,18 @@ export async function tick(chain: Chain, context: Context): Promise<void> {
       await liquidate(context.signer, account, context.keys, context.phoenix, market.index, market.phoenixMarket),
     ]
     const data = { user: account, market: market.symbol }
-    const simulated = await trySimulate(chain, context, 'liquidate', data, instructions)
-    if (!simulated) {
-      unchecked++
-      continue
-    }
-    const { err } = simulated
-    if (err === null) {
-      if (!(await trySend(chain, context, 'liquidate', data, instructions))) stuck++
-    } else if (customError(err) !== NOT_LIQUIDATABLE) {
-      stuck++
-      context.log('liquidate-skipped', { ...data, error: describe(err) })
-    }
+    results[await closeAll(chain, context, 'liquidate', data, instructions, notLiquidatable)]++
+  }
+
+  for (const market of pool.markets) {
+    if (market.insurancePosition.baseLots === 0n) continue
+    const instructions = [await closeInsurancePosition(context.signer, context.keys, context.phoenix, market.index, market.phoenixMarket)]
+    results[await closeAll(chain, context, 'close-insurance', { market: market.symbol }, instructions, nothingInsured)]++
   }
 
   // ends the pass as failed, so the heartbeat stops
-  if (unchecked > 0) throw new Error(`${unchecked} positions could not be checked`)
-  if (stuck > 0) throw new Error(`${stuck} liquidations or reconciles are failing`)
+  if (results.unchecked > 0) throw new Error(`${results.unchecked} positions could not be checked`)
+  if (results.stuck > 0) throw new Error(`${results.stuck} liquidations or reconciles are failing`)
 
   if (pool.rentReceiver === NO_RECEIVER) return
   const slot = await chain.slot()

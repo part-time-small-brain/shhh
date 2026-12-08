@@ -529,12 +529,19 @@ impl Harness {
     }
 
     pub fn rest_bid(&mut self, symbol: &str, price_usd: f64, base_lots: u64) {
+        assert!(
+            self.try_rest_bid("orderbookTrader", symbol, price_usd, base_lots),
+            "rest-bid"
+        );
+    }
+
+    pub fn try_rest_bid(&mut self, actor: &str, symbol: &str, price_usd: f64, base_lots: u64) -> bool {
         let market = self.context.market(symbol);
         let addresses = &self.context.fixture.addresses;
         let ticks = market.price_usd_to_ticks(price_usd, self.context.fixture_mint("fakeUsdc").decimals);
         let params = phoenix_rise::ix::limit_order::LimitOrderParams::builder()
-            .trader(self.context.actor_pubkey("orderbookTrader"))
-            .trader_account(self.context.actor_trader("orderbookTrader"))
+            .trader(self.context.actor_pubkey(actor))
+            .trader_account(self.context.actor_trader(actor))
             .perp_asset_map(parse_pubkey(&addresses.perp_asset_map).unwrap())
             .orderbook(parse_pubkey(&market.orderbook).unwrap())
             .spline_collection(parse_pubkey(&market.spline).unwrap())
@@ -549,7 +556,8 @@ impl Harness {
             .expect("limit params");
         let ix = phoenix_rise::ix::limit_order::create_place_limit_order_ix(params).expect("limit ix");
         self.context
-            .send_instructions(vec![ix.into()], "payer", "rest-bid");
+            .try_send_instructions_with_metadata(vec![ix.into()], "payer")
+            .is_ok()
     }
 
     pub fn mark(&self, symbol: &str) -> i64 {

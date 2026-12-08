@@ -103,7 +103,7 @@ pub fn process(accounts: &[AccountInfo], args: &[u8]) -> ProgramResult {
     if state.insurance < 0 {
         state.paused = 1;
     }
-    phoenix::flush_insurance(state, index)?;
+    phoenix::mark_insurance(state, index, &market_after)?;
     drop(data);
     phoenix::finish(pool, pool_trader, fill.expected(index)?, Some(&markets))
 }
