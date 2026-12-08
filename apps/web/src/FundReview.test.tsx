@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('./config.ts', () => ({ ALIAS_RPC_URL: 'https://alias.example', SERVER_URL: 'https://server.example', NIMBUS_GATEWAY_TOKEN: undefined }))
 vi.mock('./rails.ts', () => ({ RAILS: { 'privacy-cash': { name: 'Privacy Cash' } } }))
-const { FundCosts } = await import('./FundReview.tsx')
+const { FundCosts, FundCrowd, offerOf } = await import('./FundReview.tsx')
 const { grossFor } = await import('@shhh/core')
 
 const plan = {
@@ -15,6 +15,17 @@ const plan = {
   bits: [8, 8],
 }
 const text = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')
+
+describe('FundCrowd', () => {
+  it('draws the deposits that really looked like this one, and still rates the plan by its penalised score', () => {
+    const weak = { ...plan, bits: [5, 4, 0], similar: 5, sharedRpc: undefined }
+    const html = renderToStaticMarkup(<FundCrowd plan={weak} unread={false} sending={false} open={false} paying={false} />)
+    expect(html.match(/class="other in"/g)).toHaveLength(5)
+    expect(text(html)).toContain('5 similar deposits this week. Weak privacy: yours comes out within minutes.')
+    expect(offerOf(weak, weak.deposit).crowd).toBe('5 similar deposits this week, weak privacy')
+    expect(offerOf({ ...weak, similar: 0 }, weak.deposit).crowd).toBe('no similar deposits this week, weak privacy')
+  })
+})
 
 describe('FundCosts', () => {
   it('takes the pool deposit fee and the first-deposit rent off what arrives, never off what was sent', () => {

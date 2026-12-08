@@ -161,7 +161,7 @@ describe('RPC providers', () => {
   it.each(TWO_PROVIDERS)('keeps the crowd score for funding and exit plans with %s', async (_, a, b) => {
     const { plan, review, crowd } = await funding({ owner: a, alias: b })
     expect(plan.sharedRpc).toBeUndefined()
-    expect(review).toContain('<strong>Strong privacy.</strong> Your payments, each and added up, blend in with about')
+    expect(review).toContain('<strong>Strong privacy.</strong> There were ')
     expect(review).toContain(FUND_RPC)
     expect(crowd).toContain('Strong privacy')
     vi.resetModules()

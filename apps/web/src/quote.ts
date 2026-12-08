@@ -1,4 +1,4 @@
-import { type Chunk, type ChunkInput, chunkBits, type Deposit, depositCeiling, grossFor, planFunding, type PrivacyLevel, type RailTerms } from '@shhh/core'
+import { type Chunk, type ChunkInput, chunkBits, type Deposit, depositCeiling, grossFor, similarDeposits, planFunding, type PrivacyLevel, type RailTerms } from '@shhh/core'
 import { planMagicBlock, type RailId, type RailToken } from '@shhh/rails'
 import type { Connection } from '@solana/web3.js'
 import { SERVER_URL, SHARED_RPC_REASON } from './config.ts'
@@ -7,7 +7,7 @@ import { RAILS } from './rails.ts'
 
 type Crowd = { windowMs: number; deposits: Deposit[] }
 export type Quote = { rail: RailId; terms: RailTerms; crowd: Crowd | undefined }
-export type Plan = { id: string; rail: RailId; deposit: bigint; chunks: Chunk[]; terms: RailTerms; bits?: number[] | undefined; sharedRpc?: string | undefined }
+export type Plan = { id: string; rail: RailId; deposit: bigint; chunks: Chunk[]; terms: RailTerms; bits?: number[] | undefined; similar?: number | undefined; sharedRpc?: string | undefined }
 
 async function readCrowd(rail: RailId): Promise<Crowd> {
   const response = await fetch(`${SERVER_URL}/crowd?rail=${rail}`)
@@ -30,7 +30,8 @@ export function quotedPlan({ rail, terms, crowd }: Quote, amount: bigint, chunks
     chunkBits({ depositAt: now, ownDeposit: deposit, sameToken: true, sharedProvider: Boolean(sharedRpc), windowMs: crowd!.windowMs, fee: terms.fee, ...input }, crowd!.deposits)
   const total = { gross: chunks.reduce((sum, chunk) => sum + gross(chunk), 0n), arrivesAt: now + Math.min(...chunks.map((chunk) => chunk.atMs)), upTo: depositCeiling(chunks, terms) }
   const bits = crowd && [...chunks.map((chunk) => scored({ gross: gross(chunk), arrivesAt: now + chunk.atMs })), ...(PAYS_OUT_ITSELF[rail] ? [] : [scored(total)])]
-  return { id: crypto.randomUUID(), rail, deposit, chunks, terms, bits, sharedRpc }
+  const similar = crowd && (PAYS_OUT_ITSELF[rail] ? 0 : similarDeposits({ ...total, windowMs: crowd.windowMs }, crowd.deposits))
+  return { id: crypto.randomUUID(), rail, deposit, chunks, terms, bits, similar, sharedRpc }
 }
 
 export function fundingPlan(quote: Quote, deposit: bigint, speed: PrivacyLevel): Plan | string {

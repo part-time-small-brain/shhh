@@ -20,14 +20,18 @@ export type ChunkInput = {
   upTo?: bigint
 }
 
-export function chunkBits(chunk: ChunkInput, deposits: readonly Deposit[]): number {
-  const candidates = deposits.filter(
+export function similarDeposits(chunk: Pick<ChunkInput, 'gross' | 'arrivesAt' | 'windowMs' | 'upTo'>, deposits: readonly Deposit[]): number {
+  return deposits.filter(
     (deposit) =>
       deposit.amount >= chunk.gross &&
       (chunk.upTo === undefined || deposit.amount <= chunk.upTo) &&
       deposit.at <= chunk.arrivesAt - MIN_AGE_MS &&
       deposit.at >= chunk.arrivesAt - chunk.windowMs,
   ).length
+}
+
+export function chunkBits(chunk: ChunkInput, deposits: readonly Deposit[]): number {
+  const candidates = similarDeposits(chunk, deposits)
   const gap = chunk.gross > chunk.ownDeposit ? chunk.gross - chunk.ownDeposit : chunk.ownDeposit - chunk.gross
   if (chunk.sharedProvider || (chunk.upTo === undefined && gap <= chunk.fee(chunk.ownDeposit))) return 0
   let bits = candidates > 1 ? Math.log2(candidates) : 0

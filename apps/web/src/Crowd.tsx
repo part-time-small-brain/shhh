@@ -20,7 +20,8 @@ const SPOTS = (() => {
     const gap = spots.length < 80 ? 6 : 3.2
     if (!behindCaption && !besideYou && spots.every((spot) => spot.lane !== lane || Math.abs(spot.x - x) > gap)) spots.push({ x, lane })
   }
-  return spots
+  const fromYou = ({ x, lane }: { x: number; lane: number }) => Math.hypot(x - 50, (lane - YOUR_LANE) * 7)
+  return spots.sort((a, b) => fromYou(a) - fromYou(b))
 })()
 
 export function Crowd({ others, payments, title, text }: { others: number; payments: Payment[]; title: string; text: string }) {
