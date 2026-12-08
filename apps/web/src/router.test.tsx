@@ -5,7 +5,7 @@ import { HERO } from './landing/copy.ts'
 
 vi.mock('./App.tsx', () => ({ App: () => <p>trading app</p> }))
 const { Root } = await import('./Root.tsx')
-const { Link } = await import('./router.tsx')
+const { appScreen, Link, screenPath } = await import('./router.tsx')
 
 const APP_URL = 'https://app.shhh.markets'
 
@@ -43,14 +43,14 @@ function click(href: string, event: Partial<MouseEvent> = {}) {
 }
 
 describe('Root', () => {
-  it.each(['/', '/docs', '/application', '/app/trade', '/APP', '/nope'])('renders the landing, never the app, at %s', async (path) => {
+  it.each(['/', '/docs', '/application', '/app/nope', '/app/trade/x', '/app/Trade', '/APP', '/nope'])('renders the landing, never the app, at %s', async (path) => {
     visit(path)
     const html = await render()
     expect(html).toContain(HERO.title)
     expect(html).not.toContain('trading app')
   })
 
-  it.each(['/app', '/app/'])('renders the app, not the landing, at %s', async (path) => {
+  it.each(['/app', '/app/', '/app/trade', '/app/predict', '/app/portfolio/'])('renders the app, not the landing, at %s', async (path) => {
     visit(path)
     const html = await render()
     expect(html).toContain('trading app')
@@ -61,8 +61,8 @@ describe('Root', () => {
 describe('Root with VITE_APP_URL', () => {
   beforeEach(() => vi.stubEnv('VITE_APP_URL', APP_URL))
 
-  it('renders the app at / on the app origin', async () => {
-    visit('/', APP_URL)
+  it.each(['/', '/trade', '/predict', '/portfolio'])('renders the app at %s on the app origin', async (path) => {
+    visit(path, APP_URL)
     const html = await render()
     expect(html).toContain('trading app')
     expect(html).not.toContain(HERO.title)
@@ -75,7 +75,7 @@ describe('Root with VITE_APP_URL', () => {
     expect(html).toContain('href="/"')
   })
 
-  it.each(['/', '/app', '/app/'])('never renders the app at %s on another origin and links to the app origin', async (path) => {
+  it.each(['/', '/app', '/app/', '/trade', '/portfolio'])('never renders the app at %s on another origin and links to the app origin', async (path) => {
     visit(path, 'https://shhh.markets')
     const html = await render()
     expect(html).not.toContain('trading app')
@@ -114,5 +114,16 @@ describe('Link', () => {
     const { pushed } = visit('/app')
     click('/app')
     expect(pushed).toEqual([])
+  })
+})
+
+describe('screens', () => {
+  it('maps each screen to its own path and back, with Trade also at the app root', () => {
+    vi.stubEnv('VITE_APP_URL', APP_URL)
+    visit('/', APP_URL)
+    for (const screen of ['Trade', 'Predict', 'Portfolio'] as const) expect(appScreen(screenPath(screen))).toBe(screen)
+    expect(screenPath('Predict')).toBe('/predict')
+    expect(appScreen('/')).toBe('Trade')
+    expect(appScreen('/constructor')).toBeUndefined()
   })
 })

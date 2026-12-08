@@ -6,10 +6,20 @@ export function appPath(): string {
   return window.location.origin === appUrl ? '/' : `${appUrl}/`
 }
 
-export function isAppPath(path: string): boolean {
+export const SCREENS = { trade: 'Trade', predict: 'Predict', portfolio: 'Portfolio' } as const
+export type Screen = (typeof SCREENS)[keyof typeof SCREENS]
+
+export function appScreen(path: string): Screen | undefined {
   const app = appPath()
-  return path === app || `${path}/` === app
+  if (path === app || `${path}/` === app) return 'Trade'
+  if (!path.startsWith(app)) return undefined
+  const slug = path.slice(app.length).replace(/\/$/, '')
+  return Object.hasOwn(SCREENS, slug) ? SCREENS[slug as keyof typeof SCREENS] : undefined
 }
+
+export const isAppPath = (path: string) => appScreen(path) !== undefined
+
+export const screenPath = (screen: Screen) => `${appPath()}${screen.toLowerCase()}`
 
 function subscribe(listener: () => void) {
   window.addEventListener('popstate', listener)
