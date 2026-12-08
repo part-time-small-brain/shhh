@@ -27,6 +27,7 @@ import {
   address,
   createNoopSigner,
   createSolanaRpc,
+  getAddressEncoder,
   getBase64EncodedWireTransaction,
   type Instruction,
   partiallySignTransactionMessageWithSigners,
@@ -46,6 +47,8 @@ const SERVER_WAIT_MS = 10_000
 export const MAYBE_SENT = 'It may still have gone through: check your balance before trying again'
 
 export const bytes = (data: readonly [string, string]) => Uint8Array.from(atob(data[0]), (char) => char.charCodeAt(0))
+export const closesOnlyBy = (tokenAccount: Uint8Array | null | undefined, authority: Address) =>
+  [1, 0, 0, 0, ...getAddressEncoder().encode(authority)].every((byte, i) => tokenAccount?.[129 + i] === byte)
 export const tokenAmount = (data: Uint8Array) => new DataView(data.buffer, data.byteOffset).getBigUint64(64, true)
 
 export type Snapshot = {
@@ -53,6 +56,7 @@ export type Snapshot = {
   user: UserAccount | null
   markets: Map<number, MarketData>
   aliasUsdc: bigint
+  usdcLockedToPool: boolean
   slot: bigint
   lamportsPerByte: bigint
 }
@@ -132,6 +136,7 @@ export function snapshotReader(alias: Address | undefined, phoenix: PhoenixAccou
       user: userInfo ? decodeUserAccount(bytes(userInfo.data)) : null,
       markets,
       aliasUsdc: usdcInfo ? tokenAmount(bytes(usdcInfo.data)) : 0n,
+      usdcLockedToPool: closesOnlyBy(usdcInfo && bytes(usdcInfo.data), keys.pool),
       slot,
       lamportsPerByte,
     }
