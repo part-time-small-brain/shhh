@@ -66,8 +66,13 @@ async function ask<T>(route: string, query: Record<string, string>): Promise<T> 
   return body
 }
 
+// World's router cancels a trade that would return less than its minimum
+const SLIPPAGE_EXCEEDED = '"Custom":15001}'
+export const PRICE_MOVED = 'The price moved too fast, so nothing was traded'
+const describe = (message: string) => (message.includes(SLIPPAGE_EXCEEDED) ? PRICE_MOVED : message)
+
 async function send(route: string, transaction: string, lastValidBlockHeight: bigint): Promise<void> {
-  await confirmed(await postTransaction(`/predictions/${route}`, transaction), lastValidBlockHeight, String)
+  await confirmed(await postTransaction(`/predictions/${route}`, transaction), lastValidBlockHeight, describe)
 }
 
 export const tradable = (market: WorldMarket) => market.status === 'active' && market.accounts[CASH_MINT]?.isInitialized === true && chance(market) !== undefined
