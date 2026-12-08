@@ -120,6 +120,7 @@ export function Portfolio({ session, pool, visible, account, onAccount, action: 
           ))}
           {opened.map((name) => (
             <div key={name} hidden={action !== 'withdraw' || account !== name} className="pf-withdraw">
+              {name === 'predictions' && cash === NO_CASH && money && money.cash > 0n && lock}
               <Suspense fallback={<p className="hint">Loading…</p>}>
                 <Exit
                   main={session.main}

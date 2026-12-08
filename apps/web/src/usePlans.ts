@@ -158,7 +158,7 @@ export function usePlans(journalReady: Promise<Journal>, rail: PlanRail) {
 
   async function depositAgain(plan: string, amount: bigint) {
     const { rail: railId } = await sessionFor(plan)
-    destination()
+    await destinationOf(plan)
     await rail.prepare?.(amount, railId)
     await assertFunded(amount, railId)
     const chunks = (byPlan(ops).get(plan) ?? []).flatMap((op) => (op.action.kind === 'withdraw' ? [{ amount: op.action.amount, atMs: op.atMs }] : []))
