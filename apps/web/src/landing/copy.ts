@@ -3,7 +3,6 @@ export const DOCS_URL = 'https://docs.shhh.markets'
 export const HERO = {
   title: 'Keep your trades to yourself.',
   lede: 'Trade perps and prediction markets on Solana without tying them to your wallet.',
-  status: 'Not audited. Privacy from the public, not from the law.',
 }
 
 export const SCENE_ALT =
