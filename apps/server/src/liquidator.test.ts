@@ -45,10 +45,13 @@ type Outcome = (instruction: Instruction) => { err: unknown; poolAfter?: Uint8Ar
 
 function fakeChain(outcome: Outcome, failSend: (instruction: Instruction) => boolean, pool = poolWithSol(), slot = 0n) {
   const sent: Instruction[][] = []
+  const dataOf = ({ accounts, data }: Instruction) => JSON.stringify([accounts, [...(data ?? [])]])
   const chain: Chain = {
     pool: async () => pool,
     slot: async () => slot,
     simulate: async ([instruction]) => {
+      const closed = sent.some(([before]) => dataOf(before!) === dataOf(instruction!) && !isReconcile(instruction!) && !isClose(instruction!))
+      if (closed) return { err: notLiquidatable, poolAfter: pool }
       const result = outcome(instruction as Instruction)
       return { err: result.err, poolAfter: result.poolAfter ?? pool }
     },
@@ -63,6 +66,8 @@ function fakeChain(outcome: Outcome, failSend: (instruction: Instruction) => boo
 
 const isReconcile = (instruction: Instruction) =>
   Buffer.from(instruction.data ?? []).toString('hex') === vectors.discriminators.reconcile
+const isClose = (instruction: Instruction) =>
+  Buffer.from(instruction.data ?? []).toString('hex') === vectors.discriminators.close_account
 
 async function run(users: Map<Address, UserAccount>, outcome: Outcome, failSend = (_: Instruction) => false) {
   const { chain, sent } = fakeChain(outcome, failSend)
@@ -112,6 +117,32 @@ describe('liquidator tick', () => {
     expect(sent.map(([instruction]) => instruction?.accounts?.[2]?.address)[0]).toBe(bobAccount)
     expect(sent).toHaveLength(2)
     expect(failed).toBeUndefined()
+  })
+
+  it('keeps closing a position one transaction cannot finish, and insurance positions too', async () => {
+    const alice = address('9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM')
+    const pool = poolWithSol()
+    const insuranceBaseLots = 648 + 32
+    pool[insuranceBaseLots] = 9
+    const left = { [vectors.discriminators.liquidate]: 3, [vectors.discriminators.close_insurance_position]: 2 }
+    const sent: string[] = []
+    const kind = (instruction: Instruction | undefined) => Buffer.from(instruction?.data ?? []).toString('hex').slice(0, 16)
+    const chain: Chain = {
+      pool: async () => pool,
+      slot: async () => 0n,
+      simulate: async ([instruction]) => {
+        if (isReconcile(instruction!)) return { err: null, poolAfter: pool }
+        const done = kind(instruction) === vectors.discriminators.liquidate ? notLiquidatable : { InstructionError: [0, 'InvalidArgument'] }
+        return { err: left[kind(instruction)] ? null : done, poolAfter: pool }
+      },
+      send: async ([instruction]) => {
+        left[kind(instruction)]!--
+        sent.push(kind(instruction))
+        return 'sig'
+      },
+    }
+    await tick(chain, { signer: liquidator, keys: await poolKeys(), phoenix, users: new Map([[await userAccount(alice), user(alice, [position(0, 10n)])]]), log: () => {} })
+    expect(sent).toEqual([...Array(3).fill(vectors.discriminators.liquidate), ...Array(2).fill(vectors.discriminators.close_insurance_position)])
   })
 
   it('never simulates users without positions, its own account, or positions in unknown markets', async () => {
@@ -217,8 +248,6 @@ describe('liquidator tick', () => {
 describe('abandoned accounts', () => {
   const receiver = address('4Nd1mBQtrMJVYVfKf2PJy9NZUZdTAsp7D4xWLs4gDB4T')
   const alice = address('9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM')
-  const isClose = (instruction: Instruction) =>
-    Buffer.from(instruction.data ?? []).toString('hex') === vectors.discriminators.close_account
   const withReceiver = (key: Address) => {
     const pool = poolWithSol()
     pool.set(getAddressEncoder().encode(key), 1128)
