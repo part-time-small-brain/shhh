@@ -17,6 +17,7 @@ export function deficitShare(amount: bigint, { insurance, totalCollateral }: { i
 }
 
 export function depositMax(held: bigint, room: bigint, fees: bigint): bigint {
+  if (room === 0n) return 0n
   return held < room + fees ? held : room + fees
 }
 

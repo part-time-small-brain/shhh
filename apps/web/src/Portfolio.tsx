@@ -114,7 +114,7 @@ export function Portfolio({ session, pool, visible, account, onAccount, action: 
                 </p>
               )}
               <Suspense fallback={<p className="hint">Loading…</p>}>
-                <Exit main={session.main} funder={session.funder} account={session.accounts[name]} />
+                <Exit main={session.main} funder={session.funder} account={session.accounts[name]} visible={visible && action === 'withdraw' && account === name} />
               </Suspense>
               {name === 'trading' && pool.live && <DirectExit main={session.main} funder={session.funder} account={session.accounts.trading} pool={pool} />}
             </div>

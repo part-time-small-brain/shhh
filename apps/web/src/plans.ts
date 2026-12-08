@@ -140,6 +140,8 @@ export function expectedLeft(plan: readonly Op[]): bigint {
 }
 
 export function stuckLeft(plan: readonly Op[], terms: RailTerms): bigint | undefined {
+  const rail = railOf(plan)
+  if (!rail || ONE_BALANCE_PER_WALLET[rail]) return undefined
   const left = expectedLeft(plan)
   return left > 0n && !planSweep(left, terms, 0) ? left : undefined
 }

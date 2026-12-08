@@ -33,4 +33,8 @@ describe('depositMax', () => {
     expect(depositMax(9_110_000n, 5_000_000n, 260_000n)).toBe(5_260_000n)
     expect(depositMax(0n, 5_000_000n, 260_000n)).toBe(0n)
   })
+
+  it('offers nothing once the cap is reached, rather than an amount that only pays fees', () => {
+    expect(depositMax(9_110_000n, 0n, 260_000n)).toBe(0n)
+  })
 })

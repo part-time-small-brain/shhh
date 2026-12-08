@@ -33,9 +33,11 @@ export function PlanForm({ flow, busy, rail, levels, amount, onAmount, level, on
   const deposit = parseAmount(amount, 6)
   const previewable = ready && !draft && deposit !== undefined && canPreview(deposit)
 
+  const preview = () => deposit !== undefined && flow.preview(rail, deposit, (terms) => planChunks(rail, deposit, level, terms))
+
   useEffect(() => {
-    if (!previewable || busy || deposit === undefined) return
-    const timer = setTimeout(() => flow.preview(rail, deposit, (terms) => planChunks(rail, deposit, level, terms)), PREVIEW_WAIT_MS)
+    if (!previewable || busy) return
+    const timer = setTimeout(preview, PREVIEW_WAIT_MS)
     return () => clearTimeout(timer)
   }, [previewable, deposit, level, rail])
   return (
@@ -69,6 +71,11 @@ export function PlanForm({ flow, busy, rail, levels, amount, onAmount, level, on
       <p className="hint">
         {spacing(rail, level)}. {PAYS_OUT_ITSELF[rail] ? 'You can close this tab once it starts.' : 'Closing this tab pauses the payments until you come back.'}
       </p>
+      {previewable && !busy && flow.status && (
+        <button className="secondary" onClick={preview}>
+          Try again
+        </button>
+      )}
       {draft && (
         <>
           <PlanPreview plan={draft} />

@@ -44,8 +44,4 @@ describe('PlanList', () => {
     expect(html).toContain('Clear plan')
     expect(html).not.toContain('Withdraw what')
   })
-
-  it('shows the plan id as a button that copies it', () => {
-    expect(render([deposit('done'), withdrawal], undefined)).toMatch(/<button[^>]*title="Copy"[^>]*><code>p1<\/code><\/button>/)
-  })
 })

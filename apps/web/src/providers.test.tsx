@@ -45,7 +45,7 @@ function configure(urls: { owner: string; alias: string; exit?: string }) {
 async function exitPage(urls: { owner: string; alias: string; exit: string }) {
   configure(urls)
   const { Exit } = await import('./Exit.tsx')
-  return renderToStaticMarkup(<Exit main={{ address: MAIN } as never} funder={undefined} account={{ name: 'trading', signer: { address: ALIAS }, other: MAIN } as never} />)
+  return renderToStaticMarkup(<Exit main={{ address: MAIN } as never} funder={undefined} account={{ name: 'trading', signer: { address: ALIAS }, other: MAIN } as never} visible />)
 }
 
 async function fundPage(urls: { owner: string; alias: string }) {

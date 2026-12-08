@@ -57,7 +57,7 @@ export function usePlans(journalReady: Promise<Journal>, rail: PlanRail) {
     const terms = planRail && railTerms[planRail]
     return { id, ops: planOps, rail: planRail, next, stuck: next.kind === 'finished' && terms ? stuckLeft(planOps, terms) : undefined }
   })
-  const unpriced = [...new Set(plans.flatMap((plan) => (plan.next.kind === 'finished' && plan.rail && !PAYS_OUT_ITSELF[plan.rail] && !railTerms[plan.rail] ? [plan.rail] : [])))].join()
+  const unpriced = rail.sweepExactly === undefined ? [...new Set(plans.flatMap((plan) => (plan.next.kind === 'finished' && plan.rail && !PAYS_OUT_ITSELF[plan.rail] && !railTerms[plan.rail] ? [plan.rail] : [])))].join() : ''
 
   useEffect(() => {
     for (const id of unpriced ? (unpriced.split(',') as RailId[]) : []) {

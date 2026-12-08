@@ -309,6 +309,11 @@ describe('stuckLeft', () => {
     expect(stuckLeft(left(3n * USDC), privacyCash)).toBeUndefined()
     expect(stuckLeft(left(0n), privacyCash)).toBeUndefined()
   })
+
+  it('never calls a Nimbus rest stuck, since one balance per wallet lets a later plan pay it out', () => {
+    const nimbus = left(490_000n).map((op) => (op.action.kind === 'deposit' ? { ...op, action: { ...op.action, rail: 'nimbus' as const } } : op))
+    expect(stuckLeft(nimbus, privacyCash)).toBeUndefined()
+  })
 })
 
 describe('ownerHash', () => {
