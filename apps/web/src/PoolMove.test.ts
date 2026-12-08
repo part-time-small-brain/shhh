@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('./config.ts', () => ({ ALIAS_RPC_URL: 'https://alias.example', SERVER_URL: 'https://server.example' }))
-const { deficitShare, fitting, hasLanded, moveProblem } = await import('./PoolMove.tsx')
+const { coverFromPool, deficitShare, fitting, hasLanded, moveProblem } = await import('./PoolMove.tsx')
 
 describe('deficitShare', () => {
   it('is zero while insurance is not negative', () => {
@@ -53,5 +53,20 @@ describe('what moves into the pool by itself', () => {
   it('moves what fits under the caps after the fee, never more than landed', () => {
     expect(fitting(live(0n), 60n * USDC)).toBe(50n * USDC + 10_000n)
     expect(fitting(live(0n), 10n * USDC)).toBe(10n * USDC)
+  })
+})
+
+describe('coverFromPool', () => {
+  it('takes only what the private account is short of, and waits until it shows', async () => {
+    vi.useFakeTimers()
+    const held = vi.fn(async () => 10n).mockResolvedValueOnce(4n).mockResolvedValueOnce(4n)
+    const takeOut = vi.fn(async () => {})
+    const covered = coverFromPool(10n, held, takeOut)
+    await vi.advanceTimersByTimeAsync(3_000)
+    await covered
+    expect(takeOut.mock.calls).toEqual([[6n]])
+    await coverFromPool(10n, held, takeOut)
+    expect(takeOut).toHaveBeenCalledOnce()
+    vi.useRealTimers()
   })
 })

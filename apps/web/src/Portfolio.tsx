@@ -5,7 +5,7 @@ import type { Session } from './session.ts'
 import { DirectExit } from './DirectExit.tsx'
 import { usd } from './format.ts'
 import { refreshEvery } from './plans.ts'
-import { PoolIn, PoolOut, useAutoDeposit } from './PoolMove.tsx'
+import { PoolIn, useAutoDeposit } from './PoolMove.tsx'
 import { PredictionsTerms } from './PredictionsTerms.tsx'
 import { Swap } from './Swap.tsx'
 import { depositRoom, type Pool } from './usePool.ts'
@@ -116,14 +116,13 @@ export function Portfolio({ session, pool, visible, account, onAccount, action: 
           ))}
           {opened.map((name) => (
             <div key={name} hidden={action !== 'withdraw' || account !== name} className="pf-withdraw">
-              {name === 'trading' && <PoolOut alias={session.accounts.trading.signer} pool={pool} />}
               <Suspense fallback={<p className="hint">Loading…</p>}>
                 <Exit
                   main={session.main}
                   funder={session.funder}
                   account={session.accounts[name]}
                   visible={visible && action === 'withdraw' && account === name}
-                  aliasUsdc={name === 'trading' ? pool.live?.aliasUsdc : undefined}
+                  pool={name === 'trading' ? pool : undefined}
                 />
               </Suspense>
               {name === 'trading' && pool.live && <DirectExit main={session.main} funder={session.funder} account={session.accounts.trading} pool={pool} />}

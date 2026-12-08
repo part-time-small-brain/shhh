@@ -19,6 +19,7 @@ type PlanRail = {
   to: Address | undefined
   sweepExactly?: bigint
   open(plan: string, rail: RailId): Promise<RailSession>
+  prepare?: ((deposit: bigint) => Promise<void>) | undefined
   onPaid?: ((amount: bigint) => void) | undefined
 }
 
@@ -124,7 +125,6 @@ export function usePlans(journalReady: Promise<Journal>, rail: PlanRail) {
 
   async function start(plan: Plan) {
     destination()
-    await assertFunded(plan.deposit, plan.rail)
     const terms = await RAILS[plan.rail].terms(rail.owner.rpc, rail.token)
     try {
       assertStillQuoted(plan, terms)
@@ -132,6 +132,8 @@ export function usePlans(journalReady: Promise<Journal>, rail: PlanRail) {
       setDraft(undefined)
       throw error
     }
+    await rail.prepare?.(plan.deposit)
+    await assertFunded(plan.deposit, plan.rail)
     const session = Object.assign(await rail.open(plan.id, plan.rail), { rail: plan.rail })
     sessions.current.set(plan.id, session)
     const journal = await journalReady

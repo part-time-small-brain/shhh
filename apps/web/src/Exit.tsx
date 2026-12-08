@@ -1,11 +1,11 @@
 import { grossFor, type PrivacyLevel, sameProvider, usdcAccountRefusal } from '@shhh/core'
 import { openJournal, type RailId } from '@shhh/rails'
-import { ata, USDC_MINT } from '@shhh/sdk'
+import { ata, poolKeys, USDC_MINT, withdraw } from '@shhh/sdk'
 import { type Address, address, createSolanaRpc, isAddress } from '@solana/kit'
 import { Connection, PublicKey } from '@solana/web3.js'
 import { useEffect, useRef, useState } from 'react'
 import type { Account } from './accounts.ts'
-import { assertFreshExit } from './chain.ts'
+import { assertFreshExit, sendSponsored } from './chain.ts'
 import { ALIAS_RPC_URL, EXIT_RPC_URL, NIMBUS_GATEWAY_TOKEN, OWNER_RPC_URL, SHARED_RPC_REASON } from './config.ts'
 import { Crowd } from './Crowd.tsx'
 import { errorText, sol, usd } from './format.ts'
@@ -14,11 +14,13 @@ import { destinationPayers } from './owner.ts'
 import { PlanList } from './PlanList.tsx'
 import { PlanForm } from './PlanForm.tsx'
 import { answerWithin, type Checked, checkedFor, exitNeedsGas, offeredRails, refreshEvery, relayerCreatesAccount } from './plans.ts'
+import { coverFromPool, poolCost } from './PoolMove.tsx'
 import type { Plan } from './quote.ts'
 import { exitNote, SHARED_EXIT_RPC } from './railCopy.ts'
 import { aliasRailOwner, mainRailOwner } from './railOwners.ts'
 import { openRail } from './rails.ts'
 import { usePlans, walletBalances } from './usePlans.ts'
+import type { Pool } from './usePool.ts'
 import type { MainWallet } from './wallet.ts'
 
 const EXIT_RPC_WAIT_MS = 10_000
@@ -38,7 +40,7 @@ const gasJournals = { trading: openJournal('shhh-exit-gas'), predictions: openJo
 const exitJournals = { trading: openJournal('shhh-exit'), predictions: openJournal('shhh-exit-predictions') }
 
 type Balances = { lamports: bigint; usdc: bigint }
-type Props = { main: MainWallet; funder: Address | undefined; account: Account; visible: boolean; aliasUsdc?: bigint | undefined }
+type Props = { main: MainWallet; funder: Address | undefined; account: Account; visible: boolean; pool?: Pool | undefined }
 
 export function Exit(props: Props) {
   const exitUrl = EXIT_RPC_URL
@@ -59,7 +61,7 @@ function ExitUnavailable({ reason }: { reason: string }) {
   )
 }
 
-function ExitFlow({ main, funder, account: { name, signer: alias, other }, visible, aliasUsdc, exitRpc, sharedRpc }: Props & { exitRpc: Connection; sharedRpc: string | undefined }) {
+function ExitFlow({ main, funder, account: { name, signer: alias, other }, visible, pool, exitRpc, sharedRpc }: Props & { exitRpc: Connection; sharedRpc: string | undefined }) {
   const [balances, setBalances] = useState<Balances>()
   const [destination, setDestination] = useState('')
   const [checked, setChecked] = useState<Checked>()
@@ -82,12 +84,23 @@ function ExitFlow({ main, funder, account: { name, signer: alias, other }, visib
     sweepExactly: GAS,
     open: (plan) => openRail('privacy-cash', mainRailOwner(main), { connections: { owner, recipient: aliasRpc }, keepOut: [alias.address, other], plan, token: 'SOL' }),
   })
+  const inPool = pool?.health && !pool.waitsForMark ? pool.health.free : 0n
+  const held = balances && balances.usdc + inPool
+  const aliasUsdc = pool?.live?.aliasUsdc
+
+  async function takeOut(amount: bigint) {
+    if (!pool?.live) throw new Error("can't read the pool right now")
+    pool.clearLanded()
+    await sendSponsored([await withdraw(alias, await poolKeys(), pool.live.phoenix, await ata(alias.address, USDC_MINT), amount)])
+  }
+
   const exit = usePlans(exitJournals[name], {
     token: 'USDC',
     owner: { address: alias.address, rpc: aliasRpc },
     recipient: exitRpc,
     sharedRpc,
     to: checkedWallet,
+    prepare: (deposit) => coverFromPool(deposit, async () => (await walletBalances(aliasRpc, alias.address)).usdc, takeOut),
     open: (plan, planRail) =>
       openRail(planRail, aliasRailOwner(alias), { connections: { owner: aliasRpc, recipient: exitRpc }, keepOut: [main.address, other], plan, token: 'USDC' }),
   })
@@ -115,7 +128,7 @@ function ExitFlow({ main, funder, account: { name, signer: alias, other }, visib
     balances !== undefined && exitNeedsGas(balances.lamports, rails) && exit.plans.every((plan) => plan.next.kind === 'finished' || plan.next.kind === 'deposit')
   const needsGas = gasShort([rail, ...exit.plans.filter((plan) => plan.next.kind === 'deposit').map((plan) => plan.rail)])
   const busy = gas.busy || exit.busy
-  const empty = gas.ready && exit.ready && balances?.usdc === 0n && gas.plans.length === 0 && exit.plans.length === 0
+  const empty = gas.ready && exit.ready && held === 0n && gas.plans.length === 0 && exit.plans.length === 0
   const gasPreviewable = visible && !empty && needsGas && gas.idle && gas.ready && !gas.draft
   const checkable = isAddress(destination.trim()) && !checkedWallet && !refusal
 
@@ -139,10 +152,10 @@ function ExitFlow({ main, funder, account: { name, signer: alias, other }, visib
   }, [gasPreviewable, gasLater, busy])
 
   useEffect(() => {
-    if (!checkable || busy || checking) return
+    if (!checkable || exit.busy || checking) return
     const timer = setTimeout(checkWallet, CHECK_WAIT_MS)
     return () => clearTimeout(timer)
-  }, [checkable, destination, rail, busy])
+  }, [checkable, destination, rail, exit.busy])
 
   return (
     <div className="fund">
@@ -176,7 +189,6 @@ function ExitFlow({ main, funder, account: { name, signer: alias, other }, visib
                       <span className="more">{more}</span>
                     </label>
                   ))}
-                  <p className="through">Through Privacy Cash.</p>
                 </fieldset>
                 {gas.sharedRpc && <p className="warn">{gas.sharedRpc}</p>}
                 {!gas.draft && !busy && gas.status && (
@@ -201,7 +213,7 @@ function ExitFlow({ main, funder, account: { name, signer: alias, other }, visib
           </>
         )}
 
-        {!empty && (!gasShort([]) || exit.plans.length > 0) && (
+        {!empty && (
           <>
             <h2>{needsGas || gas.plans.length > 0 ? '2. ' : ''}Send to a fresh wallet</h2>
             <label className="box" htmlFor={`exit-wallet-${name}`}>
@@ -224,7 +236,7 @@ function ExitFlow({ main, funder, account: { name, signer: alias, other }, visib
             {refusal && (
               <p className="error">
                 {refusal}{' '}
-                <button type="button" className="link" disabled={busy || checking} onClick={checkWallet}>
+                <button type="button" className="link" disabled={exit.busy || checking} onClick={checkWallet}>
                   Try again
                 </button>
               </p>
@@ -235,11 +247,11 @@ function ExitFlow({ main, funder, account: { name, signer: alias, other }, visib
               </p>
             )}
             <PlanList flow={exit} from="your private account" to="the fresh wallet" keyOwner="your private account" needs={checkedWallet ? undefined : NEEDS_DESTINATION} />
-            {!needsGas && exit.idle && visible && (
+            {exit.idle && visible && (
               <PlanForm
                 name={name}
                 flow={exit}
-                busy={busy || checking}
+                busy={exit.busy || checking}
                 offered={EXIT_RAILS}
                 rail={rail}
                 onRail={(id) => {
@@ -257,9 +269,10 @@ function ExitFlow({ main, funder, account: { name, signer: alias, other }, visib
                 onAmount={setAmount}
                 level={level}
                 onLevel={setLevel}
-                held={balances?.usdc}
+                held={held}
                 recipient={exitRpc}
-                canStart={Boolean(checkedWallet)}
+                canStart={Boolean(checkedWallet) && !needsGas && !gas.busy && !pool?.busy}
+                poolCost={pool?.live && balances && ((deposit) => poolCost(deposit - balances.usdc, pool.live!.pool))}
                 onPlan={setPlan}
               />
             )}
@@ -268,12 +281,12 @@ function ExitFlow({ main, funder, account: { name, signer: alias, other }, visib
         {gas.status && <p className="status">{gas.status}</p>}
         {exit.status && <p className="status">{exit.status}</p>}
       </main>
-      <ExitCrowd draft={exit.idle && !needsGas ? plan : undefined} paying={exit.plans.some(exit.isPaying)} balances={balances} />
+      <ExitCrowd draft={exit.idle ? plan : undefined} paying={exit.plans.some(exit.isPaying)} held={held} lamports={balances?.lamports} />
     </div>
   )
 }
 
-function ExitCrowd({ draft, paying, balances }: { draft: Plan | undefined; paying: boolean; balances: Balances | undefined }) {
+function ExitCrowd({ draft, paying, held, lamports }: { draft: Plan | undefined; paying: boolean; held: bigint | undefined; lamports: bigint | undefined }) {
   if (paying) return <Crowd others={0} payments={[]} title="On its way" text="Payments are going to the fresh wallet." />
   if (draft) {
     const payments = draft.chunks.map(({ amount, atMs }) => ({ label: usd(amount), at: atMs }))
@@ -283,8 +296,8 @@ function ExitCrowd({ draft, paying, balances }: { draft: Plan | undefined; payin
     <Crowd
       others={0}
       payments={[]}
-      title={balances ? usd(balances.usdc) : '…'}
-      text={balances ? `In your private account, with ${sol(balances.lamports)} for fees.` : 'Reading your private account.'}
+      title={held === undefined ? '…' : usd(held)}
+      text={lamports === undefined ? 'Reading your private account.' : `To withdraw, with ${sol(lamports)} for fees.`}
     />
   )
 }

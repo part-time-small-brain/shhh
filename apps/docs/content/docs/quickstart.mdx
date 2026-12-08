@@ -54,17 +54,11 @@ Pick a market, long or short, and how many dollars' worth. The button shows the 
 
 ## 6. Withdraw
 
-In **Portfolio**, open the **Withdraw** tab and use **Take it out of the pool**, which moves USDC to your private account. It shows the pool's withdrawal fee on top of what you take. You can withdraw free collateral: all of it with no open position, otherwise what stays above initial margin.
-
-**Your wallet signs:** nothing.
-
-## 7. Exit
-
-Still in the **Withdraw** tab:
+In **Portfolio**, open the **Withdraw** tab. You can withdraw free collateral: all of it with no open position, otherwise what stays above initial margin.
 
 | Exit | What happens | Your wallet signs |
 |---|---|---|
-| Through a rail | The private account deposits into a rail, which pays a fresh wallet you name | Only the SOL step below, if needed |
+| Through a rail | The app takes what is needed out of the pool (its withdrawal fee shows), then the private account deposits into a rail, which pays a fresh wallet you name | Only the SOL step below, if needed |
 | Direct | The pool pays the fresh wallet straight away | Nothing. **This links the private account to that wallet on-chain** |
 
 For a rail exit, the private account pays its own rail deposit, so it needs SOL. Under 0.005 SOL (0.0055 with MagicBlock), the app first runs a **SOL step**: your wallet deposits 0.03, 0.04 or 0.05 SOL into Privacy Cash and 0.01 SOL reaches the private account, right away or after 30 to 90 minutes. Your wallet signs that plan's key message and the deposit. The step can link the two by amount and timing; the app says so and doesn't score it.
