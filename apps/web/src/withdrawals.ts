@@ -33,7 +33,7 @@ export async function runWithdrawals(plan: string, { journal, session, name, to,
       show(
         session.arrived
           ? `${name} pays within ${minutes} min. You can close this tab.`
-          : `Next withdrawal in ${minutes} min. If you close this tab, it waits until you come back.`,
+          : `Next withdrawal in ${minutes} min.`,
       )
       await sleep(Math.min(next.waitMs, RETRY_MS))
       continue
