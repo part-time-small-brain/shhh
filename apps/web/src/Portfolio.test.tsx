@@ -1,7 +1,9 @@
 import { prerender } from 'react-dom/static'
 import { describe, expect, it, vi } from 'vitest'
 
-vi.mock('./Fund.tsx', () => ({ Fund: ({ account, locked }: { account: { name: string }; locked?: unknown }) => <i data-fund={account.name} data-locked={locked ? 'yes' : 'no'} /> }))
+vi.mock('./Fund.tsx', () => ({
+  Fund: ({ account, locked, closed }: { account: { name: string }; locked?: unknown; closed?: string }) => <i data-fund={account.name} data-locked={locked ? 'yes' : 'no'} data-closed={closed ?? ''} />,
+}))
 vi.mock('./Exit.tsx', () => ({ Exit: ({ account }: { account: { name: string } }) => <i data-exit={account.name} /> }))
 vi.mock('./DirectExit.tsx', () => ({ DirectExit: () => <i data-direct /> }))
 vi.mock('./PoolMove.tsx', () => ({ PoolMove: () => <i data-pool /> }))
@@ -16,11 +18,11 @@ const SPONSOR = '11111111111111111111111111111111'
 const account = (name: string) => ({ name, signer: { address: name }, other: '' })
 const session = { main: { address: 'main' }, funder: undefined, accounts: { trading: account('trading'), predictions: account('predictions') } }
 
-async function html(props: { account: 'trading' | 'predictions'; action: 'deposit' | 'withdraw' | 'move'; sponsor?: string | undefined; allowed?: boolean; live?: boolean }) {
+async function html(props: { account: 'trading' | 'predictions'; action: 'deposit' | 'withdraw' | 'move'; sponsor?: string | undefined; allowed?: boolean; live?: boolean; reachable?: boolean; blocked?: boolean }) {
   const { prelude } = await prerender(
     <Portfolio
       session={session as never}
-      pool={{ live: props.live ? { pool: { paused: false }, user: null, aliasUsdc: 0n } : undefined, pollError: undefined, blocked: false } as never}
+      pool={{ live: props.live ? { pool: { paused: false }, user: null, aliasUsdc: 0n } : undefined, reachable: props.reachable ?? false, pollError: undefined, blocked: props.blocked ?? false } as never}
       visible
       account={props.account}
       onAccount={() => {}}
@@ -62,5 +64,11 @@ describe('Portfolio', () => {
     const open = await html({ account: 'trading', action: 'withdraw', live: true })
     expect(open).toContain('>Pool<')
     expect(open).toContain('data-direct')
+  })
+
+  it('holds trading deposits until the region check answers, then lets them through even if the pool is not readable, except where trading is blocked', async () => {
+    expect(await html({ account: 'trading', action: 'deposit' })).toContain('data-fund="trading" data-locked="no" data-closed="Loading…"')
+    expect(await html({ account: 'trading', action: 'deposit', reachable: true })).toContain('data-fund="trading" data-locked="no" data-closed=""')
+    expect(await html({ account: 'trading', action: 'deposit', reachable: true, blocked: true })).toContain('data-closed="Trading isn&#x27;t available where you are."')
   })
 })

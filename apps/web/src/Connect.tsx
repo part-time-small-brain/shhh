@@ -12,7 +12,7 @@ import { connect, type MainWallet, watchWallets } from './wallet.ts'
 
 export type Session = { main: MainWallet; funder: Address | undefined; accounts: Record<AccountName, Account> }
 
-export const ownerRpc = createSolanaRpc(OWNER_RPC_URL)
+const ownerRpc = createSolanaRpc(OWNER_RPC_URL)
 
 type Props = { closing: boolean; refused: boolean; onRefuse: () => void; onConnected: (session: Session) => void }
 

@@ -94,7 +94,7 @@ One page per account (Trading or Predictions), the only place money moves:
 | Tab | Trading account | Predictions account |
 |---|---|---|
 | Deposit | Funding plan (wallet → rail → private account), then the pool's deposit fee and first-deposit rent on the way in (`FundCosts`) | Funding plan |
-| Withdraw | Rail exit; direct exit from the pool | Rail exit |
+| Withdraw | Rail exit; once the pool is live, direct exit from the pool | Rail exit |
 | Pool / Swap | Once the pool is live: private account ↔ pool: deposit fee and rent in, withdrawal fee and any shortfall share out (`PoolMove.tsx`) | USDC ↔ CASH through the server's Jupiter route (`Swap.tsx`) |
 
 Each tab shows its fees where the money moves: the rail's fee per payment and the SOL its depositor pays, the pool's deposit fee, first-deposit rent and withdrawal fee read from the pool account, and Jupiter's quote for a swap. Trade's order panel adds Phoenix's taker fee from the orderbook header (`takerFeeMicro`).

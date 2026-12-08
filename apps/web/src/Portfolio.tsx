@@ -107,6 +107,11 @@ export function Portfolio({ session, pool, visible, account, onAccount, action, 
           ))}
           {opened.map((name) => (
             <div key={name} hidden={action !== 'withdraw' || account !== name} className="pf-withdraw">
+              {name === 'trading' && pool.health && pool.health.free > 0n && (
+                <p className="warn">
+                  {usd(pool.health.free)} is still in the pool. Move it to your private account first on the Pool tab.
+                </p>
+              )}
               <Suspense fallback={<p className="hint">Loading…</p>}>
                 <Exit main={session.main} funder={session.funder} account={session.accounts[name]} />
               </Suspense>
@@ -177,8 +182,8 @@ function poolRoom({ live }: Pool): bigint | undefined {
   return left > 0n ? left : 0n
 }
 
-function closedReason({ live, blocked }: Pool): string | undefined {
-  if (!live) return blocked ? "Trading isn't available where you are." : undefined
+function closedReason({ live, reachable, blocked }: Pool): string | undefined {
+  if (!live) return blocked ? "Trading isn't available where you are." : reachable ? undefined : 'Loading…'
   if (live.pool.paused) return 'The pool is paused, so it takes no deposits right now.'
   return depositRoom(live) === 0n ? 'The pool has no room for more from you right now.' : undefined
 }

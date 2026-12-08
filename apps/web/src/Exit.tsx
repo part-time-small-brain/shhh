@@ -110,7 +110,7 @@ function ExitFlow({ main, funder, account: { name, signer: alias, other }, exitR
     balances !== undefined && exitNeedsGas(balances.lamports, rails) && exit.plans.every((plan) => plan.next.kind === 'finished' || plan.next.kind === 'deposit')
   const needsGas = gasShort([rail, ...exit.plans.filter((plan) => plan.next.kind === 'deposit').map((plan) => plan.rail)])
   const busy = gas.busy || exit.busy
-  const empty = balances?.usdc === 0n && gas.plans.length === 0 && exit.plans.length === 0
+  const empty = gas.ready && exit.ready && balances?.usdc === 0n && gas.plans.length === 0 && exit.plans.length === 0
 
   return (
     <div className="fund">
@@ -135,7 +135,7 @@ function ExitFlow({ main, funder, account: { name, signer: alias, other }, exitR
             </li>
           </ul>
         </details>
-        {empty && <p>Nothing to withdraw yet.</p>}
+        {empty && <p>No USDC in this account yet.</p>}
         {!empty && (needsGas || gas.plans.length > 0) && (
           <>
             <h2>{`1. Add ${sol(GAS)} for fees`}</h2>
