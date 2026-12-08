@@ -1,5 +1,8 @@
 import { type AnchorHTMLAttributes, useSyncExternalStore } from 'react'
 
+// a refresh or Disconnect, which must not replay the way in from the landing page
+export const isReload = () => (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined)?.type === 'reload'
+
 export function appPath(): string {
   const appUrl: string | undefined = import.meta.env.VITE_APP_URL
   if (!appUrl) return '/app/'
