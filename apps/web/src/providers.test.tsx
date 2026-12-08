@@ -11,7 +11,7 @@ vi.mock('@shhh/rails', async (original) => ({ ...(await original<typeof import('
 const MAIN = address('97rSMQUukMDjA7PYErccyx7ZxbHvSDaeXp2ig5BwSrTf')
 const ALIAS = address('9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM')
 const SHARED_WARNING = 'One network provider serves your wallet and private account'
-const EXIT_FLOW = 'USDC to the fresh wallet'
+const EXIT_FLOW = 'USDC to withdraw'
 const escaped = (text: string) => text.replaceAll("'", '&#x27;')
 const USDC = 1_000_000n
 const DAY = 86_400_000

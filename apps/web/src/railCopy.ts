@@ -11,7 +11,7 @@ export const FUND_APPROVALS: Record<RailId, string> = {
 }
 
 export const exitNote = (rail: RailId, openPlans: readonly (RailId | undefined)[]) =>
-  relayerCreatesAccount(rail, openPlans) ? "Creates the fresh wallet's USDC account" : 'Fresh wallet needs a USDC account'
+  relayerCreatesAccount(rail, openPlans) ? "Creates its USDC account" : 'Needs a USDC account there'
 
 export const LEVELS: { level: PrivacyLevel; label: string; spacing: string }[] = [
   { level: 'max', label: 'Quietly', spacing: '5 payments over 2.5 to 7.5 hours' },

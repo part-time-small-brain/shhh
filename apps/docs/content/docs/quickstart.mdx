@@ -54,10 +54,10 @@ Pick a market, long or short, and how many dollars' worth. The button shows the 
 
 ## 6. Withdraw
 
-In **Portfolio**, pick the account and open the **Withdraw** tab. It works like a deposit: paste a fresh wallet, enter an amount, pick Quietly or Quickly, and **Change** picks another privacy service. Then **Send**. Your wallet signs nothing.
+In **Portfolio**, pick the account and open the **Withdraw** tab. It works like a deposit: paste an address (a fresh wallet is the most private), enter an amount, pick Quietly or Quickly, and **Change** picks another privacy service. Then **Send**. Your wallet signs nothing.
 
 The app first gathers the USDC in the private account: from the pool (its withdrawal fee), or by swapping CASH (0.01 USDC). With open positions you can withdraw what stays above initial margin. A rail makes the private account pay its own network fee, so when it has too little SOL the app buys 0.0056 SOL from our sponsor for 0.50 USDC. Each cost shows before you send.
 
-The app checks the fresh wallet as you paste it. It refuses your wallet, the accounts it shared, its funder, the private account, our sponsor, a wallet whose SOL or USDC account any of them paid for, and OFAC-listed addresses.
+The app checks the address as you paste it. Your own wallet works through a service, though amounts and timing can match it to your deposit; straight from the pool it is refused. It also refuses the other accounts your wallet shared, its funder, the private account, our sponsor, a wallet whose SOL or USDC account any of them paid for, and OFAC-listed addresses.
 
 **Or straight from the pool, right now** pays trading money to a wallet that already has a USDC account. **It links the private account to that wallet on-chain.**

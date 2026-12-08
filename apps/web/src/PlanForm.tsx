@@ -120,7 +120,7 @@ export function PlanForm({ name, flow, busy, offered, rail, onRail, note, amount
     <>
       <label className="box" htmlFor={`exit-amount-${name}`}>
         <span className="box-head">
-          USDC to the fresh wallet
+          USDC to withdraw
           {held !== undefined && <span>Balance {usd(held)}</span>}
         </span>
         <input
@@ -167,7 +167,7 @@ export function PlanForm({ name, flow, busy, offered, rail, onRail, note, amount
         </p>
         <p className="hint">{PAYS_OUT_ITSELF[rail] ? 'You can close this tab once it starts.' : 'Closing this tab pauses the payments until you come back.'}</p>
         <button className="wide" disabled={busy || !flow.ready || !chosen || overspent || !canStart} onClick={() => void flow.start(chosen!).then(() => setQuotes({}))}>
-          Send {chosen ? usd(totals(chosen).arrives) : ''} to the fresh wallet
+          Send {chosen ? usd(totals(chosen).arrives) : ''}
         </button>
       </div>
     </>
