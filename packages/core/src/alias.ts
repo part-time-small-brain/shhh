@@ -1,6 +1,7 @@
 import {
   type Address,
-  createKeyPairSignerFromPrivateKeyBytes,
+  createKeyPairFromPrivateKeyBytes,
+  createSignerFromKeyPair,
   getPublicKeyFromAddress,
   isSignatureBytes,
   type KeyPairSigner,
@@ -44,18 +45,24 @@ export async function signDeterministic(wallet: WalletMessageSigner, message: Ui
   return first
 }
 
+export type AliasKeys = { perps: CryptoKeyPair; predictions: CryptoKeyPair }
+
 export async function deriveAliases(
   wallet: WalletMessageSigner,
   origin: string,
   index: number,
   resolve?: LookupResolver,
-): Promise<{ perps: AliasSigner; predictions: AliasSigner }> {
+): Promise<{ perps: AliasSigner; predictions: AliasSigner; keys: AliasKeys }> {
   const signature = await signDeterministic(wallet, aliasMessage(origin, wallet.address, index))
-  const keyOf = async (bytes: Uint8Array<ArrayBuffer>) =>
-    createKeyPairSignerFromPrivateKeyBytes(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)))
-  const perps = await keyOf(new Uint8Array(signature))
-  const predictions = await keyOf(new Uint8Array([...PREDICTIONS_DOMAIN, ...signature]))
-  const main = await walletLinks(wallet.address)
+  const keyOf = async (bytes: Uint8Array<ArrayBuffer>) => createKeyPairFromPrivateKeyBytes(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)))
+  const keys = { perps: await keyOf(new Uint8Array(signature)), predictions: await keyOf(new Uint8Array([...PREDICTIONS_DOMAIN, ...signature])) }
+  return { ...(await aliasesFrom(wallet.address, origin, keys, resolve)), keys }
+}
+
+export async function aliasesFrom(wallet: Address, origin: string, keys: AliasKeys, resolve?: LookupResolver): Promise<{ perps: AliasSigner; predictions: AliasSigner }> {
+  const perps = await createSignerFromKeyPair(keys.perps)
+  const predictions = await createSignerFromKeyPair(keys.predictions)
+  const main = await walletLinks(wallet)
   const aliasSigner = async (alias: KeyPairSigner, other: Address): Promise<AliasSigner> => ({
     ...guardSigner(alias, [...main, ...(await walletLinks(other))], resolve),
     async signMessage(message) {

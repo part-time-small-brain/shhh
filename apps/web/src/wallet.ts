@@ -23,6 +23,22 @@ const usable = (wallet: Wallet) =>
   SolanaSignTransaction in wallet.features &&
   wallet.chains.some((chain) => chain === 'solana:mainnet')
 
+export function findWallet(name: string, waitMs: number): Promise<Wallet | undefined> {
+  return new Promise((resolve) => {
+    let stop: (() => void) | undefined
+    const timer = setTimeout(() => done(undefined), waitMs)
+    stop = watchWallets((wallets) => {
+      const found = wallets.find((wallet) => wallet.name === name)
+      if (found) done(found)
+    })
+    function done(wallet: Wallet | undefined) {
+      clearTimeout(timer)
+      queueMicrotask(() => stop?.())
+      resolve(wallet)
+    }
+  })
+}
+
 export function watchWallets(onChange: (wallets: Wallet[]) => void): () => void {
   const registry = getWallets()
   const update = () => onChange(registry.get().filter(usable))
@@ -35,9 +51,9 @@ export function watchWallets(onChange: (wallets: Wallet[]) => void): () => void 
   }
 }
 
-export async function connect(wallet: Wallet): Promise<MainWallet> {
+export async function connect(wallet: Wallet, silent = false): Promise<MainWallet> {
   const features = wallet.features as StandardConnectFeature & SolanaSignMessageFeature & SolanaSignTransactionFeature
-  const { accounts } = await features[StandardConnect].connect()
+  const { accounts } = await features[StandardConnect].connect(silent ? { silent } : undefined)
   const account = accounts[0]
   if (!account) throw new Error(`${wallet.name} shared no account`)
   return {

@@ -41,3 +41,28 @@ describe('connect', () => {
     expect((await connect(declaring())).signsV1Transactions).toBe(false)
   })
 })
+
+describe('findWallet', () => {
+  it('finds a wallet that registered before the lookup, gives up on a missing one, and asks a restore to connect silently', async () => {
+    const { getWallets } = await import('@wallet-standard/app')
+    const { findWallet } = await import('./wallet.ts')
+    const silentConnect = vi.fn(async () => ({ accounts: [account(first)] }))
+    const wallet = {
+      version: '1.0.0',
+      name: 'Kept',
+      icon: 'data:image/svg+xml;base64,',
+      chains: ['solana:mainnet'],
+      accounts: [],
+      features: {
+        [StandardConnect]: { version: '1.0.0', connect: silentConnect },
+        [SolanaSignMessage]: { version: '1.0.0', signMessage: vi.fn() },
+        [SolanaSignTransaction]: { version: '1.0.0', signTransaction: vi.fn(), supportedTransactionVersions: [0] },
+      },
+    } as unknown as Wallet
+    getWallets().register(wallet)
+    expect(await findWallet('Kept', 1_000)).toBe(wallet)
+    expect(await findWallet('Missing', 10)).toBeUndefined()
+    await connect(wallet, true)
+    expect(silentConnect).toHaveBeenCalledWith({ silent: true })
+  })
+})

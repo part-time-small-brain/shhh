@@ -3,7 +3,7 @@ import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import { AccountMenu } from './AccountMenu.tsx'
 import type { AccountName } from './accounts.ts'
 import { runningSponsor } from './chain.ts'
-import { Connect, type Session } from './Connect.tsx'
+import { Connect } from './Connect.tsx'
 import { DOCS_URL } from './landing/copy.ts'
 import { loadPortrait } from './landing/portrait.ts'
 import { Welcome } from './landing/Welcome.tsx'
@@ -11,6 +11,7 @@ import { refreshEvery } from './plans.ts'
 import { appScreen, navigate, type Screen, SCREENS, screenPath, usePathname } from './router.tsx'
 import { Predictions } from './Predictions.tsx'
 import { PredictionsOff, PredictionsTerms } from './PredictionsTerms.tsx'
+import { hasKeptSession, restoreSession, type Session } from './session.ts'
 import { useDark } from './theme.ts'
 import type { Action } from './Portfolio.tsx'
 import { Trade } from './Trade.tsx'
@@ -20,9 +21,11 @@ import './styles.css'
 const loadPortfolio = () => import('./Portfolio.tsx').then((module) => ({ default: module.Portfolio }))
 const Portfolio = lazy(loadPortfolio)
 const PREDICTIONS_RETRY_MS = 60_000
+const TERMS = 'shhh-predictions-terms'
 
 export function App() {
   const [session, setSession] = useState<Session>()
+  const [restoring, setRestoring] = useState(hasKeptSession)
   const [connecting, setConnecting] = useState<'open' | 'closing'>()
   const screen = appScreen(usePathname()) ?? 'Trade'
   const [next, setNext] = useState<Screen>('Trade')
@@ -30,7 +33,7 @@ export function App() {
   const [action, setAction] = useState<Action>('deposit')
   const [predictionsSponsor, setPredictionsSponsor] = useState<Address>()
   const [predictionsBlocked, setPredictionsBlocked] = useState(false)
-  const [allowed, setAllowed] = useState(false)
+  const [allowed, setAllowed] = useState(() => sessionStorage.getItem(TERMS) === 'yes')
   const [refused, setRefused] = useState(false)
   const [dark, switchTheme] = useDark()
   const [funding, setFunding] = useState<Partial<Record<AccountName, boolean>>>({})
@@ -38,6 +41,14 @@ export function App() {
   const pool = usePool(session?.accounts.trading.signer.address)
 
   useEffect(() => void loadPortrait().catch(() => {}), [])
+  useEffect(() => {
+    restoreSession()
+      .then((kept) => kept && setSession((now) => now ?? kept), () => {})
+      .finally(() => setRestoring(false))
+  }, [])
+  useEffect(() => {
+    if (allowed) sessionStorage.setItem(TERMS, 'yes')
+  }, [allowed])
   useEffect(() => {
     if (connecting || screen === 'Portfolio') void loadPortfolio()
   }, [connecting, screen])
@@ -92,7 +103,7 @@ export function App() {
           </button>
           {session ? (
             <AccountMenu session={session} />
-          ) : pool.blocked ? null : (
+          ) : pool.blocked || restoring ? null : (
             <button className="connect" onClick={() => (connecting ? setConnecting('closing') : connectFor(screen))}>
               {connecting ? 'Back' : 'Connect wallet'}
             </button>
@@ -119,7 +130,7 @@ export function App() {
             </div>
           )}
         </div>
-        {!session && screen === 'Portfolio' && (
+        {!session && !restoring && screen === 'Portfolio' && (
           <div className="portfolio">
             <section className="panel">
               <div className="panel-body">

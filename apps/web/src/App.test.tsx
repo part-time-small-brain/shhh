@@ -12,12 +12,14 @@ vi.mock('./landing/portrait.ts', () => ({ loadPortrait: async () => {} }))
 vi.mock('./usePool.ts', () => ({ usePool: () => ({}) }))
 vi.mock('./chain.ts', () => ({ runningSponsor: async () => undefined }))
 vi.mock('./plans.ts', () => ({ refreshEvery: () => () => {} }))
+vi.mock('./session.ts', () => ({ hasKeptSession: () => false, restoreSession: async () => undefined }))
 vi.mock('./theme.ts', () => ({ useDark: () => [true, () => {}] }))
 const { App } = await import('./App.tsx')
 
 afterEach(() => vi.unstubAllGlobals())
 
 function at(pathname: string) {
+  vi.stubGlobal('sessionStorage', { getItem: () => null, setItem: () => {} })
   vi.stubGlobal('window', Object.assign(new EventTarget(), { location: { pathname, origin: 'http://localhost:5173' }, scrollTo: () => {} }))
   return renderToStaticMarkup(<App />)
 }

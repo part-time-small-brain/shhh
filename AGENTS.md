@@ -62,7 +62,7 @@ Toolchain: Node 24, pnpm, Rust 1.95, Solana CLI 4.x with `cargo build-sbf --arch
 ## Privacy rules (non-negotiable)
 
 1. The main wallet never pays for, signs, funds, receives a refund from, or shares a transaction or Jito bundle with an alias. The guard in `packages/core` enforces this on every transaction, with tests.
-2. Alias keys are derived in the browser from a domain-bound signature and never leave it, except when the user explicitly exports one. No server ever sees an alias key.
+2. Alias keys are derived in the browser from a domain-bound signature and never leave it, except when the user explicitly exports one. No server ever sees an alias key. The app keeps them as non-extractable keys in IndexedDB, found through the tab's sessionStorage, so a refresh stays connected; they stay on disk until Disconnect or the app opens in a tab without that session.
 3. Only rails with `hides.link = true` can fund an alias. Rails that hide only amounts are shown with that label and blocked for funding.
 4. Never default a withdrawal recipient. Exits to the main wallet, any address seen this session, or the main wallet's funder are blocked.
 5. The user picks a speed (Quietly or Quickly; `max` and `fast` in code) and sees its fee, time and privacy score before confirming. Every speed of a pool rail funds round amounts that differ from the deposit. A route rail (no balance, the deposit passes through, e.g. MagicBlock) can't: it stays on offer because the user decides, its parts are round, and its copy says before confirming that the parts add up to the deposit minus fees and that every speed scores red. No "max" button on funding or exit.
