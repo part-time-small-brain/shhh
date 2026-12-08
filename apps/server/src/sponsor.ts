@@ -1,11 +1,12 @@
 import { isIPv6 } from 'node:net'
-import { ata, createAta, lockCloseAuthority, POOL_PROGRAM, poolKeys, poolTransaction, USDC_MINT } from '@shhh/sdk'
+import { ata, buyGas, createAta, lockCloseAuthority, POOL_PROGRAM, poolKeys, poolTransaction, USDC_MINT } from '@shhh/sdk'
 import {
   type Address,
   type Blockhash,
   compileTransactionMessage,
   createNoopSigner,
   getCompiledTransactionMessageDecoder,
+  getCompiledTransactionMessageEncoder,
   getPublicKeyFromAddress,
   getTransactionDecoder,
   type Instruction,
@@ -69,6 +70,11 @@ async function checkSponsorable(wire: Uint8Array, sponsor: Address): Promise<Che
     throw new Refused('use the app transaction policy')
   }
   if (message.instructionHeaders.length === 0) throw new Refused('nothing to sponsor')
+  const lifetime = { blockhash: message.lifetimeToken as Blockhash, lastValidBlockHeight: 0n }
+  const gas = poolTransaction(createNoopSigner(sponsor), lifetime, await buyGas(createNoopSigner(alias), sponsor))
+  if (sameBytes(transaction.messageBytes, getCompiledTransactionMessageEncoder().encode(compileTransactionMessage(gas)))) {
+    return { opensUser: false, withoutDeposit: false, alias }
+  }
   let opensUser = false
   let deposits = false
   let createsUsdcAccount = false
