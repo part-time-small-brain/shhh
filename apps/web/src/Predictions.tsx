@@ -22,6 +22,7 @@ import {
   placeBet,
   quoteTrade,
   rulesText,
+  smallestBet,
   swapFor,
   type Side,
   type WorldMarket,
@@ -153,8 +154,11 @@ export function Predictions({ alias, sponsor, visible, onConnect, onPortfolio }:
   const short = money && spend && money.cash < spend && money.usdc < swapFor(spend - money.cash)
   const outcomes = market?.accounts[CASH_MINT]
   const mint = side === 'yes' ? outcomes?.yesMint : outcomes?.noMint
-  const ready = visible && !busy && money && spend && mint && listed && ask && !short
+  const least = ask ? smallestBet(ask) : 0n
+  const tooSmall = spend !== undefined && spend > 0n && spend < least
+  const ready = visible && !busy && money && spend && !tooSmall && mint && listed && ask && !short
   const { offer, error, retry } = useOffer(ready ? `${mint}:${spend}` : undefined, alias, sponsor, (address, payer) => quoteTrade(address, payer, CASH_MINT, mint!, spend!))
+  const refusedSize = error?.includes('too small')
   const query = search.trim().toLowerCase()
   const found = events?.filter(({ event }) => event.title.toLowerCase().includes(query))
 
@@ -333,9 +337,13 @@ export function Predictions({ alias, sponsor, visible, onConnect, onPortfolio }:
                   {offer
                     ? "$1 a share if you're right, nothing if not. A cancelled question can pay both sides a part."
                     : (listed ? stake && amountProblem(stake) : 'Not listed right now.') ||
-                      (short
-                        ? `You have ${usd(money.usdc + money.cash)}. Swaps to CASH cost ${usd(SWAP_FEE)} and must be over $0.02.`
-                        : error)}
+                      (tooSmall
+                        ? `The smallest bet at this price is ${usd(least)}.`
+                        : short
+                          ? `You have ${usd(money.usdc + money.cash)}. Swaps to CASH cost ${usd(SWAP_FEE)} and must be over $0.02.`
+                          : refusedSize
+                            ? 'This bet is too small at this price.'
+                            : error)}
                 </p>
                 {!sponsor ? (
                   <button className="wide" disabled>
@@ -354,8 +362,8 @@ export function Predictions({ alias, sponsor, visible, onConnect, onPortfolio }:
                     Add money
                   </button>
                 ) : (
-                  <button className="wide" disabled={!error} onClick={retry}>
-                    {error ? 'Try again' : ready ? 'Getting the price…' : `Buy ${SIDES[side]}`}
+                  <button className="wide" disabled={!error || refusedSize} onClick={retry}>
+                    {error && !refusedSize ? 'Try again' : ready && !error ? 'Getting the price…' : `Buy ${SIDES[side]}`}
                   </button>
                 )}
                 {status?.kind === 'buy' && (

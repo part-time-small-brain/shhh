@@ -176,6 +176,12 @@ async function cashOnceAbove(alias: Address, least: bigint): Promise<bigint> {
   throw new Error('your USDC is now CASH, but its balance is slow to show. Nothing was bet: try again in a moment')
 }
 
+// World's fee is at most a tenth of price × (1 − price) a share, so a near-certain outcome needs a bigger bet to pay our cent
+export function smallestBet(ask: string): bigint {
+  const dollars = Math.ceil((0.11 / Math.max(1 - Number(ask), 0.001)) * 10) / 10
+  return BigInt(Math.round(dollars * 1e6))
+}
+
 export const worseThan = (fresh: Offer, shown: Offer) => fresh.atLeast * shown.pays < shown.atLeast * fresh.pays
 
 export function swapFor(missing: bigint): bigint {

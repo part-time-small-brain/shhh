@@ -116,6 +116,7 @@ export function Portfolio({ session, pool, visible, account, onAccount, action: 
           ))}
           {opened.map((name) => (
             <div key={name} hidden={action !== 'withdraw' || account !== name} className="pf-withdraw">
+              {name === 'trading' && <DirectExit main={session.main} funder={session.funder} account={session.accounts.trading} pool={pool} />}
               <Suspense fallback={<p className="hint">Loading…</p>}>
                 <Exit
                   main={session.main}
@@ -125,7 +126,6 @@ export function Portfolio({ session, pool, visible, account, onAccount, action: 
                   pool={name === 'trading' ? pool : undefined}
                 />
               </Suspense>
-              {name === 'trading' && pool.live && <DirectExit main={session.main} funder={session.funder} account={session.accounts.trading} pool={pool} />}
             </div>
           ))}
           {action === 'move' &&

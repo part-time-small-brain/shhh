@@ -72,7 +72,8 @@ async function funding(urls: { owner: string; alias: string }, quote = QUOTE) {
 async function directExit(urls: { owner: string; alias: string }, health: { free: bigint } | null = { free: 5_000_000n }) {
   configure(urls)
   const { DirectExit } = await import('./DirectExit.tsx')
-  const pool = { live: undefined, health: health ?? undefined, waitsForMark: false, busy: false, status: undefined, act: () => {} }
+  const live = { pool: { insurance: 0n, withdrawFee: 10_000n, depositFee: 10_000n, totalCollateral: 0n, chargeRent: false, markets: [] }, user: null, markets: new Map(), aliasUsdc: 0n }
+  const pool = { live, health: health ?? undefined, waitsForMark: false, busy: false, status: undefined, act: () => {} }
   return renderToStaticMarkup(<DirectExit main={{ address: MAIN } as never} funder={undefined} account={{ name: 'trading', signer: { address: ALIAS }, other: MAIN } as never} pool={pool as never} />)
 }
 
@@ -127,10 +128,10 @@ describe('RPC providers', () => {
     expect(crowd).toContain(`<strong>0</strong><p>${reason} ${SUM_LINK}</p>`)
   })
 
-  it.each(ONE_PROVIDER)('warns above Exit that the direct exit reads the fresh wallet through the provider that serves both sides: %s', async (_, a, b) => {
+  it.each(ONE_PROVIDER)('warns above Withdraw that the direct exit reads the fresh wallet through the provider that serves both sides: %s', async (_, a, b) => {
     const html = await directExit({ owner: a, alias: b })
     expect(html.indexOf(DIRECT_EXIT_WARNING)).toBeGreaterThan(-1)
-    expect(html.indexOf(DIRECT_EXIT_WARNING)).toBeLessThan(html.indexOf('>Exit</button>'))
+    expect(html.indexOf(DIRECT_EXIT_WARNING)).toBeLessThan(html.indexOf('>Withdraw '))
   })
 
   it.each(ONE_PROVIDER)("warns on the exit's SOL step before Deposit again that one provider serves the wallet and private account: %s", async (_, a, b) => {
@@ -179,9 +180,12 @@ describe('RPC providers', () => {
     expect(exit).not.toContain(SHARED_WARNING)
   })
 
-  it('hides the direct exit when the pool owes nothing, instead of an empty form under a warning', async () => {
+  it('offers no form when the pool owes nothing', async () => {
     const [, a, b] = ONE_PROVIDER[0]!
-    expect(await directExit({ owner: a, alias: b }, { free: 0n })).toBe('')
-    expect(await directExit({ owner: a, alias: b }, null)).toBe('')
+    for (const health of [{ free: 0n }, null]) {
+      const html = await directExit({ owner: a, alias: b }, health)
+      expect(html).toContain('Nothing in the pool to withdraw yet.')
+      expect(html).not.toContain('<input')
+    }
   })
 })

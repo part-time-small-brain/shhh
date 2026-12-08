@@ -28,6 +28,10 @@ export function moveProblem(live: Live, amount: bigint): string | undefined {
   return depositCredit(amount, live.pool, accountRent(live)) === 0n ? 'Too little to move into the pool.' : undefined
 }
 
+export function cannotMoveIn({ live }: Pick<Pool, 'live'>): boolean {
+  return live !== undefined && depositCredit(live.aliasUsdc, live.pool, accountRent(live)) > 0n && (live.pool.paused || depositRoom(live) === 0n)
+}
+
 export function fitting(live: Live, amount: bigint): bigint {
   const most = depositRoom(live) + live.pool.depositFee + accountRent(live)
   return amount < most ? amount : most
