@@ -111,6 +111,28 @@ describe('planFunding', () => {
   })
 })
 
+describe('depositCeiling', () => {
+  const CLOAK: RailTerms = { minWithdrawal: USDC, fee: (gross) => 450_000n + (gross * 3n) / 1_000n }
+  const NIMBUS: RailTerms = { minWithdrawal: 0n, fee: (gross) => gross - (gross * 10_000n) / 10_010n }
+  it('never puts the real deposit outside the band, on any rail, speed or draw', () => {
+    for (const rail of [PRIVACY_CASH, CLOAK, NIMBUS]) {
+      for (const level of LEVELS) {
+        for (const deposit of [5n * USDC, 47_123_456n, 1_000n * USDC, 250_000n * USDC]) {
+          for (const random of randoms.slice(0, 60)) {
+            let chunks
+            try {
+              chunks = planFunding(deposit, level, rail, random)
+            } catch {
+              continue
+            }
+            expect(depositCeiling(chunks, rail)).toBeGreaterThanOrEqual(deposit)
+          }
+        }
+      }
+    }
+  })
+})
+
 describe('planSweep', () => {
   const BALANCES = [2_500_000n, 4_409_150n, 7_873_219n, 10n * USDC, 123_456_789n, 99_999_999_999n]
 

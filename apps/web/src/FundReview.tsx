@@ -72,7 +72,7 @@ export function FundCosts({ plan, landing }: { plan: Plan; landing: Landing | un
       </div>
       {left > 0n && (
         <div>
-          <dt>{planSweep(left, plan.terms, 0) ? `Held back in ${name}, withdraw it after` : `Left in ${name}, too small to withdraw`}</dt>
+          <dt>{planSweep(left, plan.terms, 0) ? `Held back in ${name}, withdraw after the last payment` : `Left in ${name}, too small to withdraw`}</dt>
           <dd>−{usd(left)}</dd>
         </div>
       )}
@@ -148,6 +148,12 @@ export function FundReview({ review, speed, busy, ready, landing, onSend, onBack
                   <td>{PAYS_OUT_ITSELF[review.rail] ? 'no crowd' : `blends in with ~${Math.round(2 ** review.bits![i]!)}`}</td>
                 </tr>
               ))}
+              {!PAYS_OUT_ITSELF[review.rail] && (
+                <tr>
+                  <td colSpan={3}>All added up</td>
+                  <td>{`blends in with ~${Math.round(2 ** review.bits![review.chunks.length]!)}`}</td>
+                </tr>
+              )}
             </tbody>
           </table>
         </div>

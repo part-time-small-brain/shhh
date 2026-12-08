@@ -28,7 +28,7 @@ export function quotedPlan({ rail, terms, crowd }: Quote, amount: bigint, chunks
   const now = Date.now()
   const scored = (input: Pick<ChunkInput, 'gross' | 'arrivesAt' | 'upTo'>) =>
     chunkBits({ depositAt: now, ownDeposit: deposit, sameToken: true, sharedProvider: Boolean(sharedRpc), windowMs: crowd!.windowMs, fee: terms.fee, ...input }, crowd!.deposits)
-  const total = { gross: chunks.reduce((sum, chunk) => sum + gross(chunk), 0n), arrivesAt: now + Math.max(...chunks.map((chunk) => chunk.atMs)), upTo: depositCeiling(chunks, terms) }
+  const total = { gross: chunks.reduce((sum, chunk) => sum + gross(chunk), 0n), arrivesAt: now + Math.min(...chunks.map((chunk) => chunk.atMs)), upTo: depositCeiling(chunks, terms) }
   const bits = crowd && [...chunks.map((chunk) => scored({ gross: gross(chunk), arrivesAt: now + chunk.atMs })), ...(PAYS_OUT_ITSELF[rail] ? [] : [scored(total)])]
   return { id: crypto.randomUUID(), rail, deposit, chunks, terms, bits, sharedRpc }
 }

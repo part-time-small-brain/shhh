@@ -55,6 +55,12 @@ export function PlanPreview({ plan, checklist }: { plan: Plan; checklist: string
                 <td className={level(plan.bits?.[i] ?? 0)}>~{Math.round(2 ** (plan.bits?.[i] ?? 0))} deposits</td>
               </tr>
             ))}
+            {plan.bits && plan.bits.length > plan.chunks.length && (
+              <tr>
+                <td colSpan={3}>All added up</td>
+                <td className={level(plan.bits[plan.chunks.length]!)}>~{Math.round(2 ** plan.bits[plan.chunks.length]!)} deposits</td>
+              </tr>
+            )}
           </tbody>
         </table>
       </div>

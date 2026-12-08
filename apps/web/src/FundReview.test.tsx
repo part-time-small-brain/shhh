@@ -33,7 +33,7 @@ describe('FundCosts', () => {
 
   it('promises a later withdrawal only when the held-back amount covers the rail minimum and its fee', () => {
     const minimum = { ...plan, terms: { ...plan.terms, minWithdrawal: 2_000_000n } }
-    expect(text(renderToStaticMarkup(<FundCosts plan={minimum} landing={undefined} />))).toContain('Held back in Privacy Cash, withdraw it after')
+    expect(text(renderToStaticMarkup(<FundCosts plan={minimum} landing={undefined} />))).toContain('Held back in Privacy Cash, withdraw after the last payment')
     const spent = minimum.chunks.reduce((total, chunk) => total + grossFor(chunk.amount, minimum.terms.fee), 0n)
     const dust = { ...minimum, deposit: spent + 1_000_000n }
     expect(text(renderToStaticMarkup(<FundCosts plan={dust} landing={undefined} />))).toContain('Left in Privacy Cash, too small to withdraw')
