@@ -7,6 +7,7 @@ edition = "2024"
 publish = false
 
 [profile.release]
+opt-level = "z"
 overflow-checks = true
 lto = "fat"
 codegen-units = 1

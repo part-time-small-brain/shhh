@@ -8,6 +8,7 @@ import {
   fundInsurance,
   initPool,
   loadPhoenixAccounts,
+  NO_CAP,
   type MarketParams,
   poolKeys,
   setAdmin,
@@ -19,10 +20,9 @@ import {
   USDC_MINT,
 } from '@shhh/sdk'
 import { address, type Instruction } from '@solana/kit'
-import { bps, fetchDecoded, loadSigner, main, print, submit, usdcAtoms } from './send.ts'
+import { registerTrader } from './register.ts'
+import { bps, env, fetchDecoded, loadSigner, main, print, submit, usdcAtoms } from './send.ts'
 
-const USER_CAP = 50_000_000n
-const POOL_CAP = 500_000_000n
 const FEES = { deposit: 10_000n, withdraw: 10_000n, order: 10_000n, chargeRent: true }
 const MARKETS: MarketParams[] = [
   {
@@ -44,7 +44,8 @@ const MARKETS: MarketParams[] = [
 ]
 const USAGE = `usage: pnpm admin <command> [--send]
   status
-  init                       pool token accounts, init_pool ($50 user / $500 pool caps), SOL and BTC markets, $0.01 deposit, withdraw and order fees, rent charging on, paused
+  register-trader            register the pool's Phoenix trader through Phoenix's onboarding API (Phoenix co-signs), before init
+  init                       pool token accounts, init_pool (no caps), SOL and BTC markets, $0.01 deposit, withdraw and order fees, rent charging on, paused
   fee <bps>                  protocol fee, 0-10
   fees <deposit> <withdraw> <order> <on|off>  flat fees in USDC (each at most 0.05); on charges each account its rent on its first deposit
   rent-receiver <address>    where rent from accounts the sponsor paid for goes when they close (the sponsor's address)
@@ -68,12 +69,16 @@ main(async () => {
   }
 
   const signer = await loadSigner(USAGE)
+  if (command === 'register-trader' && args.length === 0) {
+    await registerTrader(env('RPC_URL', USAGE), signer, keys, process.argv.includes('--send'))
+    return
+  }
   const instructions: Instruction[] = []
   if (command === 'init' && args.length === 0) {
     instructions.push(
       await createAta(signer, keys.pool, USDC_MINT),
       await createAta(signer, keys.pool, CANONICAL_MINT),
-      initPool(signer, keys, USER_CAP, POOL_CAP),
+      initPool(signer, keys, NO_CAP, NO_CAP),
       ...MARKETS.map((market) => addMarket(signer, keys, market)),
       setFees(signer, keys, FEES),
       setPaused(signer, keys, true),

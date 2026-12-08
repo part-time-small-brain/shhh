@@ -33,7 +33,7 @@ export const PUBLIC = [
 
 export const CUSTODY = [
   'For perps, a program on Solana holds the funds, and only your private account can withdraw yours. Withdrawals can’t be paused, though the app needs our sponsor online to send them.',
-  'One key could change that: ours, which can upgrade the program. Nobody outside the team has audited it, so it launches with a $50 limit per account.',
+  'One key could change that: ours, which can upgrade the program. Nobody outside the team has audited it.',
   'Prediction positions sit in your second private account. The market’s operator settles them and can move them, and the stablecoin they pay out in can be frozen.',
 ]
 
