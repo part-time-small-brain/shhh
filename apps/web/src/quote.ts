@@ -1,4 +1,4 @@
-import { type Chunk, chunkBits, type Deposit, grossFor, planFunding, type PrivacyLevel, type RailTerms } from '@shhh/core'
+import { type Chunk, type ChunkInput, chunkBits, type Deposit, depositCeiling, grossFor, planFunding, type PrivacyLevel, type RailTerms } from '@shhh/core'
 import { planMagicBlock, type RailId, type RailToken } from '@shhh/rails'
 import type { Connection } from '@solana/web3.js'
 import { SERVER_URL, SHARED_RPC_REASON } from './config.ts'
@@ -26,12 +26,10 @@ export function quotedPlan({ rail, terms, crowd }: Quote, amount: bigint, chunks
   const gross = (chunk: Chunk) => grossFor(chunk.amount, terms.fee)
   const deposit = PAYS_OUT_ITSELF[rail] ? chunks.reduce((sum, chunk) => sum + gross(chunk), 0n) : amount
   const now = Date.now()
-  const bits = crowd && chunks.map((chunk) =>
-    chunkBits(
-      { gross: gross(chunk), arrivesAt: now + chunk.atMs, depositAt: now, ownDeposit: deposit, sameToken: true, sharedProvider: Boolean(sharedRpc), windowMs: crowd.windowMs, fee: terms.fee },
-      crowd.deposits,
-    ),
-  )
+  const scored = (input: Pick<ChunkInput, 'gross' | 'arrivesAt' | 'upTo'>) =>
+    chunkBits({ depositAt: now, ownDeposit: deposit, sameToken: true, sharedProvider: Boolean(sharedRpc), windowMs: crowd!.windowMs, fee: terms.fee, ...input }, crowd!.deposits)
+  const total = { gross: chunks.reduce((sum, chunk) => sum + gross(chunk), 0n), arrivesAt: now + Math.max(...chunks.map((chunk) => chunk.atMs)), upTo: depositCeiling(chunks, terms) }
+  const bits = crowd && [...chunks.map((chunk) => scored({ gross: gross(chunk), arrivesAt: now + chunk.atMs })), ...(PAYS_OUT_ITSELF[rail] ? [] : [scored(total)])]
   return { id: crypto.randomUUID(), rail, deposit, chunks, terms, bits, sharedRpc }
 }
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { grossFor, planFunding, planSweep, type PrivacyLevel, type RailTerms } from './planner.ts'
+import { depositCeiling, grossFor, planFunding, planSweep, type PrivacyLevel, type RailTerms } from './planner.ts'
 
 const USDC = 1_000_000n
 // Privacy Cash SDK withdrawSPL.ts:66-67, with its /config values: float math, fee taken out of the request
@@ -55,6 +55,9 @@ describe('planFunding', () => {
           const funded = sum(chunks.map((c) => c.amount))
           expect(spent).toBeLessThanOrEqual(deposit)
           const heldBack = deposit - spent
+          const ceiling = depositCeiling(chunks, PRIVACY_CASH)
+          expect(ceiling).toBeGreaterThanOrEqual(deposit)
+          expect(ceiling * 100n).toBeLessThanOrEqual(deposit * 103n + 100n * 4n * PRIVACY_CASH.fee(deposit) + 100n * 15n * PRIVACY_CASH.fee(0n))
           for (const { amount } of chunks) expect(deposit - grossFor(amount, PRIVACY_CASH.fee)).toBeGreaterThan(PRIVACY_CASH.fee(deposit))
           expect(heldBack * 1_000n).toBeGreaterThanOrEqual(funded)
           expect(heldBack * 50n).toBeLessThanOrEqual(deposit + 50n * (2n * PRIVACY_CASH.fee(deposit) + PRIVACY_CASH.minWithdrawal))

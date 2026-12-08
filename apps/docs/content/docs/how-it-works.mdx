@@ -25,7 +25,7 @@ A rail takes your wallet's deposit and pays the private account, so no transacti
 | Quietly | 5 | each 30–90 min after the previous | all but Cloak funding |
 | Quickly | 1 | 1–3 min after the deposit lands | all |
 
-- Payouts are amounts rounded to three significant figures that add up to about 99–99.9% of what the deposit leaves after fees, so they never match it exactly. The rest stays in the rail under the plan until **Withdraw what's left**.
+- Payouts are amounts rounded to three significant figures that add up to at least 99% of what the deposit leaves after fees on larger deposits; small ones keep back a few dollars for rounding and fee headroom, and a single Quickly payment also keeps back one more fee. They never match the deposit. What's held back stays in the rail under the plan: **Withdraw what's left** sends it once it covers the rail's minimum, otherwise it's a cost. The privacy score also checks the payouts added up, against deposits that could have produced them.
 - The tab must stay open until the last payout. Each payout waits its gap after the previous one landed.
 - MagicBlock is a route rail: one transfer, which MagicBlock pays out in equal round parts with the tab closed. Its parts add up to the deposit minus 0.1%. See [Rails](/rails#magicblock).
 

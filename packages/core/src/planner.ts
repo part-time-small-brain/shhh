@@ -39,6 +39,13 @@ export function planFunding(deposit: bigint, level: PrivacyLevel, rail: RailTerm
   })
 }
 
+// the largest deposit planFunding could have turned into these payouts
+export function depositCeiling(chunks: readonly Chunk[], rail: RailTerms): bigint {
+  const gross = chunks.reduce((total, chunk) => total + grossFor(chunk.amount, rail.fee), 0n)
+  const n = BigInt(chunks.length)
+  return (gross * BPS * 100n) / (FUNDED_SHARE_BPS[0] * 99n) + 2n * rail.fee(gross) + 2n * n * (rail.fee(0n) + 1n)
+}
+
 export function planSweep(balance: bigint, rail: RailTerms, afterMs: number, random = secureRandom): Chunk | undefined {
   const amount = roundDown(balance - rail.fee(balance))
   if (amount < smallestWithdrawal(rail)) return undefined

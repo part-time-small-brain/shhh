@@ -26,7 +26,7 @@ export function PlanPreview({ plan, checklist }: { plan: Plan; checklist: string
           <p>Privacy score: {tone}. {plan.sharedRpc}</p>
         ) : (
           <p>
-            Privacy score: {tone}, your weakest withdrawal blends in with about {Math.round(2 ** weakest)} comparable{' '}
+            Privacy score: {tone}, your withdrawals, each and added up, blend in with about {Math.round(2 ** weakest)} comparable{' '}
             {name} USDC deposits from the last 7 days, after penalties for short waits and using the same token in and out.
           </p>
         )}

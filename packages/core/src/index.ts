@@ -2,5 +2,5 @@ export { type AliasSigner, cloakRequest, deriveAlias, deriveAliases, noteKeyMess
 export { exitRefusal, usdcAccountRefusal } from './exit.ts'
 export { assertUnlinked, sameBytes, sameProvider, USDC_MINT, walletLinks } from './guard.ts'
 export { sanctionsRefusal } from './sanctioned.ts'
-export { chunkBits, type Deposit, type Level, level } from './score.ts'
-export { type Chunk, grossFor, planFunding, planSweep, type PrivacyLevel, type RailTerms } from './planner.ts'
+export { type ChunkInput, chunkBits, type Deposit, type Level, level } from './score.ts'
+export { type Chunk, depositCeiling, grossFor, planFunding, planSweep, type PrivacyLevel, type RailTerms } from './planner.ts'

@@ -50,7 +50,7 @@ export function totals(plan: Plan) {
 function privacyNote(plan: Plan): string {
   if (plan.sharedRpc) return PAYS_OUT_ITSELF[plan.rail] ? `${plan.sharedRpc} ${SUM_LINK}` : plan.sharedRpc
   if (PAYS_OUT_ITSELF[plan.rail]) return SUM_LINK
-  return `Your weakest payment blends in with about ${totals(plan).crowd} comparable deposits from the last 7 days, after penalties for short waits and using the same token in and out. Amounts and timing can still narrow it down.`
+  return `Your payments, each and added up, blend in with about ${totals(plan).crowd} comparable deposits from the last 7 days, after penalties for short waits and using the same token in and out. Amounts and timing can still narrow it down.`
 }
 
 export type Landing = { pool: Pick<Pool, 'depositFee'>; setup: bigint }
@@ -72,7 +72,7 @@ export function FundCosts({ plan, landing }: { plan: Plan; landing: Landing | un
       </div>
       {left > 0n && (
         <div>
-          <dt>Held back in {name}, withdraw it after</dt>
+          <dt>{planSweep(left, plan.terms, 0) ? `Held back in ${name}, withdraw it after` : `Left in ${name}, too small to withdraw`}</dt>
           <dd>−{usd(left)}</dd>
         </div>
       )}

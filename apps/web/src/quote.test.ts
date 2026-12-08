@@ -38,6 +38,6 @@ describe('quotedPlan', () => {
     const separate = quotedPlan(quote, 100n * USDC, later, undefined)
     expect(separate.bits![0]).toBeGreaterThanOrEqual(7)
     expect(separate.sharedRpc).toBeUndefined()
-    expect(quotedPlan(quote, 100n * USDC, later, 'one provider')).toMatchObject({ bits: [0], sharedRpc: 'one provider' })
+    expect(quotedPlan(quote, 100n * USDC, later, 'one provider')).toMatchObject({ bits: [0, 0], sharedRpc: 'one provider' })
   })
 })
