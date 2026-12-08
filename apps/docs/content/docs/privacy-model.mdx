@@ -31,7 +31,7 @@ Amounts and timing can narrow the link even with no shared transaction. The [pri
 | Screening | Your browser checks your wallet against OFAC's list itself. Privacy Cash's relayer screens deposits, Cloak's relay each payout, Nimbus uses CipherOwl and OFAC, MagicBlock says it uses Range |
 | Cloudflare | Your IP and country, in front of our servers |
 | Proving-file hosts | `storage.googleapis.com` (Cloak) and `assets.api-v2.umbraprivacy.com` (Nimbus) see your IP when the files load |
-| Your browser | Plan ids and exact amounts in IndexedDB, unencrypted. While connected, your wallet's address and both private accounts' keys too, until you Disconnect or open the app in a new tab. Anyone with this browser profile can link your wallet to your private accounts and, with the app open, trade from them |
+| Your browser | Plan ids and exact amounts in IndexedDB, unencrypted. While connected, your wallet's address and both private accounts' keys too, until you Disconnect or open the app in a new tab. A one-way fingerprint of your sign-in signature stays, so next time you sign once; it names no address. Anyone with this browser profile can link your wallet to your private accounts and, with the app open, trade from them |
 
 Each side has its own RPC setting, and a different provider for each is recommended. Where two share one provider, that provider sees both sides from your IP and can link them: the app then scores every plan for those sides red and says why before you confirm. It loads no third-party scripts.
 

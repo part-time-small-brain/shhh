@@ -5,7 +5,7 @@ description: Private trading on Solana. Fund a private account through a privacy
 
 shhh lets you trade on Solana without tying the trades to your wallet on-chain. Two venues are built in.
 
-1. Your wallet signs one message (twice). The signature becomes a **private account** that lives only in your browser tab. A refresh keeps you connected; it stays on this computer until you Disconnect or open the app in a new tab.
+1. Your wallet signs one message (twice the first time). The signature becomes a **private account** that lives only in your browser tab. A refresh keeps you connected; it stays on this computer until you Disconnect or open the app in a new tab.
 2. A **privacy rail** (Privacy Cash, Cloak or MagicBlock; Umbra's Nimbus is off for now) pays the private account, so no transaction we know of holds both your wallet and the private account. Cloak's payouts carry a field we haven't decoded.
 3. The private account trades on a **venue**:
    - **Perps on Phoenix.** It deposits into the **pool program** and trades SOL and BTC perps. Every trade goes through one Phoenix account, so Phoenix's order book sees one trader: the pool.

@@ -2,6 +2,7 @@ import {
   type Address,
   createKeyPairFromPrivateKeyBytes,
   createSignerFromKeyPair,
+  getBase16Decoder,
   getPublicKeyFromAddress,
   isSignatureBytes,
   type KeyPairSigner,
@@ -19,6 +20,7 @@ export interface WalletMessageSigner {
 export type AliasSigner = TransactionPartialSigner & WalletMessageSigner
 
 const CLOAK_PROGRAM = 'zh1eLd6rSphLejbFfJEneUwzHRfMKxgzrgkfwA6qRkW'
+const FINGERPRINT_DOMAIN = new TextEncoder().encode('shhh known signature\n')
 const PREDICTIONS_DOMAIN = new TextEncoder().encode('shhh predictions alias\n')
 const UUID = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}'
 
@@ -33,15 +35,28 @@ function aliasMessage(origin: string, wallet: Address, index: number): Uint8Arra
   )
 }
 
-export async function signDeterministic(wallet: WalletMessageSigner, message: Uint8Array): Promise<Uint8Array> {
+export interface KnownSignatures {
+  has(fingerprint: string): boolean
+  add(fingerprint: string): void
+}
+
+// its own domain, because the perps key is the plain SHA-256 of the signature
+async function fingerprintOf(signature: Uint8Array): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', new Uint8Array([...FINGERPRINT_DOMAIN, ...signature]))
+  return getBase16Decoder().decode(new Uint8Array(digest))
+}
+
+export async function signDeterministic(wallet: WalletMessageSigner, message: Uint8Array, known?: KnownSignatures): Promise<Uint8Array> {
   const first = await wallet.signMessage(message)
-  const second = await wallet.signMessage(message)
   if (!isSignatureBytes(first) || !(await verifySignature(await getPublicKeyFromAddress(wallet.address), first, message))) {
     throw new Error('wallet returned an invalid signature')
   }
-  if (!sameBytes(first, second)) {
+  const fingerprint = known && (await fingerprintOf(first))
+  if (fingerprint && known.has(fingerprint)) return first
+  if (!sameBytes(first, await wallet.signMessage(message))) {
     throw new Error('wallet signs non-deterministically; it cannot hold keys derived from its signature')
   }
+  if (fingerprint) known.add(fingerprint)
   return first
 }
 
@@ -52,8 +67,9 @@ export async function deriveAliases(
   origin: string,
   index: number,
   resolve?: LookupResolver,
+  known?: KnownSignatures,
 ): Promise<{ perps: AliasSigner; predictions: AliasSigner; keys: AliasKeys }> {
-  const signature = await signDeterministic(wallet, aliasMessage(origin, wallet.address, index))
+  const signature = await signDeterministic(wallet, aliasMessage(origin, wallet.address, index), known)
   const keyOf = async (bytes: Uint8Array<ArrayBuffer>) => createKeyPairFromPrivateKeyBytes(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)))
   const keys = { perps: await keyOf(new Uint8Array(signature)), predictions: await keyOf(new Uint8Array([...PREDICTIONS_DOMAIN, ...signature])) }
   return { ...(await aliasesFrom(wallet.address, origin, keys, resolve)), keys }
