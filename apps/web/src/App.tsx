@@ -48,6 +48,7 @@ export function App() {
   }, [])
   useEffect(() => {
     if (allowed) sessionStorage.setItem(TERMS, 'yes')
+    else sessionStorage.removeItem(TERMS)
   }, [allowed])
   useEffect(() => {
     if (connecting || screen === 'Portfolio') void loadPortfolio()
