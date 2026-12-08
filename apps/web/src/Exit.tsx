@@ -90,7 +90,6 @@ function ExitFlow({ main, funder, account: { name, signer: alias, other }, visib
 
   async function takeOut(amount: bigint) {
     if (!pool?.live) throw new Error("can't read the pool right now")
-    pool.clearLanded()
     await sendSponsored([await withdraw(alias, await poolKeys(), pool.live.phoenix, await ata(alias.address, USDC_MINT), amount)])
   }
 
@@ -106,6 +105,9 @@ function ExitFlow({ main, funder, account: { name, signer: alias, other }, visib
   })
 
   useEffect(() => refreshEvery(() => walletBalances(aliasRpc, alias.address), BALANCE_REFRESH_MS, setBalances), [alias.address, gas.busy, exit.busy, aliasUsdc])
+
+  const gathering = exit.busy && !exit.plans.some((plan) => plan.next.kind === 'withdraw')
+  useEffect(() => pool?.hold(gathering), [gathering])
 
   async function check() {
     setChecked(undefined)
@@ -128,7 +130,7 @@ function ExitFlow({ main, funder, account: { name, signer: alias, other }, visib
     balances !== undefined && exitNeedsGas(balances.lamports, rails) && exit.plans.every((plan) => plan.next.kind === 'finished' || plan.next.kind === 'deposit')
   const needsGas = gasShort([rail, ...exit.plans.filter((plan) => plan.next.kind === 'deposit').map((plan) => plan.rail)])
   const busy = gas.busy || exit.busy
-  const empty = gas.ready && exit.ready && held === 0n && gas.plans.length === 0 && exit.plans.length === 0
+  const empty = gas.ready && exit.ready && held === 0n && (!pool || (pool.live && !pool.waitsForMark)) && gas.plans.length === 0 && exit.plans.length === 0
   const gasPreviewable = visible && !empty && needsGas && gas.idle && gas.ready && !gas.draft
   const checkable = isAddress(destination.trim()) && !checkedWallet && !refusal
 
@@ -271,7 +273,7 @@ function ExitFlow({ main, funder, account: { name, signer: alias, other }, visib
                 onLevel={setLevel}
                 held={held}
                 recipient={exitRpc}
-                canStart={Boolean(checkedWallet) && !needsGas && !gas.busy && !pool?.busy}
+                canStart={Boolean(checkedWallet && balances) && !needsGas && !gas.busy && !pool?.busy}
                 poolCost={pool?.live && balances && ((deposit) => poolCost(deposit - balances.usdc, pool.live!.pool))}
                 onPlan={setPlan}
               />

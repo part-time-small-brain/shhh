@@ -33,14 +33,15 @@ describe('what moves into the pool by itself', () => {
     }) as never
 
   it('follows payments that landed, never the balance, so money taken out to withdraw stays out', () => {
-    expect(hasLanded(0n, { live: live(40n * USDC), busy: false })).toBe(false)
-    expect(hasLanded(10n * USDC, { live: live(40n * USDC), busy: false })).toBe(true)
+    expect(hasLanded(0n, { live: live(40n * USDC), busy: false, held: false })).toBe(false)
+    expect(hasLanded(10n * USDC, { live: live(40n * USDC), busy: false, held: false })).toBe(true)
   })
 
   it('waits until the RPC shows the money and no other transaction is running', () => {
-    expect(hasLanded(10n * USDC, { live: undefined, busy: false })).toBe(false)
-    expect(hasLanded(10n * USDC, { live: live(9n * USDC), busy: false })).toBe(false)
-    expect(hasLanded(10n * USDC, { live: live(10n * USDC), busy: true })).toBe(false)
+    expect(hasLanded(10n * USDC, { live: undefined, busy: false, held: false })).toBe(false)
+    expect(hasLanded(10n * USDC, { live: live(9n * USDC), busy: false, held: false })).toBe(false)
+    expect(hasLanded(10n * USDC, { live: live(10n * USDC), busy: true, held: false })).toBe(false)
+    expect(hasLanded(10n * USDC, { live: live(10n * USDC), busy: false, held: true })).toBe(false)
   })
 
   it('leaves it in the private account when the pool would refuse it', () => {
@@ -67,6 +68,16 @@ describe('coverFromPool', () => {
     expect(takeOut.mock.calls).toEqual([[6n]])
     await coverFromPool(10n, held, takeOut)
     expect(takeOut).toHaveBeenCalledOnce()
+    vi.useRealTimers()
+  })
+
+  it('keeps watching when a withdrawal may have been sent, so a retry never takes it out twice, and stops at once when it was not', async () => {
+    vi.useFakeTimers()
+    const held = vi.fn(async () => 10n).mockResolvedValueOnce(0n).mockResolvedValueOnce(0n)
+    const covered = coverFromPool(10n, held, async () => Promise.reject(new Error('connection lost. It may still have gone through: check your balance before trying again')))
+    await vi.advanceTimersByTimeAsync(3_000)
+    await covered
+    await expect(coverFromPool(20n, held, async () => Promise.reject(new Error('InsufficientMargin')))).rejects.toThrow('InsufficientMargin')
     vi.useRealTimers()
   })
 })

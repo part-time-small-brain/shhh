@@ -132,7 +132,12 @@ export function usePlans(journalReady: Promise<Journal>, rail: PlanRail) {
       setDraft(undefined)
       throw error
     }
-    await rail.prepare?.(plan.deposit)
+    if (rail.prepare) {
+      const { lamports } = await walletBalances(rail.owner.rpc, rail.owner.address)
+      const shortfall = depositShortfall(plan.deposit, rail.token, plan.rail, { lamports, usdc: plan.deposit })
+      if (shortfall) throw new Error(shortfall)
+      await rail.prepare(plan.deposit)
+    }
     await assertFunded(plan.deposit, plan.rail)
     const session = Object.assign(await rail.open(plan.id, plan.rail), { rail: plan.rail })
     sessions.current.set(plan.id, session)

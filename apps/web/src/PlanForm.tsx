@@ -156,7 +156,7 @@ export function PlanForm({ name, flow, busy, offered, rail, onRail, note, amount
         </p>
       </fieldset>
       {chosen && !overspent && <PlanPreview plan={chosen} />}
-      {toLeavePool > 0n && !overspent && <p className="hint">Plus the pool's {usdExact(toLeavePool)} withdrawal fee.</p>}
+      {toLeavePool > 0n && !overspent && <p className="hint">Plus {usdExact(toLeavePool)} to take it out of the pool.</p>}
       <div className="foot">
         <p>
           {quoteError

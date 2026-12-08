@@ -1,8 +1,8 @@
 import { deposit, depositCredit, openUser, poolKeys, setupFee } from '@shhh/sdk'
 import type { Instruction, TransactionPartialSigner } from '@solana/kit'
 import { useEffect } from 'react'
-import { sponsorSigner } from './chain.ts'
-import { usd } from './format.ts'
+import { MAYBE_SENT, sponsorSigner } from './chain.ts'
+import { errorText, usd } from './format.ts'
 import { depositRoom, type Pool } from './usePool.ts'
 
 const ARRIVAL_TRIES = 20
@@ -33,7 +33,7 @@ export function fitting(live: Live, amount: bigint): bigint {
   return amount < most ? amount : most
 }
 
-export const hasLanded = (landed: bigint, { live, busy }: Pick<Pool, 'live' | 'busy'>) => landed > 0n && !busy && live !== undefined && live.aliasUsdc >= landed
+export const hasLanded = (landed: bigint, { live, busy, held }: Pick<Pool, 'live' | 'busy' | 'held'>) => landed > 0n && !busy && !held && live !== undefined && live.aliasUsdc >= landed
 
 async function moveIn(alias: TransactionPartialSigner, live: Live, amount: bigint): Promise<Instruction[]> {
   const problem = moveProblem(live, amount)
@@ -53,7 +53,7 @@ export function useAutoDeposit(alias: TransactionPartialSigner, pool: Pool) {
   }, [ready])
 }
 
-export function PoolIn({ alias, pool: { live, busy, act, clearLanded } }: { alias: TransactionPartialSigner; pool: Pool }) {
+export function PoolIn({ alias, pool: { live, busy, held, act, clearLanded } }: { alias: TransactionPartialSigner; pool: Pool }) {
   if (!live || depositCredit(live.aliasUsdc, live.pool, accountRent(live)) === 0n) return null
   const amount = fitting(live, live.aliasUsdc)
   const problem = moveProblem(live, amount)
@@ -61,7 +61,7 @@ export function PoolIn({ alias, pool: { live, busy, act, clearLanded } }: { alia
     <div className="move-in">
       <button
         className="wide hot"
-        disabled={busy || problem !== undefined}
+        disabled={busy || held || problem !== undefined}
         onClick={() => {
           clearLanded()
           void act('Deposit', () => moveIn(alias, live, amount)).then(clearLanded)
@@ -81,10 +81,14 @@ export function poolCost(amount: bigint, pool: Parameters<typeof deficitShare>[1
 export async function coverFromPool(deposit: bigint, held: () => Promise<bigint>, takeOut: (amount: bigint) => Promise<unknown>): Promise<void> {
   const before = await held()
   if (before >= deposit) return
-  await takeOut(deposit - before)
+  let unsure: unknown
+  await takeOut(deposit - before).catch((error: unknown) => {
+    if (!errorText(error).includes(MAYBE_SENT)) throw error
+    unsure = error
+  })
   for (let tries = 0; tries < ARRIVAL_TRIES; tries++) {
     if ((await held()) >= deposit) return
     await new Promise((resolve) => setTimeout(resolve, ARRIVAL_RETRY_MS))
   }
-  throw new Error('your money left the pool but is slow to show in your private account. Try again in a moment')
+  throw unsure ?? new Error('your money left the pool but is slow to show in your private account. Try again in a moment')
 }
