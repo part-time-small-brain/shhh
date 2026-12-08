@@ -98,6 +98,28 @@ describe('journal', () => {
     expect(sends).toBe(1)
   })
 
+  it('calls only the first run of an op a first try, even after a reload and a retry that failed before signing', async () => {
+    const name = freshName()
+    let journal = await openJournal(name)
+    await journal.add([deposit('a')])
+    const tries: boolean[] = []
+    await journal
+      .run('a', claim, async (onSigned, firstTry) => {
+        tries.push(firstTry)
+        await onSigned(SIGNED)
+        throw new RailError('failed', 'failed on-chain')
+      })
+      .catch(() => {})
+    journal = await reload(journal, name)
+    const unsigned = async (_: unknown, firstTry: boolean) => {
+      tries.push(firstTry)
+      throw new RailError('failed', 'rpc down')
+    }
+    await journal.run('a', claim, unsigned).catch(() => {})
+    await journal.run('a', claim, unsigned).catch(() => {})
+    expect(tries).toEqual([true, false, false])
+  })
+
   it('retries a failed op but never a refused one', async () => {
     const journal = await openJournal(freshName())
     await journal.add([planned('a'), planned('b')])

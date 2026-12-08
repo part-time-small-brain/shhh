@@ -34,7 +34,8 @@ export interface Route {
 export interface RailSession {
   terms(): Promise<RailTerms>
   balance(): Promise<bigint>
-  deposit(amount: bigint, onSigned: (signed: Signed) => Promise<void>, route?: Route): Promise<string>
+  // firstTry: no deposit was ever attempted under this plan, so its note key owns no notes
+  deposit(amount: bigint, onSigned: (signed: Signed) => Promise<void>, route?: Route, firstTry?: boolean): Promise<string>
   withdrawTo(to: Address, amount: bigint): Promise<string>
   arrived?(to: Address, deposit: string): Promise<{ amount: bigint; tx: string | undefined }>
 }

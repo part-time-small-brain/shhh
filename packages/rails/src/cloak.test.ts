@@ -1,5 +1,16 @@
 import { noteKeyMessage, planFunding, walletLinks } from '@shhh/core'
-import { type Address, createKeyPairSignerFromPrivateKeyBytes, getBase58Decoder, type KeyPairSigner, signBytes } from '@solana/kit'
+import {
+  type Address,
+  createKeyPairSignerFromPrivateKeyBytes,
+  getBase58Decoder,
+  getSignatureFromTransaction,
+  getTransactionDecoder,
+  getTransactionEncoder,
+  type KeyPairSigner,
+  signBytes,
+  signTransactionWithSigners,
+  type TransactionModifyingSigner,
+} from '@solana/kit'
 import {
   AddressLookupTableAccount,
   ComputeBudgetProgram,
@@ -16,7 +27,6 @@ import { cloak } from './cloak.ts'
 import { RailError, type RailOwner, type Signed } from './rail.ts'
 
 type Rpc = { endpoint: string; getAccountInfo: (account: string, config?: object) => { send: () => Promise<unknown> }; getLatestBlockhash: () => { send: () => Promise<{ value: { blockhash: string; lastValidBlockHeight: bigint } }> } }
-type Signer = { address: string; signTransactions: (txs: { messageBytes: Uint8Array; signatures: object }[]) => Promise<Record<string, Uint8Array>[]> }
 
 const sdk = vi.hoisted(() => {
   class SettlementVerificationError extends Error {
@@ -404,14 +414,13 @@ describe('cloak adapter', () => {
       return new VersionedTransaction(message.compileToV0Message([new AddressLookupTableAccount({ key: table, state: lookupState([key(), loaded]) })]))
     }
     const sdkDeposits = (build: (blockhash: string) => VersionedTransaction, times = 1) =>
-      sdk.transact.mockImplementationOnce(async (params, opts: { connection: Rpc; signer: Signer }) => {
+      sdk.transact.mockImplementationOnce(async (params, opts: { connection: Rpc; signer: TransactionModifyingSigner }) => {
         const { value } = await opts.connection.getLatestBlockhash().send()
         let signature = ''
         for (let i = 0; i < times; i++) {
           const tx = build(value.blockhash)
           for (const { accountKey } of tx.message.addressTableLookups) await opts.connection.getAccountInfo(accountKey.toBase58()).send()
-          const [signatures] = await opts.signer.signTransactions([{ messageBytes: tx.message.serialize(), signatures: {} }])
-          signature = getBase58Decoder().decode(signatures![opts.signer.address]!)
+          signature = getSignatureFromTransaction(await signedBy(opts.signer, tx))
           sdk.relayed.push(params.externalAmount)
         }
         return { signature }
@@ -485,13 +494,13 @@ describe('cloak adapter', () => {
     })
 
     it('never asks the owner RPC about the alias when the relay names it as its lookup table, and says so after the SDK falls back to a table of its own', async () => {
-      sdk.transact.mockImplementationOnce(async (_params, opts: { connection: Rpc; signer: Signer }) => {
+      sdk.transact.mockImplementationOnce(async (_params, opts: { connection: Rpc; signer: TransactionModifyingSigner }) => {
         const { value } = await opts.connection.getLatestBlockhash().send()
         try {
           await opts.connection.getAccountInfo(alias.toBase58()).send()
         } catch {
           const ephemeral = depositTx(railAccount(), CLOAK_TABLE, value.blockhash, SystemProgram.programId)
-          await opts.signer.signTransactions([{ messageBytes: ephemeral.message.serialize(), signatures: {} }])
+          await signedBy(opts.signer, ephemeral)
         }
         return { signature: '' }
       })
@@ -500,13 +509,13 @@ describe('cloak adapter', () => {
     })
 
     it('signs no deposit after the SDK named the alias to the owner RPC, even nested in a config it then quietly dropped', async () => {
-      sdk.transact.mockImplementationOnce(async (_params, opts: { connection: Rpc; signer: Signer }) => {
+      sdk.transact.mockImplementationOnce(async (_params, opts: { connection: Rpc; signer: TransactionModifyingSigner }) => {
         const { value } = await opts.connection.getLatestBlockhash().send()
         await Promise.resolve()
           .then(() => opts.connection.getAccountInfo(key().toBase58(), { filters: [{ memcmp: { bytes: alias.toBase58() } }] }).send())
           .catch(() => undefined)
         const deposit = depositTx(railAccount(), CLOAK_TABLE, value.blockhash)
-        await opts.signer.signTransactions([{ messageBytes: deposit.message.serialize(), signatures: {} }])
+        await signedBy(opts.signer, deposit)
         return { signature: '' }
       })
       await refusedUnsigned((await open()).deposit(10n * USDC, onSigned), `linked address ${alias.toBase58()}`)
@@ -541,28 +550,46 @@ describe('cloak adapter', () => {
       await refusedUnsigned((await open()).deposit(10n * USDC, onSigned), 'Cloak deposit')
     })
 
-    it('refuses to send a deposit the wallet changed while signing', async () => {
-      sdkDeposits((blockhash) => depositTx(railAccount(), CLOAK_TABLE, blockhash))
-      vi.spyOn(owner, 'signTransaction').mockImplementationOnce(async (tx) => {
-        tx.message.compiledInstructions.push({ programIdIndex: 0, accountKeyIndexes: [], data: new Uint8Array([1]) })
-        return tx
-      })
-      await expect((await open()).deposit(10n * USDC, onSigned)).rejects.toMatchObject({ outcome: 'failed', message: expect.stringContaining('changed') })
-      expect(noted).toEqual([])
-      expect(sdk.relayed).toEqual([])
-    })
-
-    it('refuses a deposit the wallet added its own priority fee to, since Cloak relays its own message with only our signature', async () => {
-      sdkDeposits((blockhash) => depositTx(railAccount(), CLOAK_TABLE, blockhash))
+    const LIGHTHOUSE = new PublicKey('L2TExMFKdjpN9kozasaurPirfHy9P8sbXoAN1qA3S95')
+    const WALLET_SIGNATURE = new Uint8Array(64).fill(7)
+    const lighthouse = (account: PublicKey, data = Buffer.from([1, 2])) => new TransactionInstruction({ programId: LIGHTHOUSE, keys: [{ pubkey: account, isSigner: false, isWritable: false }], data })
+    const walletEdits = (edit: (instructions: TransactionInstruction[]) => TransactionInstruction[]) => {
+      const returned: VersionedTransaction[] = []
       vi.spyOn(owner, 'signTransaction').mockImplementationOnce(async (tx) => {
         const lookups = await Promise.all(tx.message.addressTableLookups.map(async ({ accountKey }) => (await ownerRpc.getAddressLookupTable(accountKey)).value!))
         const { payerKey, recentBlockhash, instructions } = TransactionMessage.decompile(tx.message, { addressLookupTableAccounts: lookups })
-        const priced = [...instructions, ComputeBudgetProgram.setComputeUnitPrice({ microLamports: 50_000 })]
-        const edited = new VersionedTransaction(new TransactionMessage({ payerKey, recentBlockhash, instructions: priced }).compileToV0Message(lookups))
-        edited.signatures[0] = SIGNATURE
+        const edited = new VersionedTransaction(new TransactionMessage({ payerKey, recentBlockhash, instructions: edit(instructions) }).compileToV0Message(lookups))
+        edited.signatures[0] = WALLET_SIGNATURE
+        returned.push(edited)
         return edited
       })
-      await expect((await open()).deposit(10n * USDC, onSigned)).rejects.toMatchObject({ outcome: 'failed', message: expect.stringContaining('only takes the signature') })
+      return returned
+    }
+
+    it('sends exactly the deposit the wallet signed with its own priority fee and Lighthouse check, and records that signature', async () => {
+      const account = railAccount()
+      const sent: Uint8Array[] = []
+      sdk.transact.mockImplementationOnce(async (_params, opts: { connection: Rpc; signer: TransactionModifyingSigner }) => {
+        const { value } = await opts.connection.getLatestBlockhash().send()
+        const signed = await signedBy(opts.signer, depositTx(account, CLOAK_TABLE, value.blockhash))
+        sent.push(new Uint8Array(getTransactionEncoder().encode(signed)))
+        return { signature: getSignatureFromTransaction(signed) }
+      })
+      const walletSigned = walletEdits((instructions) => [ComputeBudgetProgram.setComputeUnitPrice({ microLamports: 50_000 }), ...instructions, lighthouse(main)])
+      const walletSignature = getBase58Decoder().decode(WALLET_SIGNATURE)
+      expect(await (await open()).deposit(10n * USDC, onSigned)).toBe(walletSignature)
+      expect(sent).toEqual([walletSigned[0]!.serialize()])
+      expect(noted).toEqual([{ signature: walletSignature, lastValidBlockHeight: BLOCKHASH.lastValidBlockHeight }])
+    })
+
+    it.each<[string, (instructions: TransactionInstruction[]) => TransactionInstruction[], string]>([
+      ['adds a transfer', (instructions) => [...instructions, SystemProgram.transfer({ fromPubkey: main, toPubkey: key(), lamports: 1 })], 'changed'],
+      ['adds a Lighthouse check on the alias', (instructions) => [...instructions, lighthouse(alias)], 'linked address'],
+      ['grows the deposit past the packet limit with a Lighthouse check', (instructions) => [...instructions, lighthouse(main, Buffer.alloc(1_000))], 'exceeds limit'],
+    ])('refuses a deposit when the wallet %s while signing, recording and sending nothing', async (_, edit, message) => {
+      sdkDeposits((blockhash) => depositTx(railAccount(), CLOAK_TABLE, blockhash))
+      walletEdits(edit)
+      await expect((await open()).deposit(10n * USDC, onSigned)).rejects.toMatchObject({ outcome: 'failed', message: expect.stringContaining(message) })
       expect(noted).toEqual([])
       expect(sdk.relayed).toEqual([])
     })
@@ -575,10 +602,10 @@ describe('cloak adapter', () => {
     })
 
     it('treats any failure after the owner signed as unknown, with the signed tx', async () => {
-      sdk.transact.mockImplementationOnce(async (_params, opts: { connection: Rpc; signer: Signer }) => {
+      sdk.transact.mockImplementationOnce(async (_params, opts: { connection: Rpc; signer: TransactionModifyingSigner }) => {
         const { value } = await opts.connection.getLatestBlockhash().send()
         const tx = depositTx(railAccount(), CLOAK_TABLE, value.blockhash)
-        await opts.signer.signTransactions([{ messageBytes: tx.message.serialize(), signatures: {} }])
+        await signedBy(opts.signer, tx)
         throw new Error('confirmation timed out')
       })
       await expect((await open()).deposit(10n * USDC, onSigned)).rejects.toMatchObject({ outcome: 'unknown', tx: getBase58Decoder().decode(SIGNATURE) })
@@ -591,6 +618,10 @@ describe('cloak adapter', () => {
     })
   })
 })
+
+function signedBy(signer: TransactionModifyingSigner, tx: VersionedTransaction) {
+  return signTransactionWithSigners([signer], getTransactionDecoder().decode(tx.serialize()))
+}
 
 function lookupState(addresses: PublicKey[], authority?: PublicKey) {
   return { deactivationSlot: BigInt('18446744073709551615'), lastExtendedSlot: 0, lastExtendedSlotStartIndex: 0, addresses, ...(authority ? { authority } : {}) }

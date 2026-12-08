@@ -35,7 +35,7 @@ export interface Journal {
   run(
     id: string,
     expected: { railBalance: bigint; delta: bigint },
-    send: (onSigned: (signed: Signed) => Promise<void>) => Promise<unknown>,
+    send: (onSigned: (signed: Signed) => Promise<void>, firstTry: boolean) => Promise<unknown>,
   ): Promise<void>
   settle(
     id: string,
@@ -101,7 +101,7 @@ export async function openJournal(name: string): Promise<Journal> {
         await send(async (signed) => {
           claim.signed = signed
           await update(id, { claim })
-        })
+        }, op.state === 'planned')
       } catch (error) {
         if (error instanceof RailError && error.tx) claim.tx = error.tx
         await update(id, { state: error instanceof RailError ? error.outcome : 'unknown', claim })
