@@ -118,7 +118,13 @@ export function Portfolio({ session, pool, visible, account, onAccount, action: 
             <div key={name} hidden={action !== 'withdraw' || account !== name} className="pf-withdraw">
               {name === 'trading' && <PoolOut alias={session.accounts.trading.signer} pool={pool} />}
               <Suspense fallback={<p className="hint">Loading…</p>}>
-                <Exit main={session.main} funder={session.funder} account={session.accounts[name]} aliasUsdc={name === 'trading' ? pool.live?.aliasUsdc : undefined} />
+                <Exit
+                  main={session.main}
+                  funder={session.funder}
+                  account={session.accounts[name]}
+                  visible={visible && action === 'withdraw' && account === name}
+                  aliasUsdc={name === 'trading' ? pool.live?.aliasUsdc : undefined}
+                />
               </Suspense>
               {name === 'trading' && pool.live && <DirectExit main={session.main} funder={session.funder} account={session.accounts.trading} pool={pool} />}
             </div>

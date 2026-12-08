@@ -27,9 +27,9 @@ export const EXIT_FACTS: Record<RailId, string[]> = {
 }
 
 export const FUND_APPROVALS: Record<RailId, string> = {
-  'privacy-cash': 'Your wallet asks 3 times. Keep this tab open until the last payment.',
-  cloak: 'Your wallet asks at least 5 times, the last a few minutes in. Keep this tab open.',
-  nimbus: 'Your wallet asks 3 or 4 times and must sign version 1 transactions. Keep this tab open until the last payment.',
+  'privacy-cash': 'Your wallet asks 3 times. Closing this tab pauses the payments until you come back.',
+  cloak: 'Your wallet asks at least 5 times, the last a few minutes in. Closing this tab pauses the payments until you come back.',
+  nimbus: 'Your wallet asks 3 or 4 times and must sign version 1 transactions. Closing this tab pauses the payments until you come back.',
   magicblock: 'Your wallet asks once. You can close this tab afterwards.',
 }
 

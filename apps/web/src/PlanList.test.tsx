@@ -11,8 +11,8 @@ const REASON = 'One RPC provider can link both sides'
 const deposit = (state: Op['state']): Op => ({ id: 'p1:deposit', atMs: 0, action: { kind: 'deposit', amount: 10n, plan: 'p1', rail: 'privacy-cash', ownerHash: 'h' }, state, doneAt: 0 })
 const withdrawal: Op = { id: 'p1:withdraw-0', atMs: 60_000, action: { kind: 'withdraw', amount: 5n }, state: 'planned' }
 
-function render(ops: Op[], sharedRpc: string | undefined, idle = false) {
-  const flow = { busy: false, idle, format: String, sharedRpc, plans: [{ id: 'p1', ops, rail: 'privacy-cash', next: nextStep(ops, 0) }] }
+function render(ops: Op[], sharedRpc: string | undefined, idle = false, stuck?: bigint) {
+  const flow = { busy: false, idle, format: String, sharedRpc, plans: [{ id: 'p1', ops, rail: 'privacy-cash', next: nextStep(ops, 0), stuck }] }
   return renderToStaticMarkup(<PlanList flow={flow as unknown as ReturnType<typeof usePlans>} from="your wallet" to="your private account" keyOwner="your wallet" />)
 }
 
@@ -35,5 +35,13 @@ describe('PlanList', () => {
     expect(html.indexOf(REASON)).toBeGreaterThan(-1)
     expect(html.indexOf(REASON)).toBeLessThan(html.indexOf('Withdraw what'))
     expect(render(ops, undefined, true)).not.toContain(REASON)
+  })
+
+  it("offers to clear a finished plan instead of a withdrawal the rail can't pay out, and says why the rest stays", () => {
+    const ops = [deposit('done'), { ...withdrawal, state: 'done' as const }]
+    const html = render(ops, undefined, true, 49n)
+    expect(html).toContain('49 stays in Privacy Cash, too little to withdraw after its fee')
+    expect(html).toContain('Clear plan')
+    expect(html).not.toContain('Withdraw what')
   })
 })

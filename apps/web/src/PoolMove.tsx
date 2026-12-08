@@ -3,7 +3,7 @@ import type { Instruction, TransactionPartialSigner } from '@solana/kit'
 import { useEffect, useState } from 'react'
 import { amountProblem, typedAmount } from './AmountInput.tsx'
 import { sponsorSigner } from './chain.ts'
-import { parseAmount, usd, usdExact } from './format.ts'
+import { dollarsText, parseAmount, usd, usdExact } from './format.ts'
 import { depositRoom, type Pool } from './usePool.ts'
 
 type Live = NonNullable<Pool['live']>
@@ -88,9 +88,17 @@ export function PoolOut({ alias, pool: { live, health, waitsForMark, busy, act, 
   return (
     <div className="move">
       <h2>Take it out of the pool</h2>
-      <label className="box">
-        <span>USDC, up to {usd(free)}</span>
-        <input inputMode="decimal" placeholder="0.00" value={amount} onChange={(event) => setAmount(typedAmount(event.target.value, amount))} />
+      <label className="box" htmlFor="take-out">
+        <span className="box-head">
+          USDC to take out
+          <span>
+            {usd(free)}{' '}
+            <button type="button" className="link" onClick={() => setAmount(dollarsText(free))}>
+              Max
+            </button>
+          </span>
+        </span>
+        <input id="take-out" inputMode="decimal" placeholder="0.00" value={amount} onChange={(event) => setAmount(typedAmount(event.target.value, amount))} />
       </label>
       <dl className="kv">
         <div>

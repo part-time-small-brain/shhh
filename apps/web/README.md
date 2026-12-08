@@ -69,14 +69,14 @@ The rail exit asks for the gas step under 0.005 SOL (0.0055 with MagicBlock pick
 
 Funding, SOL gas and rail exit plans all run through `src/usePlans.ts` (withdrawals in `src/withdrawals.ts`).
 
-- **Speeds.** Quickly (`fast`): one chunk 1–3 min after the deposit lands. Quietly (`max`): 5 over a few hours. The tab must stay open until the last chunk. Cloak funding offers Quickly only (the wallet signs each withdrawal request, valid 300 s); every other rail and every exit offers both. Deposits show the wallet's USDC balance with a Max button; exits have none.
+- **Speeds.** Quickly (`fast`): one chunk 1–3 min after the deposit lands. Quietly (`max`): 5 over a few hours. Chunks run from the open tab; closing it pauses the plan until Continue. Cloak funding offers Quickly only (the wallet signs each withdrawal request, valid 300 s); every other rail and every exit offers both. Deposits show the wallet's USDC balance with a Max button; exits have none.
 - **Quote.** `quote.ts` reads the rail's fees and crowd without a signature, so each chunk, its fee, arrival and score show before the wallet signs anything. No score, no deposit button. Starting a plan reads the fees again over the depositor's RPC, so this check adds no request on the recipient's RPC just before the deposit, and stops before any signature if one rose (`assertStillQuoted`). Quotes load only while Deposit is on screen and expire after 10 minutes.
 - **Accounts.** The predictions alias has its own journals (`shhh-funding-predictions`, `shhh-exit-gas-predictions`, `shhh-exit-predictions`). Funding and gas plans record the alias they pay (`planHash`) and refuse any other. Its balances and Withdraw load only once it is picked in Portfolio, since reading its balance shows the alias RPC both aliases.
 - **Screens.** Trade, Predict and Portfolio stay mounted and only hide, and so do both accounts' Deposit and every Withdraw opened: unmounting one stops its withdrawals.
 - **Journal.** IndexedDB, one tab at a time. Ops are keyed `<plan>:deposit`, `<plan>:withdraw-<i>`; the deposit op records the rail and a salted hash of the depositor, never its address. A resumed plan reopens its recorded rail; one from another wallet refuses to run.
 - **Timing.** Each withdrawal waits its own gap after the previous one landed (`nextStep`), so overdue chunks never go back to back. The fee is read when each chunk is sent; a rail balance below its gross means wait and retry.
 - **Stuck deposit.** A `planned` or `failed` deposit offers Deposit again (same plan id) and Discard plan (only while no withdrawal was ever claimed).
-- **Leftovers.** Once every chunk is done or refused, Withdraw what's left sends a round amount (`planSweep`) 10–60 min after the last one. Ops are removed only when the rail balance is 0 and the journal agrees.
+- **Leftovers.** Once every chunk is done or refused, Withdraw what's left sends a round amount (`planSweep`) 10–60 min after the last one. When the journal's leftover (`stuckLeft`) can't cover the rail's fee and minimum, the plan offers Clear plan instead. Ops are removed only when the rail balance is 0 and the journal agrees.
 - **Backup.** Each plan shows its id: the browser keeps it and the key comes from the owner's signature over it; both are needed.
 
 Rail-specific behaviour in the app:

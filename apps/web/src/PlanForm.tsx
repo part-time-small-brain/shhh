@@ -1,5 +1,6 @@
 import { type Chunk, planFunding, type PrivacyLevel, type RailTerms } from '@shhh/core'
 import { planMagicBlock, type RailId } from '@shhh/rails'
+import { useEffect } from 'react'
 import { typedAmount } from './AmountInput.tsx'
 import { parseAmount, usd } from './format.ts'
 import { PAYS_OUT_ITSELF } from './plans.ts'
@@ -7,6 +8,8 @@ import { PlanPreview } from './PlanPreview.tsx'
 import { LEVELS, spacing } from './railCopy.ts'
 import { RAILS } from './rails.ts'
 import type { usePlans } from './usePlans.ts'
+
+const PREVIEW_WAIT_MS = 400
 
 const planChunks = (rail: RailId, deposit: bigint, level: PrivacyLevel, terms: RailTerms): Chunk[] =>
   rail === 'magicblock' ? planMagicBlock(deposit, level) : planFunding(deposit, level, terms)
@@ -28,6 +31,15 @@ type Props = {
 export function PlanForm({ flow, busy, rail, levels, amount, onAmount, level, onLevel, from, canPreview = () => true, canStart = true }: Props) {
   const { ready, draft } = flow
   const deposit = parseAmount(amount, 6)
+  const previewable = ready && !draft && deposit !== undefined && canPreview(deposit)
+
+  const preview = () => deposit !== undefined && flow.preview(rail, deposit, (terms) => planChunks(rail, deposit, level, terms))
+
+  useEffect(() => {
+    if (!previewable || busy) return
+    const timer = setTimeout(preview, PREVIEW_WAIT_MS)
+    return () => clearTimeout(timer)
+  }, [previewable, deposit, level, rail])
   return (
     <>
       <div className="field">
@@ -57,14 +69,11 @@ export function PlanForm({ flow, busy, rail, levels, amount, onAmount, level, on
         </div>
       </div>
       <p className="hint">
-        {spacing(rail, level)}. {PAYS_OUT_ITSELF[rail] ? 'You can close this tab once it starts.' : 'Keep this tab open until the last payment.'}
+        {spacing(rail, level)}. {PAYS_OUT_ITSELF[rail] ? 'You can close this tab once it starts.' : 'Closing this tab pauses the payments until you come back.'}
       </p>
-      {!draft && (
-        <button
-          disabled={busy || !ready || !deposit || !canPreview(deposit)}
-          onClick={() => flow.preview(rail, deposit!, (terms) => planChunks(rail, deposit!, level, terms))}
-        >
-          See the fee
+      {previewable && !busy && flow.status && (
+        <button className="secondary" onClick={preview}>
+          Try again
         </button>
       )}
       {draft && (
