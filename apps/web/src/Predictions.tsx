@@ -2,15 +2,17 @@ import { CASH_MINT, SWAP_FEE } from '@shhh/sdk'
 import type { Address, TransactionPartialSigner } from '@solana/kit'
 import { useEffect, useState } from 'react'
 import { AmountInput, amountProblem } from './AmountInput.tsx'
-import { errorText, parseAmount, usd } from './format.ts'
+import { dollarsText, errorText, parseAmount, usd } from './format.ts'
 import { Odds } from './Odds.tsx'
 import { refreshEvery } from './plans.ts'
+import { OFFER_MS, useOffer } from './useOffer.ts'
 import {
   accept,
   type Bet,
   type Category,
   cents,
   chance,
+  ensureSetUp,
   holdings,
   localTime,
   type Offer,
@@ -20,7 +22,6 @@ import {
   placeBet,
   quoteTrade,
   rulesText,
-  setUpPredictions,
   swapFor,
   type Side,
   type WorldMarket,
@@ -29,8 +30,6 @@ import './predict.css'
 
 const EVENTS_REFRESH_MS = 60_000
 const ACCOUNT_REFRESH_MS = 20_000
-// the sponsor co-signs for 90 s, but the quote's blockhash can run out sooner
-const OFFER_MS = 40_000
 const CARD_MARKETS = 3
 const QUICK_DOLLARS = [1n, 10n, 50n]
 const CATEGORIES = { crypto: 'Crypto', sports: 'Sports' }
@@ -38,7 +37,8 @@ const SIDES = { yes: 'Yes', no: 'No' }
 const DONE = { buy: 'Bet placed', sell: 'Sold' }
 
 type Listing = Awaited<ReturnType<typeof openEvents>>[number]
-type Deal = { kind: 'buy' | 'sell'; subject: string; offer: Offer; mint?: Address }
+type Deal = { subject: string; offer: Offer }
+type Kind = keyof typeof DONE
 type Props = { alias: TransactionPartialSigner | undefined; sponsor: Address | undefined; visible: boolean; onConnect: () => void; onPortfolio: () => void }
 
 const shares = (atoms: bigint) => (Number(atoms / 10_000n) / 100).toLocaleString('en-US')
@@ -57,7 +57,7 @@ export function Predictions({ alias, sponsor, visible, onConnect, onPortfolio }:
   const [side, setSide] = useState<Side>('yes')
   const [stake, setStake] = useState('')
   const [deal, setDeal] = useState<Deal>()
-  const [status, setStatus] = useState<{ kind: Deal['kind']; text: string }>()
+  const [status, setStatus] = useState<{ kind: Kind; text: string }>()
   const [busy, setBusy] = useState(false)
 
   useEffect(() => {
@@ -98,7 +98,7 @@ export function Predictions({ alias, sponsor, visible, onConnect, onPortfolio }:
     return () => clearTimeout(timer)
   }, [deal])
 
-  async function step(kind: Deal['kind'], label: string, work: () => Promise<void>) {
+  async function step(kind: Kind, label: string, work: () => Promise<void>) {
     setBusy(true)
     setStatus({ kind, text: `${label}…` })
     try {
@@ -110,32 +110,37 @@ export function Predictions({ alias, sponsor, visible, onConnect, onPortfolio }:
     }
   }
 
-  const quote = (kind: Deal['kind'], subject: string, read: (alias: Address, sponsor: Address) => Promise<Offer>, mint?: Address) =>
-    step(kind, 'Asking for a price', async () => {
+  const quoteSale = (subject: string, bet: Bet) =>
+    step('sell', 'Asking for a price', async () => {
       if (!alias || !sponsor) return
       setDeal(undefined)
-      if (!(await holdings(alias.address)).isSetUp) await setUpPredictions(alias, sponsor)
-      setDeal({ kind, subject, offer: await read(alias.address, sponsor), ...(mint && { mint }) })
+      await ensureSetUp(alias, sponsor)
+      setDeal({ subject, offer: await quoteTrade(alias.address, sponsor, bet.outcomeMint, CASH_MINT, atomsOf(bet.size)) })
       setStatus(undefined)
     })
 
-  const take = ({ kind, subject, offer, mint }: Deal) =>
-    step(kind, 'Sending', async () => {
+  const sell = ({ subject, offer }: Deal) =>
+    step('sell', 'Sending', async () => {
       setDeal(undefined)
+      if (!alias) return
+      await accept(offer, alias)
+      setStatus({ kind: 'sell', text: `${DONE.sell}: ${subject}.` })
+    })
+
+  const buy = (offer: Offer, outcome: Address) =>
+    step('buy', 'Sending', async () => {
       if (!alias || !sponsor) return
-      const moved = mint ? await placeBet(alias, sponsor, mint, offer) : await accept(offer, alias)
-      if (moved && mint) {
-        setDeal({ kind, subject, offer: moved, mint })
-        return setStatus({ kind, text: 'The price moved, so nothing was bet. Here is the new one.' })
-      }
-      setStatus({ kind, text: `${DONE[kind]}: ${subject}.` })
+      // an amount left in place would offer the same bet again at once
+      setStake('')
+      const moved = await placeBet(alias, sponsor, outcome, offer)
+      if (moved) setStake(dollarsText(moved.pays))
+      setStatus({ kind: 'buy', text: moved ? 'The price moved, so nothing was bet. Here is the new one.' : `${DONE.buy}: ${SIDES[side]}.` })
     })
 
   function open(listing: Listing, ticker: string, chosen: Side = 'yes') {
     window.scrollTo(0, 0)
     setPicked({ listing, ticker })
     setSide(chosen)
-    setDeal(undefined)
   }
 
   const fresh = events ? events.find(({ event }) => event.ticker === picked?.listing.event.ticker) : picked?.listing
@@ -145,8 +150,11 @@ export function Predictions({ alias, sponsor, visible, onConnect, onPortfolio }:
   const spend = parseAmount(stake, 6)
   const ask = market && askOf(market, side)
   const estimate = spend && ask ? BigInt(Math.floor(Number(spend) / Number(ask))) : undefined
-  const buying = deal?.kind === 'buy' ? deal : undefined
   const short = money && spend && money.cash < spend && money.usdc < swapFor(spend - money.cash)
+  const outcomes = market?.accounts[CASH_MINT]
+  const mint = side === 'yes' ? outcomes?.yesMint : outcomes?.noMint
+  const ready = visible && !busy && money && spend && mint && listed && ask && !short
+  const { offer, error, retry } = useOffer(ready ? `${mint}:${spend}` : undefined, alias, sponsor, (address, payer) => quoteTrade(address, payer, CASH_MINT, mint!, spend!))
   const query = search.trim().toLowerCase()
   const found = events?.filter(({ event }) => event.title.toLowerCase().includes(query))
 
@@ -233,7 +241,6 @@ export function Predictions({ alias, sponsor, visible, onConnect, onPortfolio }:
                       disabled={busy}
                       onClick={() => {
                         setSide(option)
-                        setDeal(undefined)
                       }}
                     >
                       {SIDES[option]} {cents(askOf(market, option)) ?? '–'}
@@ -249,7 +256,7 @@ export function Predictions({ alias, sponsor, visible, onConnect, onPortfolio }:
                     disabled={busy}
                     onChange={(value) => {
                       setStake(value)
-                      setDeal(undefined)
+                      setStatus(undefined)
                     }}
                   />
                 </label>
@@ -259,10 +266,7 @@ export function Predictions({ alias, sponsor, visible, onConnect, onPortfolio }:
                       key={dollars}
                       className="secondary small"
                       disabled={busy}
-                      onClick={() => {
-                        setStake(String(Number((spend ?? 0n) + dollars * 1_000_000n) / 1e6))
-                        setDeal(undefined)
-                      }}
+                      onClick={() => setStake(String(Number((spend ?? 0n) + dollars * 1_000_000n) / 1e6))}
                     >
                       +${dollars.toString()}
                     </button>
@@ -275,21 +279,21 @@ export function Predictions({ alias, sponsor, visible, onConnect, onPortfolio }:
                       <dd>{money ? usd(money.usdc + money.cash) : '–'}</dd>
                     </div>
                   )}
-                  {buying ? (
+                  {offer ? (
                     <>
                       <div>
                         <dt>You pay</dt>
-                        <dd>{usd(buying.offer.pays)}</dd>
+                        <dd>{usd(offer.pays)}</dd>
                       </div>
                       <div>
                         <dt>Shares</dt>
-                        <dd>{shares(buying.offer.gets)}</dd>
+                        <dd>{shares(offer.gets)}</dd>
                       </div>
                       <div>
                         <dt>At least</dt>
-                        <dd>{shares(buying.offer.atLeast)}</dd>
+                        <dd>{shares(offer.atLeast)}</dd>
                       </div>
-                      {money && money.cash < buying.offer.pays && (
+                      {money && money.cash < offer.pays && (
                         <div>
                           <dt>Swap to CASH first</dt>
                           <dd>{usd(SWAP_FEE)} fee, up to 0.5% slippage</dd>
@@ -297,7 +301,7 @@ export function Predictions({ alias, sponsor, visible, onConnect, onPortfolio }:
                       )}
                       <div className="total">
                         <dt>Payout if right</dt>
-                        <dd>{usd(buying.offer.gets)}</dd>
+                        <dd>{usd(offer.gets)}</dd>
                       </div>
                     </>
                   ) : (
@@ -318,7 +322,7 @@ export function Predictions({ alias, sponsor, visible, onConnect, onPortfolio }:
                   )}
                   <div>
                     <dt>Our fee</dt>
-                    <dd>{buying ? usd(buying.offer.fee) : 'Up to 2%, min $0.01'}</dd>
+                    <dd>{offer ? usd(offer.fee) : 'Up to 2%, min $0.01'}</dd>
                   </div>
                   <div>
                     <dt>Network fees</dt>
@@ -326,12 +330,12 @@ export function Predictions({ alias, sponsor, visible, onConnect, onPortfolio }:
                   </div>
                 </dl>
                 <p className="hint">
-                  {buying
+                  {offer
                     ? "$1 a share if you're right, nothing if not. A cancelled question can pay both sides a part."
                     : (listed ? stake && amountProblem(stake) : 'Not listed right now.') ||
                       (short
                         ? `You have ${usd(money.usdc + money.cash)}. Swaps to CASH cost ${usd(SWAP_FEE)} and must be over $0.02.`
-                        : "You'll see the exact price first.")}
+                        : error)}
                 </p>
                 {!sponsor ? (
                   <button className="wide" disabled>
@@ -341,25 +345,17 @@ export function Predictions({ alias, sponsor, visible, onConnect, onPortfolio }:
                   <button className="wide hot" onClick={onConnect}>
                     Connect wallet
                   </button>
-                ) : buying ? (
-                  <button className={`wide ${side === 'yes' ? 'long' : 'short'}`} disabled={busy} onClick={() => void take(buying)}>
-                    Buy {buying.subject} for {usd(buying.offer.pays)}
+                ) : offer && mint ? (
+                  <button className={`wide ${side === 'yes' ? 'long' : 'short'}`} disabled={busy} onClick={() => void buy(offer, mint)}>
+                    Buy {SIDES[side]} for {usd(offer.pays)}
                   </button>
                 ) : short ? (
                   <button className="wide" onClick={onPortfolio}>
                     Add money
                   </button>
                 ) : (
-                  <button
-                    className="wide hot"
-                    disabled={busy || !money || !spend || !listed || !ask}
-                    onClick={() => {
-                      const { yesMint, noMint } = market.accounts[CASH_MINT]!
-                      const mint = side === 'yes' ? yesMint : noMint
-                      void quote('buy', SIDES[side], (address, payer) => quoteTrade(address, payer, CASH_MINT, mint, spend!), mint)
-                    }}
-                  >
-                    See the price
+                  <button className="wide" disabled={!error} onClick={retry}>
+                    {error ? 'Try again' : ready ? 'Getting the price…' : `Buy ${SIDES[side]}`}
                   </button>
                 )}
                 {status?.kind === 'buy' && (
@@ -436,11 +432,7 @@ export function Predictions({ alias, sponsor, visible, onConnect, onPortfolio }:
                             <button
                               className="secondary small"
                               disabled={busy}
-                              onClick={() =>
-                                void quote('sell', `${bet.outcome === 'yes' ? 'Yes' : 'No'} on ${bet.marketTitle}`, (address, payer) =>
-                                  quoteTrade(address, payer, bet.outcomeMint, CASH_MINT, atomsOf(bet.size)),
-                                )
-                              }
+                              onClick={() => void quoteSale(`${bet.outcome === 'yes' ? 'Yes' : 'No'} on ${bet.marketTitle}`, bet)}
                             >
                               Sell
                             </button>
@@ -456,13 +448,13 @@ export function Predictions({ alias, sponsor, visible, onConnect, onPortfolio }:
             </div>
           )}
           {status?.kind === 'sell' && <p className="status">{status.text}</p>}
-          {deal?.kind === 'sell' && (
+          {deal && (
             <div className="warn">
               <p>
                 {deal.subject}: sell {shares(deal.offer.pays)} shares for {usd(deal.offer.gets)}, at least {usd(deal.offer.atLeast)}
                 {deal.offer.fee > 0n && `, after our ${usd(deal.offer.fee)} fee`}.
               </p>
-              <button disabled={busy} onClick={() => void take(deal)}>
+              <button disabled={busy} onClick={() => void sell(deal)}>
                 Sell
               </button>
             </div>
