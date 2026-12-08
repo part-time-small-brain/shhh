@@ -91,3 +91,77 @@ fn bad_debt_is_written_off_against_insurance_and_pauses_the_pool() {
     assert_eq!(pool.paused, 1);
     assert_eq!(pool.total_collateral, sum_of_users(&h, &[trader, keeper]));
 }
+
+#[test]
+fn many_tiny_bids_slow_a_liquidation_down_but_cannot_block_it() {
+    let (mut h, trader, keeper) = levered_long();
+    h.context.send_fixture_transaction("orderbookCancelLevels");
+    h.context.move_market_price_usd("BTC", 80_000.0);
+    h.rest_bid("BTC", 77_000.0, LOTS);
+    for i in 0..200u32 {
+        let price = 79_990.0 - 10.0 * f64::from(i);
+        // Phoenix limits each trader's open orders
+        let placed = ["orderbookTrader", "splineTrader", "stopLossTaker"]
+            .iter()
+            .any(|actor| h.try_rest_bid(actor, "BTC", price, 1));
+        assert!(placed, "bid {i}");
+    }
+
+    for _ in 0..4 {
+        let before = h.user_state(&trader).positions[0].base_lots;
+        let ix = h.liquidate(keeper, trader, BTC, "BTC");
+        let sent = h
+            .context
+            .try_send_instructions_with_metadata(ix, "payer")
+            .unwrap();
+        eprintln!("{before} lots, {} compute units", sent.compute_units_consumed);
+        assert!(sent.compute_units_consumed < 1_000_000);
+        assert!(h.user_state(&trader).positions[0].base_lots < before);
+        h.context.svm.expire_blockhash();
+    }
+    assert_eq!(h.user_state(&trader).positions[0].base_lots, 0);
+    assert_eq!(h.equity_gap(&[trader, keeper], &["BTC"]), 0);
+}
+
+#[test]
+fn a_partly_closed_bankrupt_account_is_written_off_at_once_and_keeps_no_upside() {
+    let (mut h, trader, keeper) = levered_long();
+    h.context.send_fixture_transaction("orderbookCancelLevels");
+    h.context.move_market_price_usd("BTC", 60_000.0);
+    h.rest_bid("BTC", 59_000.0, 1);
+    let keeper_before = h.user_state(&keeper).collateral;
+
+    let ix = h.liquidate(keeper, trader, BTC, "BTC");
+    h.context.send_instructions(ix, "payer", "liquidate-part");
+
+    let user = h.user_state(&trader);
+    assert_eq!(user.collateral, 0);
+    assert!(user.positions.iter().all(|position| position.base_lots == 0));
+    assert_eq!(
+        h.user_state(&keeper).collateral,
+        keeper_before,
+        "no reward out of other users' money"
+    );
+    let pool = h.pool_state();
+    assert_eq!(pool.books[0].insurance.base_lots, LOTS as i64 - 1);
+    assert!(
+        pool.insurance < -500_000_000,
+        "the open part of the loss counts too"
+    );
+    assert_eq!(pool.paused, 1);
+    assert_eq!(pool.total_collateral, sum_of_users(&h, &[trader, keeper]));
+    assert_eq!(h.equity_gap(&[trader, keeper], &["BTC"]), 0);
+
+    h.context.move_market_price_usd("BTC", 55_000.0);
+    h.rest_bid("BTC", 54_900.0, 1);
+    let close = h.close_insurance(keeper, BTC, "BTC");
+    h.context.send_instructions(close, "payer", "close-part");
+    let later = h.pool_state();
+    let fall = pool.insurance - later.insurance;
+    assert_eq!(later.books[0].insurance.base_lots, LOTS as i64 - 2);
+    assert!(
+        fall > 190_000_000,
+        "a further fall counts before the position is closed: {fall}"
+    );
+    assert_eq!(h.equity_gap(&[trader, keeper], &["BTC"]), 0);
+}

@@ -69,6 +69,10 @@ pub fn unrealized_pnl(position: &Position, mark: i64) -> i128 {
     i128::from(position.base_lots) * i128::from(mark) + i128::from(position.virtual_quote_lots)
 }
 
+pub fn entry_quote(base_lots: i64, mark: i64) -> Result<i64, PoolError> {
+    to_i64(-i128::from(base_lots) * i128::from(mark))
+}
+
 pub fn notional(position: &Position, mark: i64) -> i128 {
     i128::from(position.base_lots).abs() * i128::from(mark)
 }

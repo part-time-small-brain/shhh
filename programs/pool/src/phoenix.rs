@@ -6,7 +6,7 @@ use pinocchio::program_error::ProgramError;
 use crate::PoolError;
 use crate::market::MarketData;
 use crate::math;
-use crate::state::{Account, MAX_MARKETS, MarketBook, Pool};
+use crate::state::{Account, MAX_MARKETS, MarketBook, Pool, Position};
 
 #[derive(Clone, Copy, Default)]
 pub struct PhoenixPosition {
@@ -107,7 +107,7 @@ fn add_insurance(state: &mut Pool, amount: i128) -> Result<(), PoolError> {
     Ok(())
 }
 
-pub fn flush_insurance(state: &mut Pool, index: usize) -> Result<(), PoolError> {
+fn flush_insurance(state: &mut Pool, index: usize) -> Result<(), PoolError> {
     let insurance = &mut state.books[index].insurance;
     if insurance.base_lots != 0 || insurance.virtual_quote_lots == 0 {
         return Ok(());
@@ -115,6 +115,39 @@ pub fn flush_insurance(state: &mut Pool, index: usize) -> Result<(), PoolError> 
     let value = insurance.virtual_quote_lots;
     insurance.virtual_quote_lots = 0;
     add_insurance(state, i128::from(value))
+}
+
+// values insurance's position at the mark, so a loss on it counts at once
+pub fn mark_insurance(state: &mut Pool, index: usize, market: &MarketData) -> Result<(), PoolError> {
+    let insurance = &mut state.books[index].insurance;
+    let gain = if insurance.base_lots == 0 {
+        i128::from(insurance.virtual_quote_lots)
+    } else {
+        math::unrealized_pnl(insurance, market.mark)
+            + i128::from(math::funding_payment(insurance, market.cumulative_funding)?)
+    };
+    insurance.virtual_quote_lots = math::entry_quote(insurance.base_lots, market.mark)?;
+    insurance.funding_snapshot = market.cumulative_funding;
+    add_insurance(state, gain)
+}
+
+pub fn take_over(
+    state: &mut Pool,
+    index: usize,
+    position: &mut Position,
+    market: &MarketData,
+) -> Result<(), PoolError> {
+    mark_insurance(state, index, market)?;
+    let insurance = &mut state.books[index].insurance;
+    insurance.market_index = position.market_index;
+    insurance.base_lots = insurance
+        .base_lots
+        .checked_add(position.base_lots)
+        .ok_or(PoolError::MathOverflow)?;
+    insurance.virtual_quote_lots = math::entry_quote(insurance.base_lots, market.mark)?;
+    position.base_lots = 0;
+    position.virtual_quote_lots = 0;
+    Ok(())
 }
 
 fn absorb(state: &mut Pool, phoenix: &PhoenixState) -> Result<(), PoolError> {

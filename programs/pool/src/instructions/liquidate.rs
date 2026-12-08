@@ -128,22 +128,34 @@ pub fn process(accounts: &[AccountInfo], args: &[u8]) -> ProgramResult {
     let mut collateral =
         i128::from(user_state.collateral) + i128::from(funding) + i128::from(realized) - i128::from(fee);
 
+    let to_i64 = |value: i128| i64::try_from(value).map_err(|_| PoolError::MathOverflow);
+    let held = user_state.collateral;
+    user_state.collateral = to_i64(collateral)?;
+    let equity = market::margin(&user_state, &pool_state, &markets, slot)?.equity;
     let penalty = math::requirement(i128::from(fill.quote_lots), config.liq_fee_bps);
-    let penalty = penalty.min(collateral.max(0));
+    let penalty = penalty.min(collateral.min(equity).max(0));
     collateral -= penalty;
     let to_liquidator = penalty / 2;
     let mut to_insurance = penalty - to_liquidator;
 
-    let flat = user_state
-        .positions
-        .iter()
-        .all(|position| position.base_lots == 0);
-    if flat && collateral < 0 {
-        to_insurance += collateral;
+    let mut pool_data = pool.try_borrow_mut_data()?;
+    let pool_mut = Pool::load_mut(&mut pool_data)?;
+    if equity < 0 {
+        // left with its owner, the rest of a bankrupt position would be a free bet against the pool
+        for position in user_state
+            .positions
+            .iter_mut()
+            .filter(|position| position.base_lots != 0)
+        {
+            let index = usize::from(position.market_index);
+            phoenix::take_over(pool_mut, index, position, &market::fresh(markets[index], slot)?)?;
+        }
+        to_insurance += equity;
         collateral = 0;
     }
-    let to_i64 = |value: i128| i64::try_from(value).map_err(|_| PoolError::MathOverflow);
-    let user_change = to_i64(collateral)? - user_state.collateral;
+    let user_change = to_i64(collateral)?
+        .checked_sub(held)
+        .ok_or(PoolError::MathOverflow)?;
     user_state.collateral = to_i64(collateral)?;
     liquidator_state.collateral = liquidator_state
         .collateral
@@ -152,8 +164,6 @@ pub fn process(accounts: &[AccountInfo], args: &[u8]) -> ProgramResult {
 
     *UserAccount::load_mut(&mut user.try_borrow_mut_data()?)? = user_state;
     *UserAccount::load_mut(&mut liquidator_user.try_borrow_mut_data()?)? = liquidator_state;
-    let mut pool_data = pool.try_borrow_mut_data()?;
-    let pool_mut = Pool::load_mut(&mut pool_data)?;
     pool_mut.total_collateral = pool_mut
         .total_collateral
         .checked_add(user_change)
