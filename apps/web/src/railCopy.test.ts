@@ -12,8 +12,8 @@ describe('exitNote', () => {
 
 describe('gasScore', () => {
   it('scores the SOL step red with the reason when one provider serves both sides, and never claims a measured score otherwise', () => {
-    expect(gasScore('One provider sees both.')).toBe('Privacy score: red. One provider sees both.')
-    expect(gasScore(undefined)).toMatch(/^Not scored\..* Right away is red/)
+    expect(gasScore('One provider sees both.')).toBe('One provider sees both.')
+    expect(gasScore(undefined)).toContain('match the two by timing')
   })
 })
 

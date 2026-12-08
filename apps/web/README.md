@@ -18,10 +18,10 @@ The landing page and the trading app: connect, derive the private account (alias
 | Env | Required | Effect |
 |---|---|---|
 | `VITE_ALIAS_RPC_URL` | yes | The alias's RPC. Ships in the bundle: restrict its key to this app's origin |
-| `VITE_OWNER_RPC_URL` | yes | The main wallet's RPC. Another provider than the alias's is recommended: on the same one (core `sameProvider`) every funding plan scores red with the reason |
+| `VITE_OWNER_RPC_URL` | yes | The main wallet's RPC. Another provider than the alias's is recommended: on the same one (core `sameProvider`) every funding plan gives that reason instead of a crowd size |
 | `VITE_SERVER_URL` | no (`http://localhost:8787`) | `apps/server`: `/sponsor`, `/phoenix`, `/candles`, `/tvl`, `/crowd`, `/predictions/*`. Set the server's `WEB_ORIGIN` to this app's origin |
 | `VITE_APP_URL` | for `vite build` | The app's origin, e.g. `https://app.shhh.markets` (`http://localhost:4173` for `vite preview`), no path or trailing slash; `vite build` fails on a missing or bad value. There the app is at `/`; on any other origin `/` is the landing. `public/_redirects` and the docs' Open app link hardcode `app.shhh.markets`: keep them in step |
-| `VITE_EXIT_RPC_URL` | no | Turns on the rail exit. A third provider is recommended: sharing one with either RPC above (core `sameProvider`) scores every exit plan red with the reason |
+| `VITE_EXIT_RPC_URL` | no | Turns on the rail exit. A third provider is recommended: sharing one with either RPC above (core `sameProvider`) gives every exit plan that reason instead of a crowd size |
 | `VITE_NIMBUS_GATEWAY_TOKEN` | no | Umbra's token for this app (dev@umbraprivacy.com), public in the bundle. Adds Nimbus; unset, a saved Nimbus plan can't continue |
 
 Light and dark modes follow the system until the user picks one (`theme.ts`, kept in `localStorage` per origin). Fonts ship with the build.
@@ -63,7 +63,7 @@ SOL a depositing wallet must hold besides the deposit (`depositShortfall`):
 | Nimbus | 0.003 | first deposit registers and pays rent for the platform wallet's USDC account |
 | MagicBlock | 0.0055 | its 0.00453928 SOL setup charge per transfer, the fee and the wallet's rent-exempt minimum |
 
-The rail exit asks for the gas step under 0.005 SOL (0.0055 with MagicBlock picked or an open MagicBlock plan still to deposit), so expect one before each MagicBlock exit. The step can link wallet and alias by amount and timing; the card says so and does not score it, except red when the wallet's and alias's RPCs share a provider.
+The rail exit asks for the gas step under 0.005 SOL (0.0055 with MagicBlock picked or an open MagicBlock plan still to deposit), so expect one before each MagicBlock exit. The step can link wallet and alias by amount and timing; the card says so and does not score it.
 
 ## Plans
 
@@ -113,16 +113,16 @@ The screen works when `/predictions/sponsor` names a fee payer. When it answers 
 
 ## Privacy score
 
-Each chunk counts comparable USDC deposits into the plan's rail (at least its gross, 10 min to 7 days old, from `/crowd?rail=`), minus 4 bits under an hour after the deposit, 2 under a day, 1 for the same token in and out, and zero within a fee of the deposit or when one RPC provider serves both sides (`chunkBits` in core). The Fund picture and service list show the raw count behind that added-up entry (`similarDeposits`) next to the plan's rating. The payouts added up count too, as one more entry, against only the deposits the planner could have turned into them (`depositCeiling`), with no one-fee check. The plan scores its weakest entry: green from 7 bits, yellow from 4, red below.
+Each chunk counts comparable USDC deposits into the plan's rail (at least its gross, 10 min to 7 days old, from `/crowd?rail=`), minus 4 bits under an hour after the deposit, 2 under a day, 1 for the same token in and out, and zero within a fee of the deposit or when one RPC provider serves both sides (`chunkBits` in core). The Fund picture and service list show the raw count behind that added-up entry (`similarDeposits`) with no rating. The payouts added up count too, as one more entry, against only the deposits the planner could have turned into them (`depositCeiling`), with no one-fee check. The plan scores its weakest entry.
 
 | Rail | Crowd | Note |
 |---|---|---|
 | Privacy Cash | its USDC pool | biggest crowd |
-| Cloak | tiny | mostly red; Cloak learns the link |
+| Cloak | tiny | Cloak learns the link |
 | Nimbus | small | Nimbus learns the link |
 | MagicBlock | tiny | always 0 bits: its one arrival is within a fee of the deposit |
 
-Under the score sits the operator checklist (copy in `src/railCopy.ts`); passed checks (lines ending in ": yes") fold under "Operator checklist". When the plan's two sides share an RPC provider, the score (on Deposit: Weak, in the privacy row and the side panel) gives that reason instead of the crowd size, the different-providers check is left out, and open plans repeat the reason above Deposit again, Continue and Withdraw what's left. MagicBlock funding gives both reasons: the shared provider and its parts adding up to the deposit.
+Under the score sits the operator checklist (copy in `src/railCopy.ts`); passed checks (lines ending in ": yes") fold under "Operator checklist". When the plan's two sides share an RPC provider, the preview, review and side panel give that reason instead of the crowd size, the different-providers check is left out, and open plans repeat the reason above Deposit again, Continue and Withdraw what's left. MagicBlock funding gives both reasons: the shared provider and its parts adding up to the deposit.
 
 ## Third-party hosts
 

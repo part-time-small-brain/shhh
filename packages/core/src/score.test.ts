@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { type ChunkInput, chunkBits, type Deposit, level } from './score.ts'
+import { type ChunkInput, chunkBits, type Deposit } from './score.ts'
 
 const HOUR = 3_600_000
 const DAY = 24 * HOUR
@@ -49,13 +49,9 @@ describe('privacy score', () => {
     expect(chunkBits(chunk({ gross: usdc(100) - 300_000n, upTo: usdc(101) }), deposits(200, 100))).toBeGreaterThan(0)
   })
 
-  it('scores red when one RPC provider serves both sides, whatever the crowd and the wait', () => {
+  it('gives no crowd when one RPC provider serves both sides, however big the crowd and long the wait', () => {
     const crowd = deposits(1_000, 500)
-    expect(level(chunkBits(chunk(), crowd))).toBe('green')
-    expect(level(chunkBits(chunk({ sharedProvider: true }), crowd))).toBe('red')
-  })
-
-  it('maps bits to the colours the app shows', () => {
-    expect([level(7), level(6.9), level(4), level(3.99)]).toEqual(['green', 'yellow', 'yellow', 'red'])
+    expect(chunkBits(chunk(), crowd)).toBeGreaterThan(0)
+    expect(chunkBits(chunk({ sharedProvider: true }), crowd)).toBe(0)
   })
 })
