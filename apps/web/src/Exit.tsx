@@ -26,7 +26,7 @@ const EXIT_RPC_WAIT_MS = 10_000
 const BALANCE_REFRESH_MS = 30_000
 const EXIT_RAILS = offeredRails(NIMBUS_GATEWAY_TOKEN)
 const NEEDS_DESTINATION =
-  'Check the fresh wallet to continue. For a MagicBlock plan, use the same wallet as before, or it will count as unpaid.'
+  'Check the same fresh wallet as before to continue.'
 
 const owner = new Connection(OWNER_RPC_URL, 'confirmed')
 const aliasRpc = new Connection(ALIAS_RPC_URL, 'confirmed')
@@ -123,8 +123,8 @@ function ExitFlow({ main, funder, account: { name, signer: alias, other }, exitR
             <h2>{`1. Add ${sol(GAS)} for fees`}</h2>
             {needsGas && gas.idle && (
               <>
-                <p>Your wallet puts 0.03–0.05 SOL into Privacy Cash. {sol(GAS)} reaches your private account, the rest stays there.</p>
-                <p className="warn">This can link your wallet to this account. {gasScore(gas.sharedRpc)}</p>
+                <p>Your wallet puts 0.03–0.05 SOL into Privacy Cash. {sol(GAS)} reaches your private account. The rest stays there, and this app can't withdraw it.</p>
+                <p className="warn">Amount and timing can link your wallet to this account. {gasScore(gas.sharedRpc)}</p>
                 <div className="row">
                   <button
                     className={gasLater ? '' : 'selected'}
