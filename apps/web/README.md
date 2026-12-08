@@ -94,7 +94,7 @@ One page per account (Trading or Predictions), the only place money moves:
 | Tab | Trading account | Predictions account |
 |---|---|---|
 | Deposit | Funding plan (wallet → rail → private account), then into the pool by itself, for exactly what landed (`useAutoDeposit`), with the pool's deposit fee per payment and first-deposit rent on the way in (`FundCosts`). Move into the pool covers MagicBlock, which pays on its own time, and what a closed tab or a refusal left behind | Funding plan |
-| Withdraw | Rail exit from the pool and the private account together: Send first takes what the private account is short of out of the pool (`coverFromPool`), with its withdrawal fee and any shortfall share shown; direct exit from the pool | Rail exit |
+| Withdraw | Direct exit from the pool (`DirectExit.tsx`). Earlier rail exit plans stay listed; the rail exit form opens only for private-account money the pool won't take back (`cannotMoveIn`), and takes what it is short of out of the pool (`coverFromPool`) | Rail exit |
 | Swap | – | USDC ↔ CASH through the server's Jupiter route (`Swap.tsx`) |
 
 Each tab shows its fees where the money moves: the rail's fee per payment and the SOL its depositor pays, the pool's deposit fee, first-deposit rent and withdrawal fee read from the pool account, and Jupiter's quote for a swap. Trade's order panel adds Phoenix's taker fee from the orderbook header (`takerFeeMicro`).

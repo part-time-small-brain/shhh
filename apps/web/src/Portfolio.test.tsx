@@ -57,9 +57,9 @@ describe('Portfolio', () => {
     expect(await html({ account: 'predictions', action: 'move', sponsor: SPONSOR, allowed: true })).toContain('data-swap')
   })
 
-  it('has no Pool tab, and shows the direct exit only once the pool can be read', async () => {
+  it('withdraws trading money straight from the pool, with no Pool tab', async () => {
     const closed = await html({ account: 'trading', action: 'withdraw' })
-    expect(closed).not.toContain('data-direct')
+    expect(closed).toContain('data-direct')
     const open = await html({ account: 'trading', action: 'withdraw', live: true })
     expect(open).not.toContain('>Pool<')
     expect(open).toContain('data-direct')

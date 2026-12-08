@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('./config.ts', () => ({ ALIAS_RPC_URL: 'https://alias.example', SERVER_URL: 'https://server.example' }))
-const { coverFromPool, deficitShare, fitting, hasLanded, moveProblem } = await import('./PoolMove.tsx')
+const { cannotMoveIn, coverFromPool, deficitShare, fitting, hasLanded, moveProblem } = await import('./PoolMove.tsx')
 
 describe('deficitShare', () => {
   it('is zero while insurance is not negative', () => {
@@ -54,6 +54,15 @@ describe('what moves into the pool by itself', () => {
   it('moves what fits under the caps after the fee, never more than landed', () => {
     expect(fitting(live(0n), 60n * USDC)).toBe(50n * USDC + 10_000n)
     expect(fitting(live(0n), 10n * USDC)).toBe(10n * USDC)
+  })
+})
+
+describe('cannotMoveIn', () => {
+  it('keeps another way out for private-account money only when the pool will not take it', () => {
+    const live = (aliasUsdc: bigint, paused: boolean) => ({ pool: { markets: [], depositFee: 10_000n, userCap: 50_000_000n, poolCap: 50_000_000n, totalCollateral: 0n, paused }, user: null, markets: new Map(), aliasUsdc }) as never
+    expect(cannotMoveIn({ live: live(5_000_000n, true) })).toBe(true)
+    expect(cannotMoveIn({ live: live(5_000_000n, false) })).toBe(false)
+    expect(cannotMoveIn({ live: live(0n, true) })).toBe(false)
   })
 })
 

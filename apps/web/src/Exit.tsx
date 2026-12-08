@@ -14,7 +14,7 @@ import { destinationPayers } from './owner.ts'
 import { PlanList } from './PlanList.tsx'
 import { PlanForm } from './PlanForm.tsx'
 import { answerWithin, type Checked, checkedFor, exitNeedsGas, offeredRails, refreshEvery, relayerCreatesAccount } from './plans.ts'
-import { coverFromPool, poolCost } from './PoolMove.tsx'
+import { coverFromPool, cannotMoveIn, poolCost } from './PoolMove.tsx'
 import type { Plan } from './quote.ts'
 import { exitNote, SHARED_EXIT_RPC } from './railCopy.ts'
 import { aliasRailOwner, mainRailOwner } from './railOwners.ts'
@@ -131,7 +131,9 @@ function ExitFlow({ main, funder, account: { name, signer: alias, other }, visib
   const needsGas = gasShort([rail, ...exit.plans.filter((plan) => plan.next.kind === 'deposit').map((plan) => plan.rail)])
   const busy = gas.busy || exit.busy
   const empty = gas.ready && exit.ready && held === 0n && (!pool || (pool.live && !pool.waitsForMark)) && gas.plans.length === 0 && exit.plans.length === 0
-  const gasPreviewable = visible && !empty && needsGas && gas.idle && gas.ready && !gas.draft
+  // trading withdraws straight from the pool: this form is only for money the pool won't take back
+  const full = !pool || cannotMoveIn(pool)
+  const gasPreviewable = full && visible && !empty && needsGas && gas.idle && gas.ready && !gas.draft
   const checkable = isAddress(destination.trim()) && !checkedWallet && !refusal
 
   function previewGas() {
@@ -159,17 +161,18 @@ function ExitFlow({ main, funder, account: { name, signer: alias, other }, visib
     return () => clearTimeout(timer)
   }, [checkable, destination, rail, exit.busy])
 
+  if (!full && gas.plans.length === 0 && exit.plans.length === 0) return null
   return (
     <div className="fund">
       <main className="steps">
         <p className="hint">
-          {name === 'trading' ? 'Sends USDC to a fresh wallet.' : 'Sends USDC to a fresh wallet. Swap CASH first.'}
+          {!full ? 'Earlier withdrawals through a privacy service.' : name === 'trading' ? 'Sends USDC to a fresh wallet.' : 'Sends USDC to a fresh wallet. Swap CASH first.'}
         </p>
-        {empty && <p>No USDC in this account yet.</p>}
-        {!empty && (needsGas || gas.plans.length > 0) && (
+        {full && empty && <p>No USDC in this account yet.</p>}
+        {(full ? !empty && (needsGas || gas.plans.length > 0) : gas.plans.length > 0) && (
           <>
             <h2>{`1. Add ${sol(GAS)} for fees`}</h2>
-            {needsGas && gas.idle && (
+            {full && needsGas && gas.idle && (
               <>
                 <p>Your wallet puts 0.03–0.05 SOL into Privacy Cash. {sol(GAS)} reaches your private account. The rest stays there, and this app can't withdraw it.</p>
                 <fieldset disabled={busy}>
@@ -215,7 +218,7 @@ function ExitFlow({ main, funder, account: { name, signer: alias, other }, visib
           </>
         )}
 
-        {!empty && (
+        {(full ? !empty : exit.plans.length > 0) && (
           <>
             <h2>{needsGas || gas.plans.length > 0 ? '2. ' : ''}Send to a fresh wallet</h2>
             <label className="box" htmlFor={`exit-wallet-${name}`}>
@@ -249,7 +252,7 @@ function ExitFlow({ main, funder, account: { name, signer: alias, other }, visib
               </p>
             )}
             <PlanList flow={exit} from="your private account" to="the fresh wallet" keyOwner="your private account" needs={checkedWallet ? undefined : NEEDS_DESTINATION} />
-            {exit.idle && visible && (
+            {full && exit.idle && visible && (
               <PlanForm
                 name={name}
                 flow={exit}
@@ -283,7 +286,7 @@ function ExitFlow({ main, funder, account: { name, signer: alias, other }, visib
         {gas.status && <p className="status">{gas.status}</p>}
         {exit.status && <p className="status">{exit.status}</p>}
       </main>
-      <ExitCrowd draft={exit.idle ? plan : undefined} paying={exit.plans.some(exit.isPaying)} held={held} lamports={balances?.lamports} />
+      {full && <ExitCrowd draft={exit.idle ? plan : undefined} paying={exit.plans.some(exit.isPaying)} held={held} lamports={balances?.lamports} />}
     </div>
   )
 }

@@ -4,13 +4,24 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import build from '../../../testdata/jupiter-build.json' with { type: 'json' }
 
 vi.mock('./config.ts', () => ({ ALIAS_RPC_URL: 'https://alias.example', SERVER_URL: 'https://server.example' }))
-const { accept, cents, chance, history, openEvents, quoteSwap, quoteTrade, rulesText, swapFor, worseThan } = await import('./world.ts')
+const { accept, cents, chance, history, openEvents, quoteSwap, quoteTrade, rulesText, smallestBet, swapFor, worseThan } = await import('./world.ts')
 
 const ALIAS = address('9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM')
 const SPONSOR = address('CP3AjcHe7GKcnz3sfepqFDWByUiN8rWN6TC6GvUNT9Gp')
 const YES = address('EXntTHNmsPq6PU24cMxgo4CzcAwxWA9VP4gpdpKbUDVk')
 const EMPTY_TRANSACTION = `AQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA`
 const server = (body: unknown, status = 200) => vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } }))
+
+describe('smallestBet', () => {
+  it('always pays the $0.01 fee at the highest rate World takes, however likely the outcome', () => {
+    for (const ask of [0.02, 0.4, 0.76, 0.9, 0.95, 0.985, 0.99]) {
+      const dollars = Number(smallestBet(String(ask))) / 1e6
+      expect(0.1 * dollars * (1 - ask), String(ask)).toBeGreaterThan(0.01)
+    }
+    expect(smallestBet('0.5')).toBeLessThan(1_000_000n)
+    expect(smallestBet('0.99')).toBe(11_000_000n)
+  })
+})
 
 const market = (changes = {}) => ({
   ticker: 'm',
