@@ -38,10 +38,8 @@ function leftover(plan: Plan): string {
 const similarText = ({ similar }: Plan) => `${similar || 'no'} similar ${similar === 1 ? 'deposit' : 'deposits'} this week`
 const comesOut = ({ chunks }: Plan) => (chunks.at(-1)!.atMs < HOUR ? 'within minutes' : 'the same day')
 
-export function offerOf(plan: Plan, deposit: bigint) {
-  const fee = PAYS_OUT_ITSELF[plan.rail] ? plan.terms.fee(deposit) : sum(plan.chunks.map((chunk) => grossFor(chunk.amount, plan.terms.fee) - chunk.amount))
-  return { fee, crowd: plan.bits && (PAYS_OUT_ITSELF[plan.rail] ? 'amounts match your deposit' : similarText(plan)) }
-}
+export const feeOf = (plan: Plan, deposit: bigint) =>
+  PAYS_OUT_ITSELF[plan.rail] ? plan.terms.fee(deposit) : sum(plan.chunks.map((chunk) => grossFor(chunk.amount, plan.terms.fee) - chunk.amount))
 
 export function totals(plan: Plan) {
   const arrives = sum(plan.chunks.map((chunk) => chunk.amount))

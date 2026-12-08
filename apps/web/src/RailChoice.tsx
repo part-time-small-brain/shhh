@@ -11,7 +11,6 @@ import { RAILS } from './rails.ts'
 
 const EXTRA_FEE: Partial<Record<RailId, string>> = { magicblock: ' + 0.0045 SOL' }
 
-type Offer = { fee: bigint; crowd: string | undefined }
 type Props = {
   name: string
   offered: RailId[]
@@ -22,7 +21,7 @@ type Props = {
   speed: PrivacyLevel
   recipient: Connection
   planFor: (quote: Quote, deposit: bigint, speed: PrivacyLevel) => Plan | string
-  offerOf: (plan: Plan, deposit: bigint) => Offer
+  feeOf: (plan: Plan, deposit: bigint) => bigint
 }
 
 const compact = (dollars: number) => dollars.toLocaleString('en-US', { style: 'currency', currency: 'USD', notation: 'compact', maximumSignificantDigits: 3 })
@@ -33,7 +32,7 @@ async function readPools(): Promise<Partial<Record<RailId, number>>> {
   return (await response.json()) as Partial<Record<RailId, number>>
 }
 
-export function RailChoice({ name, offered, picked, onPick, deposit, onQuote, speed, recipient, planFor, offerOf }: Props) {
+export function RailChoice({ name, offered, picked, onPick, deposit, onQuote, speed, recipient, planFor, feeOf }: Props) {
   const [quotes, setQuotes] = useState<Partial<Record<RailId, Quote>>>({})
   const [pools, setPools] = useState<Partial<Record<RailId, number>>>({})
 
@@ -53,9 +52,9 @@ export function RailChoice({ name, offered, picked, onPick, deposit, onQuote, sp
     const planned = offered.flatMap((rail) => {
       const quote = quotes[rail]
       const plan = quote && planFor(quote, deposit, FUND_LEVELS[rail].includes(speed) ? speed : 'fast')
-      return plan ? [[rail, typeof plan === 'object' ? offerOf(plan, deposit) : plan] as const] : []
+      return plan ? [[rail, typeof plan === 'object' ? feeOf(plan, deposit) : plan] as const] : []
     })
-    return new Map<RailId, Offer | string>(planned)
+    return new Map<RailId, bigint | string>(planned)
   }, [quotes, deposit, speed])
 
   return (
@@ -63,7 +62,6 @@ export function RailChoice({ name, offered, picked, onPick, deposit, onQuote, sp
       <legend>Privacy service</legend>
       {offered.map((rail) => {
         const found = offers.get(rail)
-        const offer = typeof found === 'object' ? found : undefined
         const pool = pools[rail]
         return (
           <label key={rail} className="choice rail">
@@ -73,8 +71,8 @@ export function RailChoice({ name, offered, picked, onPick, deposit, onQuote, sp
               {RAILS[rail].name}
               {rail === 'privacy-cash' && <small>Recommended</small>}
             </strong>
-            <span className="note">{offer ? `${usdUp(offer.fee)}${EXTRA_FEE[rail] ?? ''} fee` : found ? 'Amount too small' : ''}</span>
-            <span className="more">{[pool !== undefined && `${compact(pool)} USDC pool`, offer?.crowd].filter(Boolean).join(', ')}</span>
+            <span className="note">{typeof found === 'bigint' ? `${usdUp(found)}${EXTRA_FEE[rail] ?? ''} fee` : found ? 'Amount too small' : ''}</span>
+            <span className="more">{pool !== undefined && `${compact(pool)} USDC pool`}</span>
           </label>
         )
       })}

@@ -25,12 +25,10 @@ export const CAPTIONS = [
 ]
 
 export const PUBLIC = [
-  { what: 'Your deposit into a privacy service', note: 'It’s public, and analytics firms label it.' },
+  { what: 'Your deposit into a privacy service', note: 'It’s on a public blockchain.' },
   { what: 'What your private accounts trade', note: 'We hide who is trading, not what.' },
-  { what: 'Amounts and timing', note: 'They can hint at who you are. Some services have few users. Before you send, you see how many deposits looked like yours that week.' },
-  { what: 'A small top-up when you cash out', note: 'Cashing out privately can need a little SOL from your wallet first. That step can link the two.' },
-  { what: 'The privacy service sees both sides', note: 'Our own servers never see your wallet. They do see your private account and IP address, and log neither.' },
-  { what: 'RPC providers see your IP address', note: 'They read the chain for you. We use one for your wallet and another for your private accounts, so neither is asked about both. If one served both, it could link them, and the app would say so before you send.' },
+  { what: 'Amounts and timing', note: 'They can hint at who you are. The app shows you more before you send.' },
+  { what: 'The services behind it', note: 'They see what they need to do their part. The docs say who sees what.' },
 ]
 
 export const CUSTODY = [
