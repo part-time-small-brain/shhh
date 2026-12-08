@@ -21,16 +21,22 @@ export function accountRent({ pool, user, markets, usdcLockedToPool, lamportsPer
 }
 
 export function moveProblem(live: Live, amount: bigint): string | undefined {
-  const credit = depositCredit(amount, live.pool, accountRent(live))
-  if (credit === 0n) return 'Too little to move into the pool.'
   if (live.pool.paused) return 'Deposits are paused.'
-  const room = depositRoom(live)
-  return credit > room ? `The pool has room for ${usd(room)} more from you.` : undefined
+  if (depositRoom(live) === 0n) return 'The pool has no room for more from you.'
+  return depositCredit(amount, live.pool, accountRent(live)) === 0n ? 'Too little to move into the pool.' : undefined
+}
+
+export function fitting(live: Live, amount: bigint): bigint {
+  const most = depositRoom(live) + live.pool.depositFee + accountRent(live)
+  return amount < most ? amount : most
 }
 
 export const hasLanded = (landed: bigint, { live, busy }: Pick<Pool, 'live' | 'busy'>) => landed > 0n && !busy && live !== undefined && live.aliasUsdc >= landed
 
-async function moveIn(alias: TransactionPartialSigner, { user, phoenix }: Live, amount: bigint): Promise<Instruction[]> {
+async function moveIn(alias: TransactionPartialSigner, live: Live, amount: bigint): Promise<Instruction[]> {
+  const problem = moveProblem(live, amount)
+  if (problem) throw new Error(problem)
+  const { user, phoenix } = live
   return [...(user ? [] : [await openUser(alias, await sponsorSigner())]), await deposit(alias, await poolKeys(), phoenix, amount)]
 }
 
@@ -41,28 +47,28 @@ export function useAutoDeposit(alias: TransactionPartialSigner, pool: Pool) {
   useEffect(() => {
     if (!ready || !live) return
     clearLanded()
-    if (!moveProblem(live, landed)) void act('Deposit', () => moveIn(alias, live, landed))
+    void act('Deposit', () => moveIn(alias, live, fitting(live, landed)))
   }, [ready])
 }
 
 export function PoolIn({ alias, pool: { live, busy, act, clearLanded } }: { alias: TransactionPartialSigner; pool: Pool }) {
   if (!live || depositCredit(live.aliasUsdc, live.pool, accountRent(live)) === 0n) return null
-  const { aliasUsdc } = live
-  const problem = moveProblem(live, aliasUsdc)
+  const amount = fitting(live, live.aliasUsdc)
+  const problem = moveProblem(live, amount)
   return (
-    <>
+    <div className="move-in">
       <button
         className="wide hot"
         disabled={busy || problem !== undefined}
         onClick={() => {
           clearLanded()
-          void act('Deposit', () => moveIn(alias, live, aliasUsdc))
+          void act('Deposit', () => moveIn(alias, live, amount)).then(clearLanded)
         }}
       >
-        Move {usd(aliasUsdc)} into the pool
+        Move {usd(problem ? live.aliasUsdc : amount)} into the pool
       </button>
       {problem && <p className="hint">{problem}</p>}
-    </>
+    </div>
   )
 }
 

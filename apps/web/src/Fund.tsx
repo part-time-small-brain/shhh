@@ -214,7 +214,7 @@ export function Fund({ main, account, visible, locked, closed, room, pool, onOpe
           <>
             <label className="box" htmlFor={`amount-${account.name}`}>
               <span className="box-head">
-                USDC to your {forPredictions ? 'predictions' : 'private'} account
+                USDC to your {forPredictions ? 'predictions' : 'trading'} account
                 {held !== undefined && (
                   <span>
                     Balance {usd(held)}{' '}

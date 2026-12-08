@@ -93,7 +93,7 @@ One page per account (Trading or Predictions), the only place money moves:
 
 | Tab | Trading account | Predictions account |
 |---|---|---|
-| Deposit | Funding plan (wallet → rail → private account), then into the pool by itself, for exactly what landed (`useAutoDeposit`), with the pool's deposit fee per payment and first-deposit rent on the way in (`FundCosts`). Move into the pool covers what a closed tab or a refusal left behind | Funding plan |
+| Deposit | Funding plan (wallet → rail → private account), then into the pool by itself, for exactly what landed (`useAutoDeposit`), with the pool's deposit fee per payment and first-deposit rent on the way in (`FundCosts`). Move into the pool covers MagicBlock, which pays on its own time, and what a closed tab or a refusal left behind | Funding plan |
 | Withdraw | Pool → private account with the withdrawal fee and any shortfall share (`PoolOut`), then the rail exit; once the pool is live, direct exit from the pool | Rail exit |
 | Swap | – | USDC ↔ CASH through the server's Jupiter route (`Swap.tsx`) |
 

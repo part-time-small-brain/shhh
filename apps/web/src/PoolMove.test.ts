@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('./config.ts', () => ({ ALIAS_RPC_URL: 'https://alias.example', SERVER_URL: 'https://server.example' }))
-const { deficitShare, hasLanded, moveProblem } = await import('./PoolMove.tsx')
+const { deficitShare, fitting, hasLanded, moveProblem } = await import('./PoolMove.tsx')
 
 describe('deficitShare', () => {
   it('is zero while insurance is not negative', () => {
@@ -47,6 +47,11 @@ describe('what moves into the pool by itself', () => {
     expect(moveProblem(live(0n), 10n * USDC)).toBeUndefined()
     expect(moveProblem(live(0n), 10_000n)).toBe('Too little to move into the pool.')
     expect(moveProblem(live(0n, { paused: true }), 10n * USDC)).toBe('Deposits are paused.')
-    expect(moveProblem(live(0n), 60n * USDC)).toBe('The pool has room for $50.00 more from you.')
+    expect(moveProblem(live(0n, { totalCollateral: 500n * USDC }), 10n * USDC)).toBe('The pool has no room for more from you.')
+  })
+
+  it('moves what fits under the caps after the fee, never more than landed', () => {
+    expect(fitting(live(0n), 60n * USDC)).toBe(50n * USDC + 10_000n)
+    expect(fitting(live(0n), 10n * USDC)).toBe(10n * USDC)
   })
 })

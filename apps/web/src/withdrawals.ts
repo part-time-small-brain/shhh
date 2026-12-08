@@ -68,7 +68,6 @@ export async function runWithdrawals(plan: string, { journal, session, name, to,
         if (check === 'overdue') throw new RailError('refused', `${name} paid ${format(arrived.amount)} of ${format(expected)} by a day after its window ended`)
         return arrived.tx
       })
-      onPaid?.(expected)
       continue
     }
     const held = await read(session.balance())
@@ -86,6 +85,7 @@ export async function runWithdrawals(plan: string, { journal, session, name, to,
       continue
     }
     await journal.run(next.op.id, { railBalance: balance, delta: -gross }, () => session.withdrawTo(to, next.op.action.amount))
+    // only a payment just sent: one recorded later may be money its owner has since taken out
     onPaid?.(next.op.action.amount)
   }
 }

@@ -331,7 +331,7 @@ export function Trade({ pool: account, alias, onConnect, onPortfolio }: Props) {
           ) : noMoney ? (
             <>
               <PoolIn alias={alias} pool={account} />
-              <button className={aliasUsdc > 0n ? 'wide' : 'wide hot'} onClick={onPortfolio}>
+              <button className={aliasUsdc > 0n ? 'secondary wide' : 'wide hot'} onClick={onPortfolio}>
                 Deposit
               </button>
             </>

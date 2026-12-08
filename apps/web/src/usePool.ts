@@ -26,6 +26,8 @@ export function usePool(alias: Address | undefined) {
   const [status, setStatus] = useState<string>()
   const [busy, setBusy] = useState(false)
   const [landed, setLanded] = useState(0n)
+  const moving = useRef(false)
+  moving.current = landed > 0n
   const latest = useRef(0)
 
   useEffect(
@@ -67,7 +69,7 @@ export function usePool(alias: Address | undefined) {
     let live = true
     let timer: ReturnType<typeof setTimeout>
     const loop = async () => {
-      if (!document.hidden) await refresh()
+      if (!document.hidden || moving.current) await refresh()
       if (live) timer = setTimeout(loop, POLL_MS)
     }
     void loop()

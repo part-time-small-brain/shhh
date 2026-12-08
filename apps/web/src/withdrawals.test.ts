@@ -104,4 +104,16 @@ describe('runWithdrawals', () => {
     expect(withdrawTo).toHaveBeenCalledOnce()
     vi.useRealTimers()
   })
+
+  it('reports no payment for a rail that pays by itself, since its money may already have been moved or taken out', async () => {
+    const ops: Op[] = [
+      { id: 'p:deposit', atMs: 0, action: { kind: 'deposit', amount: 50n * USDC, plan: 'p', rail: 'magicblock', ownerHash: 'h' }, state: 'done', claim: { railBalance: 0n, delta: 50n * USDC, at: 0, signed: { signature: 's', lastValidBlockHeight: 0 } }, doneAt: 0 },
+      { id: 'p:withdraw-0', atMs: 0, action: { kind: 'withdraw', amount: 48n * USDC }, state: 'planned' },
+    ]
+    const session = { terms: async () => ({ minWithdrawal: 0n, fee: () => 0n }), arrived: async () => ({ amount: 48n * USDC, tx: 'tx' }) } as unknown as RailSession
+    const onPaid = vi.fn()
+    await runWithdrawals('p', { journal: memoryJournal(ops), session, name: 'MagicBlock', to: TO, format: String, live: () => true, show: () => {}, showOps: () => {}, onPaid })
+    expect(ops[1]!.state).toBe('done')
+    expect(onPaid).not.toHaveBeenCalled()
+  })
 })

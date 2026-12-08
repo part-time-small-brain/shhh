@@ -176,10 +176,7 @@ export function usePlans(journalReady: Promise<Journal>, rail: PlanRail) {
     const journal = await journalReady
     for (const op of planOps.filter((candidate) => candidate.state === 'unknown')) {
       if (op.action.kind === 'deposit') await journal.settle(op.id, { owner: rail.owner.rpc })
-      else {
-        const state = await journal.settle(op.id, { railBalance: await (await sessionFor(plan)).balance(), recipient: rail.recipient })
-        if (state === 'done') rail.onPaid?.(op.action.amount)
-      }
+      else await journal.settle(op.id, { railBalance: await (await sessionFor(plan)).balance(), recipient: rail.recipient })
     }
   }
 
