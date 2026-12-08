@@ -36,6 +36,3 @@ export const CUSTODY = [
   'We hold the one key that can upgrade that program. Nobody outside the team has audited it.',
   'Predictions sit in your second private account, under the market’s own rules.',
 ]
-
-export const REGIONS =
-  'Not available in the US, Canada, the UK and other restricted places, and predictions are open in fewer places still. Don’t use a VPN to get around that.'
