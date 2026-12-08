@@ -129,6 +129,8 @@ describe('sending', () => {
     await expect(accept({ ...offer, transaction }, alias)).rejects.toThrow(/^too many buys right now$/)
     server({ error: 'this quote expired' }, 400)
     await expect(accept({ ...offer, transaction }, alias)).rejects.toThrow(/^this quote expired$/)
+    server({ error: 'kora refused: Invalid transaction: Transaction simulation failed: Error processing Instruction 0: custom program error: 0x3a99' }, 400)
+    await expect(accept({ ...offer, transaction }, alias)).rejects.toThrow(/^The price moved too fast, so nothing was traded$/)
     const answers: Record<string, unknown> = { getBlockHeight: 1, getSignatureStatuses: { context: { slot: 1 }, value: [{ err: { InstructionError: [0, { Custom: 15001 }] }, confirmationStatus: 'confirmed' }] } }
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (_, init) => {
       const { method, id } = JSON.parse(String(init?.body)) as { method?: string; id?: string }

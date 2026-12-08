@@ -39,7 +39,7 @@ const SIDES = { yes: 'Yes', no: 'No' }
 const DONE = { buy: 'Bet placed', sell: 'Sold' }
 
 type Listing = Awaited<ReturnType<typeof openEvents>>[number]
-type Deal = { subject: string; offer: Offer }
+type Deal = { bet: Bet; offer: Offer }
 type Kind = keyof typeof DONE
 type Props = { alias: TransactionPartialSigner | undefined; sponsor: Address | undefined; visible: boolean; onConnect: () => void; onPortfolio: () => void }
 
@@ -112,21 +112,31 @@ export function Predictions({ alias, sponsor, visible, onConnect, onPortfolio }:
     }
   }
 
-  const quoteSale = (subject: string, bet: Bet) =>
-    step('sell', 'Asking for a price', async () => {
-      if (!alias || !sponsor) return
+  const priceSale = async (bet: Bet) => {
+    if (!alias || !sponsor) return
+    await ensureSetUp(alias, sponsor)
+    setDeal({ bet, offer: await quoteTrade(alias.address, sponsor, bet.outcomeMint, CASH_MINT, atomsOf(bet.size)) })
+  }
+
+  const quoteSale = (bet: Bet) =>
+    step('sell', 'Getting the price', async () => {
       setDeal(undefined)
-      await ensureSetUp(alias, sponsor)
-      setDeal({ subject, offer: await quoteTrade(alias.address, sponsor, bet.outcomeMint, CASH_MINT, atomsOf(bet.size)) })
+      await priceSale(bet)
       setStatus(undefined)
     })
 
-  const sell = ({ subject, offer }: Deal) =>
-    step('sell', 'Sending', async () => {
+  const sell = ({ bet, offer }: Deal) =>
+    step('sell', 'Selling', async () => {
       setDeal(undefined)
       if (!alias) return
-      await accept(offer, alias)
-      setStatus({ kind: 'sell', text: `${DONE.sell}: ${subject}.` })
+      try {
+        await accept(offer, alias)
+      } catch (error) {
+        if (errorText(error) !== PRICE_MOVED) throw error
+        await priceSale(bet)
+        return setStatus({ kind: 'sell', text: 'The price moved, so nothing was sold. Here is the new one.' })
+      }
+      setStatus({ kind: 'sell', text: `${DONE.sell}: ${SIDES[bet.outcome === 'yes' ? 'yes' : 'no']} on ${bet.marketTitle}` })
     })
 
   const buy = (offer: Offer, outcome: Address) =>
@@ -444,7 +454,7 @@ export function Predictions({ alias, sponsor, visible, onConnect, onPortfolio }:
                             <button
                               className="secondary small"
                               disabled={busy}
-                              onClick={() => void quoteSale(`${bet.outcome === 'yes' ? 'Yes' : 'No'} on ${bet.marketTitle}`, bet)}
+                              onClick={() => void quoteSale(bet)}
                             >
                               Sell
                             </button>
@@ -461,13 +471,12 @@ export function Predictions({ alias, sponsor, visible, onConnect, onPortfolio }:
           )}
           {status?.kind === 'sell' && <p className="status">{status.text}</p>}
           {deal && (
-            <div className="warn">
+            <div className="row">
               <p>
-                {deal.subject}: sell {shares(deal.offer.pays)} shares for {usd(deal.offer.gets)}, at least {usd(deal.offer.atLeast)}
-                {deal.offer.fee > 0n && `, after our ${usd(deal.offer.fee)} fee`}.
+                {deal.bet.marketTitle} You get {usd(deal.offer.gets)}, at least {usd(deal.offer.atLeast)}.
               </p>
-              <button disabled={busy} onClick={() => void sell(deal)}>
-                Sell
+              <button className="hot" disabled={busy} onClick={() => void sell(deal)}>
+                Sell for {usd(deal.offer.gets)}
               </button>
             </div>
           )}
