@@ -1,4 +1,4 @@
-import { CASH_MINT } from '@shhh/sdk'
+import { CASH_MINT, SWAP_FEE } from '@shhh/sdk'
 import type { Address, TransactionPartialSigner } from '@solana/kit'
 import { useEffect, useState } from 'react'
 import { AmountInput, amountProblem } from './AmountInput.tsx'
@@ -292,7 +292,7 @@ export function Predictions({ alias, sponsor, visible, onConnect, onPortfolio }:
                       {money && money.cash < buying.offer.pays && (
                         <div>
                           <dt>USDC swapped to CASH first</dt>
-                          <dd>via Jupiter (Manifest), up to 0.5% slippage, $0.01 fee</dd>
+                          <dd>via Jupiter (Manifest), up to 0.5% slippage, {usd(SWAP_FEE)} fee</dd>
                         </div>
                       )}
                       <div className="total">
@@ -330,7 +330,7 @@ export function Predictions({ alias, sponsor, visible, onConnect, onPortfolio }:
                     ? "Each share pays $1 if you're right and nothing if you're not. A cancelled question can pay both sides a part."
                     : (listed ? stake && amountProblem(stake) : "World isn't listing this question right now.") ||
                       (short
-                        ? `Your predictions account has ${usd(money.usdc + money.cash)}.`
+                        ? `Your predictions account has ${usd(money.usdc + money.cash)}, and swapping USDC to CASH costs ${usd(SWAP_FEE)} (at least $0.02 a swap).`
                         : `You'll see the exact price before you bet.${money?.isSetUp === false ? ' The first bet also sets up your account, on us.' : ''}`)}
                 </p>
                 {!sponsor ? (
