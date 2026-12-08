@@ -44,8 +44,8 @@ const LISTING_MS = 20_000
 const HISTORY_MS = 60_000
 const TICKER = /^[A-Z0-9][A-Z0-9-]{2,80}$/
 const SWAP_SLIPPAGE_BPS = '50'
-// its programs are the ones kora-world.toml allows
-const SWAP_VENUE = 'Manifest'
+// their programs are the ones kora-world.toml allows
+const SWAP_VENUES = 'Whirlpool,Manifest'
 const LIMITS = {
   perAddressPerMinute: 30,
   perAliasPerMinute: 10,
@@ -127,7 +127,7 @@ export const swapParams = (alias: Address, inputMint: Address, amount: bigint, s
   taker: alias,
   payer: sponsor,
   slippageBps: SWAP_SLIPPAGE_BPS,
-  dexes: SWAP_VENUE,
+  dexes: SWAP_VENUES,
 })
 
 export function predictionsService({ world, jupiter, kora, sponsor, account, log }: Deps) {
