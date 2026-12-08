@@ -113,7 +113,7 @@ The screen works when `/predictions/sponsor` names a fee payer. When it answers 
 
 ## Privacy score
 
-Each chunk counts comparable USDC deposits into the plan's rail (at least its gross, 10 min to 7 days old, from `/crowd?rail=`), minus 4 bits under an hour after the deposit, 2 under a day, 1 for the same token in and out, and zero within a fee of the deposit or when one RPC provider serves both sides (`chunkBits` in core). The plan scores its weakest chunk: green from 7 bits, yellow from 4, red below.
+Each chunk counts comparable USDC deposits into the plan's rail (at least its gross, 10 min to 7 days old, from `/crowd?rail=`), minus 4 bits under an hour after the deposit, 2 under a day, 1 for the same token in and out, and zero within a fee of the deposit or when one RPC provider serves both sides (`chunkBits` in core). The payouts added up count too, as one more entry, against only the deposits the planner could have turned into them (`depositCeiling`), with no one-fee check. The plan scores its weakest entry: green from 7 bits, yellow from 4, red below.
 
 | Rail | Crowd | Note |
 |---|---|---|
