@@ -94,7 +94,7 @@ export function App() {
           </button>
           {session ? (
             <AccountMenu session={session} />
-          ) : (
+          ) : pool.blocked ? null : (
             <button className="connect" onClick={() => (connecting ? setConnecting('closing') : connectFor(screen))}>
               {connecting ? 'Back' : 'Connect wallet'}
             </button>
@@ -107,10 +107,10 @@ export function App() {
           <Trade pool={pool} alias={session?.accounts.trading.signer} onConnect={() => connectFor('Trade')} onPortfolio={portfolioFor('trading')} />
         </div>
         <div hidden={screen !== 'Predict'}>
-          {!predictionsSponsor && <PredictionsOff blocked={predictionsBlocked} />}
+          {!predictionsSponsor && !predictionsBlocked && <PredictionsOff />}
           {predictionsSponsor && session && !allowed && <PredictionsTerms onConfirm={() => setAllowed(true)} />}
-          {predictionsSponsor && (
-            <div hidden={session && !allowed}>
+          {(predictionsSponsor || predictionsBlocked) && (
+            <div hidden={Boolean(predictionsSponsor && session && !allowed)}>
               <Predictions
                 alias={allowed ? session?.accounts.predictions.signer : undefined}
                 sponsor={predictionsSponsor}

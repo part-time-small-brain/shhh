@@ -22,14 +22,14 @@ export function PredictionsTerms({ onConfirm }: { onConfirm: () => void }) {
   )
 }
 
-export const PredictionsOff = ({ blocked }: { blocked: boolean }) => (
+export const PredictionsOff = () => (
   <div className="predict gate">
     <section className="panel">
       <div className="panel-head">
         <h2>Predictions</h2>
       </div>
       <div className="panel-body">
-        <p>{blocked ? "Predictions aren't available where you are." : "Predictions aren't open here yet."}</p>
+        <p>Predictions aren't open here yet.</p>
       </div>
     </section>
   </div>

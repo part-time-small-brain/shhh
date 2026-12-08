@@ -38,7 +38,7 @@ const DONE = { buy: 'Bet placed', sell: 'Sold' }
 
 type Listing = Awaited<ReturnType<typeof openEvents>>[number]
 type Deal = { kind: 'buy' | 'sell'; subject: string; offer: Offer; mint?: Address }
-type Props = { alias: TransactionPartialSigner | undefined; sponsor: Address; visible: boolean; onConnect: () => void; onPortfolio: () => void }
+type Props = { alias: TransactionPartialSigner | undefined; sponsor: Address | undefined; visible: boolean; onConnect: () => void; onPortfolio: () => void }
 
 const shares = (atoms: bigint) => (Number(atoms / 10_000n) / 100).toLocaleString('en-US')
 const atomsOf = (value: string) => BigInt(/^\d+/.exec(value)?.[0] ?? '0')
@@ -109,19 +109,19 @@ export function Predictions({ alias, sponsor, visible, onConnect, onPortfolio }:
     }
   }
 
-  const quote = (kind: Deal['kind'], subject: string, read: (alias: Address) => Promise<Offer>, mint?: Address) =>
+  const quote = (kind: Deal['kind'], subject: string, read: (alias: Address, sponsor: Address) => Promise<Offer>, mint?: Address) =>
     step(kind, 'Asking for a price', async () => {
-      if (!alias) return
+      if (!alias || !sponsor) return
       setDeal(undefined)
       if (!(await holdings(alias.address)).isSetUp) await setUpPredictions(alias, sponsor)
-      setDeal({ kind, subject, offer: await read(alias.address), ...(mint && { mint }) })
+      setDeal({ kind, subject, offer: await read(alias.address, sponsor), ...(mint && { mint }) })
       setStatus(undefined)
     })
 
   const take = ({ kind, subject, offer, mint }: Deal) =>
     step(kind, 'Sending', async () => {
       setDeal(undefined)
-      if (!alias) return
+      if (!alias || !sponsor) return
       const moved = mint ? await placeBet(alias, sponsor, mint, offer) : await accept(offer, alias)
       if (moved && mint) {
         setDeal({ kind, subject, offer: moved, mint })
@@ -332,7 +332,11 @@ export function Predictions({ alias, sponsor, visible, onConnect, onPortfolio }:
                         ? `Your predictions account has ${usd(money.usdc + money.cash)}.`
                         : `You'll see the exact price before you bet.${money?.isSetUp === false ? ' The first bet also sets up your account, on us.' : ''}`)}
                 </p>
-                {!alias ? (
+                {!sponsor ? (
+                  <button className="wide" disabled>
+                    Not available where you are
+                  </button>
+                ) : !alias ? (
                   <button className="wide hot" onClick={onConnect}>
                     Connect wallet
                   </button>
@@ -351,7 +355,7 @@ export function Predictions({ alias, sponsor, visible, onConnect, onPortfolio }:
                     onClick={() => {
                       const { yesMint, noMint } = market.accounts[CASH_MINT]!
                       const mint = side === 'yes' ? yesMint : noMint
-                      void quote('buy', SIDES[side], (address) => quoteTrade(address, sponsor, CASH_MINT, mint, spend!), mint)
+                      void quote('buy', SIDES[side], (address, payer) => quoteTrade(address, payer, CASH_MINT, mint, spend!), mint)
                     }}
                   >
                     See the price
@@ -396,7 +400,7 @@ export function Predictions({ alias, sponsor, visible, onConnect, onPortfolio }:
           </button>
         </div>
         <div className="panel-body">
-          {!alias && <p className="hint">Connect a wallet to see your bets.</p>}
+          {!alias && <p className="hint">{sponsor ? 'Connect a wallet to see your bets.' : "Betting isn't available where you are."}</p>}
           {alias && !bets && <p className="hint">Loading…</p>}
           {alias && bets?.length === 0 && <p className="hint">Nothing open.</p>}
           {alias && <p className="hint">Bets are public. Our server and RPC provider can tell your two private accounts go together.</p>}
@@ -432,8 +436,8 @@ export function Predictions({ alias, sponsor, visible, onConnect, onPortfolio }:
                               className="secondary small"
                               disabled={busy}
                               onClick={() =>
-                                void quote('sell', `${bet.outcome === 'yes' ? 'Yes' : 'No'} on ${bet.marketTitle}`, (address) =>
-                                  quoteTrade(address, sponsor, bet.outcomeMint, CASH_MINT, atomsOf(bet.size)),
+                                void quote('sell', `${bet.outcome === 'yes' ? 'Yes' : 'No'} on ${bet.marketTitle}`, (address, payer) =>
+                                  quoteTrade(address, payer, bet.outcomeMint, CASH_MINT, atomsOf(bet.size)),
                                 )
                               }
                             >
