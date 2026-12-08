@@ -8,17 +8,17 @@ import type { Account, AccountName } from './accounts.ts'
 import { amountProblem, typedAmount } from './AmountInput.tsx'
 import { runningSponsor, sendSponsored, sponsorSigner } from './chain.ts'
 import { ALIAS_RPC_URL, NIMBUS_GATEWAY_TOKEN, OWNER_RPC_URL, SHARED_RPC_REASON } from './config.ts'
-import { errorText, parseAmount, usd, usdUp } from './format.ts'
+import { dollarsText, errorText, parseAmount, usd, usdUp } from './format.ts'
 import { FundCosts, feeOf, FundCrowd, FundReview, type Landing, totals } from './FundReview.tsx'
 import { PlanList } from './PlanList.tsx'
-import { FUND_LEVELS, fundingRefusal, offeredRails, ONE_BALANCE_PER_WALLET, usdcAccountSetup } from './plans.ts'
+import { FUND_LEVELS, fundingRefusal, offeredRails, ONE_BALANCE_PER_WALLET, refreshEvery, usdcAccountSetup } from './plans.ts'
 import { fundingPlan, type Plan, type Quote, readQuote } from './quote.ts'
 import { LEVELS, spacing } from './railCopy.ts'
 import { mainRailOwner } from './railOwners.ts'
 import { RailChoice } from './RailChoice.tsx'
 import { openRail, RAILS } from './rails.ts'
 import { StepTitle } from './StepTitle.tsx'
-import { usePlans } from './usePlans.ts'
+import { usePlans, walletBalances } from './usePlans.ts'
 import type { Pool } from './usePool.ts'
 import { setUpPredictions } from './world.ts'
 import type { MainWallet } from './wallet.ts'
@@ -26,6 +26,7 @@ import type { MainWallet } from './wallet.ts'
 const QUOTE_RETRY_MS = 20_000
 const QUOTE_AGE_MS = 10 * 60_000
 const EXAMPLE = 50_000_000n
+const BALANCE_REFRESH_MS = 30_000
 const owner = new Connection(OWNER_RPC_URL, 'confirmed')
 const recipient = new Connection(ALIAS_RPC_URL, 'confirmed')
 const journals = { trading: openJournal('shhh-funding'), predictions: openJournal('shhh-funding-predictions') }
@@ -88,6 +89,7 @@ export function Fund({ main, account, visible, locked, closed, room, pool, onOpe
   const [quoteError, setQuoteError] = useState<string>()
   const known = useRef(new Map<RailId, { quote: Quote; at: number }>())
   const [quoteRound, setQuoteRound] = useState(0)
+  const [held, setHeld] = useState<bigint>()
   const [setup, setSetup] = useState<'ready' | 'sponsor'>()
   const [settingUp, setSettingUp] = useState(false)
   const [setupError, setSetupError] = useState<string>()
@@ -116,6 +118,11 @@ export function Fund({ main, account, visible, locked, closed, room, pool, onOpe
     if (typeof plan === 'object' && plan.bits) planned.current.set(key, { plan, at: Date.now() })
     return plan
   }
+
+  useEffect(
+    () => (visible && !busy ? refreshEvery(() => walletBalances(owner, main.address), BALANCE_REFRESH_MS, (read) => setHeld(read?.usdc)) : undefined),
+    [visible, busy, main.address],
+  )
 
   useEffect(() => onOpenPlan(account.name, !idle), [account.name, idle, onOpenPlan])
 
@@ -160,6 +167,7 @@ export function Fund({ main, account, visible, locked, closed, room, pool, onOpe
   const chosen = typeof plan === 'object' ? plan : undefined
   const name = RAILS[chosen?.rail ?? rail].name
   const landing = landingOf(pool)
+  const overspent = held !== undefined && deposit !== undefined && deposit > held
 
   function setUpForCloak() {
     setSettingUp(true)
@@ -204,8 +212,18 @@ export function Fund({ main, account, visible, locked, closed, room, pool, onOpe
         )}
         {form && !choosingRail && !review && (
           <>
-            <label className="box">
-              <span>USDC to your {forPredictions ? 'predictions' : 'private'} account</span>
+            <label className="box" htmlFor={`amount-${account.name}`}>
+              <span className="box-head">
+                USDC to your {forPredictions ? 'predictions' : 'private'} account
+                {held !== undefined && (
+                  <span>
+                    Balance {usd(held)}{' '}
+                    <button type="button" className="link" disabled={held === 0n} onClick={() => setAmount(dollarsText(held))}>
+                      Max
+                    </button>
+                  </span>
+                )}
+              </span>
               <input
                 id={`amount-${account.name}`}
                 inputMode="decimal"
@@ -251,13 +269,13 @@ export function Fund({ main, account, visible, locked, closed, room, pool, onOpe
               <p>
                 {quoteError
                   ? `No quote yet: ${quoteError}. Trying again.`
-                  : amountProblem(amount) ?? (quote ? undefined : 'Loading…')}
+                  : amountProblem(amount) ?? (overspent ? `You have ${usd(held)}.` : quote ? undefined : 'Loading…')}
               </p>
               {closed && <p>{closed}</p>}
               {!closed && room !== undefined && chosen && totals(chosen).arrives > room && (
                 <p className="warn">The pool takes {usd(room)} more from you. The rest waits in your private account, and taking it out costs fees.</p>
               )}
-              <button className="wide" disabled={!chosen || !ready || setup !== 'ready' || Boolean(closed)} onClick={() => setReview(chosen)}>
+              <button className="wide" disabled={!chosen || overspent || !ready || setup !== 'ready' || Boolean(closed)} onClick={() => setReview(chosen)}>
                 Continue
               </button>
             </div>
