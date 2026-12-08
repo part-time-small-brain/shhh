@@ -129,6 +129,8 @@ function setConfig(admin: TransactionSigner, keys: PoolKeys, change: ReadonlyUin
   return ix('set_config', change, [signer(admin, AccountRole.READONLY_SIGNER), writable(keys.pool), ...extra])
 }
 
+export const NO_CAP = 2n ** 64n - 1n
+
 export function setCaps(admin: TransactionSigner, keys: PoolKeys, userCap: bigint, poolCap: bigint): Instruction {
   return setConfig(admin, keys, [u8(0), u64(userCap), u64(poolCap)])
 }

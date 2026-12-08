@@ -1,4 +1,4 @@
-import { ata, deposit, depositCredit, openUser, poolKeys, setupFee, USDC_MINT, withdraw } from '@shhh/sdk'
+import { ata, deposit, depositCredit, NO_CAP, openUser, poolKeys, setupFee, USDC_MINT, withdraw } from '@shhh/sdk'
 import type { TransactionPartialSigner } from '@solana/kit'
 import { useState } from 'react'
 import { amountProblem, typedAmount } from './AmountInput.tsx'
@@ -7,6 +7,8 @@ import { parseAmount, usd, usdExact } from './format.ts'
 import { depositRoom, type Pool } from './usePool.ts'
 
 type Way = 'in' | 'out'
+
+export const capNote = (userCap: bigint) => (userCap < NO_CAP ? `Max ${usd(userCap)} per account. ` : '')
 
 export function deficitShare(amount: bigint, { insurance, totalCollateral }: { insurance: bigint; totalCollateral: bigint }): bigint {
   const backed = totalCollateral + insurance
@@ -139,7 +141,7 @@ export function PoolMove({ alias, pool: { live, health, waitsForMark, busy, stat
           Move {usd(usdc ?? 0n)} to your private account
         </button>
       )}
-      <p className="hint">Max {usd(pool.userCap)} per account. The pool fees above pay for the network fees.</p>
+      <p className="hint">{capNote(pool.userCap)}The pool fees above pay for the network fees.</p>
       {status && <p className="status">{status}</p>}
     </div>
   )
