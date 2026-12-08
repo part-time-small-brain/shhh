@@ -30,7 +30,7 @@ const SIMULATION_LIFETIME = { blockhash: '11111111111111111111111111111111' as B
 const RECONNECT_MS = 2_000
 const CONFIRM_MS = 30_000
 // a dead socket can look open, so the accounts are read again this often
-const RELOAD_MS = 300_000
+const RELOAD_MS = 120_000
 
 const bytes = (data: readonly [string, string]) => new Uint8Array(Buffer.from(data[0], 'base64'))
 
@@ -106,6 +106,8 @@ export function watchUsers(
             })
             .send()
           for (const { pubkey, account } of existing.value) update(pubkey, existing.context.slot, account.data)
+          const open = new Set(existing.value.map(({ pubkey }) => pubkey))
+          for (const account of users.keys()) if (!open.has(account) && (seenAt.get(account) ?? 0n) <= existing.context.slot) users.delete(account)
           loaded()
           for (let result = await next; !result.done; result = await iterator.next()) {
             update(result.value.value.pubkey, result.value.context.slot, result.value.value.account.data)

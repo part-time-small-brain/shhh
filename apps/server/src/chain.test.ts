@@ -45,14 +45,17 @@ it('reconnects the users stream after a failed connect instead of reusing the fa
   expect(connects).toBe(2)
 }, 10_000)
 
-it('reads every account again when the stream goes quiet, since a dead socket can look open', async () => {
+it('reads every account again when the stream goes quiet, and forgets the closed ones', async () => {
   vi.useFakeTimers()
   const rpcSubscriptions = createSolanaRpcSubscriptionsFromTransport(createDefaultRpcSubscriptionsTransport({ createChannel: async () => acceptingChannel() }))
+  const users = new Map<Address, UserAccount>()
   const load = vi.fn(async () => ({ context: { slot: 1n }, value: [] }))
-  void watchUsers({ rpc: { getProgramAccounts: () => ({ send: load }) }, rpcSubscriptions } as unknown as Clients, new Map<Address, UserAccount>(), () => {})
+  void watchUsers({ rpc: { getProgramAccounts: () => ({ send: load }) }, rpcSubscriptions } as unknown as Clients, users, () => {})
   await vi.advanceTimersByTimeAsync(60_000)
   expect(load).toHaveBeenCalledTimes(1)
-  await vi.advanceTimersByTimeAsync(300_000)
+  users.set('closed' as Address, {} as UserAccount)
+  await vi.advanceTimersByTimeAsync(90_000)
   expect(load).toHaveBeenCalledTimes(2)
+  expect(users.size).toBe(0)
   vi.useRealTimers()
 })

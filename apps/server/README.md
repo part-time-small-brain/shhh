@@ -27,7 +27,7 @@ Routes: `/health` (before the geofence; 503 with `down` when Kora or the liquida
 ## Liquidator
 
 - Its key needs SOL for fees and its own user account (`pnpm user open` in `scripts/`), which receives the caller half of liquidation fees.
-- Follows user accounts with `getProgramAccounts` plus `programSubscribe`, reconnecting if the stream drops and reading every account again every 5 minutes.
+- Follows user accounts with `getProgramAccounts` plus `programSubscribe`, reconnecting if the stream drops and reading every account again every 2 minutes.
 - Each tick simulates `liquidate` for every open position, largest first, and sends only what the program accepts; sends `reconcile` only when insurance, pause or an insurance position would change.
 - Once the pool has a rent receiver, it also closes accounts that never deposited and whose rent the sponsor paid, 7 days after they opened (`close-abandoned`, `close-abandoned-failed`, `close-abandoned-skipped`), and never its own. If the alias's USDC account no longer belongs to it, it closes the pool account without it. Its own account must be opened with `pnpm user open` paying its own rent, so it is never abandoned.
 - A tick with a failing or skipped liquidation or reconcile counts as failed, so `/health` goes red if it lasts. `reconcile-failed` needs a human: every pool instruction is failing.
