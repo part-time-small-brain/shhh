@@ -33,10 +33,11 @@ type Props = {
   onFunding: (account: AccountName, open: boolean) => void
 }
 
-export function Portfolio({ session, pool, visible, account, onAccount, action, onAction, predictions, onFunding }: Props) {
+export function Portfolio({ session, pool, visible, account, onAccount, action: asked, onAction, predictions, onFunding }: Props) {
   const [opened, setOpened] = useState<readonly AccountName[]>(['trading'])
   const [money, setMoney] = useState<Awaited<ReturnType<typeof holdings>>>()
   const [moneyRound, setMoneyRound] = useState(0)
+  const action = asked === 'move' && account === 'trading' && !pool.live ? 'deposit' : asked
   const predictionsAlias = session.accounts.predictions.signer
 
   // reading the other account's balances tells the RPC the two go together, so it loads only once asked for

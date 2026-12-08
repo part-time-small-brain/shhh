@@ -43,7 +43,7 @@ export function App() {
   useEffect(() => void loadPortrait().catch(() => {}), [])
   useEffect(() => {
     restoreSession()
-      .then((kept) => kept && setSession((now) => now ?? kept), () => {})
+      .then((kept) => (kept ? setSession((now) => now ?? kept) : setAllowed(false)), () => setAllowed(false))
       .finally(() => setRestoring(false))
   }, [])
   useEffect(() => {
@@ -66,13 +66,14 @@ export function App() {
   )
 
   function connectFor(wanted: Screen) {
+    if (restoring) return
     window.scrollTo(0, 0)
     setNext(wanted)
     setConnecting('open')
   }
 
   function open(name: Screen) {
-    if (!session && name === 'Portfolio') return connectFor(name)
+    if (!session && !restoring && name === 'Portfolio') return connectFor(name)
     if (name !== screen) navigate(screenPath(name))
     if (connecting) setConnecting('closing')
   }
@@ -97,7 +98,9 @@ export function App() {
           ))}
         </nav>
         <span className="tools">
-          <a href={DOCS_URL}>Docs</a>
+          <a href={DOCS_URL} target="_blank" rel="noreferrer">
+            Docs
+          </a>
           <button className="link" onClick={switchTheme}>
             {dark ? 'Light' : 'Dark'}
           </button>

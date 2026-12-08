@@ -175,7 +175,7 @@ export function Fund({ main, account, visible, locked, closed, room, pool, onOpe
   }
 
   const form = idle && !locked
-  const paying = funding.plans.some((plan) => plan.next.kind === 'withdraw')
+  const paying = funding.plans.some(funding.isPaying)
 
   return (
     <div className="fund">

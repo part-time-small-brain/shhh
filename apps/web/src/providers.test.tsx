@@ -85,6 +85,7 @@ function previewing(ops: readonly object[] = []) {
         ready: true,
         plans: ops.length ? [{ id: 'p1', ops, rail: 'privacy-cash', next: nextStep(ops as never, 0) }] : [],
         idle: true,
+        isPaying: () => false,
         busy: false,
         format: String,
         sharedRpc: rail.sharedRpc,
