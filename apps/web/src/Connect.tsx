@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react'
 import { lookupTables } from './chain.ts'
 import { ORIGIN, OWNER_RPC_URL } from './config.ts'
 import { cancelled, errorText } from './format.ts'
+import { knownSignatures } from './knownSignatures.ts'
 import { checkConnect } from './owner.ts'
 import { StepTitle } from './StepTitle.tsx'
 import { accountsOf, keepSession, type Session } from './session.ts'
@@ -32,7 +33,7 @@ export function Connect({ closing, refused, onRefuse, onConnected }: Props) {
   }, [closing])
 
   async function create({ name, main, funder }: Omit<Session, 'accounts'> & { name: string }) {
-    const { keys, ...aliases } = await deriveAliases(main, ORIGIN, 0, lookupTables)
+    const { keys, ...aliases } = await deriveAliases(main, ORIGIN, 0, lookupTables, knownSignatures)
     if (left.current) return
     await keepSession(name, { main, funder }, keys).catch(() => {})
     onConnected({ main, funder, accounts: accountsOf(aliases) })

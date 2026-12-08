@@ -14,7 +14,7 @@ Every trade on Solana is public and tied to the wallet that made it. Anyone can 
 
 ## How it works
 
-1. **Private account.** Your wallet signs one message, twice. The signature becomes a private account (alias) that lives only in your browser tab (kept across a refresh; on disk until you Disconnect or open the app in a new tab). Your browser checks your wallet against OFAC's sanctioned addresses first, so none of our servers sees it.
+1. **Private account.** Your wallet signs one message (twice the first time it signs in a browser, to check the signatures match). The signature becomes a private account (alias) that lives only in your browser tab (kept across a refresh; on disk until you Disconnect or open the app in a new tab). Your browser checks your wallet against OFAC's sanctioned addresses first, so none of our servers sees it.
 2. **Fund through a rail.** Pick a rail and a speed (Quietly or Quickly) and see every payment, its fee, when it lands and a privacy score before you confirm. The rail pays the private account later, in round amounts on every rail but MagicBlock, so no transaction we know of holds both sides.
 3. **Trade on a venue.** Trading needs no SOL: our sponsors pay fees and rent. On the perps pool, small flat fees pay that back.
 4. **Exit.** Withdraw, then exit through a rail to a fresh wallet; a rail exit needs a little SOL in the private account, which your wallet sends through Privacy Cash. Exits to your wallet, its funder, or anything seen this session are blocked.

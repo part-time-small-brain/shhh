@@ -71,6 +71,29 @@ describe('deriveAlias', () => {
     await expect(deriveAlias(flaky, ORIGIN, 0)).rejects.toThrow('non-deterministically')
   })
 
+  it('asks a wallet it knows only once, for the same alias, and keeps nothing a key could come from', async () => {
+    const seen = new Set<string>()
+    let asked = 0
+    const counted = walletOf(main, (sig) => (asked++, sig))
+    const first = await deriveAliases(counted, ORIGIN, 0, undefined, seen)
+    expect(asked).toBe(2)
+    const again = await deriveAliases(counted, ORIGIN, 0, undefined, seen)
+    expect(asked).toBe(3)
+    expect([again.perps.address, again.predictions.address]).toEqual([first.perps.address, first.predictions.address])
+    expect(seen.size).toBe(1)
+    const fromFingerprint = await createKeyPairSignerFromPrivateKeyBytes(new Uint8Array(Buffer.from([...seen][0]!, 'hex')))
+    expect([first.perps.address, first.predictions.address]).not.toContain(fromFingerprint.address)
+    await deriveAliases(walletOf(other, (sig) => (asked++, sig)), ORIGIN, 0, undefined, seen)
+    expect(asked).toBe(5)
+  })
+
+  it('never remembers a wallet whose signatures differ, so it is refused every time', async () => {
+    const seen = new Set<string>()
+    const flaky = () => walletOf(main, (sig, call) => (call === 1 ? sig.map((b, i) => (i === 0 ? b ^ 1 : b)) : sig))
+    for (let i = 0; i < 2; i++) await expect(deriveAliases(flaky(), ORIGIN, 0, undefined, seen)).rejects.toThrow('non-deterministically')
+    expect(seen.size).toBe(0)
+  })
+
   it('refuses a signature that is not from the wallet address', async () => {
     const impostor = { ...walletOf(other), address: main.address }
     await expect(deriveAlias(impostor, ORIGIN, 0)).rejects.toThrow('invalid signature')
