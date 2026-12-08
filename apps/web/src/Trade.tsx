@@ -20,7 +20,7 @@ import { amountProblem, typedAmount } from './AmountInput.tsx'
 import { type Candle, Chart, dollars, type PriceLine, useCandles } from './Chart.tsx'
 import { phoenixTakerFeeMicro } from './chain.ts'
 import { SLIPPAGE_BPS } from './config.ts'
-import { attempt, parseAmount, price, size, usd, usdExact } from './format.ts'
+import { attempt, dollarsText, parseAmount, price, size, usd, usdExact } from './format.ts'
 import type { Pool } from './usePool.ts'
 import './trade.css'
 
@@ -57,7 +57,6 @@ function Change({ stats }: { stats: ReturnType<typeof day> }) {
 }
 
 const percentText = (micro: number) => `${(micro / 10_000).toLocaleString('en-US', { maximumFractionDigits: 4 })}%`
-const dollarsText = (quoteLots: bigint) => (Number(quoteLots / 10_000n) / 100).toFixed(2)
 
 export function Trade({ pool: { live, health, waitsForMark, pollError, blocked, status, busy, act }, alias, onConnect, onPortfolio }: Props) {
   const [picked, setPicked] = useState<string>()

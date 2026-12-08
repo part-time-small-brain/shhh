@@ -69,7 +69,7 @@ The rail exit asks for the gas step under 0.005 SOL (0.0055 with MagicBlock pick
 
 Funding, SOL gas and rail exit plans all run through `src/usePlans.ts` (withdrawals in `src/withdrawals.ts`).
 
-- **Speeds.** Quickly (`fast`): one chunk 1–3 min after the deposit lands. Quietly (`max`): 5 over a few hours. The tab must stay open until the last chunk. Cloak funding offers Quickly only (the wallet signs each withdrawal request, valid 300 s); every other rail and every exit offers both. No max button.
+- **Speeds.** Quickly (`fast`): one chunk 1–3 min after the deposit lands. Quietly (`max`): 5 over a few hours. The tab must stay open until the last chunk. Cloak funding offers Quickly only (the wallet signs each withdrawal request, valid 300 s); every other rail and every exit offers both. Deposits show the wallet's USDC balance with a Max button; exits have none.
 - **Quote.** `quote.ts` reads the rail's fees and crowd without a signature, so each chunk, its fee, arrival and score show before the wallet signs anything. No score, no deposit button. Starting a plan reads the fees again over the depositor's RPC, so this check adds no request on the recipient's RPC just before the deposit, and stops before any signature if one rose (`assertStillQuoted`). Quotes load only while Deposit is on screen and expire after 10 minutes.
 - **Accounts.** The predictions alias has its own journals (`shhh-funding-predictions`, `shhh-exit-gas-predictions`, `shhh-exit-predictions`). Funding and gas plans record the alias they pay (`planHash`) and refuse any other. Its balances and Withdraw load only once it is picked in Portfolio, since reading its balance shows the alias RPC both aliases.
 - **Screens.** Trade, Predict and Portfolio stay mounted and only hide, and so do both accounts' Deposit and every Withdraw opened: unmounting one stops its withdrawals.
@@ -122,7 +122,7 @@ Each chunk counts comparable USDC deposits into the plan's rail (at least its gr
 | Nimbus | small | Nimbus learns the link |
 | MagicBlock | tiny | always 0 bits: its one arrival is within a fee of the deposit |
 
-The exit preview, and Details in the deposit review, say what each service and shhh can see (copy in `src/railCopy.ts`). When the plan's two sides share an RPC provider, the preview, review and side panel give that reason instead of the crowd size, and open plans repeat the reason above Deposit again, Continue and Withdraw what's left. MagicBlock funding gives both reasons: the shared provider and its parts adding up to the deposit.
+The exit preview says what each service and shhh can see (copy in `src/railCopy.ts`). When the plan's two sides share an RPC provider, the preview, review and side panel give that reason instead of the crowd size, and open plans repeat the reason above Deposit again, Continue and Withdraw what's left. MagicBlock funding gives both reasons: the shared provider and its parts adding up to the deposit.
 
 ## Third-party hosts
 

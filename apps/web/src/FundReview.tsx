@@ -5,7 +5,7 @@ import { Crowd } from './Crowd.tsx'
 import { usd, usdExact, usdUp } from './format.ts'
 import { PAYS_OUT_ITSELF } from './plans.ts'
 import type { Plan } from './quote.ts'
-import { FUND_APPROVALS, FUND_SEES, spacing } from './railCopy.ts'
+import { FUND_APPROVALS, spacing } from './railCopy.ts'
 import { RAILS } from './rails.ts'
 import { StepTitle } from './StepTitle.tsx'
 
@@ -65,14 +65,12 @@ export function FundCosts({ plan, landing }: { plan: Plan; landing: Landing | un
         <dd>{usd(plan.deposit)}</dd>
       </div>
       <div>
-        <dt>
-          {name} fee, {plan.chunks.length === 1 ? '1 payment' : `${plan.chunks.length} payments`}
-        </dt>
+        <dt>{name} fee</dt>
         <dd>−{usdUp(fee)}</dd>
       </div>
       {left > 0n && (
         <div>
-          <dt>{planSweep(left, plan.terms, 0) ? `Stays in ${name}, withdraw later` : `Stays in ${name}, too small to withdraw`}</dt>
+          <dt>Stays in {name}</dt>
           <dd>−{usd(left)}</dd>
         </div>
       )}
@@ -94,12 +92,12 @@ export function FundCosts({ plan, landing }: { plan: Plan; landing: Landing | un
           </div>
           {landing.setup > 0n && (
             <div>
-              <dt>Account rent, first deposit only</dt>
+              <dt>Account rent</dt>
               <dd>−{usdExact(landing.setup)}</dd>
             </div>
           )}
           <div className="total">
-            <dt>To trade with, once moved into the pool</dt>
+            <dt>To trade with</dt>
             <dd>{usd(depositCredit(arrives, landing.pool, landing.setup))}</dd>
           </div>
         </>
@@ -111,7 +109,6 @@ export function FundCosts({ plan, landing }: { plan: Plan; landing: Landing | un
 type Props = { review: Plan; speed: PrivacyLevel; busy: boolean; ready: boolean; landing: Landing | undefined; onSend: () => void; onBack: () => void }
 
 export function FundReview({ review, speed, busy, ready, landing, onSend, onBack }: Props) {
-  const name = RAILS[review.rail].name
   return (
     <>
       <StepTitle>Check and send</StepTitle>
@@ -120,43 +117,6 @@ export function FundReview({ review, speed, busy, ready, landing, onSend, onBack
       <p className="hint">
         {arrivalText(review)} {spacing(review.rail, speed)}.
       </p>
-      <details>
-        <summary>Details</summary>
-        <dl className="rows">
-          <div>
-            <dt>Everyone</dt>
-            <dd>{FUND_SEES[review.rail].everyone}</dd>
-          </div>
-          <div>
-            <dt>{name}</dt>
-            <dd>{FUND_SEES[review.rail].rail}</dd>
-          </div>
-          <div>
-            <dt>shhh</dt>
-            <dd>Your private account and IP address, never your wallet. We log neither.</dd>
-          </div>
-        </dl>
-        <div className="table-scroll">
-          <table>
-            <tbody>
-              {review.chunks.map((chunk, i) => (
-                <tr key={i}>
-                  <td>{usd(chunk.amount)}</td>
-                  <td>{PAYS_OUT_ITSELF[review.rail] ? `within ${minutes(chunk)}` : `after ${minutes(chunk)}`}</td>
-                  <td>{usdUp(grossFor(chunk.amount, review.terms.fee) - chunk.amount)} fee</td>
-                  <td>{PAYS_OUT_ITSELF[review.rail] ? 'no crowd' : `blends in with ~${Math.round(2 ** review.bits![i]!)}`}</td>
-                </tr>
-              ))}
-              {!PAYS_OUT_ITSELF[review.rail] && (
-                <tr>
-                  <td colSpan={3}>All added up</td>
-                  <td>{`blends in with ~${Math.round(2 ** review.bits![review.chunks.length]!)}`}</td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-      </details>
       <div className="foot">
         <button className="wide hot" disabled={busy || !ready} onClick={onSend}>
           Sign and send {usd(review.deposit)}
