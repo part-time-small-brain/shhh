@@ -1,6 +1,6 @@
 ---
 title: Privacy model
-description: What stays public, who else sees what, and how the "what the chain sees" panel judges your accounts.
+description: What stays public, who else sees what.
 ---
 
 shhh gives **privacy from the public**: no transaction ties your trades to your wallet. It doesn't hide you from the rails, our servers, your RPC providers or the law.
@@ -35,14 +35,3 @@ Amounts and timing can narrow the link even with no shared transaction. The [pri
 
 Each side has its own RPC setting, and a different provider for each is recommended. Where two share one provider, that provider sees both sides from your IP and can link them: the app then scores every plan for those sides red and says why before you confirm. It loads no third-party scripts.
 
-## What the chain sees
-
-**What the chain sees**, folded under each account in Portfolio, reads your accounts' history, the private account's on its RPC and your wallet's on yours, so with two providers neither gets both. It covers the private account's whole history and your wallet's back to an hour before it, up to 300 transactions each (plus each one's USDC account).
-
-| Verdict | When |
-|---|---|
-| Red | A transaction holds both sides: accounts, lookup-table accounts or token-account owners. Or one RPC provider serves both sides: the reason comes first, then what the chain shows |
-| Yellow | Not everything was read, a transaction was unreadable or undated, or a rail deposit on one side and a receipt from the same rail on the other landed under an hour apart |
-| Green | None of the above, back to the private account's first transaction |
-
-When both RPCs share a provider, a warning above the panel says that provider can link the two, and the verdict is red. Green means no shared transaction in what was read. It doesn't mean amounts can't link the two.

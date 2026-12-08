@@ -5,8 +5,8 @@ import { describe, expect, it, vi } from 'vitest'
 vi.mock('./config.ts', () => ({ ALIAS_RPC_URL: 'https://alias.example', SERVER_URL: 'https://server.example', SLIPPAGE_BPS: 100n }))
 const { Trade } = await import('./Trade.tsx')
 
-const waiting = (pollError: string, blocked: boolean) =>
-  renderToStaticMarkup(<Trade pool={{ live: undefined, pollError, blocked } as never} alias={undefined} onConnect={() => {}} onPortfolio={() => {}} />)
+const waiting = (pollError: string, blocked: boolean, alias?: unknown) =>
+  renderToStaticMarkup(<Trade pool={{ live: undefined, pollError, blocked } as never} alias={alias as never} onConnect={() => {}} onPortfolio={() => {}} />)
 
 const ORDERBOOK = address('71Si24E4uc3oCaPbPZTozC1ptSNNqygjjebxSmErSsC2')
 const market = (index: number, symbol: string, enabled: boolean) => ({ index, symbol, phoenixMarket: ORDERBOOK, imBps: 2000, mmBps: 1000, enabled })
@@ -26,6 +26,12 @@ describe('Trade before the pool loads', () => {
     expect(html).toContain('Trading isn&#x27;t available where you are.')
     expect(html).not.toContain('Connect')
     expect(html).not.toContain('Trying again')
+  })
+
+  it('says a connected account has no positions only when the pool does not exist yet, never while it is unreadable', () => {
+    const alias = { address: 'alias' }
+    expect(waiting('the pool is not initialized on this cluster', false, alias)).toContain('No open positions.')
+    expect(waiting('upstream unavailable', false, alias)).not.toContain('No open positions.')
   })
 
   it('still says it retries when the market is only unreachable', () => {

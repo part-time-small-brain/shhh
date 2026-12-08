@@ -1,13 +1,12 @@
 import type { Address } from '@solana/kit'
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { ACCOUNT_NAMES, type AccountName } from './accounts.ts'
-import { type Session, ownerRpc } from './Connect.tsx'
+import type { Session } from './Connect.tsx'
 import { DirectExit } from './DirectExit.tsx'
 import { usd } from './format.ts'
 import { refreshEvery } from './plans.ts'
 import { PoolMove } from './PoolMove.tsx'
 import { PredictionsTerms } from './PredictionsTerms.tsx'
-import { Seen } from './Seen.tsx'
 import { Swap } from './Swap.tsx'
 import { depositRoom, type Pool } from './usePool.ts'
 import { holdings } from './world.ts'
@@ -83,7 +82,7 @@ export function Portfolio({ session, pool, visible, account, onAccount, action, 
 
       <section className="panel">
         <div className="tabs" role="tablist" aria-label="What to do">
-          {(Object.keys(ACTIONS) as Action[]).map((name) => (
+          {(Object.keys(ACTIONS) as Action[]).filter((name) => name !== 'move' || account === 'predictions' || pool.live).map((name) => (
             <button key={name} role="tab" aria-selected={name === action} onClick={() => onAction(name)}>
               {name === 'move' ? ACTIONS.move[account] : ACTIONS[name]}
             </button>
@@ -108,13 +107,18 @@ export function Portfolio({ session, pool, visible, account, onAccount, action, 
           ))}
           {opened.map((name) => (
             <div key={name} hidden={action !== 'withdraw' || account !== name} className="pf-withdraw">
+              {name === 'trading' && pool.health && pool.health.free > 0n && (
+                <p className="warn">
+                  {usd(pool.health.free)} is still in the pool. Move it to your private account first on the Pool tab.
+                </p>
+              )}
               <Suspense fallback={<p className="hint">Loading…</p>}>
                 <Exit main={session.main} funder={session.funder} account={session.accounts[name]} />
               </Suspense>
-              {name === 'trading' && <DirectExit main={session.main} funder={session.funder} account={session.accounts.trading} pool={pool} />}
+              {name === 'trading' && pool.live && <DirectExit main={session.main} funder={session.funder} account={session.accounts.trading} pool={pool} />}
             </div>
           ))}
-          {action === 'move' && account === 'trading' && <PoolMove alias={session.accounts.trading.signer} pool={pool} waiting={closedReason(pool)} />}
+          {action === 'move' && account === 'trading' && <PoolMove alias={session.accounts.trading.signer} pool={pool} />}
           {action === 'move' &&
             account === 'predictions' &&
             (predictions.sponsor && predictions.allowed ? (
@@ -125,12 +129,6 @@ export function Portfolio({ session, pool, visible, account, onAccount, action, 
         </div>
       </section>
 
-      {opened.map((name) => (
-        <details key={name} className="panel pf-seen" hidden={account !== name}>
-          <summary>What the chain sees</summary>
-          <Seen main={session.main.address} account={session.accounts[name]} ownerRpc={ownerRpc} />
-        </details>
-      ))}
     </div>
   )
 }
@@ -184,8 +182,8 @@ function poolRoom({ live }: Pool): bigint | undefined {
   return left > 0n ? left : 0n
 }
 
-function closedReason({ live, pollError, blocked }: Pool): string | undefined {
-  if (!live) return blocked ? "Trading isn't available where you are, so don't send money." : pollError ? "Trading isn't open right now, so don't send money yet." : 'Checking that trading is open…'
+function closedReason({ live, reachable, blocked }: Pool): string | undefined {
+  if (!live) return blocked ? "Trading isn't available where you are." : reachable ? undefined : 'Loading…'
   if (live.pool.paused) return 'The pool is paused, so it takes no deposits right now.'
   return depositRoom(live) === 0n ? 'The pool has no room for more from you right now.' : undefined
 }

@@ -187,7 +187,7 @@ export function Fund({ main, account, visible, locked, closed, room, pool, onOpe
             <StepTitle>Who should carry it?</StepTitle>
             <RailChoice
               name={`rail-${account.name}`}
-              offered={offeredRails(NIMBUS_GATEWAY_TOKEN).filter((id) => !forPredictions || !ONE_BALANCE_PER_WALLET[id])}
+              offered={offeredRails(NIMBUS_GATEWAY_TOKEN).filter((id) => (forPredictions ? !ONE_BALANCE_PER_WALLET[id] : id !== 'cloak' || Boolean(pool?.live)))}
               picked={rail}
               onPick={setRail}
               deposit={deposit || EXAMPLE}

@@ -54,7 +54,7 @@ const writable = (account: Address): AccountMeta => ({ address: account, role: A
 const readonly = (account: Address): AccountMeta => ({ address: account, role: AccountRole.READONLY })
 const signer = (account: TransactionSigner, role: AccountRole) => ({ address: account.address, role, signer: account })
 
-export function discriminator(name: Discriminator): ReadonlyUint8Array {
+function discriminator(name: Discriminator): ReadonlyUint8Array {
   return getBase16Encoder().encode(vectors.discriminators[name])
 }
 

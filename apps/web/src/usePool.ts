@@ -98,5 +98,5 @@ export function usePool(alias: Address | undefined) {
     }),
   )
   const health = snapshot && user && attempt(() => margin(user, snapshot.pool, snapshot.markets))
-  return { live: snapshot && phoenix && { ...snapshot, phoenix }, health, waitsForMark, updatedAt, pollError, blocked, status, busy, act }
+  return { live: snapshot && phoenix && { ...snapshot, phoenix }, reachable: phoenix !== undefined, health, waitsForMark, updatedAt, pollError, blocked, status, busy, act }
 }
