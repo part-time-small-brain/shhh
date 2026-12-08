@@ -72,21 +72,34 @@ describe('runWithdrawals', () => {
     expect(balances).toEqual([59n * USDC, 16n * USDC])
   })
 
-  it('stops a payment the rail fee outgrew so the rest can be withdrawn, but keeps waiting while the balance still lags', async () => {
+  it('stops a payment the rail fee outgrew for an hour so the rest can be withdrawn, but keeps waiting while the fee may dip or the balance lags', async () => {
     vi.useFakeTimers()
+    const start = Date.now()
     const ops: Op[] = [
-      { id: 'p:deposit', atMs: 0, action: { kind: 'deposit', amount: 50n * USDC, plan: 'p', rail: 'privacy-cash', ownerHash: 'h' }, state: 'done', claim: { railBalance: 0n, delta: 50n * USDC, at: 0 }, doneAt: 0 },
+      { id: 'p:deposit', atMs: 0, action: { kind: 'deposit', amount: 50n * USDC, plan: 'p', rail: 'privacy-cash', ownerHash: 'h' }, state: 'done', claim: { railBalance: 0n, delta: 50n * USDC, at: start }, doneAt: start },
       { id: 'p:withdraw-0', atMs: 0, action: { kind: 'withdraw', amount: 48n * USDC }, state: 'planned' },
     ]
     const withdrawTo = vi.fn(async () => 'tx')
-    const balance = vi.fn(async () => 50n * USDC).mockResolvedValueOnce(0n).mockResolvedValueOnce(20n * USDC)
+    const balance = vi.fn(async () => (Date.now() - start < 7_200_000 ? 20n : 50n) * USDC)
     const session = { terms: async () => ({ minWithdrawal: 0n, fee: () => 3n * USDC }), balance, withdrawTo } as unknown as RailSession
     const run = runWithdrawals('p', { journal: memoryJournal(ops), session, name: 'Privacy Cash', to: TO, format: String, live: () => true, show: () => {}, showOps: () => {} })
     const stopped = expect(run).rejects.toMatchObject({ outcome: 'refused' })
-    await vi.advanceTimersByTimeAsync(60_000)
+    await vi.advanceTimersByTimeAsync(7_100_000)
+    expect(ops[1]!.claim).toBeUndefined()
+    await vi.advanceTimersByTimeAsync(200_000)
     await stopped
-    expect(balance).toHaveBeenCalledTimes(3)
     expect(withdrawTo).not.toHaveBeenCalled()
+
+    const fee = { now: 3n * USDC }
+    ops[1] = { id: 'p:withdraw-0', atMs: 0, action: { kind: 'withdraw', amount: 48n * USDC }, state: 'planned' }
+    ops[0]!.doneAt = Date.now()
+    const dipping = { terms: async () => ({ minWithdrawal: 0n, fee: () => fee.now }), balance: async () => 50n * USDC, withdrawTo } as unknown as RailSession
+    const paid = runWithdrawals('p', { journal: memoryJournal(ops), session: dipping, name: 'Privacy Cash', to: TO, format: String, live: () => true, show: () => {}, showOps: () => {} })
+    await vi.advanceTimersByTimeAsync(3_000_000)
+    fee.now = USDC
+    await vi.advanceTimersByTimeAsync(60_000)
+    await paid
+    expect(withdrawTo).toHaveBeenCalledOnce()
     vi.useRealTimers()
   })
 })

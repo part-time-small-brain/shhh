@@ -5,6 +5,7 @@ import { errorText } from './format.ts'
 import { arrivalCheck, byPlan, expectedLeft, nextStep } from './plans.ts'
 
 const RETRY_MS = 30_000
+const FEE_WAIT_MS = 3_600_000
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
@@ -72,9 +73,10 @@ export async function runWithdrawals(plan: string, { journal, session, name, to,
     if (!held) continue
     const balance = held.value
     if (balance < gross) {
-      if (balance > 0n && balance >= expectedLeft(planOps)) {
+      const fee = gross - next.op.action.amount
+      if (next.waitMs < -FEE_WAIT_MS && balance > 0n && balance + fee >= expectedLeft(planOps)) {
         await journal.run(next.op.id, { railBalance: balance, delta: -gross }, async () => {
-          throw new RailError('refused', `${name}'s fee went up, so ${format(next.op.action.amount)} no longer fits. Withdraw what's left instead`)
+          throw new RailError('refused', `${name}'s fee went up, so ${format(next.op.action.amount)} no longer fits`)
         })
       }
       show(`Waiting for ${name}. Keep this tab open.`)
