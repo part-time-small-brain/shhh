@@ -10,7 +10,7 @@ description: The private account, privacy rails and levels, the privacy score, t
 | Message | A Sign-In-With-Solana message naming the site's host, your wallet and "Create private trading alias 0" |
 | Signature | Your wallet signs it twice; the app refuses a wallet whose two signatures differ |
 | Key | SHA-256 of the signature seeds the private account's keypair |
-| Where it lives | Only in the tab. No server sees it. Sign again to get it back |
+| Where it lives | In your browser only; no server sees it. Kept as a key the page can use but not read, so a refresh stays connected. It stays on this computer until you Disconnect or open the app in a new tab; then sign again to get it back |
 
 The key depends on the site's origin: localhost and the production site give different accounts. The origin in the message is text, so a phishing page can copy it; only wallets that check the sign-in domain protect you.
 

@@ -1,4 +1,4 @@
-import { type AliasKeys, type AliasSigner, aliasesFrom } from '@shhh/core'
+import { type AliasKeys, type AliasSigner, aliasesFrom, sanctionsRefusal } from '@shhh/core'
 import type { Address } from '@solana/kit'
 import type { Account, AccountName } from './accounts.ts'
 import { lookupTables } from './chain.ts'
@@ -26,12 +26,16 @@ function store<T>(mode: IDBTransactionMode, work: (tab: IDBObjectStore) => IDBRe
     opening.onupgradeneeded = () => opening.result.createObjectStore(STORE)
     opening.onerror = () => reject(opening.error)
     opening.onsuccess = () => {
-      const request = work(opening.result.transaction(STORE, mode).objectStore(STORE))
-      request.onsuccess = () => {
-        opening.result.close()
-        resolve(request.result)
+      try {
+        const request = work(opening.result.transaction(STORE, mode).objectStore(STORE))
+        request.onsuccess = () => {
+          opening.result.close()
+          resolve(request.result)
+        }
+        request.onerror = () => reject(request.error)
+      } catch (error) {
+        reject(error)
       }
-      request.onerror = () => reject(request.error)
     }
   })
 }
@@ -47,7 +51,7 @@ export async function keepSession(wallet: string, session: Omit<Session, 'accoun
 export const hasKeptSession = () => sessionStorage.getItem(TAB) !== null
 
 export async function forgetSession(): Promise<void> {
-  sessionStorage.removeItem(TAB)
+  sessionStorage.clear()
   await store('readwrite', (tabs) => tabs.clear())
 }
 
@@ -64,10 +68,12 @@ async function kept(): Promise<Kept | undefined> {
 export async function restoreSession(): Promise<Session | undefined> {
   const saved = await kept()
   if (!saved) return undefined
+  const tab = sessionStorage.getItem(TAB)
   const wallet = await findWallet(saved.wallet, WALLET_WAIT_MS)
-  const main = wallet && (await connect(wallet, true).catch(() => undefined))
-  if (main?.address !== saved.main) {
-    await forgetSession()
+  const gaveUp = new Promise<undefined>((resolve) => setTimeout(resolve, WALLET_WAIT_MS))
+  const main = wallet && (await Promise.race([connect(wallet, true).catch(() => undefined), gaveUp]))
+  if (main?.address !== saved.main || sanctionsRefusal([main.address, ...main.accounts, saved.funder])) {
+    if (sessionStorage.getItem(TAB) === tab) await forgetSession()
     return undefined
   }
   return { main, funder: saved.funder, accounts: accountsOf(await aliasesFrom(main.address, ORIGIN, saved.keys, lookupTables)) }

@@ -11,7 +11,7 @@ vi.mock('./wallet.ts', () => ({
   findWallet: async (name: string) => (name === 'Test Wallet' ? { name } : undefined),
   connect: async (_: unknown, silent: boolean) => {
     if (!silent) throw new Error('a restore must never pop up the wallet')
-    return { address: shared.account }
+    return { address: shared.account, accounts: [shared.account] }
   },
 }))
 const { forgetSession, hasKeptSession, keepSession, restoreSession } = await import('./session.ts')
@@ -21,6 +21,7 @@ vi.stubGlobal('sessionStorage', {
   getItem: (key: string) => storage.get(key) ?? null,
   setItem: (key: string, value: string) => storage.set(key, value),
   removeItem: (key: string) => storage.delete(key),
+  clear: () => storage.clear(),
 })
 
 async function connected() {
@@ -52,11 +53,19 @@ describe('kept session', () => {
     expect(hasKeptSession()).toBe(false)
   })
 
-  it("starts a new tab clean and wipes what an earlier tab kept", async () => {
+  it('starts a new tab clean and wipes what an earlier tab kept', async () => {
     await connected()
+    const earlier = storage.get('shhh-tab')!
     storage.clear()
     expect(await restoreSession()).toBeUndefined()
-    storage.set('shhh-tab', 'old')
+    storage.set('shhh-tab', earlier)
     expect(await restoreSession()).toBeUndefined()
+  })
+
+  it('forgets the predictions terms with the session, so another wallet is asked again', async () => {
+    await connected()
+    storage.set('shhh-predictions-terms', 'yes')
+    await forgetSession()
+    expect(storage.get('shhh-predictions-terms')).toBeUndefined()
   })
 })

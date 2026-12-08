@@ -43,7 +43,7 @@ export function App() {
   useEffect(() => void loadPortrait().catch(() => {}), [])
   useEffect(() => {
     restoreSession()
-      .then((kept) => kept && setSession(kept), () => {})
+      .then((kept) => kept && setSession((now) => now ?? kept), () => {})
       .finally(() => setRestoring(false))
   }, [])
   useEffect(() => {

@@ -34,7 +34,7 @@ export function Connect({ closing, refused, onRefuse, onConnected }: Props) {
   async function create({ name, main, funder }: Omit<Session, 'accounts'> & { name: string }) {
     const { keys, ...aliases } = await deriveAliases(main, ORIGIN, 0, lookupTables)
     if (left.current) return
-    await keepSession(name, { main, funder }, keys)
+    await keepSession(name, { main, funder }, keys).catch(() => {})
     onConnected({ main, funder, accounts: accountsOf(aliases) })
   }
 
