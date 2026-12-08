@@ -81,6 +81,8 @@ export function watchUsers(
   return new Promise((loaded) => {
     void (async () => {
       for (;;) {
+        // kit keeps a failed subscribe cached until its subscribers abort
+        const attempt = new AbortController()
         try {
           const notifications = await rpcSubscriptions
             .programNotifications(POOL_PROGRAM, {
@@ -88,7 +90,7 @@ export function watchUsers(
               filters: USER_ACCOUNT_FILTERS,
               commitment: 'confirmed',
             })
-            .subscribe({ abortSignal: new AbortController().signal })
+            .subscribe({ abortSignal: attempt.signal })
           const iterator = notifications[Symbol.asyncIterator]()
           const next = iterator.next()
           const existing = await rpc
@@ -106,6 +108,8 @@ export function watchUsers(
           }
         } catch (error) {
           log('users-stream-failed', { error: error instanceof Error ? error.message : String(error) })
+        } finally {
+          attempt.abort()
         }
         await new Promise((resolve) => setTimeout(resolve, RECONNECT_MS))
       }
