@@ -188,7 +188,7 @@ export type JupiterBuild = {
   blockhashWithMetadata: { blockhash: number[]; lastValidBlockHeight: number }
 }
 
-export async function swapFee(alias: Address, sponsor: Address): Promise<Instruction> {
+async function payUsdc(alias: Address, sponsor: Address, amount: bigint): Promise<Instruction> {
   return {
     programAddress: TOKEN_PROGRAM,
     accounts: [
@@ -197,8 +197,33 @@ export async function swapFee(alias: Address, sponsor: Address): Promise<Instruc
       { address: (await sponsorFeeAccounts(sponsor)).usdc, role: AccountRole.WRITABLE },
       { address: alias, role: AccountRole.READONLY_SIGNER },
     ],
-    data: new Uint8Array([TRANSFER_CHECKED, ...getU64Encoder().encode(SWAP_FEE), USDC_DECIMALS]),
+    data: new Uint8Array([TRANSFER_CHECKED, ...getU64Encoder().encode(amount), USDC_DECIMALS]),
   }
+}
+
+export const swapFee = (alias: Address, sponsor: Address) => payUsdc(alias, sponsor, SWAP_FEE)
+
+// one rail deposit's worth of SOL for a private account, sold above the market price: below about $85 a SOL the sponsor never loses
+export const GAS_LAMPORTS = 5_600_000n
+export const GAS_PRICE = 500_000n
+const SYSTEM_PROGRAM = address('11111111111111111111111111111111')
+const SYSTEM_TRANSFER = 2
+
+export async function buyGas(alias: TransactionSigner, sponsor: Address): Promise<Instruction[]> {
+  const payer = createNoopSigner(sponsor)
+  const payment = await payUsdc(alias.address, sponsor, GAS_PRICE)
+  return [
+    await createAta(payer, sponsor, USDC_MINT),
+    { ...payment, accounts: payment.accounts!.map((meta) => (meta.address === alias.address ? { ...meta, signer: alias } : meta)) } as Instruction,
+    {
+      programAddress: SYSTEM_PROGRAM,
+      accounts: [
+        { address: sponsor, role: AccountRole.WRITABLE_SIGNER, signer: payer },
+        { address: alias.address, role: AccountRole.WRITABLE },
+      ],
+      data: new Uint8Array([SYSTEM_TRANSFER, 0, 0, 0, ...getU64Encoder().encode(GAS_LAMPORTS)]),
+    } as Instruction,
+  ]
 }
 
 export function cashSwapTransaction(build: JupiterBuild, sponsor: Address, fee: Instruction) {
