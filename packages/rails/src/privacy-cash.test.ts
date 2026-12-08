@@ -51,7 +51,8 @@ const sdk = vi.hoisted(() => ({
 }))
 
 vi.mock('@lightprotocol/hasher.rs', () => ({ WasmFactory: { getInstance: async () => ({}) } }))
-vi.mock('privacycash/utils', () => ({
+vi.mock('privacycash/utils', async (importOriginal) => ({
+  localstorageKey: (await importOriginal<typeof import('privacycash/utils')>()).localstorageKey,
   EncryptionService: class {
     deriveEncryptionKeyFromSignature(signature: Uint8Array) {
       sdk.keys.push(signature)
@@ -106,6 +107,7 @@ describe('privacy cash adapter', () => {
   const ownerRpc = {
     rpcEndpoint: 'https://owner.example',
     getMultipleAccountsInfo: vi.fn(),
+    getAccountInfo: vi.fn(),
     getLatestBlockhash: vi.fn(async () => BLOCKHASH),
     getAddressLookupTable: vi.fn(async (k: PublicKey) => {
       const addresses = tables[k.toBase58()]
@@ -151,6 +153,7 @@ describe('privacy cash adapter', () => {
     sdk.keys = []
     sdk.relayed = []
     ownerRpc.getMultipleAccountsInfo.mockReset()
+    ownerRpc.getAccountInfo.mockReset()
     recipientRpc.getMultipleAccountsInfo.mockReset()
     recipientRpc.getMultipleAccountsInfo.mockImplementation(unspentUnlessSpent)
     sdk.depositSPL.mockReset()
@@ -486,6 +489,69 @@ describe('privacy cash adapter', () => {
       await refusedUnsigned(session.deposit(10n * USDC, onSigned), 'already has rail notes')
       expect(ownerRpc.getMultipleAccountsInfo).not.toHaveBeenCalled()
       expect(await session.balance()).toBe(5n * USDC)
+    })
+
+    describe('note scan', () => {
+      const TREES = {
+        USDC: { address: 'EWLATxsYVfC9asoDqUPvsFTkvKyFtHKFWfJ7WGigHaxp', size: 110_512, range: 'https://api3.privacycash.org/utxos/range?token=usdc&start=', call: sdk.depositSPL },
+        SOL: { address: '6VVKJ44WTJGCksTGJHjf1kJWZaMf9Nswgj6w7Dtrw55D', size: 920_246, range: 'https://api3.privacycash.org/utxos/range?start=', call: sdk.deposit },
+      }
+      let ranges: string[]
+
+      beforeEach(() => {
+        ranges = []
+        ownerRpc.getAccountInfo.mockImplementation(async (tree: PublicKey, commitment: string) => {
+          const found = Object.values(TREES).find(({ address }) => address === tree.toBase58())
+          if (commitment !== 'finalized' || !found) return null
+          const data = Buffer.alloc(4136)
+          data.writeBigUInt64LE(BigInt(found.size), 40)
+          return { data }
+        })
+        const config = globalThis.fetch
+        vi.stubGlobal('fetch', async (url: string) => {
+          if (!url.startsWith('https://api3.privacycash.org/utxos/range')) return config(url)
+          ranges.push(url)
+          return Response.json({ encrypted_outputs: [], hasMore: false, total: 1_000_000 })
+        })
+      })
+
+      const realScan = (token: 'USDC' | 'SOL') =>
+        TREES[token].call.mockImplementationOnce(async (params) => {
+          const real = await vi.importActual<typeof import('privacycash/utils')>('privacycash/utils')
+          const encryptionService = new real.EncryptionService()
+          encryptionService.deriveEncryptionKeyFromSignature(new Uint8Array(64).fill(1))
+          const scan = { ...params, encryptionService }
+          await (token === 'USDC' ? real.getUtxosSPL(scan) : real.getUtxos(scan))
+          await params.transactionSigner(depositTx(railAccount(), RAIL_TABLE, (await params.connection.getLatestBlockhash()).blockhash))
+          return { tx: 'deposit-sig' }
+        })
+
+      it.each(['USDC', 'SOL'] as const)("starts the SDK's scan of a plan's first %s deposit at the finalized tree size, not the start of history", async (token) => {
+        realScan(token)
+        const session = await privacyCash.open(owner, options({ token }))
+        expect(await session.deposit(30_000_000n, onSigned, undefined, true)).toBe('deposit-sig')
+        const { size, range, call } = TREES[token]
+        expect(ranges).toEqual([`${range}${size}&end=${size + 20_000}`])
+        expect(ownerRpc.getAccountInfo.mock.invocationCallOrder[0]).toBeLessThan(call.mock.invocationCallOrder[0]!)
+      })
+
+      it.each([
+        ['USDC', false],
+        ['SOL', undefined],
+      ] as const)('scans a %s deposit that may follow a signed one from the start of history', async (token, firstTry) => {
+        realScan(token)
+        const session = await privacyCash.open(owner, options({ token }))
+        expect(await session.deposit(30_000_000n, onSigned, undefined, firstTry)).toBe('deposit-sig')
+        expect(ranges).toEqual([`${TREES[token].range}0&end=20000`])
+        expect(ownerRpc.getAccountInfo).not.toHaveBeenCalled()
+      })
+
+      it('deposits nothing when the tree size cannot be read', async () => {
+        ownerRpc.getAccountInfo.mockResolvedValue(null)
+        realScan('USDC')
+        await refusedUnsigned((await open()).deposit(30_000_000n, onSigned, undefined, true), 'not found')
+        expect(sdk.depositSPL).not.toHaveBeenCalled()
+      })
     })
 
     it('never lets the main wallet sign a deposit that loads the alias through a lookup table', async () => {
