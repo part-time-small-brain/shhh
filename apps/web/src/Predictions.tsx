@@ -322,7 +322,7 @@ export function Predictions({ alias, sponsor, visible, onConnect, onPortfolio }:
                   </div>
                   <div>
                     <dt>Network fees</dt>
-                    <dd>Paid by our sponsor, out of our fee</dd>
+                    <dd>Included</dd>
                   </div>
                 </dl>
                 <p className="hint">

@@ -91,20 +91,16 @@ export function Swap({ alias, sponsor, money, onDone }: { alias: TransactionPart
       </label>
       <dl className="kv">
         <div>
-          <dt>{from} you hold</dt>
-          <dd>{money ? usd(held) : '–'}</dd>
+          <dt>You hold</dt>
+          <dd>{money ? `${usd(held)} ${from}` : '–'}</dd>
         </div>
         <div>
           <dt>Route</dt>
-          <dd>Jupiter, Manifest only</dd>
+          <dd>Jupiter</dd>
         </div>
         <div>
-          <dt>Our fee</dt>
-          <dd>{`${usd(SWAP_FEE)}, out of the USDC you ${intoCash ? 'swap' : 'get'}`}</dd>
-        </div>
-        <div>
-          <dt>Network fee</dt>
-          <dd>paid by our sponsor, out of our fee</dd>
+          <dt>Fee, network included</dt>
+          <dd>{usd(SWAP_FEE)}</dd>
         </div>
         {offer && (
           <>
