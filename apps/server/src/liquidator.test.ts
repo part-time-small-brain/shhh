@@ -67,14 +67,17 @@ const isReconcile = (instruction: Instruction) =>
 async function run(users: Map<Address, UserAccount>, outcome: Outcome, failSend = (_: Instruction) => false) {
   const { chain, sent } = fakeChain(outcome, failSend)
   const logs: [string, Record<string, unknown>][] = []
-  await tick(chain, {
+  const failed = await tick(chain, {
     signer: liquidator,
     keys: await poolKeys(),
     phoenix,
     users,
     log: (event, data) => logs.push([event, data]),
-  })
-  return { sent, logs }
+  }).then(
+    () => undefined,
+    (error: Error) => error.message,
+  )
+  return { sent, logs, failed }
 }
 
 describe('liquidator tick', () => {
@@ -97,6 +100,20 @@ describe('liquidator tick', () => {
     expect(Buffer.from(liquidation?.data ?? []).toString('hex')).toBe(`${vectors.discriminators.liquidate}000101`)
   })
 
+  it('liquidates the largest position first, so dust accounts cannot hold it up', async () => {
+    const alice = address('9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM')
+    const bob = address('4Nd1mBQtrMJVYVfKf2PJy9NZUZdTAsp7D4xWLs4gDB4T')
+    const bobAccount = await userAccount(bob)
+    const users = new Map([
+      [await userAccount(alice), user(alice, [{ ...position(0, 1n), virtualQuoteLots: -60n }])],
+      [bobAccount, user(bob, [{ ...position(0, -900n), virtualQuoteLots: 54_000n }])],
+    ])
+    const { sent, failed } = await run(users, () => ({ err: null }))
+    expect(sent.map(([instruction]) => instruction?.accounts?.[2]?.address)[0]).toBe(bobAccount)
+    expect(sent).toHaveLength(2)
+    expect(failed).toBeUndefined()
+  })
+
   it('never simulates users without positions, its own account, or positions in unknown markets', async () => {
     const alice = address('9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM')
     const users = new Map([
@@ -113,14 +130,15 @@ describe('liquidator tick', () => {
     expect(sent).toEqual([])
   })
 
-  it('logs refusals other than NotLiquidatable by name and sends nothing', async () => {
+  it('logs refusals other than NotLiquidatable by name, sends nothing and fails the pass', async () => {
     const alice = address('9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM')
     const users = new Map([[await userAccount(alice), user(alice, [position(0, 10n)])]])
-    const { sent, logs } = await run(users, (instruction) =>
+    const { sent, logs, failed } = await run(users, (instruction) =>
       isReconcile(instruction) ? { err: null } : { err: { InstructionError: [0, { Custom: 6006n }] } },
     )
     expect(sent).toEqual([])
     expect(logs).toEqual([['liquidate-skipped', expect.objectContaining({ error: 'StaleMark' })]])
+    expect(failed).toContain('1 liquidations')
   })
 
   it('still checks every other user when the RPC fails on one, then reports the pass as failed', async () => {
@@ -146,7 +164,7 @@ describe('liquidator tick', () => {
     expect(logs).toEqual(['liquidate-unchecked', 'liquidate'])
   })
 
-  it('keeps liquidating other users when one send fails, and logs the failure', async () => {
+  it('keeps liquidating other users when one send fails, logs the failure and fails the pass', async () => {
     const alice = address('9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM')
     const bob = address('4Nd1mBQtrMJVYVfKf2PJy9NZUZdTAsp7D4xWLs4gDB4T')
     const aliceAccount = await userAccount(alice)
@@ -155,19 +173,21 @@ describe('liquidator tick', () => {
       [aliceAccount, user(alice, [position(0, 10n)])],
       [bobAccount, user(bob, [position(0, -3n)])],
     ])
-    const { sent, logs } = await run(
+    const { sent, logs, failed } = await run(
       users,
       () => ({ err: null }),
       (instruction) => instruction.accounts?.[2]?.address === aliceAccount,
     )
     expect(sent.map(([instruction]) => instruction?.accounts?.[2]?.address)).toEqual([bobAccount])
     expect(logs.map(([event]) => event)).toEqual(['liquidate-failed', 'liquidate'])
+    expect(failed).toContain('1 liquidations')
   })
 
   it('reports a failing reconcile simulation, which means every pool instruction is failing', async () => {
-    const { sent, logs } = await run(new Map(), () => ({ err: { InstructionError: [0, { Custom: 6008n }] } }))
+    const { sent, logs, failed } = await run(new Map(), () => ({ err: { InstructionError: [0, { Custom: 6008n }] } }))
     expect(sent).toEqual([])
     expect(logs).toEqual([['reconcile-failed', { error: 'InvalidAccount' }]])
+    expect(failed).toContain('1 liquidations or reconciles')
   })
 
   it('reconciles when Phoenix changes would pause the pool', async () => {

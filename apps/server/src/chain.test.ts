@@ -5,7 +5,7 @@ import {
   createSolanaRpcSubscriptionsFromTransport,
   type RpcSubscriptionsChannel,
 } from '@solana/kit'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { type Clients, watchUsers } from './chain.ts'
 
 type Message = { id: string }
@@ -44,3 +44,15 @@ it('reconnects the users stream after a failed connect instead of reusing the fa
   expect(failures).toHaveLength(1)
   expect(connects).toBe(2)
 }, 10_000)
+
+it('reads every account again when the stream goes quiet, since a dead socket can look open', async () => {
+  vi.useFakeTimers()
+  const rpcSubscriptions = createSolanaRpcSubscriptionsFromTransport(createDefaultRpcSubscriptionsTransport({ createChannel: async () => acceptingChannel() }))
+  const load = vi.fn(async () => ({ context: { slot: 1n }, value: [] }))
+  void watchUsers({ rpc: { getProgramAccounts: () => ({ send: load }) }, rpcSubscriptions } as unknown as Clients, new Map<Address, UserAccount>(), () => {})
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(load).toHaveBeenCalledTimes(1)
+  await vi.advanceTimersByTimeAsync(300_000)
+  expect(load).toHaveBeenCalledTimes(2)
+  vi.useRealTimers()
+})
