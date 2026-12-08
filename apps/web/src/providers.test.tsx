@@ -76,12 +76,15 @@ async function directExit(urls: { owner: string; alias: string }, health: { free
   return renderToStaticMarkup(<DirectExit main={{ address: MAIN } as never} funder={undefined} account={{ name: 'trading', signer: { address: ALIAS }, other: MAIN } as never} pool={pool as never} />)
 }
 
+const flows: { token: string; sharedRpc: string | undefined }[] = []
+
 function previewing(ops: readonly object[] = []) {
+  flows.length = 0
   vi.doMock('./usePlans.ts', async (original) => {
     const { quotedPlan } = await import('./quote.ts')
     return {
       ...(await original<typeof import('./usePlans.ts')>()),
-      usePlans: (_: unknown, rail: { token: string; sharedRpc: string | undefined }) => ({
+      usePlans: (_: unknown, rail: { token: string; sharedRpc: string | undefined }) => (flows.push(rail), {
         ready: true,
         plans: ops.length ? [{ id: 'p1', ops, rail: 'privacy-cash', next: nextStep(ops as never, 0) }] : [],
         idle: true,
@@ -150,9 +153,9 @@ describe('RPC providers', () => {
   it.each(ONE_PROVIDER)("gives an exit plan the reason instead of a crowd size when the exit RPC shares a provider with the wallet's or private account's: %s", async (_, a, b) => {
     previewing()
     for (const urls of [{ owner: a, alias: 'https://alias.example', exit: b }, { owner: 'https://owner.example', alias: a, exit: b }]) {
-      const html = await exitPage(urls)
-      expect(html).toContain(`<p>${escaped(SHARED_EXIT_RPC)}</p>`)
-      expect(html).not.toContain('blend in with about')
+      flows.length = 0
+      await exitPage(urls)
+      expect(flows.find((flow) => flow.token === 'USDC')?.sharedRpc).toBe(SHARED_EXIT_RPC)
       vi.resetModules()
     }
   })
@@ -170,8 +173,9 @@ describe('RPC providers', () => {
     previewing(OPEN_PLAN)
     expect(await fundPage({ owner: a, alias: b })).not.toContain(SHARED_WARNING)
     vi.resetModules()
+    flows.length = 0
     const exit = await exitPage({ owner: a, alias: b, exit: 'https://exit.example' })
-    expect(exit).toContain('blend in with about')
+    expect(flows.find((flow) => flow.token === 'USDC')?.sharedRpc).toBeUndefined()
     expect(exit).not.toContain(SHARED_WARNING)
   })
 

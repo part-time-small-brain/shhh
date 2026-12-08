@@ -22,6 +22,8 @@ type Props = {
   recipient: Connection
   planFor: (quote: Quote, deposit: bigint, speed: PrivacyLevel) => Plan | string
   feeOf: (plan: Plan, deposit: bigint) => bigint
+  levels?: Record<RailId, readonly PrivacyLevel[]>
+  note?: (rail: RailId) => string
 }
 
 const compact = (dollars: number) => dollars.toLocaleString('en-US', { style: 'currency', currency: 'USD', notation: 'compact', maximumSignificantDigits: 3 })
@@ -32,7 +34,7 @@ async function readPools(): Promise<Partial<Record<RailId, number>>> {
   return (await response.json()) as Partial<Record<RailId, number>>
 }
 
-export function RailChoice({ name, offered, picked, onPick, deposit, onQuote, speed, recipient, planFor, feeOf }: Props) {
+export function RailChoice({ name, offered, picked, onPick, deposit, onQuote, speed, recipient, planFor, feeOf, levels = FUND_LEVELS, note }: Props) {
   const [quotes, setQuotes] = useState<Partial<Record<RailId, Quote>>>({})
   const [pools, setPools] = useState<Partial<Record<RailId, number>>>({})
 
@@ -51,7 +53,7 @@ export function RailChoice({ name, offered, picked, onPick, deposit, onQuote, sp
   const offers = useMemo(() => {
     const planned = offered.flatMap((rail) => {
       const quote = quotes[rail]
-      const plan = quote && planFor(quote, deposit, FUND_LEVELS[rail].includes(speed) ? speed : 'fast')
+      const plan = quote && planFor(quote, deposit, levels[rail].includes(speed) ? speed : 'fast')
       return plan ? [[rail, typeof plan === 'object' ? feeOf(plan, deposit) : plan] as const] : []
     })
     return new Map<RailId, bigint | string>(planned)
@@ -72,7 +74,7 @@ export function RailChoice({ name, offered, picked, onPick, deposit, onQuote, sp
               {rail === 'privacy-cash' && <small>Recommended</small>}
             </strong>
             <span className="note">{typeof found === 'bigint' ? `${usdUp(found)}${EXTRA_FEE[rail] ?? ''} fee` : found ? 'Amount too small' : ''}</span>
-            <span className="more">{pool !== undefined && `${compact(pool)} USDC pool`}</span>
+            <span className="more">{[pool !== undefined && `${compact(pool)} USDC pool`, note?.(rail)].filter(Boolean).join('. ')}</span>
           </label>
         )
       })}
