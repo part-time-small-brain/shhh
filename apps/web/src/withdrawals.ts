@@ -19,9 +19,10 @@ type Run = {
   show: (status: string) => void
   showOps: (ops: Op[]) => void
   onPaid?: ((amount: bigint) => void) | undefined
+  paysOutAll?: boolean | undefined
 }
 
-export async function runWithdrawals(plan: string, { journal, session, name, to, format, live, show, showOps, onPaid }: Run) {
+export async function runWithdrawals(plan: string, { journal, session, name, to, format, live, show, showOps, onPaid, paysOutAll }: Run) {
   while (live()) {
     const current = await journal.resume()
     showOps(current)
@@ -74,6 +75,14 @@ export async function runWithdrawals(plan: string, { journal, session, name, to,
     if (!held) continue
     const balance = held.value
     if (balance < gross) {
+      const isLast = !planOps.some((op) => op.action.kind === 'withdraw' && op.id !== next.op.id && (op.state === 'planned' || op.state === 'failed'))
+      const rest = balance - terms.value.fee(balance)
+      if (paysOutAll && isLast && balance > 0n && balance + gross - next.op.action.amount >= expectedLeft(planOps) && rest >= terms.value.minWithdrawal && rest < next.op.action.amount) {
+        const { claim: _, ...op } = next.op
+        await journal.remove([op.id])
+        await journal.add([{ ...op, action: { kind: 'withdraw', amount: rest }, state: 'planned' }])
+        continue
+      }
       const fee = gross - next.op.action.amount
       if (next.waitMs < -FEE_WAIT_MS && balance > 0n && balance + fee >= expectedLeft(planOps)) {
         await journal.run(next.op.id, { railBalance: balance, delta: -gross }, async () => {

@@ -93,6 +93,7 @@ function ExitFlow({ main, funder, account: { name, signer: alias, other }, visib
     sharedRpc,
     to: checkedWallet,
     prepare,
+    paysOutAll: true,
     open: (plan, planRail) =>
       openRail(planRail, aliasRailOwner(alias), { connections: { owner: aliasRpc, recipient: exitRpc }, keepOut: [main.address, other], plan, token: 'USDC' }),
   })
@@ -162,7 +163,7 @@ function ExitFlow({ main, funder, account: { name, signer: alias, other }, visib
             }}
           />
         </label>
-        {checkedWallet === main.address && <p className="hint">This is your main wallet. Amounts and timing can match it to your deposit.</p>}
+        {checkedWallet === main.address && <p className="hint">This is your main wallet: the matching amount can link it to this account.</p>}
         {checking && <p className="hint">Checking this wallet…</p>}
         {refusal && (
           <p className="error">

@@ -3,8 +3,8 @@ import { planMagicBlock, type RailId } from '@shhh/rails'
 import type { Connection } from '@solana/web3.js'
 import { useEffect, useMemo, useState } from 'react'
 import { amountProblem, typedAmount } from './AmountInput.tsx'
-import { errorText, parseAmount, usd, usdUp } from './format.ts'
-import { FundCosts, feeOf, privacyNote, totals } from './FundReview.tsx'
+import { dollarsText, errorText, parseAmount, usd, usdUp } from './format.ts'
+import { FundCosts, feeOf, totals } from './FundReview.tsx'
 import { PAYS_OUT_ITSELF } from './plans.ts'
 import { type Plan, type Quote, quotedPlan, readQuote } from './quote.ts'
 import { LEVELS, spacing } from './railCopy.ts'
@@ -14,24 +14,20 @@ import { StepTitle } from './StepTitle.tsx'
 import type { usePlans } from './usePlans.ts'
 
 const EXAMPLE = 50_000_000n
+export const EXIT_MATCHES = 'What arrives is what you send minus the fee, so anyone can match the two.'
 const QUOTE_AGE_MS = 5 * 60_000
 const QUOTE_RETRY_MS = 20_000
 const ALL_LEVELS: Record<RailId, readonly PrivacyLevel[]> = { 'privacy-cash': ['max', 'fast'], cloak: ['max', 'fast'], nimbus: ['max', 'fast'], magicblock: ['max', 'fast'] }
 
-const DIME = 100_000n
-
-// an exit keeps back only a tenth of each payment's fixed fee, for a fee rise, and what rounding to a dime leaves
-function payOutMore(chunks: Chunk[], deposit: bigint, { fee }: RailTerms): Chunk[] {
-  const last = chunks.at(-1)!
+// an exit's last payment takes everything the others leave
+function payOutAll(chunks: Chunk[], deposit: bigint, { fee }: RailTerms): Chunk[] {
   const others = chunks.slice(0, -1)
-  const room = deposit - others.reduce((total, { amount }) => total + grossFor(amount, fee), 0n) - (BigInt(chunks.length) * fee(0n)) / 10n
-  const most = room - fee(room)
-  const amount = most - (most % DIME)
-  return amount > last.amount ? [...others, { ...last, amount }] : chunks
+  const room = deposit - others.reduce((total, { amount }) => total + grossFor(amount, fee), 0n)
+  return [...others, { ...chunks.at(-1)!, amount: room - fee(room) }]
 }
 
 const planChunks = (rail: RailId, deposit: bigint, level: PrivacyLevel, terms: RailTerms): Chunk[] =>
-  rail === 'magicblock' ? planMagicBlock(deposit, level) : payOutMore(planFunding(deposit, level, terms), deposit, terms)
+  rail === 'magicblock' ? planMagicBlock(deposit, level) : payOutAll(planFunding(deposit, level, terms), deposit, terms)
 
 export function exitPlan(quote: Quote, amount: bigint, level: PrivacyLevel, sharedRpc: string | undefined): Plan | string {
   try {
@@ -133,7 +129,14 @@ export function PlanForm({ name, flow, busy, offered, rail, onRail, note, amount
       <label className="box" htmlFor={`exit-amount-${name}`}>
         <span className="box-head">
           USDC to withdraw
-          {held !== undefined && <span>Balance {usd(held)}</span>}
+          {held !== undefined && (
+            <span>
+              Balance {usd(held)}{' '}
+              <button type="button" className="link" disabled={busy || held === 0n} onClick={() => onAmount(dollarsText(held))}>
+                Max
+              </button>
+            </span>
+          )}
         </span>
         <input
           id={`exit-amount-${name}`}
@@ -168,7 +171,7 @@ export function PlanForm({ name, flow, busy, offered, rail, onRail, note, amount
       {chosen && !overspent && (
         <>
           <FundCosts plan={chosen} landing={undefined} extras={extras(chosen.deposit)} />
-          <p className="hint">{privacyNote(chosen)}</p>
+          <p className="hint">{chosen.sharedRpc ? `${chosen.sharedRpc} ${EXIT_MATCHES}` : EXIT_MATCHES}</p>
         </>
       )}
       <div className="foot">

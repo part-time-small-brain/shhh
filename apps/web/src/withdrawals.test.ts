@@ -116,4 +116,17 @@ describe('runWithdrawals', () => {
     expect(ops[1]!.state).toBe('done')
     expect(onPaid).not.toHaveBeenCalled()
   })
+
+  it("pays an exit's last payment out of what is really there when the fee rose, at once and only then", async () => {
+    const ops: Op[] = [
+      { id: 'p:deposit', atMs: 0, action: { kind: 'deposit', amount: 10n * USDC, plan: 'p', rail: 'privacy-cash', ownerHash: 'h' }, state: 'done', claim: { railBalance: 0n, delta: 10n * USDC, at: 0 }, doneAt: 0 },
+      { id: 'p:withdraw-0', atMs: 0, action: { kind: 'withdraw', amount: 9_600_000n }, state: 'planned' },
+    ]
+    const journal = { ...memoryJournal(ops), remove: async ([id]: readonly string[]) => void ops.splice(ops.findIndex((op) => op.id === id), 1), add: async (added: Op[]) => void ops.push(...added) } as Journal
+    const withdrawTo = vi.fn(async () => 'tx')
+    const session = { terms: async () => ({ minWithdrawal: 2n * USDC, fee: () => 410_000n }), balance: async () => 10n * USDC, withdrawTo } as unknown as RailSession
+    await runWithdrawals('p', { journal, session, name: 'Privacy Cash', to: TO, format: String, live: () => true, show: () => {}, showOps: () => {}, paysOutAll: true })
+    expect(withdrawTo.mock.calls).toEqual([[TO, 9_590_000n]])
+    expect(ops.map(({ state }) => state)).toEqual(['done', 'done'])
+  })
 })

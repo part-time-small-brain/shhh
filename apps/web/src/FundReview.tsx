@@ -15,6 +15,7 @@ const RAIL_SOL: Partial<Record<RailId, string>> = {
   magicblock: '0.00453928 SOL',
 }
 const HOUR = 3_600_000
+const CENT = 10_000n
 const SUM_LINK = 'The payments add up to your deposit minus 0.1%, so anyone can match them.'
 
 const sum = (amounts: bigint[]) => amounts.reduce((total, amount) => total + amount, 0n)
@@ -47,7 +48,7 @@ export function totals(plan: Plan) {
   return { arrives, fee: gross - arrives, left: plan.deposit - gross, crowd: Math.round(2 ** Math.min(...(plan.bits ?? [0]))) }
 }
 
-export function privacyNote(plan: Plan): string {
+function privacyNote(plan: Plan): string {
   if (plan.sharedRpc) return PAYS_OUT_ITSELF[plan.rail] ? `${plan.sharedRpc} ${SUM_LINK}` : plan.sharedRpc
   if (PAYS_OUT_ITSELF[plan.rail]) return SUM_LINK
   if (!plan.bits) return "We can't count the crowd right now."
@@ -72,7 +73,7 @@ export function FundCosts({ plan, landing, extras }: Costs) {
         <dt>{name} fee</dt>
         <dd>−{usdUp(fee)}</dd>
       </div>
-      {left > 0n && (
+      {left >= CENT && (
         <div>
           <dt>Stays in {name}</dt>
           <dd>−{usd(left)}</dd>
