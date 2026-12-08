@@ -44,4 +44,17 @@ describe('PlanList', () => {
     expect(html).toContain('Clear plan')
     expect(html).not.toContain('Withdraw what')
   })
+
+  it('moves a finished plan with nothing left to do into a closed Past plans list', () => {
+    const finished = [deposit('done'), { ...withdrawal, state: 'done' as const }]
+    const html = render(finished, undefined, true, 49n)
+    expect(html).toMatch(/^<details class="history"><summary>Past plans \(1\)<\/summary><div class="plan">/)
+    expect(html).not.toContain('<details class="history" open')
+  })
+
+  it('keeps a finished plan in view while its rest can still be withdrawn', () => {
+    const html = render([deposit('done'), { ...withdrawal, state: 'done' as const }], undefined, true)
+    expect(html).not.toContain('Past plans')
+    expect(html).toContain('Withdraw what&#x27;s left')
+  })
 })
