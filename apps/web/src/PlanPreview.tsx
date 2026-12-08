@@ -17,7 +17,7 @@ export function PlanPreview({ plan }: { plan: Plan }) {
           You blend in with about {Math.round(2 ** weakest)} {name} deposits from the last 7 days.
         </p>
       )}
-      <ul className="checklist shown">
+      <ul className="checklist">
         {EXIT_FACTS[plan.rail].map((item) => (
           <li key={item}>{item}</li>
         ))}

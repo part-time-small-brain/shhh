@@ -238,7 +238,7 @@ export function Fund({ main, account, visible, locked, closed, room, pool, onOpe
             {setup === 'sponsor' && (
               <div className="warn">
                 <p>
-                  Cloak needs a USDC account in your private account. We create it free and lock it{forPredictions ? ' for good' : ' to the pool'}. This is public, so do it well before you deposit.
+                  Cloak needs a USDC account in your private account. We create it, and {forPredictions ? 'it can never be closed' : 'only the pool can close it'}. This is public, so do it well before you deposit.
                 </p>
                 <button disabled={settingUp} onClick={setUpForCloak}>
                   {settingUp ? 'Setting up…' : 'Set up for Cloak'}

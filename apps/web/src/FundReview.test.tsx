@@ -30,7 +30,7 @@ describe('FundCosts', () => {
   it('takes the pool deposit fee and the first-deposit rent off what arrives, never off what was sent', () => {
     const shown = text(renderToStaticMarkup(<FundCosts plan={plan} landing={{ pool: { depositFee: 10_000n }, setup: 300_000n }} />))
     expect(shown).toContain('Arrives $90.00')
-    expect(shown).toContain('To trade with $89.69')
+    expect(shown).toContain('To trade with, once moved into the pool $89.69')
     expect(shown).toContain('Privacy Cash fee, 2 payments')
   })
 

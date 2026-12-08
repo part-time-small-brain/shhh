@@ -99,7 +99,7 @@ export function FundCosts({ plan, landing }: { plan: Plan; landing: Landing | un
             </div>
           )}
           <div className="total">
-            <dt>To trade with</dt>
+            <dt>To trade with, once moved into the pool</dt>
             <dd>{usd(depositCredit(arrives, landing.pool, landing.setup))}</dd>
           </div>
         </>
@@ -172,7 +172,7 @@ export function FundReview({ review, speed, busy, ready, landing, onSend, onBack
 
 export function FundCrowd({ plan, unread, sending, open, paying }: { plan: Plan | undefined; unread: boolean; sending: boolean; open: boolean; paying: boolean }) {
   if (open && !paying) return <Crowd others={0} payments={[]} title="Not done yet" text="See the plan on this page." />
-  if (open) return <Crowd others={0} payments={[]} title="On its way" text="You can trade with what has landed." />
+  if (open) return <Crowd others={0} payments={[]} title="On its way" text="What has landed is in your private account." />
   if (!plan) return <Crowd others={0} payments={[]} title="?" text={unread ? "We can't count the crowd right now." : 'Similar deposits this week.'} />
   const { arrives } = totals(plan)
   const similar = plan.similar ?? 0

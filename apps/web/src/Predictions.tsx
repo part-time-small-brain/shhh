@@ -330,7 +330,7 @@ export function Predictions({ alias, sponsor, visible, onConnect, onPortfolio }:
                     ? "$1 a share if you're right, nothing if not. A cancelled question can pay both sides a part."
                     : (listed ? stake && amountProblem(stake) : 'Not listed right now.') ||
                       (short
-                        ? `You have ${usd(money.usdc + money.cash)}. Swapping USDC to CASH costs ${usd(SWAP_FEE)}, min $0.02 a swap.`
+                        ? `You have ${usd(money.usdc + money.cash)}. Swaps to CASH cost ${usd(SWAP_FEE)} and must be over $0.02.`
                         : "You'll see the exact price first.")}
                 </p>
                 {!sponsor ? (

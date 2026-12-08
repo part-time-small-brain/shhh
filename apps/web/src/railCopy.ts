@@ -6,7 +6,7 @@ export const SHARED_EXIT_RPC = 'One network provider serves the fresh wallet and
 const SHHH_SEES = 'shhh sees your private account and your IP address, never your wallet. We log neither.'
 
 export const EXIT_FACTS: Record<RailId, string[]> = {
-  'privacy-cash': ['Privacy Cash sees both sides and your IP address.', SHHH_SEES],
+  'privacy-cash': ['Privacy Cash sees your private account, the fresh wallet and your IP address.', SHHH_SEES],
   cloak: [
     'Cloak and its screening provider know which fresh wallet is yours. Cloak sees your IP address.',
     "Few people use Cloak, and one on-chain field we can't read may name your private account.",
@@ -20,7 +20,7 @@ export const EXIT_FACTS: Record<RailId, string[]> = {
   ],
   magicblock: [
     'The payments add up to what you send minus 0.1%, so anyone can match them.',
-    "MagicBlock sees both sides, the amount and your IP address. We can't check where it sends the money.",
+    "MagicBlock sees your private account, the fresh wallet, the amount and your IP address. We can't check where it sends the money.",
     'Each exit costs 0.00453928 SOL and needs 0.0055 SOL to start, so expect the SOL step every time.',
     SHHH_SEES,
   ],
@@ -28,7 +28,7 @@ export const EXIT_FACTS: Record<RailId, string[]> = {
 
 export const FUND_SEES: Record<RailId, { everyone: string; rail: string }> = {
   'privacy-cash': {
-    everyone: 'Your deposit and the payments out. No transaction names both accounts.',
+    everyone: 'Your deposit and the payments out. No transaction names both accounts, but amounts and timing can give hints.',
     rail: 'Both sides and your IP address.',
   },
   cloak: {
@@ -36,7 +36,7 @@ export const FUND_SEES: Record<RailId, { everyone: string; rail: string }> = {
     rail: 'Both sides and your IP address. Its screening provider gets both addresses.',
   },
   nimbus: {
-    everyone: 'A one-time registration of your wallet, your deposit and the payments out. No transaction names both accounts.',
+    everyone: 'A one-time registration of your wallet, your deposit and the payments out. No transaction names both accounts, but amounts and timing can give hints.',
     rail: 'Both sides and your IP address. Its screeners check both. All your Nimbus plans share one balance.',
   },
   magicblock: {
