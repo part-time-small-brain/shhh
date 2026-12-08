@@ -10,6 +10,7 @@ import {
   type PhoenixAccounts,
   poolKeys,
   poolTransaction,
+  USDC_MINT,
   userAccount,
   withdraw,
 } from '@shhh/sdk'
@@ -106,15 +107,16 @@ describe('sponsor checks', () => {
 
   it('sells a private account SOL only as the exact paid trade, never for less USDC, more SOL, another receiver or with anything added', async () => {
     const { send, calls } = service()
-    const [create, pay, transfer] = (await buyGas(alias, sponsor.address)) as [Instruction, Instruction, Instruction]
+    const [pay, transfer] = (await buyGas(alias, sponsor.address)) as [Instruction, Instruction]
+    const create = await createAta(sponsor, sponsor.address, USDC_MINT)
     const changed = (instruction: Instruction, at: number) => ({ ...instruction, data: Uint8Array.from(instruction.data!, (byte, i) => (i === at ? byte + 1 : byte)) })
     const cheaper = { ...pay, data: Uint8Array.from(pay.data!, (byte, i) => (i === 1 ? 0 : byte)) }
     const toOther = { ...transfer, accounts: [transfer.accounts![0]!, { address: other.address, role: AccountRole.WRITABLE }] }
-    for (const instructions of [[transfer], [create, transfer], [create, cheaper, transfer], [create, pay, changed(transfer, 4)], [create, pay, transfer, transfer], [create, pay, toOther], [create, pay, transfer, await aliasDeposit()]]) {
+    for (const instructions of [[transfer], [create, pay, transfer], [cheaper, transfer], [pay, changed(transfer, 4)], [pay, transfer, transfer], [pay, toOther], [pay, transfer, await aliasDeposit()]]) {
       expect((await send(await wire(instructions), '1.1.1.1')).status).toBe(400)
     }
     expect(calls).toEqual([])
-    expect((await send(await wire([create, pay, transfer]), '1.1.1.1')).status).toBe(200)
+    expect((await send(await wire([pay, transfer]), '1.1.1.1')).status).toBe(200)
   })
 
   it('forwards deposits where the sponsor is only the fee payer', async () => {

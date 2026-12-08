@@ -42,7 +42,7 @@ Checks the alias's partially signed v1 transaction, then forwards it to Kora `si
 | `open_user` | With a deposit from the same alias (its setup fee pays the rent back), or with the USDC account below |
 | USDC account | With `open_user` only: the sdk's `createAta` for the alias's own USDC account plus `lockCloseAuthority` to the pool PDA, so the rent can't be taken back. Rails whose relayer doesn't create it (Cloak) need it |
 | Sponsor | Fee payer; rent payer only in `open_user` and that USDC account create; rent receiver only as `close_account`'s destination |
-| SOL for exits | The sdk's `buyGas` and nothing else in the transaction, byte for byte: the alias pays 0.50 USDC to the sponsor's USDC account (created the first time) and gets 0.0056 SOL. Raise `GAS_PRICE` before SOL nears $85, or each sale loses money |
+| SOL for exits | The sdk's `buyGas` and nothing else in the transaction, byte for byte: the alias pays 0.50 USDC to the sponsor's USDC account and gets 0.0056 SOL. Create that account once before going live: Kora refuses to create a token account its fee payer owns, so until it exists every exit that needs SOL fails. Raise `GAS_PRICE` before SOL nears $85, or each sale loses money |
 | Signers | Exactly one alias, whose signature must verify |
 | Policy | The sdk's transaction policy |
 
@@ -67,7 +67,7 @@ RUST_LOG=warn KORA_API_KEY=... KORA_SPONSOR_PRIVATE_KEY='[..secret bytes..]' \
   kora --config kora/kora.toml --rpc-url $RPC_URL rpc start --signers-config kora/signers.toml --port 8080
 ```
 
-- Kora binds 0.0.0.0 and, with `allow_transfer` on for `open_user` rent, signs System transfers up to `max_allowed_lamports` (0.008 SOL: an exit's SOL plus the sponsor's own USDC account, once) on its own: keep its port on a private network only this server reaches.
+- Kora binds 0.0.0.0 and, with `allow_transfer` on for `open_user` rent, signs System transfers up to `max_allowed_lamports` (0.008 SOL, above an exit's SOL) on its own: keep its port on a private network only this server reaches.
 - `RUST_LOG=warn` because Kora logs every request at info. Turn off proxy access logs for `/sponsor` and `/predictions/*` too: IP plus time matches the on-chain transaction, and predictions quotes carry the alias in the query string.
 - `force_sig_verify` stays off: Kora would verify before adding its own signature and refuse everything.
 

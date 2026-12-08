@@ -213,7 +213,6 @@ export async function buyGas(alias: TransactionSigner, sponsor: Address): Promis
   const payer = createNoopSigner(sponsor)
   const payment = await payUsdc(alias.address, sponsor, GAS_PRICE)
   return [
-    await createAta(payer, sponsor, USDC_MINT),
     { ...payment, accounts: payment.accounts!.map((meta) => (meta.address === alias.address ? { ...meta, signer: alias } : meta)) } as Instruction,
     {
       programAddress: SYSTEM_PROGRAM,
