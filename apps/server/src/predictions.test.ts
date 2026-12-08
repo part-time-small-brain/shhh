@@ -449,7 +449,7 @@ describe('predictions swap', () => {
     const { service, builds, koraCalls } = setup()
     const quoted = await quote(service)
     expect(quoted.body).toMatchObject({ inAmount: '50000000', outAmount: '49978647', minOutAmount: '49728704', fee: '10000', lastValidBlockHeight: 456_521_992 })
-    expect(builds).toEqual([{ inputMint: CASH_MINT, outputMint: USDC_MINT, amount: '50000000', taker: alias, payer: sponsor, slippageBps: '50', dexes: 'Manifest' }])
+    expect(builds).toEqual([{ inputMint: CASH_MINT, outputMint: USDC_MINT, amount: '50000000', taker: alias, payer: sponsor, slippageBps: '50', dexes: 'Whirlpool,Manifest' }])
     const transaction = await signed(String(quoted.body.transaction))
     expect(await service.swap(transaction, IP)).toEqual({ status: 200, body: { signature: 'sent' } })
     expect(koraCalls).toEqual([{ method: 'signAndSendTransaction', transaction }])
