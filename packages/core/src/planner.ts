@@ -18,12 +18,13 @@ const LEVELS: Record<PrivacyLevel, { chunks: number; gapMs: [number, number] }> 
 }
 const SWEEP_DELAY_MS: [number, number] = [10 * MINUTE, 60 * MINUTE]
 const BPS = 10_000n
-const FUNDED_SHARE_BPS: [bigint, bigint] = [8_000n, 9_500n]
+const FUNDED_SHARE_BPS: [bigint, bigint] = [9_940n, 9_995n]
 
 export function planFunding(deposit: bigint, level: PrivacyLevel, rail: RailTerms, random = secureRandom): Chunk[] {
   const { chunks: count, gapMs } = LEVELS[level]
   const n = BigInt(count)
-  const budget = deposit - rail.fee(deposit) - (n - 1n) * (rail.fee(0n) + 1n)
+  // a quarter of a fixed fee per payment covers a fee rise before it is sent; a lone payment also stays a fee away from the deposit
+  const budget = deposit - rail.fee(deposit) - (n - 1n) * (rail.fee(0n) + 1n) - (n * rail.fee(0n)) / 4n - (n === 1n ? rail.fee(deposit) + 1n : 0n)
   const smallestChunk = roundDown((budget * FUNDED_SHARE_BPS[0]) / BPS / (2n * n - 1n))
   if (smallestChunk < smallestWithdrawal(rail)) throw new Error(`deposit too small for ${level}`)
 
@@ -58,7 +59,7 @@ function smallestWithdrawal(rail: RailTerms): bigint {
 }
 
 function roundDown(amount: bigint): bigint {
-  const step = 10n ** BigInt(Math.max(amount.toString().length - 2, 0))
+  const step = 10n ** BigInt(Math.max(amount.toString().length - 3, 0))
   return amount - (amount % step)
 }
 

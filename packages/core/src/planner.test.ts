@@ -47,14 +47,17 @@ describe('planFunding', () => {
           for (const { amount } of chunks) {
             const gross = grossFor(amount, PRIVACY_CASH.fee)
             expect(amount).toBeGreaterThanOrEqual(PRIVACY_CASH.minWithdrawal)
-            expect(significantDigits(amount)).toBeLessThanOrEqual(2)
+            expect(significantDigits(amount)).toBeLessThanOrEqual(3)
             expect(gross - PRIVACY_CASH.fee(gross)).toBe(amount)
             expect(gross - 1n - PRIVACY_CASH.fee(gross - 1n)).toBeLessThan(amount)
           }
           const spent = sum(chunks.map((c) => grossFor(c.amount, PRIVACY_CASH.fee)))
           const funded = sum(chunks.map((c) => c.amount))
           expect(spent).toBeLessThanOrEqual(deposit)
-          expect((deposit - spent) * 19n).toBeGreaterThanOrEqual(funded)
+          const heldBack = deposit - spent
+          for (const { amount } of chunks) expect(deposit - grossFor(amount, PRIVACY_CASH.fee)).toBeGreaterThan(PRIVACY_CASH.fee(deposit))
+          expect(heldBack * 1_000n).toBeGreaterThanOrEqual(funded)
+          expect(heldBack * 50n).toBeLessThanOrEqual(deposit + 50n * (2n * PRIVACY_CASH.fee(deposit) + PRIVACY_CASH.minWithdrawal))
         }
       })
     }
@@ -114,12 +117,12 @@ describe('planSweep', () => {
         const sweep = planSweep(balance, PRIVACY_CASH, 0, random)
         if (!sweep) continue
         const gross = grossFor(sweep.amount, PRIVACY_CASH.fee)
-        expect(significantDigits(sweep.amount)).toBeLessThanOrEqual(2)
+        expect(significantDigits(sweep.amount)).toBeLessThanOrEqual(3)
         expect(sweep.amount).toBeGreaterThanOrEqual(PRIVACY_CASH.minWithdrawal)
         expect(gross).toBeLessThanOrEqual(balance)
       }
     }
-    expect(planSweep(123_456_789n, PRIVACY_CASH, 0)?.amount).toBe(120_000_000n)
+    expect(planSweep(123_456_789n, PRIVACY_CASH, 0)?.amount).toBe(122_000_000n)
   })
 
   it('leaves dust it cannot withdraw at the rail minimum instead of sending less', () => {

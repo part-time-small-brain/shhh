@@ -72,7 +72,7 @@ export function FundCosts({ plan, landing }: { plan: Plan; landing: Landing | un
       </div>
       {left > 0n && (
         <div>
-          <dt>Stays in {name} under this plan, yours to withdraw later</dt>
+          <dt>Held back in {name}, withdraw it after</dt>
           <dd>−{usd(left)}</dd>
         </div>
       )}
