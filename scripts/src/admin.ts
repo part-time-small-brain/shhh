@@ -19,7 +19,8 @@ import {
   USDC_MINT,
 } from '@shhh/sdk'
 import { address, type Instruction } from '@solana/kit'
-import { bps, fetchDecoded, loadSigner, main, print, submit, usdcAtoms } from './send.ts'
+import { registerTrader } from './register.ts'
+import { bps, env, fetchDecoded, loadSigner, main, print, submit, usdcAtoms } from './send.ts'
 
 const USER_CAP = 50_000_000n
 const POOL_CAP = 500_000_000n
@@ -44,6 +45,7 @@ const MARKETS: MarketParams[] = [
 ]
 const USAGE = `usage: pnpm admin <command> [--send]
   status
+  register-trader            register the pool's Phoenix trader through Phoenix's onboarding API (Phoenix co-signs), before init
   init                       pool token accounts, init_pool ($50 user / $500 pool caps), SOL and BTC markets, $0.01 deposit, withdraw and order fees, rent charging on, paused
   fee <bps>                  protocol fee, 0-10
   fees <deposit> <withdraw> <order> <on|off>  flat fees in USDC (each at most 0.05); on charges each account its rent on its first deposit
@@ -68,6 +70,10 @@ main(async () => {
   }
 
   const signer = await loadSigner(USAGE)
+  if (command === 'register-trader' && args.length === 0) {
+    await registerTrader(env('RPC_URL', USAGE), signer, keys, process.argv.includes('--send'))
+    return
+  }
   const instructions: Instruction[] = []
   if (command === 'init' && args.length === 0) {
     instructions.push(

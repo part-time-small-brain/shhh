@@ -17,7 +17,7 @@ import { poolTransaction } from '@shhh/sdk'
 
 export type Watch<T> = { address: Address; decode: (data: Uint8Array) => T }
 
-function env(name: string, usage: string): string {
+export function env(name: string, usage: string): string {
   const value = process.env[name]
   if (!value) throw new Error(`set ${name}\n${usage}`)
   return value
