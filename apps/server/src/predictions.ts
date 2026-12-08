@@ -13,6 +13,11 @@ import {
   type WorldOrder,
   type WorldRequest,
   MAX_TRADE_SLIPPAGE_BPS,
+  SMALLEST_SWAP,
+  SWAP_FEE,
+  sponsorFeeAccounts,
+  swapFee,
+  worldFee,
   worldOrderRefusal,
 } from '@shhh/sdk'
 import {
@@ -51,12 +56,19 @@ const LIMITS = {
   setupsPerHour: 20,
   swapsIntoCashPerHour: 200,
 }
+// World's fee is FEE_SCALE/1000 × p × (1 − p) per share, so about 1% at even odds
+const FEE_SCALE = 20
+const MAX_FEE_SCALE = 100
+// CASH atoms: pays the sponsor back for a trade's network fee
+const LEAST_FEE = 10_000n
 const U64_MAX = 2n ** 64n - 1n
+const TOKEN_AMOUNT_OFFSET = 64
 const CLOSE_AUTHORITY_OFFSET = 129
 const NEEDS_SETUP = 'set up the private account first (POST /predictions/setup)'
+const NO_FEE_ACCOUNTS = "the sponsor's USDC and CASH fee accounts don't exist yet"
 
 type Reply = { status: number; body: Record<string, unknown> }
-type Built = { alias: Address; buying: boolean; intoCash?: boolean; expires: number; kind: 'trade' | 'swap' }
+type Built = { alias: Address; capped: boolean; intoCash?: boolean; expires: number; kind: 'trade' | 'swap' }
 type Deps = {
   world: World
   jupiter: Jupiter
@@ -93,7 +105,7 @@ async function signedBy(transaction: Transaction, signer: Address): Promise<bool
 // program ids stay, so the log says what to allow; every other address could be a user's
 const withoutAccounts = (message: string) => message.replace(/(?<!program )\b[1-9A-HJ-NP-Za-km-z]{32,}\b/gi, '…').slice(0, 300)
 
-export const orderParams = ({ alias, inputMint, outputMint, amount }: WorldRequest, sponsor: Address) => ({
+export const orderParams = ({ alias, inputMint, outputMint, amount }: WorldRequest, sponsor: Address, feeAccount: Address, feeScale = FEE_SCALE) => ({
   userPublicKey: alias,
   inputMint,
   outputMint,
@@ -104,6 +116,8 @@ export const orderParams = ({ alias, inputMint, outputMint, amount }: WorldReque
   outcomeAccountRentRecipient: sponsor,
   slippageBps: MAX_TRADE_SLIPPAGE_BPS.toString(),
   prioritizationFeeLamports: TRANSACTION_CONFIG.priorityFeeLamports.toString(),
+  platformFeeScale: feeScale.toString(),
+  feeAccount,
 })
 
 export const swapParams = (alias: Address, inputMint: Address, amount: bigint, sponsor: Address) => ({
@@ -128,6 +142,19 @@ export function predictionsService({ world, jupiter, kora, sponsor, account, log
   const built = new Map<string, Built>()
   const listings = new Map<string, { expires: number; reply: Reply }>()
   const histories = new Map<string, { expires: number; reply: Reply }>()
+  const feeAccounts = sponsorFeeAccounts(sponsor)
+  let feesReady = false
+
+  async function collectsFees(): Promise<boolean> {
+    if (!feesReady) feesReady = (await Promise.all(Object.values(await feeAccounts).map(account))).every((data) => data !== null)
+    if (!feesReady) log('predictions-fee-accounts-missing', {})
+    return feesReady
+  }
+
+  async function holds(alias: Address, mint: Address): Promise<bigint> {
+    const data = await account(await ata(alias, mint, TOKEN_2022_PROGRAM))
+    return data ? Buffer.from(data).readBigUInt64LE(TOKEN_AMOUNT_OFFSET) : 0n
+  }
 
   const admit = (ip: string) => {
     const bucket = addressBucket(ip)
@@ -171,8 +198,8 @@ export function predictionsService({ world, jupiter, kora, sponsor, account, log
     if (!key || entry?.kind !== kind || entry.expires <= Date.now()) return refused('this quote expired or was not made here: ask for a new one')
     if (!(await signedBy(signedTransaction!, entry.alias))) return refused('the private account has not signed this transaction')
     const bucket = addressBucket(ip)
-    if (entry.buying && !buys.fits(bucket)) return { status: 429, body: { error: 'too many buys from this address' } }
-    if (entry.buying && !allBuys.fits('all')) return { status: 503, body: { error: 'too many buys right now, try again later' } }
+    if (entry.capped && !buys.fits(bucket)) return { status: 429, body: { error: 'too many buys from this address' } }
+    if (entry.capped && !allBuys.fits('all')) return { status: 503, body: { error: 'too many buys right now, try again later' } }
     if (kind === 'swap' && !swaps.fits(bucket)) return { status: 429, body: { error: 'too many swaps from this address' } }
     if (entry.intoCash && !allIntoCash.fits('all')) return { status: 503, body: { error: 'too many swaps right now, try again later' } }
     return signed(
@@ -180,7 +207,7 @@ export function predictionsService({ world, jupiter, kora, sponsor, account, log
       () => {
         if (kind === 'swap') swaps.add(bucket)
         if (entry.intoCash) allIntoCash.add('all')
-        if (entry.buying) {
+        if (entry.capped) {
           buys.add(bucket)
           allBuys.add('all')
         }
@@ -190,7 +217,7 @@ export function predictionsService({ world, jupiter, kora, sponsor, account, log
       () => {
         if (kind === 'swap') swaps.add(bucket, -1)
         if (entry.intoCash) allIntoCash.add('all', -1)
-        if (!entry.buying) return
+        if (!entry.capped) return
         buys.add(bucket, -1)
         allBuys.add('all', -1)
       },
@@ -257,6 +284,7 @@ export function predictionsService({ world, jupiter, kora, sponsor, account, log
     }
     const buying = inputMint === CASH_MINT
     if (!buying && outputMint !== CASH_MINT) return refused('trade CASH for an outcome or an outcome for CASH')
+    if (!(await collectsFees())) return { status: 503, body: { error: NO_FEE_ACCOUNTS } }
     if (!(await isSetUp(alias))) return refused(NEEDS_SETUP)
     const outcome = buying ? outputMint : inputMint
     const market = await world.market(outcome)
@@ -267,17 +295,27 @@ export function predictionsService({ world, jupiter, kora, sponsor, account, log
       const event = await world.event(String(market.body.eventTicker))
       if (!CATEGORIES.has(String(event.body.category))) return refused('this market is not offered here')
     }
-    const { status, body } = await world.order(orderParams({ alias, inputMint, outputMint, amount }, sponsor))
+    const request = { alias, inputMint, outputMint, amount }
+    const { cash: feeAccount } = await feeAccounts
+    const sellsAll = !buying && (await holds(alias, inputMint)) === amount
+    let { status, body } = await world.order(orderParams(request, sponsor, feeAccount))
+    const charged = status === 200 ? worldFee(body as WorldOrder) : 0n
+    if (!sellsAll && charged > 0n && charged < LEAST_FEE) {
+      const scale = Math.min(MAX_FEE_SCALE, Math.ceil((FEE_SCALE * Number(LEAST_FEE)) / Number(charged)) + 1)
+      ;({ status, body } = await world.order(orderParams(request, sponsor, feeAccount, scale)))
+    }
     if (status === 400) return { status: 400, body: { error: String(body.msg ?? 'World refused the order'), code: body.code } }
     if (status !== 200) return { status: 502, body: { error: 'World orders unavailable' } }
     const worldOrder = body as WorldOrder
-    const refusal = worldOrderRefusal(worldOrder, { alias, inputMint, outputMint, amount }, sponsor)
+    const underFee = worldFee(worldOrder) < LEAST_FEE
+    if (underFee && !sellsAll) return refused('this order is too small to pay its $0.01 fee: trade more, or sell the whole position')
+    const refusal = worldOrderRefusal(worldOrder, request, sponsor, feeAccount)
     const transaction = !refusal && decoded(worldOrder.transaction!)
     if (!transaction) {
       log('predictions-order-refused', { error: refusal })
       return { status: 502, body: { error: `World built an order we will not sponsor: ${refusal}` } }
     }
-    built.set(messageKey(transaction), { kind: 'trade', alias, buying, expires: Date.now() + BUILT_TTL_MS })
+    built.set(messageKey(transaction), { kind: 'trade', alias, capped: buying || underFee, expires: Date.now() + BUILT_TTL_MS })
     return { status: 200, body }
   }
 
@@ -295,26 +333,31 @@ export function predictionsService({ world, jupiter, kora, sponsor, account, log
     const amount = amountOf(query.get('amount'))
     const inputMint = query.get('inputMint')
     if (!isAddress(alias) || !amount || (inputMint !== USDC_MINT && inputMint !== CASH_MINT)) return refused('send alias, inputMint (USDC or CASH) and a whole amount')
+    if (amount < SMALLEST_SWAP) return refused('swap more than $0.02: each swap pays a $0.01 fee')
+    if (!(await collectsFees())) return { status: 503, body: { error: NO_FEE_ACCOUNTS } }
     if (!(await isSetUp(alias))) return refused(NEEDS_SETUP)
-    const { status, body } = await jupiter.build(swapParams(alias, inputMint, amount, sponsor))
+    const intoCash = inputMint === USDC_MINT
+    const { status, body } = await jupiter.build(swapParams(alias, inputMint, intoCash ? amount - SWAP_FEE : amount, sponsor))
     if (status === 400) return refused(String(body.error ?? 'Jupiter refused the swap'))
     if (status !== 200) return { status: 502, body: { error: 'Jupiter swaps unavailable' } }
     const build = body as JupiterBuild
-    const transaction = cashSwapTransaction(build, sponsor)
+    const transaction = cashSwapTransaction(build, sponsor, await swapFee(alias, sponsor))
     const wire = new Uint8Array(getTransactionEncoder().encode(transaction))
     const refusal = await cashSwapRefusal(wire, sponsor, { alias, inputMint, amount })
     if (refusal) {
       log('predictions-swap-refused', { error: refusal })
       return { status: 502, body: { error: `Jupiter built a swap we will not sponsor: ${refusal}` } }
     }
-    built.set(messageKey(transaction), { kind: 'swap', alias, buying: false, intoCash: inputMint === USDC_MINT, expires: Date.now() + BUILT_TTL_MS })
+    built.set(messageKey(transaction), { kind: 'swap', alias, capped: false, intoCash, expires: Date.now() + BUILT_TTL_MS })
+    const afterFee = (atoms: string) => (intoCash ? BigInt(atoms) : BigInt(atoms) - SWAP_FEE).toString()
     return {
       status: 200,
       body: {
         transaction: Buffer.from(wire).toString('base64'),
-        inAmount: build.inAmount,
-        outAmount: build.outAmount,
-        minOutAmount: build.otherAmountThreshold,
+        inAmount: amount.toString(),
+        outAmount: afterFee(build.outAmount),
+        minOutAmount: afterFee(build.otherAmountThreshold),
+        fee: SWAP_FEE.toString(),
         lastValidBlockHeight: build.blockhashWithMetadata.lastValidBlockHeight,
       },
     }

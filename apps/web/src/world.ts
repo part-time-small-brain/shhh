@@ -1,4 +1,4 @@
-import { ata, CASH_MINT, cashSwapRefusal, poolTransaction, predictionsSetup, TOKEN_2022_PROGRAM, USDC_MINT, type WorldOrder, worldOrderRefusal } from '@shhh/sdk'
+import { ata, CASH_MINT, cashSwapRefusal, poolTransaction, predictionsSetup, SMALLEST_SWAP, SWAP_FEE, sponsorFeeAccounts, TOKEN_2022_PROGRAM, USDC_MINT, type WorldOrder, worldFee, worldOrderRefusal } from '@shhh/sdk'
 import {
   type Address,
   createNoopSigner,
@@ -55,7 +55,7 @@ export type Bet = {
   status: string
 }
 
-export type Offer = { pays: bigint; gets: bigint; atLeast: bigint; route: 'trade' | 'swap'; transaction: string; lastValidBlockHeight: bigint }
+export type Offer = { pays: bigint; gets: bigint; atLeast: bigint; fee: bigint; route: 'trade' | 'swap'; transaction: string; lastValidBlockHeight: bigint }
 
 type Quoted = Pick<WorldOrder, 'inAmount' | 'outAmount' | 'minOutAmount'> & { transaction: string; lastValidBlockHeight: number }
 
@@ -127,8 +127,9 @@ export async function setUpPredictions(alias: TransactionPartialSigner, sponsor:
   await send('setup', getBase64EncodedWireTransaction(await partiallySignTransactionMessageWithSigners(message)), blockhash.lastValidBlockHeight)
 }
 
-const offer = (quote: Quoted, route: Offer['route']): Offer => ({
+const offer = (quote: Quoted, route: Offer['route'], fee: bigint): Offer => ({
   pays: BigInt(quote.inAmount),
+  fee,
   gets: BigInt(quote.outAmount),
   atLeast: BigInt(quote.minOutAmount),
   route,
@@ -138,16 +139,16 @@ const offer = (quote: Quoted, route: Offer['route']): Offer => ({
 
 export async function quoteTrade(alias: Address, sponsor: Address, inputMint: Address, outputMint: Address, amount: bigint): Promise<Offer> {
   const order = await ask<WorldOrder & Quoted>('order', { alias, inputMint, outputMint, amount: amount.toString() })
-  const refusal = worldOrderRefusal(order, { alias, inputMint, outputMint, amount }, sponsor)
+  const refusal = worldOrderRefusal(order, { alias, inputMint, outputMint, amount }, sponsor, (await sponsorFeeAccounts(sponsor)).cash)
   if (refusal) throw new Error(`refused World's order: ${refusal}`)
-  return offer(order, 'trade')
+  return offer(order, 'trade', worldFee(order))
 }
 
 export async function quoteSwap(alias: Address, sponsor: Address, inputMint: Address, amount: bigint): Promise<Offer> {
   const quote = await ask<Quoted>('swap', { alias, inputMint, amount: amount.toString() })
   const refusal = await cashSwapRefusal(new Uint8Array(getBase64Encoder().encode(quote.transaction)), sponsor, { alias, inputMint, amount })
   if (refusal) throw new Error(`refused Jupiter's swap: ${refusal}`)
-  return offer(quote, 'swap')
+  return offer(quote, 'swap', SWAP_FEE)
 }
 
 export async function accept({ route, transaction, lastValidBlockHeight }: Offer, alias: TransactionPartialSigner): Promise<void> {
@@ -168,12 +169,17 @@ async function cashOnceAbove(alias: Address, least: bigint): Promise<bigint> {
 
 export const worseThan = (fresh: Offer, shown: Offer) => fresh.atLeast * shown.pays < shown.atLeast * fresh.pays
 
+export function swapFor(missing: bigint): bigint {
+  const wanted = missing + SWAP_FEE
+  return wanted > SMALLEST_SWAP ? wanted : SMALLEST_SWAP
+}
+
 // World takes CASH: swap what is missing, then bet only if the price still holds
 export async function placeBet(alias: TransactionPartialSigner, sponsor: Address, mint: Address, shown: Offer): Promise<Offer | undefined> {
   const { cash } = await holdings(alias.address)
   let bet = shown
   if (cash < shown.pays) {
-    const swap = await quoteSwap(alias.address, sponsor, USDC_MINT, shown.pays - cash)
+    const swap = await quoteSwap(alias.address, sponsor, USDC_MINT, swapFor(shown.pays - cash))
     await accept(swap, alias)
     const now = await cashOnceAbove(alias.address, cash + swap.atLeast)
     bet = await quoteTrade(alias.address, sponsor, CASH_MINT, mint, now < shown.pays ? now : shown.pays)

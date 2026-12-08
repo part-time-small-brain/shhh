@@ -49,7 +49,7 @@ Turn on Always Use HTTPS and IP Geolocation. Turn off Rocket Loader, Email Obfus
 
 ## Before going live
 
-1. Fund the Kora sponsor key: about 0.5 SOL covers ~89 new pool accounts with their USDC accounts. Fund the predictions sponsor key separately: 0.000065 SOL a trade, about 0.0033 SOL more for a first buy in a market (estimated).
+1. Fund the Kora sponsor key: about 0.5 SOL covers ~89 new pool accounts with their USDC accounts. Fund the predictions sponsor key separately: 0.000065 SOL a trade, about 0.0016 SOL more for a first buy in a market. Create its USDC and CASH accounts too: trades and swaps pay their fees there, and quotes stay off until both exist.
 2. Fund the liquidator key with a little SOL and open its own pool account (`pnpm user open` in `scripts/`).
 3. Restrict every RPC key in the web bundle to `app.shhh.markets`.
 4. Check the bridge networks are isolated: `web` must not reach Kora's port.
