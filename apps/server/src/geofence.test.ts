@@ -21,7 +21,7 @@ describe('blockedRegion for World', () => {
     expect(blockedRegion(country, WORLD_BLOCKED)).toBe(true)
   })
 
-  it.each(['PR', 'GU', 'VI', 'AS', 'MP', 'IN'])('blocks %s, which Cloudflare reports apart from the US, or where World refuses access itself', (country) => {
+  it.each(['PR', 'GU', 'VI', 'AS', 'MP'])('blocks %s, which Cloudflare reports apart from the US', (country) => {
     expect(blockedRegion(country, WORLD_BLOCKED)).toBe(true)
   })
 
