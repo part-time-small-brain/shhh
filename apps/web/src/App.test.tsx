@@ -41,6 +41,15 @@ describe('App', () => {
     }
   })
 
+  it('plays the way in on arrival, but not after a refresh or Disconnect', () => {
+    const opened = (type: string) => {
+      vi.stubGlobal('performance', { getEntriesByType: () => [{ type }] })
+      return at('/app/')
+    }
+    expect(opened('navigate')).toContain('arrival')
+    expect(opened('reload')).not.toContain('arrival')
+  })
+
   it('asks to connect at /portfolio without a session instead of showing an empty page', () => {
     expect(at('/app/portfolio')).toContain('Connect your wallet to see your portfolio.')
   })

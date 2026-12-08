@@ -8,7 +8,7 @@ import { DOCS_URL } from './landing/copy.ts'
 import { loadPortrait } from './landing/portrait.ts'
 import { Welcome } from './landing/Welcome.tsx'
 import { refreshEvery } from './plans.ts'
-import { appScreen, navigate, type Screen, SCREENS, screenPath, usePathname } from './router.tsx'
+import { appScreen, isReload, navigate, type Screen, SCREENS, screenPath, usePathname } from './router.tsx'
 import { Predictions } from './Predictions.tsx'
 import { PredictionsOff, PredictionsTerms } from './PredictionsTerms.tsx'
 import { hasKeptSession, restoreSession, type Session } from './session.ts'
@@ -85,7 +85,7 @@ export function App() {
 
   return (
     <div className="app">
-      <div className="lanes arrival" aria-hidden="true" />
+      {!isReload() && <div className="lanes arrival" aria-hidden="true" />}
       <header>
         <span className="brand">shhh.markets</span>
         <nav aria-label="Screens">

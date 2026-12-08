@@ -10,6 +10,7 @@ html:has(.welcome) { overflow: hidden; }
 
 /* what is behind her lips: the landing page ends on it and the app starts from it */
 .lanes { background: repeating-linear-gradient(transparent 0 21px, #d6dad9 21px 22px, transparent 22px 44px) #111312; }
+.blank { min-height: 100vh; }
 .mouth { position: fixed; inset: 0; z-index: 1; animation: appear 0.25s ease both; }
 
 @media (max-width: 759px), (max-aspect-ratio: 1/1) {
