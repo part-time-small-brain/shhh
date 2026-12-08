@@ -8,7 +8,7 @@ import { SHARED_RPC_REASON } from './config.ts'
 import { dollarsText, parseAmount, usd, usdExact } from './format.ts'
 import { destinationPayers } from './owner.ts'
 import { answerWithin } from './plans.ts'
-import { PoolIn, poolCost } from './PoolMove.tsx'
+import { poolCost } from './PoolMove.tsx'
 import type { Pool } from './usePool.ts'
 import type { MainWallet } from './wallet.ts'
 
@@ -22,20 +22,12 @@ type Props = {
 }
 
 export function DirectExit({ main, funder, account: { signer: alias, other }, pool }: Props) {
-  const { live, health, waitsForMark, blocked, busy, act } = pool
+  const { live, health, waitsForMark, busy, act } = pool
   const [destination, setDestination] = useState('')
   const [amount, setAmount] = useState('')
   const usdc = parseAmount(amount, 6)
   const free = health?.free ?? 0n
-  if (!live) return <p className="hint">{blocked ? "Trading isn't available where you are." : 'Loading…'}</p>
-  if (free === 0n) {
-    return (
-      <div className="move">
-        <PoolIn alias={alias} pool={pool} />
-        <p>{live.user?.positions.length ? 'Close your positions to withdraw.' : 'Nothing in the pool to withdraw yet.'}</p>
-      </div>
-    )
-  }
+  if (!live || free === 0n) return null
   const problem =
     amount === ''
       ? undefined
@@ -49,8 +41,8 @@ export function DirectExit({ main, funder, account: { signer: alias, other }, po
   }
 
   return (
-    <div className="move">
-      <PoolIn alias={alias} pool={pool} />
+    <details className="move">
+      <summary>Or straight from the pool, right now</summary>
       <label className="box" htmlFor="direct-wallet">
         <span>Fresh wallet</span>
         <input id="direct-wallet" autoComplete="off" spellCheck={false} placeholder="Address with a USDC account" value={destination} onChange={(event) => setDestination(event.target.value)} />
@@ -83,6 +75,6 @@ export function DirectExit({ main, funder, account: { signer: alias, other }, po
       <button className="wide hot" disabled={busy || !usdc || problem !== undefined || !isAddress(destination.trim())} onClick={() => void act('Withdraw', exit)}>
         Withdraw {usdc ? usd(usdc) : ''}
       </button>
-    </div>
+    </details>
   )
 }

@@ -6,7 +6,7 @@ vi.mock('./Fund.tsx', () => ({
 }))
 vi.mock('./Exit.tsx', () => ({ Exit: ({ account }: { account: { name: string } }) => <i data-exit={account.name} /> }))
 vi.mock('./DirectExit.tsx', () => ({ DirectExit: () => <i data-direct /> }))
-vi.mock('./PoolMove.tsx', () => ({ PoolIn: () => <i data-in />, useAutoDeposit: () => {} }))
+vi.mock('./PoolMove.tsx', () => ({ PoolIn: () => <i data-in />, poolSource: () => undefined, useAutoDeposit: () => {} }))
 vi.mock('./Swap.tsx', () => ({ Swap: () => <i data-swap /> }))
 vi.mock('./PredictionsTerms.tsx', () => ({ PredictionsTerms: () => <i data-terms /> }))
 vi.mock('./usePool.ts', () => ({ depositRoom: () => 0n }))
@@ -57,7 +57,7 @@ describe('Portfolio', () => {
     expect(await html({ account: 'predictions', action: 'move', sponsor: SPONSOR, allowed: true })).toContain('data-swap')
   })
 
-  it('withdraws trading money straight from the pool, with no Pool tab', async () => {
+  it('offers the straight way out next to the services, with no Pool tab', async () => {
     const closed = await html({ account: 'trading', action: 'withdraw' })
     expect(closed).toContain('data-direct')
     const open = await html({ account: 'trading', action: 'withdraw', live: true })

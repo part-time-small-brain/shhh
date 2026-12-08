@@ -2,14 +2,15 @@ import type { Address } from '@solana/kit'
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { ACCOUNT_NAMES, type AccountName } from './accounts.ts'
 import type { Session } from './session.ts'
+import type { Source } from './cover.ts'
 import { DirectExit } from './DirectExit.tsx'
 import { usd } from './format.ts'
 import { refreshEvery } from './plans.ts'
-import { PoolIn, useAutoDeposit } from './PoolMove.tsx'
+import { PoolIn, poolSource, useAutoDeposit } from './PoolMove.tsx'
 import { PredictionsTerms } from './PredictionsTerms.tsx'
 import { Swap } from './Swap.tsx'
 import { depositRoom, type Pool } from './usePool.ts'
-import { holdings } from './world.ts'
+import { cashSource, holdings } from './world.ts'
 import './portfolio.css'
 
 const Fund = lazy(() => import('./Fund.tsx').then((module) => ({ default: module.Fund })))
@@ -17,6 +18,7 @@ const Exit = lazy(() => import('./Exit.tsx').then((module) => ({ default: module
 const MONEY_REFRESH_MS = 20_000
 const NAMES: Record<AccountName, string> = { trading: 'Trading account', predictions: 'Predictions account' }
 const ACTIONS = { deposit: 'Deposit', withdraw: 'Withdraw', move: 'Swap' } as const
+const NO_CASH: Source = { free: 0n, busy: false, label: '', cost: () => 0n, takeOut: async () => Promise.reject(new Error('not enough USDC in this account')) }
 export type Action = keyof typeof ACTIONS
 
 type PredictionsGate = { sponsor: Address | undefined; blocked: boolean; allowed: boolean; onAllow: () => void }
@@ -57,6 +59,8 @@ export function Portfolio({ session, pool, visible, account, onAccount, action: 
         : undefined,
     [visible, account, predictionsAlias, moneyRound],
   )
+
+  const cash = money && predictions.sponsor && predictions.allowed ? cashSource(predictionsAlias, predictions.sponsor, money.cash) : NO_CASH
 
   const lock = !predictions.sponsor ? (
     <p className="warn">{predictions.blocked ? "Predictions aren't available where you are." : 'Predictions are off right now.'}</p>
@@ -116,16 +120,16 @@ export function Portfolio({ session, pool, visible, account, onAccount, action: 
           ))}
           {opened.map((name) => (
             <div key={name} hidden={action !== 'withdraw' || account !== name} className="pf-withdraw">
-              {name === 'trading' && <DirectExit main={session.main} funder={session.funder} account={session.accounts.trading} pool={pool} />}
               <Suspense fallback={<p className="hint">Loading…</p>}>
                 <Exit
                   main={session.main}
                   funder={session.funder}
                   account={session.accounts[name]}
                   visible={visible && action === 'withdraw' && account === name}
-                  pool={name === 'trading' ? pool : undefined}
+                  source={name === 'trading' ? poolSource(session.accounts.trading.signer, pool) : cash}
                 />
               </Suspense>
+              {name === 'trading' && <DirectExit main={session.main} funder={session.funder} account={session.accounts.trading} pool={pool} />}
             </div>
           ))}
           {action === 'move' &&

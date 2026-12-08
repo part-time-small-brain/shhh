@@ -5,7 +5,7 @@ import type { usePlans } from './usePlans.ts'
 vi.mock('./config.ts', () => ({ ALIAS_RPC_URL: 'https://alias.example', SERVER_URL: 'https://server.example' }))
 vi.mock('./rails.ts', async () => ({ RAILS: (await import('@shhh/rails/meta')).RAIL_META }))
 const { exitPlan, PlanForm } = await import('./PlanForm.tsx')
-const { PlanPreview } = await import('./PlanPreview.tsx')
+const { FundCosts, privacyNote } = await import('./FundReview.tsx')
 
 const USDC = 1_000_000n
 const QUOTE = { rail: 'privacy-cash' as const, terms: { minWithdrawal: USDC, fee: (gross: bigint) => gross / 1_000n }, crowd: { windowMs: 1, deposits: [] } }
@@ -29,6 +29,7 @@ function render(busy: boolean) {
       held={9_110_000n}
       recipient={{} as never}
       canStart
+      extras={() => []}
       onPlan={() => {}}
     />,
   )
@@ -55,10 +56,17 @@ describe('PlanForm', () => {
   it("tells an exit plan when the exit RPC shares a provider, so the preview gives that reason instead of a crowd size", () => {
     const plan = exitPlan(QUOTE, 100n * USDC, 'fast', 'One provider sees both.')
     expect(typeof plan === 'object' && plan.sharedRpc).toBe('One provider sees both.')
-    expect(renderToStaticMarkup(<PlanPreview plan={plan as never} />)).toContain('<p>One provider sees both.</p>')
+    expect(privacyNote(plan as never)).toBe('One provider sees both.')
   })
 
   it('says an amount is too small for a speed instead of throwing', () => {
     expect(exitPlan(QUOTE, USDC, 'max', undefined)).toBe('This amount is too small for this speed')
+  })
+
+  it('lists what leaving costs on top of the amount, and says so when the crowd cannot be counted', () => {
+    const plan = exitPlan({ rail: 'privacy-cash', terms: QUOTE.terms, crowd: undefined }, 100n * USDC, 'fast', undefined)
+    const html = renderToStaticMarkup(<FundCosts plan={plan as never} landing={undefined} extras={[{ label: 'SOL for network fees', cost: 500_000n }]} />)
+    expect(html).toContain('SOL for network fees, on top</dt><dd>$0.50')
+    expect(privacyNote(plan as never)).toBe("We can't count the crowd right now.")
   })
 })

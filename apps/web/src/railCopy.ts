@@ -3,29 +3,6 @@ import { MAGICBLOCK_LEVELS, type RailId } from '@shhh/rails'
 import { relayerCreatesAccount } from './plans.ts'
 
 export const SHARED_EXIT_RPC = 'One network provider serves the fresh wallet and another of your accounts, so it can link them.'
-const SHHH_SEES = 'shhh sees your private account and your IP address, never your wallet. We log neither.'
-
-export const EXIT_FACTS: Record<RailId, string[]> = {
-  'privacy-cash': ['Privacy Cash sees your private account, the fresh wallet and your IP address.', SHHH_SEES],
-  cloak: [
-    'Cloak and its screening provider know which fresh wallet is yours. Cloak sees your IP address.',
-    "Few people use Cloak, and one on-chain field we can't read may name your private account.",
-    SHHH_SEES,
-  ],
-  nimbus: [
-    'Your first Nimbus exit publicly marks your private account as a Nimbus user, for good.',
-    'Nimbus and its screeners know which fresh wallet is yours. Nimbus sees your IP address. Few people use it.',
-    'All your Nimbus exits share one balance. The first needs about 0.003 SOL.',
-    SHHH_SEES,
-  ],
-  magicblock: [
-    'The payments add up to what you send minus 0.1%, so anyone can match them.',
-    "MagicBlock sees your private account, the fresh wallet, the amount and your IP address. We can't check where it sends the money.",
-    'Each exit costs 0.00453928 SOL and needs 0.0055 SOL to start, so expect the SOL step every time.',
-    SHHH_SEES,
-  ],
-}
-
 export const FUND_APPROVALS: Record<RailId, string> = {
   'privacy-cash': 'Your wallet asks 3 times. Closing this tab pauses the payments until you come back.',
   cloak: 'Your wallet asks at least 5 times, the last a few minutes in. Closing this tab pauses the payments until you come back.',

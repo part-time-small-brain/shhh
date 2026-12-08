@@ -44,18 +44,21 @@ export const feeOf = (plan: Plan, deposit: bigint) =>
 export function totals(plan: Plan) {
   const arrives = sum(plan.chunks.map((chunk) => chunk.amount))
   const gross = sum(plan.chunks.map((chunk) => grossFor(chunk.amount, plan.terms.fee)))
-  return { arrives, fee: gross - arrives, left: plan.deposit - gross, crowd: Math.round(2 ** Math.min(...plan.bits!)) }
+  return { arrives, fee: gross - arrives, left: plan.deposit - gross, crowd: Math.round(2 ** Math.min(...(plan.bits ?? [0]))) }
 }
 
-function privacyNote(plan: Plan): string {
+export function privacyNote(plan: Plan): string {
   if (plan.sharedRpc) return PAYS_OUT_ITSELF[plan.rail] ? `${plan.sharedRpc} ${SUM_LINK}` : plan.sharedRpc
   if (PAYS_OUT_ITSELF[plan.rail]) return SUM_LINK
+  if (!plan.bits) return "We can't count the crowd right now."
   return `There were ${similarText(plan)}. Coming out ${comesOut(plan)}, you blend in with about ${totals(plan).crowd}. Amounts and timing can still give hints.`
 }
 
 export type Landing = { pool: Pick<Pool, 'depositFee'>; setup: bigint }
 
-export function FundCosts({ plan, landing }: { plan: Plan; landing: Landing | undefined }) {
+type Costs = { plan: Plan; landing: Landing | undefined; extras?: { label: string; cost: bigint }[] }
+
+export function FundCosts({ plan, landing, extras }: Costs) {
   const { arrives, fee, left } = totals(plan)
   const name = RAILS[plan.rail].name
   const poolFees = (landing?.pool.depositFee ?? 0n) * BigInt(plan.chunks.length)
@@ -75,12 +78,18 @@ export function FundCosts({ plan, landing }: { plan: Plan; landing: Landing | un
           <dd>−{usd(left)}</dd>
         </div>
       )}
-      {RAIL_SOL[plan.rail] && (
+      {!extras && RAIL_SOL[plan.rail] && (
         <div>
           <dt>SOL for {name}</dt>
           <dd>{RAIL_SOL[plan.rail]}</dd>
         </div>
       )}
+      {extras?.map(({ label, cost }) => (
+        <div key={label}>
+          <dt>{label}, on top</dt>
+          <dd>{usdExact(cost)}</dd>
+        </div>
+      ))}
       <div className="total">
         <dt>Arrives</dt>
         <dd>{usd(arrives)}</dd>
