@@ -52,7 +52,6 @@ export function Landing() {
           <h1>{HERO.title}</h1>
           <p>{HERO.lede}</p>
           <OpenApp onFollow={() => setLeaving(true)} />
-          <p className="small">{HERO.status}</p>
         </Scene>
 
         <section className="night">

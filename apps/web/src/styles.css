@@ -76,6 +76,7 @@
 .app .kv .total :is(dt, dd) { color: var(--text); font-weight: 680; }
 .app .box { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); }
 .app .box > span { color: var(--quiet); font-size: 13px; }
+.app .box-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; }
 .app .box input:not([type='radio'], [type='checkbox']) { min-height: 0; padding: 0; border: 0; background: none; font-size: 22px; font-weight: 620; }
 
 .app .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); gap: 14px 24px; }

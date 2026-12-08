@@ -26,25 +26,6 @@ export const EXIT_FACTS: Record<RailId, string[]> = {
   ],
 }
 
-export const FUND_SEES: Record<RailId, { everyone: string; rail: string }> = {
-  'privacy-cash': {
-    everyone: 'Your deposit and the payments out. No transaction names both accounts, but amounts and timing can give hints.',
-    rail: 'Both sides and your IP address.',
-  },
-  cloak: {
-    everyone: "Your deposit and the payment out. One field we can't read may name your wallet.",
-    rail: 'Both sides and your IP address. Its screening provider gets both addresses.',
-  },
-  nimbus: {
-    everyone: 'A one-time registration of your wallet, your deposit and the payments out. No transaction names both accounts, but amounts and timing can give hints.',
-    rail: 'Both sides and your IP address. Its screeners check both. All your Nimbus plans share one balance.',
-  },
-  magicblock: {
-    everyone: 'Your deposit and the payments out. No transaction names both accounts, but the amounts match.',
-    rail: "Both sides, the amount and your IP address. We can't check where it sends the money.",
-  },
-}
-
 export const FUND_APPROVALS: Record<RailId, string> = {
   'privacy-cash': 'Your wallet asks 3 times. Keep this tab open until the last payment.',
   cloak: 'Your wallet asks at least 5 times, the last a few minutes in. Keep this tab open.',

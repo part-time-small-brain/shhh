@@ -86,7 +86,7 @@ export function PoolMove({ alias, pool: { live, health, waitsForMark, busy, stat
           </div>
           {setup > 0n && (
             <div>
-              <dt>Account rent, first deposit only</dt>
+              <dt>Account rent</dt>
               <dd>−{usdExact(setup)}</dd>
             </div>
           )}
