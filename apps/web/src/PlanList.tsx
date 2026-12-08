@@ -21,7 +21,15 @@ export function PlanList({
   holdDeposits?: boolean
 }) {
   const { busy, format } = flow
-  return flow.plans.map(({ id, ops, rail, next, stuck }) => {
+  type Listed = (typeof flow.plans)[number]
+  const settled = ({ ops, rail, next, stuck }: Listed) =>
+    next.kind === 'finished' &&
+    ((sweep && stuck !== undefined) ||
+      (rail !== undefined && PAYS_OUT_ITSELF[rail] && next.refused.length === 0) ||
+      (!sweep && ops.some((op) => op.action.kind === 'withdraw' && op.state === 'done')))
+  const past = flow.plans.filter(settled)
+
+  const plan = ({ id, ops, rail, next, stuck }: Listed) => {
     const depositOp = ops.find((op) => op.action.kind === 'deposit')
     const name = rail ? RAILS[rail].name : 'the rail'
     const paysOutItself = rail !== undefined && PAYS_OUT_ITSELF[rail]
@@ -97,7 +105,19 @@ export function PlanList({
         )}
       </div>
     )
-  })
+  }
+
+  return (
+    <>
+      {flow.plans.filter((listed) => !settled(listed)).map(plan)}
+      {past.length > 0 && (
+        <details className="history">
+          <summary>Past plans ({past.length})</summary>
+          {past.map(plan)}
+        </details>
+      )}
+    </>
+  )
 }
 
 function finishedText(name: string, refused: string, paysOutItself: boolean, from: string, to: string): string {
