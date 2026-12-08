@@ -1,3 +1,4 @@
+import { grossFor } from '@shhh/core'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import type { usePlans } from './usePlans.ts'
@@ -57,6 +58,23 @@ describe('PlanForm', () => {
     const plan = exitPlan(QUOTE, 100n * USDC, 'fast', 'One provider sees both.')
     expect(typeof plan === 'object' && plan.sharedRpc).toBe('One provider sees both.')
     expect(privacyNote(plan as never)).toBe('One provider sees both.')
+  })
+
+  it('leaves at most a few cents per payment in the service, never nothing, and still pays after a small fee rise', () => {
+    const terms = (rent: bigint) => ({ minWithdrawal: 2n * USDC, fee: (gross: bigint) => (gross * 35n) / 10_000n + rent })
+    for (const [level, amounts] of [['fast', [3n, 10n, 25n, 333n, 5_000n]], ['max', [40n, 60n, 1_000n]]] as const) {
+      for (const dollars of amounts) {
+        for (let i = 0; i < 20; i++) {
+          const plan = exitPlan({ ...QUOTE, terms: terms(355_000n) }, dollars * USDC, level, undefined)
+          if (typeof plan === 'string') throw new Error(`${level} ${dollars}: ${plan}`)
+          const spent = (rent: bigint) => plan.chunks.reduce((total, { amount }) => total + grossFor(amount, terms(rent).fee), 0n)
+          const left = dollars * USDC - spent(355_000n)
+          expect(left).toBeGreaterThan(0n)
+          expect(left).toBeLessThan(110_000n + BigInt(plan.chunks.length) * 36_000n)
+          expect(spent(385_000n)).toBeLessThanOrEqual(dollars * USDC)
+        }
+      }
+    }
   })
 
   it('says an amount is too small for a speed instead of throwing', () => {
