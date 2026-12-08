@@ -13,7 +13,6 @@ import { GAS, gasChunks, gasDeposit } from './gas.ts'
 import { destinationPayers } from './owner.ts'
 import { PlanList } from './PlanList.tsx'
 import { PlanForm } from './PlanForm.tsx'
-import { planLevel } from './PlanPreview.tsx'
 import { answerWithin, type Checked, checkedFor, exitNeedsGas, offeredRails, refreshEvery, relayerCreatesAccount } from './plans.ts'
 import type { Plan } from './quote.ts'
 import { EXIT_CHECKLISTS, exitNote, gasScore, SHARED_EXIT_RPC } from './railCopy.ts'
@@ -200,7 +199,6 @@ function ExitFlow({ main, funder, account: { name, signer: alias, other }, exitR
                     exit.plans.map((plan) => plan.rail),
                   )
                 }
-                score={exit.draft && { rail: exit.draft.rail, level: planLevel(exit.draft) }}
               />
             )}
             <div className="field">

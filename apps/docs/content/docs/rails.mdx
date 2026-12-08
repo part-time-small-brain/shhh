@@ -8,11 +8,11 @@ Every rail pays the private account (or, on exit, a fresh wallet) so that no tra
 | Rail | Funding speeds | Exit | Learns wallet → private account | Crowd | Score |
 |---|---|---|---|---|---|
 | [Privacy Cash](#privacy-cash) | Quietly, Quickly | yes | its relayer sees both sides | its USDC pool, the largest | depends on the crowd |
-| [Cloak](#cloak) | Quickly | yes | Cloak | tiny | mostly red |
+| [Cloak](#cloak) | Quickly | yes | Cloak | tiny | a few deposits at most |
 | [Umbra (Nimbus)](#umbra-nimbus) | Quietly, Quickly | yes | Umbra's services | small | small crowd |
-| [MagicBlock](#magicblock) | Quietly, Quickly | yes | MagicBlock | tiny | always red |
+| [MagicBlock](#magicblock) | Quietly, Quickly | yes | MagicBlock | tiny | none: amounts match |
 
-On our hosted app one RPC provider (Helius) serves every side, so every plan scores red. The scores above are for a self-hosted app with a separate provider per side.
+Our hosted app uses a separate RPC provider per side. With one provider on both, no crowd counts, because that provider can link them.
 
 Every exit offers both speeds. Every rail moves USDC; Privacy Cash also moves the SOL for the exit's [SOL step](/quickstart#7-exit).
 
@@ -81,6 +81,6 @@ If Privacy Cash changes its rate or its SOL fee, payouts stop until you reload.
 | Quickly | 2 | 2–10 min after the deposit |
 | Quietly | 5 | 6–48 h after |
 
-- **Always red.** The parts add up to exactly the deposit minus 0.1%, so anyone can match the two by amount. The app offers it because you decide, and says so before you confirm.
+- **No crowd.** The parts add up to exactly the deposit minus 0.1%, so anyone can match the two by amount. The app offers it because you decide, and says so before you confirm.
 - **Tab can close.** MagicBlock pays on its own schedule; the app sums arrivals from its vault. Still short a day after the window, the plan ends as refused.
 - **Exit.** Each MagicBlock exit needs at least 0.0055 SOL on the private account, so expect a SOL step before each one.

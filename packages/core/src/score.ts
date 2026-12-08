@@ -1,11 +1,8 @@
 export type Deposit = { amount: bigint; at: number }
-export type Level = 'green' | 'yellow' | 'red'
 
 const MINUTE = 60_000
 const HOUR = 60 * MINUTE
 const MIN_AGE_MS = 10 * MINUTE
-const GREEN_BITS = 7
-const YELLOW_BITS = 4
 
 export type ChunkInput = {
   gross: bigint
@@ -40,9 +37,4 @@ export function chunkBits(chunk: ChunkInput, deposits: readonly Deposit[]): numb
   else if (waited < 24 * HOUR) bits -= 2
   if (chunk.sameToken) bits -= 1
   return Math.max(0, bits)
-}
-
-export function level(bits: number): Level {
-  if (bits >= GREEN_BITS) return 'green'
-  return bits >= YELLOW_BITS ? 'yellow' : 'red'
 }

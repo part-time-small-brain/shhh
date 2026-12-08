@@ -16,17 +16,15 @@ const plan = (sharedRpc?: string) =>
 const render = (shown: Plan) => renderToStaticMarkup(<PlanPreview plan={shown} checklist={FUND_CHECKLISTS['privacy-cash']} />)
 
 describe('PlanPreview', () => {
-  it('scores red with the reason whatever the crowd bits, and drops the different-providers check, when one RPC provider serves both sides', () => {
+  it('gives the reason instead of a crowd size, and drops the different-providers check, when one RPC provider serves both sides', () => {
     const html = render(plan(SHARED))
-    expect(html).toContain('<span class="badge red">red</span>')
-    expect(html).toContain(`Privacy score: red. ${SHARED}`)
+    expect(html).toContain(`<p>${SHARED}</p>`)
     expect(html).not.toContain(FUND_RPC)
-    expect(html).not.toContain('blends in with about')
+    expect(html).not.toContain('blend in with about')
   })
 
   it('keeps the crowd score and the folded different-providers check when the providers differ', () => {
     const html = render(plan())
-    expect(html).toContain('<span class="badge green">green</span>')
     expect(html).toContain('blend in with about 128 comparable')
     expect(html).toContain(FUND_RPC)
     expect(html).not.toContain(SHARED)

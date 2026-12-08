@@ -1,4 +1,3 @@
-import type { Level } from '@shhh/core'
 import type { RailId } from '@shhh/rails'
 import { TRADE_OFF, UNAVAILABLE } from './railCopy.ts'
 import { RAILS } from './rails.ts'
@@ -11,14 +10,12 @@ export function RailPicker<T extends RailId>({
   onPick,
   disabled,
   notes,
-  score,
 }: {
   offered: T[]
   picked: T
   onPick: (rail: T) => void
   disabled: boolean
   notes: (rail: T) => string
-  score: { rail: RailId; level: Level } | undefined
 }) {
   return (
     <div className="rails">
@@ -29,9 +26,8 @@ export function RailPicker<T extends RailId>({
             <button key={id} className={rail === picked ? 'selected' : ''} disabled={disabled} onClick={() => onPick(rail)}>
               <span className="rail-head">
                 {RAILS[rail].name}
-                {score?.rail === rail && <span className={`badge ${score.level}`}>{score.level}</span>}
               </span>
-              <span className={`rail-trade-off ${TRADE_OFF[rail].tone ?? ''}`}>{TRADE_OFF[rail].text}</span>
+              <span className="rail-trade-off">{TRADE_OFF[rail]}</span>
               <span className="rail-note">{notes(rail)}</span>
             </button>
           )

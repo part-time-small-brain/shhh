@@ -111,18 +111,18 @@ describe('RPC providers', () => {
     expect(await exitPage({ owner: 'https://owner.example', alias: a, exit: b })).toContain(EXIT_FLOW)
   })
 
-  it.each(ONE_PROVIDER)('marks a funding plan weak with the reason in the review and the side panel, whatever the crowd, when the wallet and private account share a provider: %s', async (_, a, b) => {
+  it.each(ONE_PROVIDER)('gives the reason in the review and the side panel, whatever the crowd, when the wallet and private account share a provider: %s', async (_, a, b) => {
     const { plan, reason, review, crowd } = await funding({ owner: a, alias: b })
     expect(plan.bits!.every((bits) => bits === 0)).toBe(true)
-    expect(review).toContain(`<strong>Weak privacy.</strong> ${reason}</p>`)
+    expect(review).toContain(`<p>${reason}</p>`)
     expect(review).not.toContain(FUND_RPC)
-    expect(crowd).toContain(`<strong>Weak</strong><p>${reason}</p>`)
+    expect(crowd).toContain(`<strong>0</strong><p>${reason}</p>`)
   })
 
   it.each(ONE_PROVIDER)('gives both reasons when MagicBlock pays out equal parts and one provider serves both sides: %s', async (_, a, b) => {
     const { reason, review, crowd } = await funding({ owner: a, alias: b }, { ...QUOTE, rail: 'magicblock' })
-    expect(review).toContain(`<strong>Weak privacy.</strong> ${reason} ${SUM_LINK}</p>`)
-    expect(crowd).toContain(`<strong>Weak</strong><p>${reason} ${SUM_LINK}</p>`)
+    expect(review).toContain(`<p>${reason} ${SUM_LINK}</p>`)
+    expect(crowd).toContain(`<strong>0</strong><p>${reason} ${SUM_LINK}</p>`)
   })
 
   it.each(ONE_PROVIDER)('warns above Exit that the direct exit reads the fresh wallet through the provider that serves both sides: %s', async (_, a, b) => {
@@ -148,12 +148,12 @@ describe('RPC providers', () => {
     expect(html.indexOf(escaped(SHARED_RPC_REASON!))).toBeLessThan(html.indexOf('Deposit again'))
   })
 
-  it.each(ONE_PROVIDER)("scores an exit plan red with the reason when the exit RPC shares a provider with the wallet's or private account's: %s", async (_, a, b) => {
+  it.each(ONE_PROVIDER)("gives an exit plan the reason instead of a crowd size when the exit RPC shares a provider with the wallet's or private account's: %s", async (_, a, b) => {
     previewing()
     for (const urls of [{ owner: a, alias: 'https://alias.example', exit: b }, { owner: 'https://owner.example', alias: a, exit: b }]) {
       const html = await exitPage(urls)
-      expect(html).toContain(escaped(`Privacy score: red. ${SHARED_EXIT_RPC}`))
-      expect(html).not.toContain('badge green')
+      expect(html).toContain(`<p>${escaped(SHARED_EXIT_RPC)}</p>`)
+      expect(html).not.toContain('blend in with about')
       vi.resetModules()
     }
   })
@@ -161,11 +161,11 @@ describe('RPC providers', () => {
   it.each(TWO_PROVIDERS)('keeps the crowd score for funding and exit plans with %s', async (_, a, b) => {
     const { plan, review, crowd } = await funding({ owner: a, alias: b })
     expect(plan.sharedRpc).toBeUndefined()
-    expect(review).toContain('<strong>Strong privacy.</strong> There were ')
+    expect(review).toContain('<p>There were ')
     expect(review).toContain(FUND_RPC)
-    expect(crowd).toContain('Strong privacy')
+    expect(crowd).toContain('this week. Yours comes out')
     vi.resetModules()
-    expect((await funding({ owner: a, alias: b }, { ...QUOTE, rail: 'magicblock' })).review).toContain(`</strong> ${SUM_LINK}</p>`)
+    expect((await funding({ owner: a, alias: b }, { ...QUOTE, rail: 'magicblock' })).review).toContain(`<p>${SUM_LINK}</p>`)
     vi.resetModules()
     expect(await directExit({ owner: a, alias: b })).not.toContain(DIRECT_EXIT_WARNING)
     vi.resetModules()
@@ -173,8 +173,7 @@ describe('RPC providers', () => {
     expect(await fundPage({ owner: a, alias: b })).not.toContain(SHARED_WARNING)
     vi.resetModules()
     const exit = await exitPage({ owner: a, alias: b, exit: 'https://exit.example' })
-    expect(exit).toContain('<span class="badge green">green</span>')
-    expect(exit).not.toContain('Privacy score: red')
+    expect(exit).toContain('blend in with about')
     expect(exit).not.toContain(SHARED_WARNING)
   })
 })

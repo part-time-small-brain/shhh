@@ -1,4 +1,4 @@
-import type { Level, PrivacyLevel } from '@shhh/core'
+import type { PrivacyLevel } from '@shhh/core'
 import { MAGICBLOCK_LEVELS, type RailId } from '@shhh/rails'
 import { relayerCreatesAccount } from './plans.ts'
 
@@ -47,7 +47,7 @@ export const FUND_CHECKLISTS: Record<RailId, string[]> = {
     PROOF.magicblock,
     FUND_RPC,
     "Private from the public, not from MagicBlock: this browser asks MagicBlock's API (payments.magicblock.app) to build the transfer, naming your wallet, your private account and the amount, from your IP. MagicBlock says it screens with Range (an analytics firm) and blocks regions by IP",
-    'Amounts are public: the parts that reach your private account add up to exactly your deposit minus 0.1%, so anyone can match the two by amount. That is why every MagicBlock plan is marked weak (red), whatever the speed',
+    'Amounts are public: the parts that reach your private account add up to exactly your deposit minus 0.1%, so anyone can match the two by amount',
     CROWD.magicblock,
     "Your wallet pays MagicBlock's setup charge of 0.00453928 SOL per transfer (its API reports 0.00203928)",
     FUND_SPONSOR,
@@ -77,7 +77,7 @@ export const EXIT_CHECKLISTS: Record<RailId, string[]> = {
     PROOF.magicblock,
     MAGICBLOCK_EXIT_RPC,
     "Private from the public, not from MagicBlock: this browser asks MagicBlock's API (payments.magicblock.app) to build the transfer, naming your private account, the fresh wallet and the amount, from your IP, so MagicBlock and its enclave operator know private account → fresh wallet. MagicBlock says it screens with Range (an analytics firm) and blocks regions by IP",
-    'Amounts are public: the parts that reach the fresh wallet add up to exactly your exit deposit minus 0.1%, so anyone can match the two by amount. That is why every MagicBlock exit is marked weak (red), whatever the speed',
+    'Amounts are public: the parts that reach the fresh wallet add up to exactly your exit deposit minus 0.1%, so anyone can match the two by amount',
     CROWD.magicblock,
     "Your private account pays MagicBlock's setup charge of 0.00453928 SOL plus the fee again on every MagicBlock exit, and needs at least 0.0055 SOL to start one. The SOL step's 0.01 SOL covers one MagicBlock exit, so expect a SOL step from your wallet through Privacy Cash before each, which can itself link the two",
     EXIT_SPONSOR,
@@ -121,24 +121,22 @@ export const FUND_APPROVALS: Record<RailId, string> = {
   magicblock: 'Your wallet asks once, and pays a 0.00453928 SOL setup charge. You can close this tab afterwards.',
 }
 
-export const SCORE_WORDS: Record<Level, string> = { green: 'Strong', yellow: 'Fair', red: 'Weak' }
-
 export const checksFor = (checklist: string[], sharedRpc: string | undefined) =>
   sharedRpc ? checklist.filter((item) => !RPC_CHECKS.includes(item)) : checklist
 
 export const gasScore = (sharedRpc: string | undefined) =>
   sharedRpc
-    ? `Privacy score: red. ${sharedRpc}`
-    : 'Not scored. Right away is red; waiting makes it weaker, not safe.'
+    ? sharedRpc
+    : 'Right away, anyone can match the two by timing. Waiting makes that harder, not impossible.'
 
 export const exitNote = (rail: RailId, openPlans: readonly (RailId | undefined)[]) =>
   relayerCreatesAccount(rail, openPlans) ? "Creates the fresh wallet's USDC account" : 'Fresh wallet needs a USDC account'
 
-export const TRADE_OFF: Record<RailId, { text: string; tone?: Level }> = {
-  'privacy-cash': { text: 'Biggest crowd' },
-  cloak: { text: 'Cloak learns the link, tiny crowd' },
-  nimbus: { text: 'Nimbus learns the link, small crowd' },
-  magicblock: { text: 'Always red: amounts match, MagicBlock learns the link', tone: 'red' },
+export const TRADE_OFF: Record<RailId, string> = {
+  'privacy-cash': 'Biggest crowd',
+  cloak: 'Cloak learns the link, tiny crowd',
+  nimbus: 'Nimbus learns the link, small crowd',
+  magicblock: 'Amounts match, MagicBlock learns the link',
 }
 
 export const UNAVAILABLE: Partial<Record<RailId, string>> = { nimbus: "Needs Umbra's gateway token" }
