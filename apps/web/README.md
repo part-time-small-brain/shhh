@@ -6,9 +6,9 @@ The landing page and the trading app: connect, derive the private account (alias
 
 | Path | Shows |
 |---|---|
-| `/` and any unknown path, except `/` on `VITE_APP_URL` | The landing page (`src/landing/`, all copy in `copy.ts`). It loads no app, rail, wallet or Solana code and names no partner (`src/landing/bundle.test.ts`). `Scene.tsx` draws the portrait (`public/portrait.json`) and the payment lanes on a canvas, driven by scroll |
-| `/app` | Without `VITE_APP_URL`: the app, loaded on demand. The host must serve `index.html` for it |
-| `/` on `VITE_APP_URL` | The app, at `/` on that origin only. On every other origin `/` is the landing and its app links point there; Pages redirects `/app` there (`public/_redirects`) |
+| `/` and any unknown path, except the app's paths on `VITE_APP_URL` | The landing page (`src/landing/`, all copy in `copy.ts`). It loads no app, rail, wallet or Solana code and names no partner (`src/landing/bundle.test.ts`). `Scene.tsx` draws the portrait (`public/portrait.json`) and the payment lanes on a canvas, driven by scroll |
+| `/app`, `/app/trade`, `/app/predict`, `/app/portfolio` | Without `VITE_APP_URL`: the app, loaded on demand, on that screen. The host must serve `index.html` for them |
+| `/`, `/trade`, `/predict`, `/portfolio` on `VITE_APP_URL` | The app on that screen (`/` is Trade), on that origin only. On every other origin they are the landing and its app links point there; Pages redirects `/app` and `/app/*` there (`public/_redirects`). Screens stay mounted when the path changes |
 | `/docs` | Redirected to `docs.shhh.markets` on Pages; the landing links there |
 
 ## Run
@@ -30,7 +30,7 @@ The alias is derived per origin: localhost and production give different account
 
 ## Open
 
-Trade and Predict work before any wallet connects, reading only public data. Open app on the landing zooms through the portrait's lips (`landing/Welcome.tsx`), then goes to the app, which starts from the same lanes; the theme goes along in the URL hash. Connect wallet, or Portfolio without one, zooms back out for the steps below.
+Trade and Predict work before any wallet connects, reading only public data. Open app on the landing zooms through the portrait's lips (`landing/Welcome.tsx`), then goes to the app, which starts from the same lanes; the theme goes along in the URL hash. Connect wallet, or Portfolio without one, zooms back out for the steps below; opening `/portfolio` directly without one shows a Connect wallet card.
 
 ## Connect
 

@@ -8,6 +8,7 @@ import { DOCS_URL } from './landing/copy.ts'
 import { loadPortrait } from './landing/portrait.ts'
 import { Welcome } from './landing/Welcome.tsx'
 import { refreshEvery } from './plans.ts'
+import { appScreen, navigate, type Screen, SCREENS, screenPath, usePathname } from './router.tsx'
 import { Predictions } from './Predictions.tsx'
 import { PredictionsOff, PredictionsTerms } from './PredictionsTerms.tsx'
 import { useDark } from './theme.ts'
@@ -18,14 +19,12 @@ import './styles.css'
 
 const loadPortfolio = () => import('./Portfolio.tsx').then((module) => ({ default: module.Portfolio }))
 const Portfolio = lazy(loadPortfolio)
-const SCREENS = ['Trade', 'Predict', 'Portfolio'] as const
-type Screen = (typeof SCREENS)[number]
 const PREDICTIONS_RETRY_MS = 60_000
 
 export function App() {
   const [session, setSession] = useState<Session>()
   const [connecting, setConnecting] = useState<'open' | 'closing'>()
-  const [screen, setScreen] = useState<Screen>('Trade')
+  const screen = appScreen(usePathname()) ?? 'Trade'
   const [next, setNext] = useState<Screen>('Trade')
   const [account, setAccount] = useState<AccountName>('trading')
   const [action, setAction] = useState<Action>('deposit')
@@ -40,8 +39,8 @@ export function App() {
 
   useEffect(() => void loadPortrait().catch(() => {}), [])
   useEffect(() => {
-    if (connecting) void loadPortfolio()
-  }, [connecting])
+    if (connecting || screen === 'Portfolio') void loadPortfolio()
+  }, [connecting, screen])
   useEffect(
     () =>
       predictionsSponsor
@@ -63,8 +62,7 @@ export function App() {
 
   function open(name: Screen) {
     if (!session && name === 'Portfolio') return connectFor(name)
-    window.scrollTo(0, 0)
-    setScreen(name)
+    if (name !== screen) navigate(screenPath(name))
     if (connecting) setConnecting('closing')
   }
 
@@ -80,7 +78,7 @@ export function App() {
       <header>
         <span className="brand">shhh.markets</span>
         <nav aria-label="Screens">
-          {SCREENS.map((name) => (
+          {Object.values(SCREENS).map((name) => (
             <button key={name} aria-current={name === (connecting === 'open' ? next : screen) ? 'page' : undefined} onClick={() => open(name)}>
               {name}
               {name === 'Portfolio' && (funding.trading || funding.predictions) && <span className="dot" role="img" aria-label="(a plan is in progress)" />}
@@ -121,6 +119,18 @@ export function App() {
             </div>
           )}
         </div>
+        {!session && screen === 'Portfolio' && (
+          <div className="portfolio">
+            <section className="panel">
+              <div className="panel-body">
+                <p>Connect your wallet to see your portfolio.</p>
+                <button className="wide hot" onClick={() => connectFor('Portfolio')}>
+                  Connect wallet
+                </button>
+              </div>
+            </section>
+          </div>
+        )}
         {session && (
           <div hidden={screen !== 'Portfolio'}>
             <Suspense fallback={<p className="hint">Loading…</p>}>
@@ -147,7 +157,7 @@ export function App() {
             onRefuse={() => setRefused(true)}
             onConnected={(connected) => {
               setSession(connected)
-              setScreen(next)
+              if (next !== screen) navigate(screenPath(next))
               setConnecting('closing')
             }}
           />
