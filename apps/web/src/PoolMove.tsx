@@ -1,12 +1,10 @@
-import { deposit, depositCredit, openUser, poolKeys, setupFee } from '@shhh/sdk'
+import { ata, deposit, depositCredit, openUser, poolKeys, setupFee, USDC_MINT, withdraw } from '@shhh/sdk'
 import type { Instruction, TransactionPartialSigner } from '@solana/kit'
 import { useEffect } from 'react'
-import { MAYBE_SENT, sponsorSigner } from './chain.ts'
-import { errorText, usd } from './format.ts'
+import { sendSponsored, sponsorSigner } from './chain.ts'
+import type { Source } from './cover.ts'
+import { usd } from './format.ts'
 import { depositRoom, type Pool } from './usePool.ts'
-
-const ARRIVAL_TRIES = 20
-const ARRIVAL_RETRY_MS = 3_000
 
 type Live = NonNullable<Pool['live']>
 
@@ -26,10 +24,6 @@ export function moveProblem(live: Live, amount: bigint): string | undefined {
   if (live.pool.paused) return 'Deposits are paused.'
   if (depositRoom(live) === 0n) return 'The pool has no room for more from you.'
   return depositCredit(amount, live.pool, accountRent(live)) === 0n ? 'Too little to move into the pool.' : undefined
-}
-
-export function cannotMoveIn({ live }: Pick<Pool, 'live'>): boolean {
-  return live !== undefined && depositCredit(live.aliasUsdc, live.pool, accountRent(live)) > 0n && (live.pool.paused || depositRoom(live) === 0n)
 }
 
 export function fitting(live: Live, amount: bigint): bigint {
@@ -82,17 +76,14 @@ export function poolCost(amount: bigint, pool: Parameters<typeof deficitShare>[1
   return amount > 0n ? pool.withdrawFee + deficitShare(amount, pool) : 0n
 }
 
-export async function coverFromPool(deposit: bigint, held: () => Promise<bigint>, takeOut: (amount: bigint) => Promise<unknown>): Promise<void> {
-  const before = await held()
-  if (before >= deposit) return
-  let unsure: unknown
-  await takeOut(deposit - before).catch((error: unknown) => {
-    if (!errorText(error).includes(MAYBE_SENT)) throw error
-    unsure = error
-  })
-  for (let tries = 0; tries < ARRIVAL_TRIES; tries++) {
-    if ((await held()) >= deposit) return
-    await new Promise((resolve) => setTimeout(resolve, ARRIVAL_RETRY_MS))
+export function poolSource(alias: TransactionPartialSigner, { live, health, waitsForMark, busy, hold }: Pool): Source | undefined {
+  if (!live) return undefined
+  return {
+    free: health && !waitsForMark ? health.free : 0n,
+    busy,
+    label: 'Pool withdrawal fee',
+    cost: (amount) => poolCost(amount, live.pool),
+    takeOut: async (amount) => sendSponsored([await withdraw(alias, await poolKeys(), live.phoenix, await ata(alias.address, USDC_MINT), amount)]),
+    hold,
   }
-  throw unsure ?? new Error('your money left the pool but is slow to show in your private account. Try again in a moment')
 }

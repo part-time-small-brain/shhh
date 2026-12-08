@@ -1,7 +1,7 @@
 import { MAGICBLOCK_LEVELS, type Op, planMagicBlock, type RailId } from '@shhh/rails'
 import { address } from '@solana/kit'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { GAS } from './gas.ts'
+import { GAS_LAMPORTS } from '@shhh/sdk'
 import { answerWithin, arrivalCheck, byPlan, type Checked, checkedFor, depositShortfall, exitNeedsGas, expectedLeft, foldedInto, fundingRefusal, nextStep, offeredRails, ownerHash, railOf, recordedRail, RegionBlocked, refreshEvery, relayerCreatesAccount, stuckLeft, usdcAccountSetup } from './plans.ts'
 
 const MINUTE = 60_000
@@ -359,7 +359,7 @@ describe('rail pickers', () => {
 })
 
 describe('exitNeedsGas', () => {
-  it('asks for the SOL step under 0.005 SOL whatever the rail', () => {
+  it('buys SOL under 0.005 SOL whatever the rail', () => {
     expect(exitNeedsGas(4_999_999n, [])).toBe(true)
     expect(exitNeedsGas(4_999_999n, ['privacy-cash'])).toBe(true)
     expect(exitNeedsGas(5_000_000n, ['privacy-cash', 'cloak', 'nimbus'])).toBe(false)
@@ -372,8 +372,8 @@ describe('exitNeedsGas', () => {
     expect(exitNeedsGas(5_500_000n, ['magicblock'])).toBe(false)
   })
 
-  it("covers one MagicBlock exit with the SOL step's 0.01 SOL, and asks again after MagicBlock's charge and fee", () => {
-    expect(exitNeedsGas(GAS, ['magicblock'])).toBe(false)
-    expect(exitNeedsGas(GAS - 4_539_280n - 5_000n, ['magicblock'])).toBe(true)
+  it("covers one MagicBlock exit with the SOL it buys, and buys again after MagicBlock's charge and fee", () => {
+    expect(exitNeedsGas(GAS_LAMPORTS, ['magicblock'])).toBe(false)
+    expect(exitNeedsGas(GAS_LAMPORTS - 4_539_280n - 5_000n, ['magicblock'])).toBe(true)
   })
 })

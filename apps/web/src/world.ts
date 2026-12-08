@@ -9,6 +9,7 @@ import {
   type TransactionPartialSigner,
 } from '@solana/kit'
 import { aliasRpc, bytes, closesOnlyBy, confirmed, json, postTransaction, tokenAmount } from './chain.ts'
+import type { Source } from './cover.ts'
 import { SERVER_URL } from './config.ts'
 
 const BALANCE_TRIES = 8
@@ -202,4 +203,22 @@ export async function placeBet(alias: TransactionPartialSigner, sponsor: Address
   }
   await accept(bet, alias)
   return undefined
+}
+
+export function cashSource(alias: TransactionPartialSigner, sponsor: Address, cash: bigint): Source {
+  const spendFor = (amount: bigint) => ((amount + SWAP_FEE) * 100n) / 99n + 1n
+  const free = (cash * 99n) / 100n - SWAP_FEE - 1n
+  return {
+    free: cash >= SMALLEST_SWAP && free > 0n ? free : 0n,
+    busy: false,
+    label: 'CASH to USDC',
+    cost: () => SWAP_FEE,
+    async takeOut(amount) {
+      await ensureSetUp(alias, sponsor)
+      const spend = spendFor(amount)
+      const swap = await quoteSwap(alias.address, sponsor, CASH_MINT, spend > SMALLEST_SWAP ? spend : SMALLEST_SWAP)
+      if (swap.atLeast < amount) throw new Error('CASH is trading too far below USDC right now. Try again later')
+      await accept(swap, alias)
+    },
+  }
 }

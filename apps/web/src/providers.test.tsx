@@ -11,7 +11,7 @@ vi.mock('@shhh/rails', async (original) => ({ ...(await original<typeof import('
 const MAIN = address('97rSMQUukMDjA7PYErccyx7ZxbHvSDaeXp2ig5BwSrTf')
 const ALIAS = address('9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM')
 const SHARED_WARNING = 'One network provider serves your wallet and private account'
-const EXIT_FLOW = 'Sends USDC to a fresh wallet'
+const EXIT_FLOW = 'USDC to the fresh wallet'
 const escaped = (text: string) => text.replaceAll("'", '&#x27;')
 const USDC = 1_000_000n
 const DAY = 86_400_000
@@ -45,7 +45,7 @@ function configure(urls: { owner: string; alias: string; exit?: string }) {
 async function exitPage(urls: { owner: string; alias: string; exit: string }) {
   configure(urls)
   const { Exit } = await import('./Exit.tsx')
-  return renderToStaticMarkup(<Exit main={{ address: MAIN } as never} funder={undefined} account={{ name: 'trading', signer: { address: ALIAS }, other: MAIN } as never} visible />)
+  return renderToStaticMarkup(<Exit main={{ address: MAIN } as never} funder={undefined} account={{ name: 'trading', signer: { address: ALIAS }, other: MAIN } as never} visible source={undefined} />)
 }
 
 async function fundPage(urls: { owner: string; alias: string }) {
@@ -134,13 +134,13 @@ describe('RPC providers', () => {
     expect(html.indexOf(DIRECT_EXIT_WARNING)).toBeLessThan(html.indexOf('>Withdraw '))
   })
 
-  it.each(ONE_PROVIDER)("warns on the exit's SOL step before Deposit again that one provider serves the wallet and private account: %s", async (_, a, b) => {
+  it.each(ONE_PROVIDER)("warns on an earlier SOL plan before Deposit again that one provider serves the wallet and private account: %s", async (_, a, b) => {
     previewing(OPEN_PLAN)
     const html = await exitPage({ owner: a, alias: b, exit: 'https://exit.example' })
     const { SHARED_RPC_REASON } = await import('./config.ts')
     const warning = html.indexOf(`<p class="warn">${escaped(SHARED_RPC_REASON!)}</p>`)
-    expect(warning).toBeGreaterThan(html.indexOf('1. Add 0.01 SOL for fees'))
-    expect(warning).toBeLessThan(html.indexOf('Send to a fresh wallet'))
+    expect(warning).toBeGreaterThan(-1)
+    expect(warning).toBeLessThan(html.indexOf('Deposit again'))
   })
 
   it.each(ONE_PROVIDER)('warns on the Fund screen before Deposit again that one provider serves both sides: %s', async (_, a, b) => {
@@ -182,10 +182,6 @@ describe('RPC providers', () => {
 
   it('offers no form when the pool owes nothing', async () => {
     const [, a, b] = ONE_PROVIDER[0]!
-    for (const health of [{ free: 0n }, null]) {
-      const html = await directExit({ owner: a, alias: b }, health)
-      expect(html).toContain('Nothing in the pool to withdraw yet.')
-      expect(html).not.toContain('<input')
-    }
+    for (const health of [{ free: 0n }, null]) expect(await directExit({ owner: a, alias: b }, health)).toBe('')
   })
 })

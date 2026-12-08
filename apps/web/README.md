@@ -63,7 +63,7 @@ SOL a depositing wallet must hold besides the deposit (`depositShortfall`):
 | Nimbus | 0.003 | first deposit registers and pays rent for the platform wallet's USDC account |
 | MagicBlock | 0.0055 | its 0.00453928 SOL setup charge per transfer, the fee and the wallet's rent-exempt minimum |
 
-The rail exit asks for the gas step under 0.005 SOL (0.0055 with MagicBlock picked or an open MagicBlock plan still to deposit), so expect one before each MagicBlock exit. The step can link wallet and alias by amount and timing; the card says so and does not score it.
+The rail exit buys SOL (`buyGas`, 0.0056 SOL for 0.50 USDC) under 0.005 SOL (0.0055 with MagicBlock) before its deposit, so expect one before each MagicBlock exit. SOL plans an earlier version started stay listed and finish.
 
 ## Plans
 
@@ -94,7 +94,7 @@ One page per account (Trading or Predictions), the only place money moves:
 | Tab | Trading account | Predictions account |
 |---|---|---|
 | Deposit | Funding plan (wallet → rail → private account), then into the pool by itself, for exactly what landed (`useAutoDeposit`), with the pool's deposit fee per payment and first-deposit rent on the way in (`FundCosts`). Move into the pool covers MagicBlock, which pays on its own time, and what a closed tab or a refusal left behind | Funding plan |
-| Withdraw | Direct exit from the pool (`DirectExit.tsx`). Earlier rail exit plans stay listed; the rail exit form opens only for private-account money the pool won't take back (`cannotMoveIn`), and takes what it is short of out of the pool (`coverFromPool`) | Rail exit |
+| Withdraw | Rail exit; Send first gathers what the private account is short of from the pool (`poolSource`, `cover`), with nothing moving it back meanwhile. Direct exit from the pool, folded (`DirectExit.tsx`) | Rail exit; gathers from CASH (`cashSource`) |
 | Swap | – | USDC ↔ CASH through the server's Jupiter route (`Swap.tsx`) |
 
 Each tab shows its fees where the money moves: the rail's fee per payment and the SOL its depositor pays, the pool's deposit fee, first-deposit rent and withdrawal fee read from the pool account, and Jupiter's quote for a swap. Trade's order panel adds Phoenix's taker fee from the orderbook header (`takerFeeMicro`).
@@ -122,7 +122,7 @@ Each chunk counts comparable USDC deposits into the plan's rail (at least its gr
 | Nimbus | small | Nimbus learns the link |
 | MagicBlock | tiny | always 0 bits: its one arrival is within a fee of the deposit |
 
-The exit preview says what each service and shhh can see (copy in `src/railCopy.ts`). When the plan's two sides share an RPC provider, the preview, review and side panel give that reason instead of the crowd size, and open plans repeat the reason above Deposit again, Continue and Withdraw what's left. MagicBlock funding gives both reasons: the shared provider and its parts adding up to the deposit.
+When the plan's two sides share an RPC provider, the preview, review and side panel give that reason instead of the crowd size, and open plans repeat the reason above Deposit again, Continue and Withdraw what's left. MagicBlock funding gives both reasons: the shared provider and its parts adding up to the deposit.
 
 ## Third-party hosts
 

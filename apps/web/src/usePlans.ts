@@ -19,7 +19,7 @@ type PlanRail = {
   to: Address | undefined
   sweepExactly?: bigint
   open(plan: string, rail: RailId): Promise<RailSession>
-  prepare?: ((deposit: bigint) => Promise<void>) | undefined
+  prepare?: ((deposit: bigint, rail: RailId) => Promise<void>) | undefined
   onPaid?: ((amount: bigint) => void) | undefined
 }
 
@@ -132,12 +132,7 @@ export function usePlans(journalReady: Promise<Journal>, rail: PlanRail) {
       setDraft(undefined)
       throw error
     }
-    if (rail.prepare) {
-      const { lamports } = await walletBalances(rail.owner.rpc, rail.owner.address)
-      const shortfall = depositShortfall(plan.deposit, rail.token, plan.rail, { lamports, usdc: plan.deposit })
-      if (shortfall) throw new Error(shortfall)
-      await rail.prepare(plan.deposit)
-    }
+    await rail.prepare?.(plan.deposit, plan.rail)
     await assertFunded(plan.deposit, plan.rail)
     const session = Object.assign(await rail.open(plan.id, plan.rail), { rail: plan.rail })
     sessions.current.set(plan.id, session)
@@ -163,7 +158,8 @@ export function usePlans(journalReady: Promise<Journal>, rail: PlanRail) {
 
   async function depositAgain(plan: string, amount: bigint) {
     const { rail: railId } = await sessionFor(plan)
-    destination()
+    await destinationOf(plan)
+    await rail.prepare?.(amount, railId)
     await assertFunded(amount, railId)
     const chunks = (byPlan(ops).get(plan) ?? []).flatMap((op) => (op.action.kind === 'withdraw' ? [{ amount: op.action.amount, atMs: op.atMs }] : []))
     await depositAndRun(plan, amount, chunks)

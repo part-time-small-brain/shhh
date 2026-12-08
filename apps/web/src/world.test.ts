@@ -4,13 +4,26 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import build from '../../../testdata/jupiter-build.json' with { type: 'json' }
 
 vi.mock('./config.ts', () => ({ ALIAS_RPC_URL: 'https://alias.example', SERVER_URL: 'https://server.example' }))
-const { accept, cents, chance, history, openEvents, quoteSwap, quoteTrade, rulesText, smallestBet, swapFor, worseThan } = await import('./world.ts')
+const { accept, cashSource, cents, chance, history, openEvents, quoteSwap, quoteTrade, rulesText, smallestBet, swapFor, worseThan } = await import('./world.ts')
 
 const ALIAS = address('9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM')
 const SPONSOR = address('CP3AjcHe7GKcnz3sfepqFDWByUiN8rWN6TC6GvUNT9Gp')
 const YES = address('EXntTHNmsPq6PU24cMxgo4CzcAwxWA9VP4gpdpKbUDVk')
 const EMPTY_TRANSACTION = `AQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA`
 const server = (body: unknown, status = 200) => vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } }))
+
+describe('cashSource', () => {
+  it('only offers USDC a swap of the CASH held is sure to return after its fee and slippage', async () => {
+    const at = (cash: bigint) => cashSource({ address: ALIAS } as never, SPONSOR, cash).free
+    expect(at(0n)).toBe(0n)
+    expect(at(20_000n)).toBe(0n)
+    for (const cash of [30_000n, 1_000_000n, 50_000_000n]) {
+      const spent = ((at(cash) + 10_000n) * 100n) / 99n + 1n
+      expect(spent).toBeLessThanOrEqual(cash)
+      expect((spent * 994n) / 1_000n - 10_000n).toBeGreaterThanOrEqual(at(cash))
+    }
+  })
+})
 
 describe('smallestBet', () => {
   it('always pays the $0.01 fee at the highest rate World takes, however likely the outcome', () => {
