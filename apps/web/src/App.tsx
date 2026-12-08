@@ -81,7 +81,7 @@ export function App() {
 
   const portfolioFor = (name: AccountName) => () => {
     setAccount(name)
-    setAction(name === 'trading' && pool.live?.aliasUsdc ? 'move' : 'deposit')
+    setAction('deposit')
     open('Portfolio')
   }
 

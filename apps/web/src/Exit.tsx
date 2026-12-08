@@ -38,7 +38,7 @@ const gasJournals = { trading: openJournal('shhh-exit-gas'), predictions: openJo
 const exitJournals = { trading: openJournal('shhh-exit'), predictions: openJournal('shhh-exit-predictions') }
 
 type Balances = { lamports: bigint; usdc: bigint }
-type Props = { main: MainWallet; funder: Address | undefined; account: Account; visible: boolean }
+type Props = { main: MainWallet; funder: Address | undefined; account: Account; visible: boolean; aliasUsdc?: bigint | undefined }
 
 export function Exit(props: Props) {
   const exitUrl = EXIT_RPC_URL
@@ -59,7 +59,7 @@ function ExitUnavailable({ reason }: { reason: string }) {
   )
 }
 
-function ExitFlow({ main, funder, account: { name, signer: alias, other }, visible, exitRpc, sharedRpc }: Props & { exitRpc: Connection; sharedRpc: string | undefined }) {
+function ExitFlow({ main, funder, account: { name, signer: alias, other }, visible, aliasUsdc, exitRpc, sharedRpc }: Props & { exitRpc: Connection; sharedRpc: string | undefined }) {
   const [balances, setBalances] = useState<Balances>()
   const [destination, setDestination] = useState('')
   const [checked, setChecked] = useState<Checked>()
@@ -92,7 +92,7 @@ function ExitFlow({ main, funder, account: { name, signer: alias, other }, visib
       openRail(planRail, aliasRailOwner(alias), { connections: { owner: aliasRpc, recipient: exitRpc }, keepOut: [main.address, other], plan, token: 'USDC' }),
   })
 
-  useEffect(() => refreshEvery(() => walletBalances(aliasRpc, alias.address), BALANCE_REFRESH_MS, setBalances), [alias.address, gas.busy, exit.busy])
+  useEffect(() => refreshEvery(() => walletBalances(aliasRpc, alias.address), BALANCE_REFRESH_MS, setBalances), [alias.address, gas.busy, exit.busy, aliasUsdc])
 
   async function check() {
     setChecked(undefined)

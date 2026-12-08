@@ -18,9 +18,10 @@ type Run = {
   live: () => boolean
   show: (status: string) => void
   showOps: (ops: Op[]) => void
+  onPaid?: ((amount: bigint) => void) | undefined
 }
 
-export async function runWithdrawals(plan: string, { journal, session, name, to, format, live, show, showOps }: Run) {
+export async function runWithdrawals(plan: string, { journal, session, name, to, format, live, show, showOps, onPaid }: Run) {
   while (live()) {
     const current = await journal.resume()
     showOps(current)
@@ -84,5 +85,7 @@ export async function runWithdrawals(plan: string, { journal, session, name, to,
       continue
     }
     await journal.run(next.op.id, { railBalance: balance, delta: -gross }, () => session.withdrawTo(to, next.op.action.amount))
+    // only a payment just sent: one recorded later may be money its owner has since taken out
+    onPaid?.(next.op.action.amount)
   }
 }

@@ -13,7 +13,7 @@ const market = (index: number, symbol: string, enabled: boolean) => ({ index, sy
 const data = { orderbook: ORDERBOOK, markTicks: 5972n, markSlot: 100n, tickSize: 100n, baseLotDecimals: 2, cumulativeFunding: 0n }
 
 function trading(user: unknown, markets = [market(0, 'SOL', true)]) {
-  const pool = { paused: false, insurance: 0n, feeBps: 5, orderFee: 10_000n, withdrawFee: 10_000n, markets }
+  const pool = { paused: false, insurance: 0n, feeBps: 5, orderFee: 10_000n, depositFee: 10_000n, withdrawFee: 10_000n, userCap: 2n ** 64n - 1n, poolCap: 2n ** 64n - 1n, totalCollateral: 0n, markets }
   const live = { pool, user, markets: new Map(markets.map(({ index }) => [index, data])), aliasUsdc: 42_000_000n, slot: 100n, phoenix: {} }
   return renderToStaticMarkup(
     <Trade pool={{ live, health: undefined, waitsForMark: false, blocked: false, busy: false } as never} alias={{ address: ORDERBOOK } as never} onConnect={() => {}} onPortfolio={() => {}} />,
@@ -50,7 +50,7 @@ describe('Trade with the pool loaded', () => {
     for (const user of [null, { collateral: 0n, positions: [] }]) {
       const html = trading(user)
       expect(html).toContain('>Deposit</button>')
-      expect(html).toContain('$42.00 is waiting in your private account')
+      expect(html).toContain('Move $42.00 into the pool')
       expect(html).not.toContain('class="wide long"')
     }
   })

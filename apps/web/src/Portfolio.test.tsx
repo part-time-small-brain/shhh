@@ -6,7 +6,7 @@ vi.mock('./Fund.tsx', () => ({
 }))
 vi.mock('./Exit.tsx', () => ({ Exit: ({ account }: { account: { name: string } }) => <i data-exit={account.name} /> }))
 vi.mock('./DirectExit.tsx', () => ({ DirectExit: () => <i data-direct /> }))
-vi.mock('./PoolMove.tsx', () => ({ PoolMove: () => <i data-pool /> }))
+vi.mock('./PoolMove.tsx', () => ({ PoolIn: () => <i data-in />, PoolOut: () => <i data-out />, useAutoDeposit: () => {} }))
 vi.mock('./Swap.tsx', () => ({ Swap: () => <i data-swap /> }))
 vi.mock('./PredictionsTerms.tsx', () => ({ PredictionsTerms: () => <i data-terms /> }))
 vi.mock('./usePool.ts', () => ({ depositRoom: () => 0n }))
@@ -57,12 +57,12 @@ describe('Portfolio', () => {
     expect(await html({ account: 'predictions', action: 'move', sponsor: SPONSOR, allowed: true })).toContain('data-swap')
   })
 
-  it('shows the Pool tab and the direct exit only once the pool can be read', async () => {
+  it('has no Pool tab, and shows the direct exit only once the pool can be read', async () => {
     const closed = await html({ account: 'trading', action: 'withdraw' })
-    expect(closed).not.toContain('>Pool<')
     expect(closed).not.toContain('data-direct')
     const open = await html({ account: 'trading', action: 'withdraw', live: true })
-    expect(open).toContain('>Pool<')
+    expect(open).not.toContain('>Pool<')
+    expect(open).toContain('data-out')
     expect(open).toContain('data-direct')
     expect(await html({ account: 'trading', action: 'move' })).toContain('aria-selected="true">Deposit<')
   })

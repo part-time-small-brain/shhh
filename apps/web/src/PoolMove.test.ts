@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('./config.ts', () => ({ ALIAS_RPC_URL: 'https://alias.example', SERVER_URL: 'https://server.example' }))
-const { capNote, deficitShare, depositMax } = await import('./PoolMove.tsx')
+const { deficitShare, fitting, hasLanded, moveProblem } = await import('./PoolMove.tsx')
 
 describe('deficitShare', () => {
   it('is zero while insurance is not negative', () => {
@@ -20,21 +20,38 @@ describe('deficitShare', () => {
   })
 })
 
-describe('capNote', () => {
-  it('names a set cap and says nothing when caps are off', () => {
-    expect(capNote(50_000_000n)).toBe('Max $50.00 per account. ')
-    expect(capNote(2n ** 64n - 1n)).toBe('')
-  })
-})
+describe('what moves into the pool by itself', () => {
+  const USDC = 1_000_000n
+  const live = (aliasUsdc: bigint, pool: object = {}) =>
+    ({
+      pool: { markets: [], depositFee: 10_000n, userCap: 50n * USDC, poolCap: 500n * USDC, totalCollateral: 0n, paused: false, chargeRent: true, ...pool },
+      user: null,
+      markets: new Map(),
+      aliasUsdc,
+      usdcLockedToPool: false,
+      lamportsPerByte: 6_960n,
+    }) as never
 
-describe('depositMax', () => {
-  it('fills the private account, or the room left plus the fees taken on the way in, whichever is less', () => {
-    expect(depositMax(9_110_000n, 100_000_000n, 260_000n)).toBe(9_110_000n)
-    expect(depositMax(9_110_000n, 5_000_000n, 260_000n)).toBe(5_260_000n)
-    expect(depositMax(0n, 5_000_000n, 260_000n)).toBe(0n)
+  it('follows payments that landed, never the balance, so money taken out to withdraw stays out', () => {
+    expect(hasLanded(0n, { live: live(40n * USDC), busy: false })).toBe(false)
+    expect(hasLanded(10n * USDC, { live: live(40n * USDC), busy: false })).toBe(true)
   })
 
-  it('offers nothing once the cap is reached, rather than an amount that only pays fees', () => {
-    expect(depositMax(9_110_000n, 0n, 260_000n)).toBe(0n)
+  it('waits until the RPC shows the money and no other transaction is running', () => {
+    expect(hasLanded(10n * USDC, { live: undefined, busy: false })).toBe(false)
+    expect(hasLanded(10n * USDC, { live: live(9n * USDC), busy: false })).toBe(false)
+    expect(hasLanded(10n * USDC, { live: live(10n * USDC), busy: true })).toBe(false)
+  })
+
+  it('leaves it in the private account when the pool would refuse it', () => {
+    expect(moveProblem(live(0n), 10n * USDC)).toBeUndefined()
+    expect(moveProblem(live(0n), 10_000n)).toBe('Too little to move into the pool.')
+    expect(moveProblem(live(0n, { paused: true }), 10n * USDC)).toBe('Deposits are paused.')
+    expect(moveProblem(live(0n, { totalCollateral: 500n * USDC }), 10n * USDC)).toBe('The pool has no room for more from you.')
+  })
+
+  it('moves what fits under the caps after the fee, never more than landed', () => {
+    expect(fitting(live(0n), 60n * USDC)).toBe(50n * USDC + 10_000n)
+    expect(fitting(live(0n), 10n * USDC)).toBe(10n * USDC)
   })
 })
