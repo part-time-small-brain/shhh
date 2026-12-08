@@ -27,10 +27,10 @@ Routes: `/health` (before the geofence; 503 with `down` when Kora or the liquida
 ## Liquidator
 
 - Its key needs SOL for fees and its own user account (`pnpm user open` in `scripts/`), which receives the caller half of liquidation fees.
-- Follows user accounts with `getProgramAccounts` plus `programSubscribe`, reconnecting if the stream drops.
-- Each tick simulates `liquidate` for every open position and sends only what the program accepts; sends `reconcile` only when insurance, pause or an insurance position would change.
+- Follows user accounts with `getProgramAccounts` plus `programSubscribe`, reconnecting if the stream drops and reading every account again every 5 minutes.
+- Each tick simulates `liquidate` for every open position, largest first, and sends only what the program accepts; sends `reconcile` only when insurance, pause or an insurance position would change.
 - Once the pool has a rent receiver, it also closes accounts that never deposited and whose rent the sponsor paid, 7 days after they opened (`close-abandoned`, `close-abandoned-failed`, `close-abandoned-skipped`), and never its own. If the alias's USDC account no longer belongs to it, it closes the pool account without it. Its own account must be opened with `pnpm user open` paying its own rent, so it is never abandoned.
-- `reconcile-failed` needs a human: every pool instruction is failing.
+- A tick with a failing or skipped liquidation or reconcile counts as failed, so `/health` goes red if it lasts. `reconcile-failed` needs a human: every pool instruction is failing.
 
 ## Sponsor
 
@@ -101,11 +101,10 @@ World prediction markets for a separate private account (core `deriveAliases(...
 |---|---|
 | Requests per IP (IPv6 per /64), every predictions route but `/predictions/sponsor` | 30 a minute |
 | Co-signs per alias | 10 a minute |
-| Buys | 20 an hour per IP (an IPv6 /64, like every limit here) and 100 an hour in total. A first buy in a market costs the sponsor about 0.0016 SOL of rent for the outcome account, which World returns to the sponsor when it empties. Sells paying at least $0.01 are never capped; smaller sales of a whole holding count as buys. A transaction that fails on-chain pays no fee but still costs the sponsor its network fee: only the per-alias and per-IP limits bound that |
+| Buys | 20 an hour per IP (an IPv6 /64, like every limit here) and 100 an hour in total. A first buy in a market costs the sponsor about 0.0016 SOL of rent for the outcome account, which World returns to the sponsor when a sale empties it, but pays to the owner when it redeems a won bet itself: those bets cost the sponsor more than the $0.01 fee. Sells paying at least $0.01 are never capped; smaller sales of a whole holding count as buys. A transaction that fails on-chain pays no fee but still costs the sponsor its network fee: only the per-alias and per-IP limits bound that |
 | Swaps | 30 an hour per IP; into CASH also 200 an hour in total |
 | Set-ups | 3 an hour per IP and 20 an hour in total |
 | Slippage | Orders ask World for at most 5% (`slippageBps`, which covers both legs) and any order whose minimum received is more than 5% under its quote is refused |
-| Setups per IP | 3 an hour |
 
 - Compute limit: World sets its own (600–700k observed), and the check takes anything up to the app's 1.4M; the priority fee and loaded-data limit must match the app's exactly. v1 charges the priority fee as a flat lamport amount, so World's limit doesn't change what the sponsor pays.
 - Trades and swaps pay the sponsor back in CASH and USDC; set-ups don't. Swap the fees to SOL now and then, and watch `sponsor-balance-low` with `"sponsor":"predictions"`.
@@ -113,7 +112,7 @@ World prediction markets for a separate private account (core `deriveAliases(...
 - World's input amount sits inside its route actions, which aren't decoded; the browser shows `inAmount` and signs only its own order.
 - With a new `WORLD_API_KEY`, run `pnpm check:world` in this folder, or `docker compose exec api secrets-env ./node_modules/.bin/tsx src/check-world.ts` on the server: it lists markets, asks World for a real buy and sell order and Jupiter for a swap each way, and runs the server's checks on each. It signs and sends nothing, and doesn't ask Kora: `predictions-refused` logs which program Kora refused. A refused key or rate limit also logs `upstream-refused`.
 - 135 CASH trades on World (7 December 2026) used only programs `kora-world.toml` allows. Live orders with our fee pass `worldOrderRefusal`, and swaps with the fee pass `cashSwapRefusal` (`pnpm check:world`, 8 December 2026). Set-up and a swap each way were simulated on mainnet.
-- Not yet exercised on mainnet: World `/order` with these parameters, Kora signing a transaction Lander still has to sign, and where auto-redemption sends an outcome account's rent.
+- Not yet exercised on mainnet: Kora signing a transaction Lander still has to sign.
 
 ## Crowd
 

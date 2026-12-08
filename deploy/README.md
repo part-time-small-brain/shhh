@@ -92,7 +92,7 @@ Every `VITE_*` value ships in the public bundle. Shared-provider detection compa
 
 ## Before going live
 
-1. Fund the Kora sponsor key: about 0.5 SOL covers ~89 new accounts with their USDC accounts. Fund the predictions sponsor key separately: each trade costs it 0.000065 SOL in fees (50,000 priority plus three signatures), a first buy in a market about 0.0016 SOL more in rent (the outcome account, back when it empties), each set-up (USDC and CASH accounts) 0.003 SOL. Trades and swaps pay it back in CASH and USDC: create its USDC and CASH accounts first, or predictions quotes answer 503.
+1. Fund the Kora sponsor key: about 0.5 SOL covers ~89 new accounts with their USDC accounts. Fund the predictions sponsor key separately: each trade costs it 0.000065 SOL in fees (50,000 priority plus three signatures), a first buy in a market about 0.0016 SOL more in rent (the outcome account, back when a sale empties it but not when World redeems it), each set-up (USDC and CASH accounts) 0.003 SOL. Trades and swaps pay it back in CASH and USDC: create its USDC and CASH accounts first, or predictions quotes answer 503.
 2. Fund the liquidator key with a little SOL and open its own pool account (`pnpm user open` in `scripts/`; without it the liquidator crash-loops).
 3. Restrict every RPC key in the web bundle to `app.shhh.markets`.
 4. Bridge networks are isolated: on the host, `docker exec shhh-web-1 wget -T3 -qO- http://<kora egress IP>:8080/` must time out.
