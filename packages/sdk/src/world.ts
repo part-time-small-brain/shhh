@@ -136,7 +136,7 @@ export function worldOrderRefusal(order: WorldOrder, request: WorldRequest, spon
     if (payer !== sponsor || lander !== WORLD_LANDER) return 'only the sponsor may pay for the swap, and only World may land it'
     if (fee && !accounts.includes(feeAccount)) return "the fee must go to the sponsor's CASH account"
     const tail = data.length - tailLength
-    if (tail < 8 || u16At(data, tail + 10) !== 0) return 'the swap carries a platform fee'
+    if (tail < 8 || u16At(data, tail + 10) !== 0) return 'the swap carries its own fee'
     if (minOut(u64At(data, tail), u16At(data, tail + 8)) < least) return 'the swap accepts less than the quoted minimum'
   }
   return swaps === 1 ? undefined : 'exactly one swap'

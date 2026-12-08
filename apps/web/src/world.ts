@@ -169,18 +169,17 @@ async function cashOnceAbove(alias: Address, least: bigint): Promise<bigint> {
 
 export const worseThan = (fresh: Offer, shown: Offer) => fresh.atLeast * shown.pays < shown.atLeast * fresh.pays
 
-export function swapFor(missing: bigint, usdc: bigint): bigint {
+export function swapFor(missing: bigint): bigint {
   const wanted = missing + SWAP_FEE
-  const swapped = wanted > SMALLEST_SWAP ? wanted : SMALLEST_SWAP
-  return swapped < usdc ? swapped : usdc
+  return wanted > SMALLEST_SWAP ? wanted : SMALLEST_SWAP
 }
 
 // World takes CASH: swap what is missing, then bet only if the price still holds
 export async function placeBet(alias: TransactionPartialSigner, sponsor: Address, mint: Address, shown: Offer): Promise<Offer | undefined> {
-  const { cash, usdc } = await holdings(alias.address)
+  const { cash } = await holdings(alias.address)
   let bet = shown
   if (cash < shown.pays) {
-    const swap = await quoteSwap(alias.address, sponsor, USDC_MINT, swapFor(shown.pays - cash, usdc))
+    const swap = await quoteSwap(alias.address, sponsor, USDC_MINT, swapFor(shown.pays - cash))
     await accept(swap, alias)
     const now = await cashOnceAbove(alias.address, cash + swap.atLeast)
     bet = await quoteTrade(alias.address, sponsor, CASH_MINT, mint, now < shown.pays ? now : shown.pays)

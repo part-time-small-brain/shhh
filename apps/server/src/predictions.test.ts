@@ -302,7 +302,7 @@ describe('predictions orders', () => {
     const { service, koraCalls, logs } = setup({ order: (params) => worldOrder(params, worldTransaction({ feeBps: 25 })) })
     const reply = await service.order(buyQuery(), IP)
     expect(reply.status).toBe(502)
-    expect(String(reply.body.error)).toContain('platform fee')
+    expect(String(reply.body.error)).toContain('its own fee')
     expect(logs).toEqual(['predictions-order-refused'])
     expect((await service.trade(await signed(worldTransaction({ feeBps: 25 })), IP)).status).toBe(400)
     expect(koraCalls).toEqual([])
@@ -312,6 +312,23 @@ describe('predictions orders', () => {
     const { service, orders } = setup({ order: (params) => worldOrder(params, undefined, String(Math.floor((4613 * Number(params.platformFeeScale)) / 20))) })
     expect((await service.order(buyQuery(), IP)).status).toBe(200)
     expect(orders.map((params) => params.platformFeeScale)).toEqual(['20', '45'])
+  })
+
+  it('never raises the fee on a sale of the whole holding, and counts small ones against the buy caps', async () => {
+    vi.useFakeTimers()
+    const scaled = (params: Record<string, string>) => worldOrder(params, undefined, String(Math.floor((250 * Number(params.platformFeeScale)) / 20)))
+    const { service, orders } = setup({ order: scaled, held: 1_000_000n })
+    const sellAll = buyQuery({ inputMint: YES, outputMint: CASH_MINT })
+    const quoted = await service.order(sellAll, IP)
+    expect(quoted.body.platformFee).toMatchObject({ amount: '250' })
+    expect(orders.map((params) => params.platformFeeScale)).toEqual(['20'])
+    expect((await service.trade(await signed(String(quoted.body.transaction)), IP)).status).toBe(200)
+    for (let i = 1; i < 20; i++) {
+      if (i % 10 === 0) vi.advanceTimersByTime(61_000)
+      expect((await service.trade(await signed(String((await service.order(sellAll, '198.51.100.7')).body.transaction)), IP)).status).toBe(200)
+    }
+    vi.advanceTimersByTime(61_000)
+    expect((await service.trade(await signed(String((await service.order(sellAll, '198.51.100.7')).body.transaction)), IP)).status).toBe(429)
   })
 
   it('refuses an order too small to pay $0.01 even at the highest scale, unless it sells the whole position', async () => {

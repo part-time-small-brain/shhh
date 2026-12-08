@@ -1,4 +1,4 @@
-import { CASH_MINT, SWAP_FEE } from '@shhh/sdk'
+import { CASH_MINT } from '@shhh/sdk'
 import type { Address, TransactionPartialSigner } from '@solana/kit'
 import { useEffect, useState } from 'react'
 import { AmountInput, amountProblem } from './AmountInput.tsx'
@@ -21,6 +21,7 @@ import {
   quoteTrade,
   rulesText,
   setUpPredictions,
+  swapFor,
   type Side,
   type WorldMarket,
 } from './world.ts'
@@ -145,7 +146,7 @@ export function Predictions({ alias, sponsor, visible, onConnect, onPortfolio }:
   const ask = market && askOf(market, side)
   const estimate = spend && ask ? BigInt(Math.floor(Number(spend) / Number(ask))) : undefined
   const buying = deal?.kind === 'buy' ? deal : undefined
-  const short = money && spend && spend + (money.cash < spend ? SWAP_FEE : 0n) > money.usdc + money.cash
+  const short = money && spend && money.cash < spend && money.usdc < swapFor(spend - money.cash)
   const query = search.trim().toLowerCase()
   const found = events?.filter(({ event }) => event.title.toLowerCase().includes(query))
 
@@ -291,7 +292,7 @@ export function Predictions({ alias, sponsor, visible, onConnect, onPortfolio }:
                       {money && money.cash < buying.offer.pays && (
                         <div>
                           <dt>USDC swapped to CASH first</dt>
-                          <dd>via Jupiter (Manifest), up to 0.5% slippage, {usd(SWAP_FEE)} fee</dd>
+                          <dd>via Jupiter (Manifest), up to 0.5% slippage, $0.01 fee</dd>
                         </div>
                       )}
                       <div className="total">
@@ -317,7 +318,7 @@ export function Predictions({ alias, sponsor, visible, onConnect, onPortfolio }:
                   )}
                   <div>
                     <dt>Our fee</dt>
-                    <dd>{buying ? usd(buying.offer.fee) : 'About 1%, at least $0.01, in the price'}</dd>
+                    <dd>{buying ? usd(buying.offer.fee) : 'Up to 2%, less the likelier the outcome, at least $0.01'}</dd>
                   </div>
                   <div>
                     <dt>Network fees</dt>

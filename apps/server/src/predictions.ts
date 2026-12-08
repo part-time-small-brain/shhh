@@ -58,7 +58,7 @@ const LIMITS = {
 }
 // World's fee is FEE_SCALE/1000 × p × (1 − p) per share, so about 1% at even odds
 const FEE_SCALE = 20
-const MAX_FEE_SCALE = 999
+const MAX_FEE_SCALE = 100
 // CASH atoms: pays the sponsor back for a trade's network fee
 const LEAST_FEE = 10_000n
 const U64_MAX = 2n ** 64n - 1n
@@ -68,7 +68,7 @@ const NEEDS_SETUP = 'set up the private account first (POST /predictions/setup)'
 const NO_FEE_ACCOUNTS = "the sponsor's USDC and CASH fee accounts don't exist yet"
 
 type Reply = { status: number; body: Record<string, unknown> }
-type Built = { alias: Address; buying: boolean; intoCash?: boolean; expires: number; kind: 'trade' | 'swap' }
+type Built = { alias: Address; capped: boolean; intoCash?: boolean; expires: number; kind: 'trade' | 'swap' }
 type Deps = {
   world: World
   jupiter: Jupiter
@@ -141,6 +141,7 @@ export function predictionsService({ world, jupiter, kora, sponsor, account, log
   const allIntoCash = windowed(LIMITS.swapsIntoCashPerHour, 3_600_000)
   const built = new Map<string, Built>()
   const listings = new Map<string, { expires: number; reply: Reply }>()
+  const histories = new Map<string, { expires: number; reply: Reply }>()
   const feeAccounts = sponsorFeeAccounts(sponsor)
   let feesReady = false
 
@@ -154,7 +155,6 @@ export function predictionsService({ world, jupiter, kora, sponsor, account, log
     const data = await account(await ata(alias, mint, TOKEN_2022_PROGRAM))
     return data ? Buffer.from(data).readBigUInt64LE(TOKEN_AMOUNT_OFFSET) : 0n
   }
-  const histories = new Map<string, { expires: number; reply: Reply }>()
 
   const admit = (ip: string) => {
     const bucket = addressBucket(ip)
@@ -198,8 +198,8 @@ export function predictionsService({ world, jupiter, kora, sponsor, account, log
     if (!key || entry?.kind !== kind || entry.expires <= Date.now()) return refused('this quote expired or was not made here: ask for a new one')
     if (!(await signedBy(signedTransaction!, entry.alias))) return refused('the private account has not signed this transaction')
     const bucket = addressBucket(ip)
-    if (entry.buying && !buys.fits(bucket)) return { status: 429, body: { error: 'too many buys from this address' } }
-    if (entry.buying && !allBuys.fits('all')) return { status: 503, body: { error: 'too many buys right now, try again later' } }
+    if (entry.capped && !buys.fits(bucket)) return { status: 429, body: { error: 'too many buys from this address' } }
+    if (entry.capped && !allBuys.fits('all')) return { status: 503, body: { error: 'too many buys right now, try again later' } }
     if (kind === 'swap' && !swaps.fits(bucket)) return { status: 429, body: { error: 'too many swaps from this address' } }
     if (entry.intoCash && !allIntoCash.fits('all')) return { status: 503, body: { error: 'too many swaps right now, try again later' } }
     return signed(
@@ -207,7 +207,7 @@ export function predictionsService({ world, jupiter, kora, sponsor, account, log
       () => {
         if (kind === 'swap') swaps.add(bucket)
         if (entry.intoCash) allIntoCash.add('all')
-        if (entry.buying) {
+        if (entry.capped) {
           buys.add(bucket)
           allBuys.add('all')
         }
@@ -217,7 +217,7 @@ export function predictionsService({ world, jupiter, kora, sponsor, account, log
       () => {
         if (kind === 'swap') swaps.add(bucket, -1)
         if (entry.intoCash) allIntoCash.add('all', -1)
-        if (!entry.buying) return
+        if (!entry.capped) return
         buys.add(bucket, -1)
         allBuys.add('all', -1)
       },
@@ -297,25 +297,25 @@ export function predictionsService({ world, jupiter, kora, sponsor, account, log
     }
     const request = { alias, inputMint, outputMint, amount }
     const { cash: feeAccount } = await feeAccounts
+    const sellsAll = !buying && (await holds(alias, inputMint)) === amount
     let { status, body } = await world.order(orderParams(request, sponsor, feeAccount))
     const charged = status === 200 ? worldFee(body as WorldOrder) : 0n
-    if (charged > 0n && charged < LEAST_FEE) {
+    if (!sellsAll && charged > 0n && charged < LEAST_FEE) {
       const scale = Math.min(MAX_FEE_SCALE, Math.ceil((FEE_SCALE * Number(LEAST_FEE)) / Number(charged)) + 1)
       ;({ status, body } = await world.order(orderParams(request, sponsor, feeAccount, scale)))
     }
     if (status === 400) return { status: 400, body: { error: String(body.msg ?? 'World refused the order'), code: body.code } }
     if (status !== 200) return { status: 502, body: { error: 'World orders unavailable' } }
     const worldOrder = body as WorldOrder
-    if (worldFee(worldOrder) < LEAST_FEE && (buying || (await holds(alias, inputMint)) !== amount)) {
-      return refused('this order is too small to pay its $0.01 fee: trade more, or sell the whole position')
-    }
+    const underFee = worldFee(worldOrder) < LEAST_FEE
+    if (underFee && !sellsAll) return refused('this order is too small to pay its $0.01 fee: trade more, or sell the whole position')
     const refusal = worldOrderRefusal(worldOrder, request, sponsor, feeAccount)
     const transaction = !refusal && decoded(worldOrder.transaction!)
     if (!transaction) {
       log('predictions-order-refused', { error: refusal })
       return { status: 502, body: { error: `World built an order we will not sponsor: ${refusal}` } }
     }
-    built.set(messageKey(transaction), { kind: 'trade', alias, buying, expires: Date.now() + BUILT_TTL_MS })
+    built.set(messageKey(transaction), { kind: 'trade', alias, capped: buying || underFee, expires: Date.now() + BUILT_TTL_MS })
     return { status: 200, body }
   }
 
@@ -348,7 +348,7 @@ export function predictionsService({ world, jupiter, kora, sponsor, account, log
       log('predictions-swap-refused', { error: refusal })
       return { status: 502, body: { error: `Jupiter built a swap we will not sponsor: ${refusal}` } }
     }
-    built.set(messageKey(transaction), { kind: 'swap', alias, buying: false, intoCash, expires: Date.now() + BUILT_TTL_MS })
+    built.set(messageKey(transaction), { kind: 'swap', alias, capped: false, intoCash, expires: Date.now() + BUILT_TTL_MS })
     const afterFee = (atoms: string) => (intoCash ? BigInt(atoms) : BigInt(atoms) - SWAP_FEE).toString()
     return {
       status: 200,

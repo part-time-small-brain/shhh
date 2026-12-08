@@ -79,10 +79,9 @@ describe('worseThan', () => {
 })
 
 describe('swapFor', () => {
-  it('swaps the missing CASH plus the $0.01 swap fee, never less than the server sponsors, never more USDC than there is', () => {
-    expect(swapFor(5_000_000n, 100_000_000n)).toBe(5_010_000n)
-    expect(swapFor(1n, 100_000_000n)).toBe(20_001n)
-    expect(swapFor(5_000_000n, 3_000_000n)).toBe(3_000_000n)
+  it('swaps the missing CASH plus the $0.01 swap fee, never less than the server sponsors', () => {
+    expect(swapFor(5_000_000n)).toBe(5_010_000n)
+    expect(swapFor(1n)).toBe(20_001n)
   })
 })
 

@@ -167,7 +167,7 @@ describe('worldOrderRefusal', () => {
     ['a swap Lander executes', { transaction: worldTransaction([swap2({ owner: WORLD_LANDER }), closeEmpty(sponsor)]) }, 'own the swap'],
     ['a looser minimum than quoted', { transaction: worldTransaction([swap2({ slippageBps: 501 })]) }, 'less than the quoted minimum'],
     ['a smaller quote than shown', { transaction: worldTransaction([swap2({ quoted: 1_414_800n })]) }, 'less than the quoted minimum'],
-    ['a fee inside the swap', { transaction: worldTransaction([swap2({ feeBps: 1 })]) }, 'platform fee'],
+    ['a fee inside the swap', { transaction: worldTransaction([swap2({ feeBps: 1 })]) }, 'its own fee'],
     ['two swaps', { transaction: worldTransaction([swap2(), swap2()]) }, 'exactly one swap'],
     ['no swap', { transaction: worldTransaction([closeEmpty(sponsor)]) }, 'exactly one swap'],
     ['rent closed to the alias', { transaction: worldTransaction([swap2(), closeEmpty(alias)]) }, 'back to the sponsor'],

@@ -1,4 +1,4 @@
-import { CASH_MINT, SWAP_FEE, USDC_MINT } from '@shhh/sdk'
+import { CASH_MINT, SMALLEST_SWAP, SWAP_FEE, USDC_MINT } from '@shhh/sdk'
 import type { Address, TransactionPartialSigner } from '@solana/kit'
 import { useEffect, useState } from 'react'
 import { amountProblem, typedAmount } from './AmountInput.tsx'
@@ -53,7 +53,11 @@ export function Swap({ alias, sponsor, money, onDone }: { alias: TransactionPart
       onDone()
     })
 
-  const problem = amount === '' ? undefined : (amountProblem(amount) ?? (money && spend! > held ? `Your predictions account holds ${usd(held)} ${from}.` : undefined))
+  const problem =
+    amount === ''
+      ? undefined
+      : (amountProblem(amount) ??
+        (spend! < SMALLEST_SWAP ? 'Swap more than $0.02: each swap pays a $0.01 fee.' : money && spend! > held ? `Your predictions account holds ${usd(held)} ${from}.` : undefined))
 
   return (
     <div className="move">
