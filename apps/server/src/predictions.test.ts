@@ -176,6 +176,7 @@ describe('predictions orders', () => {
       outcomeAccountRentRecipient: sponsor,
       slippageBps: '500',
       prioritizationFeeLamports: '50000',
+      dynamicComputeUnitLimit: 'true',
       platformFeeScale: '20',
       feeAccount: FEES.cash,
     }])
