@@ -1,10 +1,13 @@
-import { assertUnlinked, grossFor, type RailTerms, sameBytes, walletLinks } from '@shhh/core'
+import { assertUnlinked, grossFor, type RailTerms, walletLinks } from '@shhh/core'
 import type { Address, Transaction } from '@solana/kit'
-import type { Connection, VersionedTransaction } from '@solana/web3.js'
+import type { Connection, VersionedMessage, VersionedTransaction } from '@solana/web3.js'
 import type { RailTables } from './meta.ts'
 import { RailError, type RailOptions, type RailOwner } from './rail.ts'
 
 const INDEXING_MS = 60_000
+const WALLET_PROGRAMS = ['ComputeBudget111111111111111111111111111111', 'L2TExMFKdjpN9kozasaurPirfHy9P8sbXoAN1qA3S95']
+
+type Guard = { connection: Connection; linked: readonly Address[]; tables: RailTables }
 
 export async function openChecks(owner: Address, { keepOut }: RailOptions) {
   if (!keepOut.length) throw new Error('keepOut is empty: name the accounts the deposit must not touch')
@@ -39,16 +42,28 @@ export async function untilBalance(read: () => Promise<bigint>, expected: bigint
   throw new RailError('unknown', `the rail has not indexed ${tx} yet`, tx)
 }
 
-export async function signGuarded(
-  owner: RailOwner,
-  transaction: VersionedTransaction,
-  guard: { connection: Connection; linked: readonly Address[]; tables: RailTables },
-): Promise<VersionedTransaction> {
-  const checked = transaction.message.serialize()
-  await beforeSending(async () => assertUnlinked(wire(checked), guard.linked, await lookupTables(guard.connection, transaction, guard)))
+export async function signGuarded(owner: RailOwner, transaction: VersionedTransaction, guard: Guard): Promise<VersionedTransaction> {
+  const checked = await beforeSending(() => guarded(transaction.message, guard))
   const signed = await beforeSending(() => owner.signTransaction(transaction))
-  if (!sameBytes(signed.message.serialize(), checked)) throw new RailError('failed', 'the wallet changed the deposit while signing')
+  if (checked !== (await beforeSending(() => guarded(signed.message, guard)))) throw new RailError('failed', 'the wallet changed the deposit while signing')
   return signed
+}
+
+async function guarded(message: VersionedMessage, guard: Guard) {
+  const tables = await lookupTables(guard.connection, message, guard)
+  assertUnlinked(wire(message.serialize()), guard.linked, tables)
+  return withoutWalletEdits(message, tables)
+}
+
+function withoutWalletEdits(message: VersionedMessage, tables: Record<Address, Address[]>) {
+  const loaded = (pick: 'writableIndexes' | 'readonlyIndexes') =>
+    message.addressTableLookups.flatMap((lookup) => lookup[pick].map((i) => tables[lookup.accountKey.toBase58() as Address]![i]))
+  const keys = [...message.staticAccountKeys.map((key) => key.toBase58()), ...loaded('writableIndexes'), ...loaded('readonlyIndexes')]
+  const account = (i: number) => `${keys[i]}${message.isAccountSigner(i) ? 's' : ''}${message.isAccountWritable(i) ? 'w' : ''}`
+  const instructions = message.compiledInstructions
+    .filter(({ programIdIndex }) => !WALLET_PROGRAMS.includes(keys[programIdIndex]!))
+    .map(({ programIdIndex, accountKeyIndexes, data }) => [keys[programIdIndex], ...accountKeyIndexes.map(account), data.join(',')].join(' '))
+  return [account(0), message.recentBlockhash, message.header.numRequiredSignatures, ...instructions].join('\n')
 }
 
 export async function beforeSending<T>(call: () => Promise<T>): Promise<T> {
@@ -65,9 +80,9 @@ function wire(messageBytes: Uint8Array): Transaction {
   return { messageBytes, signatures: {} } as unknown as Transaction
 }
 
-async function lookupTables(connection: Connection, transaction: VersionedTransaction, { linked, tables: allowed }: { linked: readonly Address[]; tables: RailTables }) {
+async function lookupTables(connection: Connection, message: VersionedMessage, { linked, tables: allowed }: Guard) {
   const entries = await Promise.all(
-    transaction.message.addressTableLookups.map(async ({ accountKey }) => {
+    message.addressTableLookups.map(async ({ accountKey }) => {
       const table = accountKey.toBase58() as Address
       const listed = allowed.lookupTables.includes(table)
       if (linked.includes(table) || (!listed && !allowed.lookupTableAuthority)) throw new RailError('failed', `the deposit loads lookup table ${table}, not the rail's`)

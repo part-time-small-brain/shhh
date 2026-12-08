@@ -2,6 +2,7 @@ import { grossFor, planFunding, walletLinks } from '@shhh/core'
 import { type Address, createKeyPairSignerFromPrivateKeyBytes, getBase58Decoder, type KeyPairSigner, signBytes } from '@solana/kit'
 import {
   AddressLookupTableAccount,
+  ComputeBudgetProgram,
   type Connection,
   Keypair,
   PublicKey,
@@ -528,6 +529,62 @@ describe('privacy cash adapter', () => {
         return tx
       })
       await expect((await open()).deposit(10n * USDC, onSigned)).rejects.toMatchObject({ outcome: 'failed', message: expect.stringContaining('changed') })
+      expect(noted).toEqual([])
+      expect(sdk.relayed).toEqual([])
+    })
+
+    const LIGHTHOUSE = new PublicKey('L2TExMFKdjpN9kozasaurPirfHy9P8sbXoAN1qA3S95')
+    const walletEdits = (edit: (instructions: TransactionInstruction[]) => TransactionInstruction[], change: { blockhash?: string; payer?: PublicKey } = {}) =>
+      vi.spyOn(owner, 'signTransaction').mockImplementationOnce(async (tx) => {
+        const lookups = await Promise.all(tx.message.addressTableLookups.map(async ({ accountKey }) => (await ownerRpc.getAddressLookupTable(accountKey)).value!))
+        const message = TransactionMessage.decompile(tx.message, { addressLookupTableAccounts: lookups })
+        const edited = new VersionedTransaction(
+          new TransactionMessage({
+            payerKey: change.payer ?? message.payerKey,
+            recentBlockhash: change.blockhash ?? message.recentBlockhash,
+            instructions: edit(message.instructions),
+          }).compileToV0Message(lookups),
+        )
+        edited.signatures[0] = new Uint8Array(64).fill(7)
+        return edited
+      })
+    const repoint = (from: PublicKey, to: Partial<{ pubkey: PublicKey; isWritable: boolean }>) => (instructions: TransactionInstruction[]) =>
+      instructions.map((i) => new TransactionInstruction({ ...i, keys: i.keys.map((k) => (k.pubkey.equals(from) ? { ...k, ...to } : k)) }))
+    const lighthouse = (account: PublicKey) => new TransactionInstruction({ programId: LIGHTHOUSE, keys: [{ pubkey: account, isSigner: false, isWritable: false }], data: Buffer.from([1, 2]) })
+
+    it('relays a deposit the wallet signed with its own priority fee and Lighthouse checks, recording the signed tx', async () => {
+      let relayed: VersionedTransaction | undefined
+      const account = railAccount()
+      sdk.depositSPL.mockImplementationOnce(async (params) => {
+        const { blockhash } = await params.connection.getLatestBlockhash()
+        relayed = await params.transactionSigner(depositTx(account, RAIL_TABLE, blockhash))
+        return { tx: 'deposit-sig', indexingPending: false }
+      })
+      walletEdits((instructions) => [
+        ...instructions,
+        ComputeBudgetProgram.setComputeUnitLimit({ units: 300_000 }),
+        ComputeBudgetProgram.setComputeUnitPrice({ microLamports: 50_000 }),
+        lighthouse(main),
+      ])
+      expect(await (await open()).deposit(10n * USDC, onSigned)).toBe('deposit-sig')
+      expect(relayed!.message.compiledInstructions).toHaveLength(4)
+      expect(noted).toEqual([{ signature: getBase58Decoder().decode(new Uint8Array(64).fill(7)), lastValidBlockHeight: BLOCKHASH.lastValidBlockHeight }])
+    })
+
+    let railed: PublicKey
+    it.each<[string, Parameters<typeof walletEdits>, string]>([
+      ['adds a Lighthouse check on the alias', [(instructions) => [...instructions, lighthouse(alias)]], 'linked address'],
+      ['adds a transfer', [(instructions) => [...instructions, SystemProgram.transfer({ fromPubkey: main, toPubkey: key(), lamports: 1 })]], 'changed'],
+      ['changes the deposit', [(instructions) => instructions.map((i) => new TransactionInstruction({ ...i, data: Buffer.from([9]) }))], 'changed'],
+      ['moves the deposit to another blockhash', [(instructions) => instructions, { blockhash: key().toBase58() }], 'changed'],
+      ['has someone else pay for it', [(instructions) => instructions, { payer: key() }], 'changed'],
+      ['points the deposit at another account of the rail table', [(instructions) => repoint(railed, { pubkey: tables[RAIL_TABLE.toBase58()]![0]! })(instructions)], 'changed'],
+      ['makes a deposit account read-only', [(instructions) => repoint(railed, { isWritable: false })(instructions)], 'changed'],
+    ])('refuses to relay a deposit when the wallet %s while signing', async (_, edit, message) => {
+      railed = railAccount()
+      sdkDeposits((blockhash) => depositTx(railed, RAIL_TABLE, blockhash))
+      walletEdits(...edit)
+      await expect((await open()).deposit(10n * USDC, onSigned)).rejects.toMatchObject({ outcome: 'failed', message: expect.stringContaining(message) })
       expect(noted).toEqual([])
       expect(sdk.relayed).toEqual([])
     })

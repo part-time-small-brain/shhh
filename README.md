@@ -40,7 +40,7 @@ The private account, rails, exit checks and transaction guard work the same for 
 | World and Jupiter | World builds prediction market orders; Jupiter turns winnings (CASH) back into USDC |
 | Kora | Two self-hosted fee payers, one per venue, behind servers that decode every transaction before it is signed |
 | Privacy rails | Privacy Cash, Cloak, Umbra (Nimbus) and MagicBlock, one adapter each |
-| Transaction v1 | One app-wide compute, priority fee and loaded-data policy for every transaction, so fees don't fingerprint users |
+| Transaction v1 | One app-wide compute, priority fee and loaded-data policy for every transaction the app builds, so fees don't fingerprint users. Your wallet may still set its own priority fee on the deposit it signs |
 
 ## Rails
 

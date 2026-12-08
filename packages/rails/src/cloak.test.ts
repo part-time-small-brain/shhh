@@ -2,6 +2,7 @@ import { noteKeyMessage, planFunding, walletLinks } from '@shhh/core'
 import { type Address, createKeyPairSignerFromPrivateKeyBytes, getBase58Decoder, type KeyPairSigner, signBytes } from '@solana/kit'
 import {
   AddressLookupTableAccount,
+  ComputeBudgetProgram,
   type Connection,
   Keypair,
   PublicKey,
@@ -547,6 +548,21 @@ describe('cloak adapter', () => {
         return tx
       })
       await expect((await open()).deposit(10n * USDC, onSigned)).rejects.toMatchObject({ outcome: 'failed', message: expect.stringContaining('changed') })
+      expect(noted).toEqual([])
+      expect(sdk.relayed).toEqual([])
+    })
+
+    it('refuses a deposit the wallet added its own priority fee to, since Cloak relays its own message with only our signature', async () => {
+      sdkDeposits((blockhash) => depositTx(railAccount(), CLOAK_TABLE, blockhash))
+      vi.spyOn(owner, 'signTransaction').mockImplementationOnce(async (tx) => {
+        const lookups = await Promise.all(tx.message.addressTableLookups.map(async ({ accountKey }) => (await ownerRpc.getAddressLookupTable(accountKey)).value!))
+        const { payerKey, recentBlockhash, instructions } = TransactionMessage.decompile(tx.message, { addressLookupTableAccounts: lookups })
+        const priced = [...instructions, ComputeBudgetProgram.setComputeUnitPrice({ microLamports: 50_000 })]
+        const edited = new VersionedTransaction(new TransactionMessage({ payerKey, recentBlockhash, instructions: priced }).compileToV0Message(lookups))
+        edited.signatures[0] = SIGNATURE
+        return edited
+      })
+      await expect((await open()).deposit(10n * USDC, onSigned)).rejects.toMatchObject({ outcome: 'failed', message: expect.stringContaining('only takes the signature') })
       expect(noted).toEqual([])
       expect(sdk.relayed).toEqual([])
     })
