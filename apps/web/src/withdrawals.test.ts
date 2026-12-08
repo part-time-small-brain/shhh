@@ -71,4 +71,22 @@ describe('runWithdrawals', () => {
     expect(settled).toEqual(balances)
     expect(balances).toEqual([59n * USDC, 16n * USDC])
   })
+
+  it('stops a payment the rail fee outgrew so the rest can be withdrawn, but keeps waiting while the balance still lags', async () => {
+    vi.useFakeTimers()
+    const ops: Op[] = [
+      { id: 'p:deposit', atMs: 0, action: { kind: 'deposit', amount: 50n * USDC, plan: 'p', rail: 'privacy-cash', ownerHash: 'h' }, state: 'done', claim: { railBalance: 0n, delta: 50n * USDC, at: 0 }, doneAt: 0 },
+      { id: 'p:withdraw-0', atMs: 0, action: { kind: 'withdraw', amount: 48n * USDC }, state: 'planned' },
+    ]
+    const withdrawTo = vi.fn(async () => 'tx')
+    const balance = vi.fn(async () => 50n * USDC).mockResolvedValueOnce(0n).mockResolvedValueOnce(20n * USDC)
+    const session = { terms: async () => ({ minWithdrawal: 0n, fee: () => 3n * USDC }), balance, withdrawTo } as unknown as RailSession
+    const run = runWithdrawals('p', { journal: memoryJournal(ops), session, name: 'Privacy Cash', to: TO, format: String, live: () => true, show: () => {}, showOps: () => {} })
+    const stopped = expect(run).rejects.toMatchObject({ outcome: 'refused' })
+    await vi.advanceTimersByTimeAsync(60_000)
+    await stopped
+    expect(balance).toHaveBeenCalledTimes(3)
+    expect(withdrawTo).not.toHaveBeenCalled()
+    vi.useRealTimers()
+  })
 })
