@@ -1,4 +1,4 @@
-import { type Chunk, planFunding, type PrivacyLevel, type RailTerms } from '@shhh/core'
+import { type Chunk, grossFor, planFunding, type PrivacyLevel, type RailTerms } from '@shhh/core'
 import { planMagicBlock, type RailId } from '@shhh/rails'
 import type { Connection } from '@solana/web3.js'
 import { useEffect, useMemo, useState } from 'react'
@@ -18,8 +18,20 @@ const QUOTE_AGE_MS = 5 * 60_000
 const QUOTE_RETRY_MS = 20_000
 const ALL_LEVELS: Record<RailId, readonly PrivacyLevel[]> = { 'privacy-cash': ['max', 'fast'], cloak: ['max', 'fast'], nimbus: ['max', 'fast'], magicblock: ['max', 'fast'] }
 
+const DIME = 100_000n
+
+// an exit keeps back only a tenth of each payment's fixed fee, for a fee rise, and what rounding to a dime leaves
+function payOutMore(chunks: Chunk[], deposit: bigint, { fee }: RailTerms): Chunk[] {
+  const last = chunks.at(-1)!
+  const others = chunks.slice(0, -1)
+  const room = deposit - others.reduce((total, { amount }) => total + grossFor(amount, fee), 0n) - (BigInt(chunks.length) * fee(0n)) / 10n
+  const most = room - fee(room)
+  const amount = most - (most % DIME)
+  return amount > last.amount ? [...others, { ...last, amount }] : chunks
+}
+
 const planChunks = (rail: RailId, deposit: bigint, level: PrivacyLevel, terms: RailTerms): Chunk[] =>
-  rail === 'magicblock' ? planMagicBlock(deposit, level) : planFunding(deposit, level, terms)
+  rail === 'magicblock' ? planMagicBlock(deposit, level) : payOutMore(planFunding(deposit, level, terms), deposit, terms)
 
 export function exitPlan(quote: Quote, amount: bigint, level: PrivacyLevel, sharedRpc: string | undefined): Plan | string {
   try {
