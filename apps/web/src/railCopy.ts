@@ -144,8 +144,8 @@ export const TRADE_OFF: Record<RailId, { text: string; tone?: Level }> = {
 export const UNAVAILABLE: Partial<Record<RailId, string>> = { nimbus: "Needs Umbra's gateway token" }
 
 export const LEVELS: { level: PrivacyLevel; label: string; spacing: string }[] = [
-  { level: 'max', label: 'Quietly', spacing: '5 payments over 2.5 to 7.5 hours' },
-  { level: 'fast', label: 'Quickly', spacing: '1 payment in 1 to 3 minutes' },
+  { level: 'max', label: 'Quietly', spacing: 'Over 3 to 8 hours' },
+  { level: 'fast', label: 'Quickly', spacing: 'Most in 1 to 3 minutes, the rest within an hour' },
 ]
 
 const span = (ms: number) => (ms < 7_200_000 ? `${ms / 60_000} minutes` : `${ms / 3_600_000} hours`)

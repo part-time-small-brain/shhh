@@ -54,7 +54,8 @@ describe('planFunding', () => {
           const spent = sum(chunks.map((c) => grossFor(c.amount, PRIVACY_CASH.fee)))
           const funded = sum(chunks.map((c) => c.amount))
           expect(spent).toBeLessThanOrEqual(deposit)
-          expect((deposit - spent) * 19n).toBeGreaterThanOrEqual(funded)
+          expect(funded).not.toBe(deposit - PRIVACY_CASH.fee(deposit))
+          expect(deposit - spent).toBeLessThanOrEqual(deposit / 100n + PRIVACY_CASH.fee(0n) + PRIVACY_CASH.minWithdrawal)
         }
       })
     }
@@ -77,7 +78,7 @@ describe('planFunding', () => {
 
   it('fails the same way for every random draw when the deposit is too small for the level', () => {
     for (const random of randoms) {
-      expect(planFunding(10n * USDC, 'fast', PRIVACY_CASH, random)).toHaveLength(1)
+      expect(planFunding(10n * USDC, 'fast', PRIVACY_CASH, random).length).toBeGreaterThanOrEqual(1)
       expect(() => planFunding(10n * USDC, 'max', PRIVACY_CASH, random)).toThrow('too small for max')
       expect(() => planFunding(2n * USDC, 'fast', PRIVACY_CASH, random)).toThrow('too small for fast')
     }
@@ -85,6 +86,19 @@ describe('planFunding', () => {
 
   it('never plans a zero chunk on a rail with no withdrawal minimum', () => {
     expect(() => planFunding(1n, 'fast', NO_MINIMUM)).toThrow('too small for fast')
+  })
+
+  it('pays the rest in one last round payment 10 to 60 minutes after the others', () => {
+    const minute = 60_000
+    for (const random of randoms) {
+      for (const level of LEVELS) {
+        const chunks = planFunding(1_000n * USDC, level, PRIVACY_CASH, random)
+        const [last, before] = [chunks.at(-1)!, chunks.at(-2)!]
+        expect(last.atMs - before.atMs).toBeGreaterThanOrEqual(10 * minute)
+        expect(last.atMs - before.atMs).toBeLessThan(60 * minute)
+        expect(significantDigits(last.amount)).toBeLessThanOrEqual(2)
+      }
+    }
   })
 
   it('spaces every chunk within its window, the first and the only fast one included', () => {
@@ -95,7 +109,7 @@ describe('planFunding', () => {
         ['max', 30 * minute, 90 * minute],
       ] as const) {
         let previous = 0
-        for (const { atMs } of planFunding(1_000n * USDC, level, PRIVACY_CASH, random)) {
+        for (const { atMs } of planFunding(1_000n * USDC, level, PRIVACY_CASH, random).slice(0, -1)) {
           expect(atMs - previous).toBeGreaterThanOrEqual(low)
           expect(atMs - previous).toBeLessThan(high)
           previous = atMs

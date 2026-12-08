@@ -31,11 +31,15 @@ export function planFunding(deposit: bigint, level: PrivacyLevel, rail: RailTerm
   const weights = Array.from({ length: count }, () => between([BPS, 2n * BPS], random))
   const totalWeight = weights.reduce((a, b) => a + b)
   let atMs = 0
-  return weights.map((weight) => {
+  const chunks = weights.map((weight) => {
     atMs += delay(gapMs, random)
     const amount = roundDown((target * weight) / totalWeight)
     return { amount, atMs }
   })
+  const spent = chunks.reduce((total, chunk) => total + grossFor(chunk.amount, rail.fee), 0n)
+  // one fixed fee of slack, so the rest still fits if the rail's fee rises before it is sent
+  const rest = planSweep(deposit - spent - rail.fee(0n), rail, atMs, random)
+  return rest ? [...chunks, rest] : chunks
 }
 
 export function planSweep(balance: bigint, rail: RailTerms, afterMs: number, random = secureRandom): Chunk | undefined {

@@ -32,7 +32,7 @@ export function arrivalText(plan: Plan): string {
 function leftover(plan: Plan): string {
   const { left } = totals(plan)
   const later = planSweep(left, plan.terms, 0) ? 'Withdraw it later.' : 'That is too little to withdraw after the fee.'
-  return `${usd(left)} stays in ${RAILS[plan.rail].name} so the amounts don't match. ${later}`
+  return left > 0n ? `${usd(left)} of rounding stays in ${RAILS[plan.rail].name}. ${later}` : ''
 }
 
 export function offerOf(plan: Plan, deposit: bigint) {
@@ -72,7 +72,7 @@ export function FundCosts({ plan, landing }: { plan: Plan; landing: Landing | un
       </div>
       {left > 0n && (
         <div>
-          <dt>Stays in {name} under this plan, yours to withdraw later</dt>
+          <dt>Rounding left in {name}</dt>
           <dd>−{usd(left)}</dd>
         </div>
       )}
