@@ -19,7 +19,7 @@ import {
   verifySignature,
 } from '@solana/kit'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { deriveAlias, deriveAliases, noteKeyMessage, type WalletMessageSigner } from './alias.ts'
+import { aliasesFrom, deriveAlias, deriveAliases, noteKeyMessage, type WalletMessageSigner } from './alias.ts'
 import { walletLinks } from './guard.ts'
 
 const ORIGIN = 'https://app.example'
@@ -95,6 +95,25 @@ describe('deriveAlias', () => {
     )
     assertIsTransactionWithinSizeLimit(paidByMain)
     await expect(alias.signTransactions([paidByMain])).rejects.toThrow(main.address)
+  })
+
+  it('rebuilds the same guarded signers from kept keys, which can never be read back out', async () => {
+    const fresh = await deriveAliases(walletOf(main), ORIGIN, 0)
+    const again = await aliasesFrom(main.address, ORIGIN, fresh.keys)
+    expect([again.perps.address, again.predictions.address]).toEqual([fresh.perps.address, fresh.predictions.address])
+    for (const key of [fresh.keys.perps.privateKey, fresh.keys.predictions.privateKey]) {
+      expect(key.extractable).toBe(false)
+      await expect(crypto.subtle.exportKey('pkcs8', key)).rejects.toThrow()
+    }
+    const paidByMain = compileTransaction(
+      pipe(
+        createTransactionMessage({ version: 1 }),
+        (m) => setTransactionMessageFeePayer(main.address, m),
+        (m) => setTransactionMessageLifetimeUsingBlockhash({ blockhash: blockhash('11111111111111111111111111111111'), lastValidBlockHeight: 0n }, m),
+      ),
+    )
+    await expect(again.perps.signTransactions([paidByMain])).rejects.toThrow(main.address)
+    await expect(again.perps.signMessage(new Uint8Array([1, 2, 3]))).rejects.toThrow('only signs')
   })
 })
 

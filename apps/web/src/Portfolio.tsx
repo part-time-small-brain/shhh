@@ -1,7 +1,7 @@
 import type { Address } from '@solana/kit'
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { ACCOUNT_NAMES, type AccountName } from './accounts.ts'
-import type { Session } from './Connect.tsx'
+import type { Session } from './session.ts'
 import { DirectExit } from './DirectExit.tsx'
 import { usd } from './format.ts'
 import { refreshEvery } from './plans.ts'

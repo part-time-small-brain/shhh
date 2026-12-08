@@ -36,7 +36,7 @@ Trade and Predict work before any wallet connects, reading only public data. Ope
 
 1. The user attests they are not in, or a resident or citizen of, a blocked country or region (including Crimea, Donetsk, Luhansk and the occupied parts of Kherson and Zaporizhzhia, which the server's geofence can't tell from UA) and not hiding their location. Declining stops connecting until a reload; looking around still works.
 2. The browser checks the main wallet, its shared accounts and its earliest funder (fee payer of its oldest transaction, owner RPC; a wallet with 10,000 or more transactions is refused, since its funder can't be found) against OFAC's list pinned in the bundle (`sanctionsRefusal` in core; refresh it before every deploy). A listed address, or a failed funder lookup, stops connecting.
-3. The wallet signs the alias message twice (`deriveAliases` in core), which makes the trading and predictions aliases. Their keys live only in the tab. The steps are in `Connect.tsx`.
+3. The wallet signs the alias message twice (`deriveAliases` in core), which makes the trading and predictions aliases. Their keys live only in the tab: `session.ts` keeps them as non-extractable CryptoKeys in IndexedDB under an id in `sessionStorage`, so a refresh silently reconnects the same wallet account and rebuilds both aliases without a signature. Another wallet account, Disconnect (account menu) or a new tab wipes them. The steps are in `Connect.tsx`.
 
 ## Who signs what
 
