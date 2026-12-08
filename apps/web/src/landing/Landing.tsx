@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { appPath, Link, navigate } from '../router.tsx'
 import { themeHash, useDark } from '../theme.ts'
-import { CUSTODY, DOCS_URL, HERO, PUBLIC, REGIONS } from './copy.ts'
+import { CUSTODY, DOCS_URL, HERO, PUBLIC } from './copy.ts'
 import { Scene } from './Scene.tsx'
 import { Welcome } from './Welcome.tsx'
 import './landing.css'
@@ -88,7 +88,6 @@ export function Landing() {
         </p>
         <div>
           <OpenApp onFollow={() => setLeaving(true)} />
-          <p className="small">{REGIONS}</p>
         </div>
       </footer>
     </div>
