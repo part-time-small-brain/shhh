@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('./config.ts', () => ({ ALIAS_RPC_URL: 'https://alias.example', SERVER_URL: 'https://server.example', NIMBUS_GATEWAY_TOKEN: undefined }))
 vi.mock('./rails.ts', () => ({ RAILS: { 'privacy-cash': { name: 'Privacy Cash' } } }))
-const { FundCosts, FundCrowd, offerOf } = await import('./FundReview.tsx')
+const { FundCosts, FundCrowd } = await import('./FundReview.tsx')
 const { grossFor } = await import('@shhh/core')
 
 const plan = {
@@ -23,8 +23,6 @@ describe('FundCrowd', () => {
     expect(html.match(/class="other in"/g)).toHaveLength(5)
     expect(text(html)).toContain('5 similar deposits this week. Yours comes out within minutes.')
     expect(html).not.toMatch(/weak|fair|strong privacy/i)
-    expect(offerOf(weak, weak.deposit).crowd).toBe('5 similar deposits this week')
-    expect(offerOf({ ...weak, similar: 0 }, weak.deposit).crowd).toBe('no similar deposits this week')
   })
 })
 

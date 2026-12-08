@@ -9,7 +9,7 @@ import { amountProblem, typedAmount } from './AmountInput.tsx'
 import { runningSponsor, sendSponsored, sponsorSigner } from './chain.ts'
 import { ALIAS_RPC_URL, NIMBUS_GATEWAY_TOKEN, OWNER_RPC_URL, SHARED_RPC_REASON } from './config.ts'
 import { errorText, parseAmount, usd, usdUp } from './format.ts'
-import { FundCosts, FundCrowd, FundReview, type Landing, offerOf, totals } from './FundReview.tsx'
+import { FundCosts, feeOf, FundCrowd, FundReview, type Landing, totals } from './FundReview.tsx'
 import { PlanList } from './PlanList.tsx'
 import { FUND_LEVELS, fundingRefusal, offeredRails, ONE_BALANCE_PER_WALLET, usdcAccountSetup } from './plans.ts'
 import { fundingPlan, type Plan, type Quote, readQuote } from './quote.ts'
@@ -195,7 +195,7 @@ export function Fund({ main, account, visible, locked, closed, room, pool, onOpe
               speed={picked}
               recipient={recipient}
               planFor={planOnce}
-              offerOf={offerOf}
+              feeOf={feeOf}
             />
             <button className="wide" onClick={() => setChoosingRail(false)}>
               Use {RAILS[rail].name}
