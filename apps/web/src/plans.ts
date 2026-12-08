@@ -1,4 +1,4 @@
-import type { PrivacyLevel } from '@shhh/core'
+import { planSweep, type PrivacyLevel, type RailTerms } from '@shhh/core'
 import type { Op, RailId, RailToken } from '@shhh/rails'
 import { type Address, getBase16Decoder } from '@solana/kit'
 import { sol, usd } from './format.ts'
@@ -137,6 +137,11 @@ export async function foldedInto(rail: RailId, ops: readonly Op[], owner: string
 
 export function expectedLeft(plan: readonly Op[]): bigint {
   return plan.reduce((left, op) => (op.state === 'done' && op.claim ? left + op.claim.delta : left), 0n)
+}
+
+export function stuckLeft(plan: readonly Op[], terms: RailTerms): bigint | undefined {
+  const left = expectedLeft(plan)
+  return left > 0n && !planSweep(left, terms, 0) ? left : undefined
 }
 
 export async function ownerHash(plan: string, owner: string): Promise<string> {

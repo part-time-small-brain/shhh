@@ -24,6 +24,7 @@ import type { MainWallet } from './wallet.ts'
 
 const EXIT_RPC_WAIT_MS = 10_000
 const BALANCE_REFRESH_MS = 30_000
+const CHECK_WAIT_MS = 400
 const EXIT_RAILS = offeredRails(NIMBUS_GATEWAY_TOKEN)
 const NEEDS_DESTINATION =
   'Check the same fresh wallet as before to continue.'
@@ -110,6 +111,25 @@ function ExitFlow({ main, funder, account: { name, signer: alias, other }, exitR
   const needsGas = gasShort([rail, ...exit.plans.filter((plan) => plan.next.kind === 'deposit').map((plan) => plan.rail)])
   const busy = gas.busy || exit.busy
   const empty = gas.ready && exit.ready && balances?.usdc === 0n && gas.plans.length === 0 && exit.plans.length === 0
+  const gasPreviewable = !empty && needsGas && gas.idle && gas.ready && !gas.draft
+  const checkable = isAddress(destination.trim()) && !checked && !refusal
+
+  useEffect(() => {
+    if (!gasPreviewable || busy) return
+    const deposit = gasDeposit()
+    gas.preview('privacy-cash', deposit, (terms) => gasChunks(terms, deposit, gasLater), false)
+  }, [gasPreviewable, gasLater, balances])
+
+  useEffect(() => {
+    if (!checkable || busy || checking) return
+    const timer = setTimeout(() => {
+      setChecking(true)
+      void check()
+        .catch((error: unknown) => setRefusal(errorText(error)))
+        .finally(() => setChecking(false))
+    }, CHECK_WAIT_MS)
+    return () => clearTimeout(timer)
+  }, [checkable, destination, rail])
 
   return (
     <div className="fund">
@@ -124,7 +144,6 @@ function ExitFlow({ main, funder, account: { name, signer: alias, other }, exitR
             {needsGas && gas.idle && (
               <>
                 <p>Your wallet puts 0.03–0.05 SOL into Privacy Cash. {sol(GAS)} reaches your private account. The rest stays there, and this app can't withdraw it.</p>
-                <p className="warn">Amount and timing can link your wallet to this account. {gasScore(gas.sharedRpc)}</p>
                 <div className="row">
                   <button
                     className={gasLater ? '' : 'selected'}
@@ -144,20 +163,10 @@ function ExitFlow({ main, funder, account: { name, signer: alias, other }, exitR
                       gas.clearDraft()
                     }}
                   >
-                    In 30–90 min, tab open (safer)
+                    In 30–90 min (safer)
                   </button>
                 </div>
-                {!gas.draft && (
-                  <button
-                    disabled={busy || !gas.ready}
-                    onClick={() => {
-                      const deposit = gasDeposit()
-                      gas.preview('privacy-cash', deposit, (terms) => gasChunks(terms, deposit, gasLater), false)
-                    }}
-                  >
-                    See the fee
-                  </button>
-                )}
+                <p className="hint">Amount and timing can link your wallet to this account. {gasScore(gas.sharedRpc)}</p>
                 {gas.draft && (
                   <>
                     <p>
@@ -209,18 +218,8 @@ function ExitFlow({ main, funder, account: { name, signer: alias, other }, exitR
                   setRefusal(undefined)
                 }}
               />
-              <button
-                disabled={busy || checking || !isAddress(destination.trim())}
-                onClick={() => {
-                  setChecking(true)
-                  void check()
-                    .catch((error: unknown) => setRefusal(errorText(error)))
-                    .finally(() => setChecking(false))
-                }}
-              >
-                {checking ? 'Checking…' : 'Check this wallet'}
-              </button>
             </div>
+            {checking && <p className="hint">Checking this wallet…</p>}
             {refusal && <p className="error">{refusal}</p>}
             {checkedWallet && (
               <p>

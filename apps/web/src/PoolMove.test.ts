@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('./config.ts', () => ({ ALIAS_RPC_URL: 'https://alias.example', SERVER_URL: 'https://server.example' }))
-const { capNote, deficitShare } = await import('./PoolMove.tsx')
+const { capNote, deficitShare, depositMax } = await import('./PoolMove.tsx')
 
 describe('deficitShare', () => {
   it('is zero while insurance is not negative', () => {
@@ -24,5 +24,13 @@ describe('capNote', () => {
   it('names a set cap and says nothing when caps are off', () => {
     expect(capNote(50_000_000n)).toBe('Max $50.00 per account. ')
     expect(capNote(2n ** 64n - 1n)).toBe('')
+  })
+})
+
+describe('depositMax', () => {
+  it('fills the private account, or the room left plus the fees taken on the way in, whichever is less', () => {
+    expect(depositMax(9_110_000n, 100_000_000n, 260_000n)).toBe(9_110_000n)
+    expect(depositMax(9_110_000n, 5_000_000n, 260_000n)).toBe(5_260_000n)
+    expect(depositMax(0n, 5_000_000n, 260_000n)).toBe(0n)
   })
 })

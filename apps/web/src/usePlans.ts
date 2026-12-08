@@ -6,7 +6,7 @@ import { type Connection, PublicKey } from '@solana/web3.js'
 import { useEffect, useRef, useState } from 'react'
 import { tokenAmount } from './chain.ts'
 import { errorText, sol, usd } from './format.ts'
-import { byPlan, depositShortfall, expectedLeft, foldedInto, nextStep, ownerHash, PAYS_OUT_ITSELF, railOf, recordedRail } from './plans.ts'
+import { byPlan, depositShortfall, expectedLeft, foldedInto, nextStep, ownerHash, PAYS_OUT_ITSELF, railOf, recordedRail, stuckLeft } from './plans.ts'
 import { assertStillQuoted, type Plan, quotedPlan, readQuote } from './quote.ts'
 import { RAILS } from './rails.ts'
 import { runWithdrawals } from './withdrawals.ts'
@@ -50,7 +50,20 @@ export function usePlans(journalReady: Promise<Journal>, rail: PlanRail) {
     }
   }, [journalReady])
 
-  const plans = [...byPlan(ops)].map(([id, planOps]) => ({ id, ops: planOps, rail: railOf(planOps), next: nextStep(planOps, Date.now()) }))
+  const [railTerms, setRailTerms] = useState<Partial<Record<RailId, RailTerms>>>({})
+  const plans = [...byPlan(ops)].map(([id, planOps]) => {
+    const planRail = railOf(planOps)
+    const next = nextStep(planOps, Date.now())
+    const terms = planRail && railTerms[planRail]
+    return { id, ops: planOps, rail: planRail, next, stuck: next.kind === 'finished' && terms ? stuckLeft(planOps, terms) : undefined }
+  })
+  const unpriced = [...new Set(plans.flatMap((plan) => (plan.next.kind === 'finished' && plan.rail && !PAYS_OUT_ITSELF[plan.rail] && !railTerms[plan.rail] ? [plan.rail] : [])))].join()
+
+  useEffect(() => {
+    for (const id of unpriced ? (unpriced.split(',') as RailId[]) : []) {
+      RAILS[id].terms(rail.owner.rpc, rail.token).then((terms) => setRailTerms((known) => ({ ...known, [id]: terms })), () => {})
+    }
+  }, [unpriced])
   const idle = plans.every((plan) => plan.next.kind === 'finished')
   const isPaying = (plan: (typeof plans)[number]) => plan.next.kind === 'withdraw' && (busy || Boolean(plan.rail && PAYS_OUT_ITSELF[plan.rail]))
   const needsTab = busy && plans.some((plan) => plan.next.kind === 'withdraw' && plan.rail && !PAYS_OUT_ITSELF[plan.rail])

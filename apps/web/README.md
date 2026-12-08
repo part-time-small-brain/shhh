@@ -76,7 +76,7 @@ Funding, SOL gas and rail exit plans all run through `src/usePlans.ts` (withdraw
 - **Journal.** IndexedDB, one tab at a time. Ops are keyed `<plan>:deposit`, `<plan>:withdraw-<i>`; the deposit op records the rail and a salted hash of the depositor, never its address. A resumed plan reopens its recorded rail; one from another wallet refuses to run.
 - **Timing.** Each withdrawal waits its own gap after the previous one landed (`nextStep`), so overdue chunks never go back to back. The fee is read when each chunk is sent; a rail balance below its gross means wait and retry.
 - **Stuck deposit.** A `planned` or `failed` deposit offers Deposit again (same plan id) and Discard plan (only while no withdrawal was ever claimed).
-- **Leftovers.** Once every chunk is done or refused, Withdraw what's left sends a round amount (`planSweep`) 10–60 min after the last one. Ops are removed only when the rail balance is 0 and the journal agrees.
+- **Leftovers.** Once every chunk is done or refused, Withdraw what's left sends a round amount (`planSweep`) 10–60 min after the last one. When the journal's leftover (`stuckLeft`) can't cover the rail's fee and minimum, the plan offers Clear plan instead. Ops are removed only when the rail balance is 0 and the journal agrees.
 - **Backup.** Each plan shows its id: the browser keeps it and the key comes from the owner's signature over it; both are needed.
 
 Rail-specific behaviour in the app:
