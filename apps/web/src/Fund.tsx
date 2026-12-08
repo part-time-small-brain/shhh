@@ -238,8 +238,7 @@ export function Fund({ main, account, visible, locked, closed, room, pool, onOpe
             {setup === 'sponsor' && (
               <div className="warn">
                 <p>
-                  Cloak needs your private account to have a USDC account already. Our sponsor can create it{forPredictions ? ' and lock it for good' : ' together with your pool account and lock it so only the pool program could close it'}: no SOL from you, and your wallet stays out of it. The
-                  set-up is public and Cloak's crowd is tiny, so its timing can narrow you down: do it well before you deposit.
+                  Cloak needs a USDC account in your private account. We create it free and lock it{forPredictions ? ' for good' : ' to the pool'}. This is public, so do it well before you deposit.
                 </p>
                 <button disabled={settingUp} onClick={setUpForCloak}>
                   {settingUp ? 'Setting up…' : 'Set up for Cloak'}
@@ -251,12 +250,12 @@ export function Fund({ main, account, visible, locked, closed, room, pool, onOpe
             <div className="foot">
               <p>
                 {quoteError
-                  ? `Can't quote this yet: ${quoteError}. Trying again shortly.`
-                  : amountProblem(amount) ?? (quote ? undefined : 'Reading fees and the crowd…')}
+                  ? `No quote yet: ${quoteError}. Trying again.`
+                  : amountProblem(amount) ?? (quote ? undefined : 'Loading…')}
               </p>
               {closed && <p>{closed}</p>}
               {!closed && room !== undefined && chosen && totals(chosen).arrives > room && (
-                <p className="warn">The pool takes {usd(room)} more from you. The rest would sit in your private account, and taking it out costs fees.</p>
+                <p className="warn">The pool takes {usd(room)} more from you. The rest waits in your private account, and taking it out costs fees.</p>
               )}
               <button className="wide" disabled={!chosen || !ready || setup !== 'ready' || Boolean(closed)} onClick={() => setReview(chosen)}>
                 Continue

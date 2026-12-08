@@ -57,7 +57,7 @@ export function Swap({ alias, sponsor, money, onDone }: { alias: TransactionPart
     amount === ''
       ? undefined
       : (amountProblem(amount) ??
-        (spend! < SMALLEST_SWAP ? 'Swap more than $0.02: each swap pays a $0.01 fee.' : money && spend! > held ? `Your predictions account holds ${usd(held)} ${from}.` : undefined))
+        (spend! < SMALLEST_SWAP ? 'Swap more than $0.02.' : money && spend! > held ? `You have ${usd(held)} ${from}.` : undefined))
 
   return (
     <div className="move">

@@ -45,7 +45,7 @@ export function AccountMenu({ session: { main, accounts } }: { session: Session 
             </button>
           </li>
         ))}
-        <li className="hint">Never send from your wallet to these two accounts: that links them for good.</li>
+        <li className="hint">Never send to these from your wallet: it links them for good.</li>
         <li>
           <button className="link" onClick={() => void forgetSession().finally(() => window.location.reload())}>
             Disconnect

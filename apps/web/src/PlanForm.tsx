@@ -20,20 +20,19 @@ type Props = {
   onAmount: (amount: string) => void
   level: PrivacyLevel
   onLevel: (level: PrivacyLevel) => void
-  checklists: Record<RailId, string[]>
   from?: string
   canPreview?: (deposit: bigint) => boolean
   canStart?: boolean
 }
 
-export function PlanForm({ flow, busy, rail, levels, amount, onAmount, level, onLevel, checklists, from, canPreview = () => true, canStart = true }: Props) {
+export function PlanForm({ flow, busy, rail, levels, amount, onAmount, level, onLevel, from, canPreview = () => true, canStart = true }: Props) {
   const { ready, draft } = flow
   const deposit = parseAmount(amount, 6)
   return (
     <>
       <div className="field">
         <input
-          placeholder="USDC to deposit"
+          placeholder="USDC amount"
           value={amount}
           disabled={busy}
           onChange={(event) => {
@@ -65,15 +64,15 @@ export function PlanForm({ flow, busy, rail, levels, amount, onAmount, level, on
           disabled={busy || !ready || !deposit || !canPreview(deposit)}
           onClick={() => flow.preview(rail, deposit!, (terms) => planChunks(rail, deposit!, level, terms))}
         >
-          Preview fees and timing
+          See the fee
         </button>
       )}
       {draft && (
         <>
-          <PlanPreview plan={draft} checklist={checklists[draft.rail]} />
+          <PlanPreview plan={draft} />
           <button disabled={busy || !ready || !canStart} onClick={() => flow.start(draft)}>
             Deposit {usd(draft.deposit)}
-            {from && ` from ${from}`} into {RAILS[draft.rail].name} and start
+            {from && ` from ${from}`} into {RAILS[draft.rail].name}
           </button>
         </>
       )}

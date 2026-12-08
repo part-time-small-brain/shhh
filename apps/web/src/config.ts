@@ -12,7 +12,7 @@ export const ALIAS_RPC_URL = required('VITE_ALIAS_RPC_URL', env.VITE_ALIAS_RPC_U
 export const OWNER_RPC_URL = required('VITE_OWNER_RPC_URL', env.VITE_OWNER_RPC_URL)
 export const EXIT_RPC_URL: string | undefined = env.VITE_EXIT_RPC_URL
 export const SHARED_RPC_REASON = sameProvider(OWNER_RPC_URL, ALIAS_RPC_URL)
-  ? 'One RPC provider serves your wallet and your private account, so it can link them.'
+  ? 'One network provider serves your wallet and private account, so it can link them.'
   : undefined
 export const NIMBUS_GATEWAY_TOKEN: string | undefined = env.VITE_NIMBUS_GATEWAY_TOKEN || undefined
 export const ORIGIN = window.location.origin

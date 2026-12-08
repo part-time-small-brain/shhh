@@ -38,12 +38,12 @@ export function DirectExit({ main, funder, account: { signer: alias, other }, po
         <p>
           {health ? `You can take out ${usd(health.free)}.` : live ? 'You have nothing in the pool.' : blocked ? "Trading isn't available where you are." : pollError ? "Can't read the pool right now." : 'Loading…'}
         </p>
-        {waitsForMark && <p className="warn">Phoenix's mark is stale: withdrawals with open positions wait until it updates.</p>}
+        {waitsForMark && <p className="warn">Phoenix's price is out of date: withdrawals wait while you have open positions.</p>}
         {live && live.pool.insurance < 0n && (
-          <p className="warn">The pool is short after a loss, and each withdrawal takes a share of it. The amount above already counts yours.</p>
+          <p className="warn">The pool is short after a loss. The amount above already counts your share.</p>
         )}
         <p className="warn">This links your private account to that wallet on-chain.</p>
-        {SHARED_RPC_REASON && <p className="warn">This RPC also reads the fresh wallet, so it can link all three.</p>}
+        {SHARED_RPC_REASON && <p className="warn">Your network provider also reads the fresh wallet, so it can link all three.</p>}
         <div className="field">
           <input className="wide" placeholder="fresh wallet address" value={destination} onChange={(event) => setDestination(event.target.value)} />
           <input inputMode="decimal" placeholder="USDC amount" value={amount} onChange={(event) => setAmount(typedAmount(event.target.value, amount))} />

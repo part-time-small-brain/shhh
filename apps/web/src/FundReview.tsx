@@ -5,7 +5,7 @@ import { Crowd } from './Crowd.tsx'
 import { usd, usdExact, usdUp } from './format.ts'
 import { PAYS_OUT_ITSELF } from './plans.ts'
 import type { Plan } from './quote.ts'
-import { checksFor, FUND_APPROVALS, FUND_CHECKLISTS, FUND_COPY, FUND_SEES, spacing } from './railCopy.ts'
+import { FUND_APPROVALS, FUND_SEES, spacing } from './railCopy.ts'
 import { RAILS } from './rails.ts'
 import { StepTitle } from './StepTitle.tsx'
 
@@ -31,7 +31,7 @@ export function arrivalText(plan: Plan): string {
 
 function leftover(plan: Plan): string {
   const { left } = totals(plan)
-  const later = planSweep(left, plan.terms, 0) ? 'Withdraw it later.' : 'That is too little to withdraw after the fee.'
+  const later = planSweep(left, plan.terms, 0) ? 'Withdraw it later.' : 'Too little to withdraw.'
   return `${usd(left)} stays in ${RAILS[plan.rail].name} so the amounts don't match. ${later}`
 }
 
@@ -50,7 +50,7 @@ export function totals(plan: Plan) {
 function privacyNote(plan: Plan): string {
   if (plan.sharedRpc) return PAYS_OUT_ITSELF[plan.rail] ? `${plan.sharedRpc} ${SUM_LINK}` : plan.sharedRpc
   if (PAYS_OUT_ITSELF[plan.rail]) return SUM_LINK
-  return `There were ${similarText(plan)}. Yours comes out ${comesOut(plan)} and in the same token, so we count you as blending in with about ${totals(plan).crowd}. Amounts and timing can still narrow it down.`
+  return `There were ${similarText(plan)}. Coming out ${comesOut(plan)}, you blend in with about ${totals(plan).crowd}. Amounts and timing can still give hints.`
 }
 
 export type Landing = { pool: Pick<Pool, 'depositFee'>; setup: bigint }
@@ -61,7 +61,7 @@ export function FundCosts({ plan, landing }: { plan: Plan; landing: Landing | un
   return (
     <dl className="kv costs">
       <div>
-        <dt>You send from your wallet</dt>
+        <dt>You send</dt>
         <dd>{usd(plan.deposit)}</dd>
       </div>
       <div>
@@ -72,34 +72,34 @@ export function FundCosts({ plan, landing }: { plan: Plan; landing: Landing | un
       </div>
       {left > 0n && (
         <div>
-          <dt>{planSweep(left, plan.terms, 0) ? `Held back in ${name}, withdraw after the last payment` : `Left in ${name}, too small to withdraw`}</dt>
+          <dt>{planSweep(left, plan.terms, 0) ? `Stays in ${name}, withdraw later` : `Stays in ${name}, too small to withdraw`}</dt>
           <dd>−{usd(left)}</dd>
         </div>
       )}
       {RAIL_SOL[plan.rail] && (
         <div>
-          <dt>SOL your wallet pays {name}</dt>
+          <dt>SOL for {name}</dt>
           <dd>{RAIL_SOL[plan.rail]}</dd>
         </div>
       )}
       <div className="total">
-        <dt>Arrives in your private account</dt>
+        <dt>Arrives</dt>
         <dd>{usd(arrives)}</dd>
       </div>
       {landing && (
         <>
           <div>
-            <dt>Pool deposit fee, when you move it in</dt>
+            <dt>Pool deposit fee</dt>
             <dd>−{usdExact(landing.pool.depositFee)}</dd>
           </div>
           {landing.setup > 0n && (
             <div>
-              <dt>First deposit only: rent for your pool account</dt>
+              <dt>Account rent, first deposit only</dt>
               <dd>−{usdExact(landing.setup)}</dd>
             </div>
           )}
           <div className="total">
-            <dt>Collateral to trade with, moved in at once</dt>
+            <dt>To trade with</dt>
             <dd>{usd(depositCredit(arrives, landing.pool, landing.setup))}</dd>
           </div>
         </>
@@ -133,7 +133,7 @@ export function FundReview({ review, speed, busy, ready, landing, onSend, onBack
           </div>
           <div>
             <dt>shhh</dt>
-            <dd>Your private account and your IP address, never your wallet. We log neither.</dd>
+            <dd>Your private account and IP address, never your wallet. We log neither.</dd>
           </div>
         </dl>
         <div className="table-scroll">
@@ -156,12 +156,6 @@ export function FundReview({ review, speed, busy, ready, landing, onSend, onBack
             </tbody>
           </table>
         </div>
-        <p>{FUND_COPY[review.rail]} Your deposit itself is public and analytics firms label it as a privacy-pool deposit.</p>
-        <ul>
-          {checksFor(FUND_CHECKLISTS[review.rail], review.sharedRpc).map((item) => (
-            <li key={item}>{item}</li>
-          ))}
-        </ul>
       </details>
       <div className="foot">
         <button className="wide hot" disabled={busy || !ready} onClick={onSend}>
@@ -177,13 +171,13 @@ export function FundReview({ review, speed, busy, ready, landing, onSend, onBack
 }
 
 export function FundCrowd({ plan, unread, sending, open, paying }: { plan: Plan | undefined; unread: boolean; sending: boolean; open: boolean; paying: boolean }) {
-  if (open && !paying) return <Crowd others={0} payments={[]} title="Not done yet" text="The plan on this page says what happens next." />
-  if (open) return <Crowd others={0} payments={[]} title="On its way" text="Each payment goes out on its own time. You can trade with what has landed." />
-  if (!plan) return <Crowd others={0} payments={[]} title="?" text={unread ? "We can't count the crowd right now." : 'How many deposits looked like yours this week.'} />
+  if (open && !paying) return <Crowd others={0} payments={[]} title="Not done yet" text="See the plan on this page." />
+  if (open) return <Crowd others={0} payments={[]} title="On its way" text="You can trade with what has landed." />
+  if (!plan) return <Crowd others={0} payments={[]} title="?" text={unread ? "We can't count the crowd right now." : 'Similar deposits this week.'} />
   const { arrives } = totals(plan)
   const similar = plan.similar ?? 0
   if (plan.sharedRpc && !sending) return <Crowd others={0} payments={[]} title="0" text={privacyNote(plan)} />
-  if (PAYS_OUT_ITSELF[plan.rail]) return <Crowd others={0} payments={[]} title="0" text="The amounts match your deposit, so there's no crowd to hide in." />
+  if (PAYS_OUT_ITSELF[plan.rail]) return <Crowd others={0} payments={[]} title="0" text="The amounts match your deposit." />
   if (!sending) return <Crowd others={similar} payments={[]} title={String(similar)} text={`similar ${similar === 1 ? 'deposit' : 'deposits'} this week. Yours comes out ${comesOut(plan)}.`} />
   const payments = plan.chunks.map((chunk) => ({ label: `${usd(chunk.amount)}, ${minutes(chunk)}`, at: chunk.atMs }))
   return <Crowd others={0} payments={payments} title={usd(arrives)} text={`Arriving in ${payments.length === 1 ? '1 payment' : `${payments.length} payments`} through ${RAILS[plan.rail].name}.`} />

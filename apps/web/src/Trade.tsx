@@ -205,7 +205,7 @@ export function Trade({ pool: { live, health, waitsForMark, pollError, blocked, 
                   ? 'Loading the pool…'
                   : pollError.includes('not initialized')
                     ? "Trading isn't open yet."
-                    : "We can't reach the market right now. Trying again."}
+                    : "Can't reach the market. Trying again."}
             </p>
             {!alias && !blocked && (
               <button className="wide hot" onClick={onConnect}>
@@ -317,7 +317,7 @@ export function Trade({ pool: { live, health, waitsForMark, pollError, blocked, 
             <input type="checkbox" checked={reduceOnly} onChange={(event) => setReduceOnly(event.target.checked)} />
             Reduce only
           </label>
-          {pool.paused && !reduceOnly && <p className="warn">The pool is paused: new orders and deposits are off. Withdrawals still work.</p>}
+          {pool.paused && !reduceOnly && <p className="warn">New orders and deposits are paused. Withdrawals still work.</p>}
           {!alias ? (
             <button className="wide hot" onClick={onConnect}>
               Connect wallet
@@ -339,7 +339,7 @@ export function Trade({ pool: { live, health, waitsForMark, pollError, blocked, 
             </button>
           )}
           {reduceRefusal && <p className="hint">{reduceRefusal}</p>}
-          {data && stale(data) && <p className="hint">Phoenix's price is stale: orders wait until it updates.</p>}
+          {data && stale(data) && <p className="hint">Phoenix's price is out of date: orders wait.</p>}
           {status && <p className="status">{status}</p>}
           <dl className="kv info">
             <div>
@@ -397,7 +397,7 @@ export function Trade({ pool: { live, health, waitsForMark, pollError, blocked, 
         {!alias && connectLink(tab)}
         {alias && tab === 'positions' && (
           <div className="account-body">
-            {waitsForMark && <p className="warn">Phoenix's mark is stale: orders and withdrawals with open positions wait until it updates.</p>}
+            {waitsForMark && <p className="warn">Phoenix's price is out of date: orders wait, and so do withdrawals while you have open positions.</p>}
             {positions.length === 0 && <p className="hint empty">Nothing open.</p>}
             {user && positions.length > 0 && (
               <div className="table-scroll">
@@ -472,8 +472,7 @@ export function Trade({ pool: { live, health, waitsForMark, pollError, blocked, 
             </dl>
             {pool.insurance < 0n && (
               <p className="warn">
-                The pool is {usd(-pool.insurance)} short after a loss its insurance couldn't cover. Each withdrawal pays what you ask for and takes a share of the shortfall in proportion
-                to your collateral, and so does any margin you add now. Withdrawable above already counts it.
+                The pool is {usd(-pool.insurance)} short after a loss. Withdrawals and added margin pay a share of it, already counted in Withdrawable.
               </p>
             )}
             <button className="secondary" onClick={onPortfolio}>

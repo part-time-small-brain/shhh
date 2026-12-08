@@ -29,8 +29,8 @@ describe('FundCrowd', () => {
 describe('FundCosts', () => {
   it('takes the pool deposit fee and the first-deposit rent off what arrives, never off what was sent', () => {
     const shown = text(renderToStaticMarkup(<FundCosts plan={plan} landing={{ pool: { depositFee: 10_000n }, setup: 300_000n }} />))
-    expect(shown).toContain('Arrives in your private account $90.00')
-    expect(shown).toContain('Collateral to trade with, moved in at once $89.69')
+    expect(shown).toContain('Arrives $90.00')
+    expect(shown).toContain('To trade with $89.69')
     expect(shown).toContain('Privacy Cash fee, 2 payments')
   })
 
@@ -38,14 +38,14 @@ describe('FundCosts', () => {
     expect(renderToStaticMarkup(<FundCosts plan={plan} landing={{ pool: { depositFee: 10_000n }, setup: 0n }} />)).not.toContain('rent')
     const predictions = renderToStaticMarkup(<FundCosts plan={plan} landing={undefined} />)
     expect(predictions).not.toContain('pool')
-    expect(predictions).not.toContain('Collateral')
+    expect(predictions).not.toContain('To trade with')
   })
 
   it('promises a later withdrawal only when the held-back amount covers the rail minimum and its fee', () => {
     const minimum = { ...plan, terms: { ...plan.terms, minWithdrawal: 2_000_000n } }
-    expect(text(renderToStaticMarkup(<FundCosts plan={minimum} landing={undefined} />))).toContain('Held back in Privacy Cash, withdraw after the last payment')
+    expect(text(renderToStaticMarkup(<FundCosts plan={minimum} landing={undefined} />))).toContain('Stays in Privacy Cash, withdraw later')
     const spent = minimum.chunks.reduce((total, chunk) => total + grossFor(chunk.amount, minimum.terms.fee), 0n)
     const dust = { ...minimum, deposit: spent + 1_000_000n }
-    expect(text(renderToStaticMarkup(<FundCosts plan={dust} landing={undefined} />))).toContain('Left in Privacy Cash, too small to withdraw')
+    expect(text(renderToStaticMarkup(<FundCosts plan={dust} landing={undefined} />))).toContain('Stays in Privacy Cash, too small to withdraw')
   })
 })

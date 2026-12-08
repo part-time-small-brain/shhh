@@ -45,7 +45,7 @@ export function Connect({ closing, refused, onRefuse, onConnected }: Props) {
     try {
       await step()
     } catch (error) {
-      setProblem(cancelled(error) ? { text: "You cancelled in your wallet. Try again when you're ready.", serious: false } : { text: errorText(error), serious: true })
+      setProblem(cancelled(error) ? { text: "Cancelled. Try again when you're ready.", serious: false } : { text: errorText(error), serious: true })
     } finally {
       setBusy(false)
     }
@@ -73,7 +73,7 @@ export function Connect({ closing, refused, onRefuse, onConnected }: Props) {
       {attested && !wallet && (
         <>
           <StepTitle>Connect your wallet.</StepTitle>
-          <p>It pays into a privacy service and signs a few messages. It never appears in a trade, and our servers never see it.</p>
+          <p>It never appears in a trade, and our servers never see it.</p>
           {wallets.length === 0 && <p>No Solana wallet found in this browser.</p>}
           <div className="actions">
             {wallets.map((option) => (

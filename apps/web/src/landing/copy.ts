@@ -19,20 +19,20 @@ export const LABELS = {
 
 export const CAPTIONS = [
   { title: 'Your wallet pays in.', text: 'Anyone can see this part.' },
-  { title: 'It joins everyone else’s.', text: 'A privacy service holds the money together and pays it out later, in round amounts.' },
-  { title: 'Now find yours.', text: 'No transaction we know of links your wallet to your private account. Amounts and timing can still give hints, above all where few people use the service.' },
-  { title: 'The market sees one trader.', text: 'Perps trade from one shared pool, next to everyone else. Predictions use a second private account of your own.' },
+  { title: 'It joins everyone else’s.', text: 'A privacy service pays it out later, in round amounts.' },
+  { title: 'Now find yours.', text: 'No transaction we know of links your wallet to your private account. Amounts and timing can still give hints.' },
+  { title: 'The market sees one trader.', text: 'Perps trade from one shared pool. Predictions use a second private account.' },
 ]
 
 export const PUBLIC = [
   { what: 'Your deposit into a privacy service', note: 'It’s on a public blockchain.' },
   { what: 'What your private accounts trade', note: 'We hide who is trading, not what.' },
-  { what: 'Amounts and timing', note: 'They can hint at who you are. The app shows you more before you send.' },
-  { what: 'The services behind it', note: 'They see what they need to do their part. The docs say who sees what.' },
+  { what: 'Amounts and timing', note: 'They can hint at who you are.' },
+  { what: 'The services behind it', note: 'They see what they need. The docs say more.' },
 ]
 
 export const CUSTODY = [
   'Perps funds sit in a program on Solana. Only your private account can withdraw yours, and withdrawals can’t be paused.',
-  'We hold the one key that can upgrade that program. Nobody outside the team has audited it.',
+  'We hold the one key that can upgrade that program. It isn’t audited.',
   'Predictions sit in your second private account, under the market’s own rules.',
 ]

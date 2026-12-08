@@ -41,12 +41,11 @@ export function PlanList({
         </div>
         {paysOutItself ? (
           <p className="status">
-            {name} plan <code>{id}</code>: {name} pays out by itself, this browser only checks that it arrived.
+            {name} plan <code>{id}</code>: pays out by itself.
           </p>
         ) : (
           <p className="status">
-            {name} plan <code>{id}</code>: back this up. This browser keeps the plan id and the key to its funds in {name}{' '}
-            comes from {keyOwner}'s signature over it; both are needed.
+            {name} plan <code>{id}</code>: back this up. Getting the money out needs this id and {keyOwner}.
           </p>
         )}
         {needs && next.kind !== 'settle' && <p>{needs}</p>}
@@ -96,7 +95,7 @@ export function PlanList({
 function finishedText(name: string, refused: string, paysOutItself: boolean, from: string, to: string): string {
   if (paysOutItself) {
     if (!refused) return 'Plan finished. Everything arrived.'
-    return `${name} had not paid ${refused} in full a day after its window ended: it may have halted the transfer after screening, or refunded ${from}, so check it. Whatever it pays later still reaches ${to}, and a later ${name} plan may count it as its own.`
+    return `${name} hasn't fully paid ${refused}, a day late. It may have stopped the transfer or refunded ${from}: check there. A late payment still reaches ${to}, and a later ${name} plan may count it as its own.`
   }
-  return `${refused ? `${name} refused ${refused}: that money is still in ${name} under this plan.` : 'Plan finished.'} What's left stays in ${name} under this plan.`
+  return `${refused ? `${name} refused ${refused}.` : 'Plan finished.'} What's left is still in ${name} under this plan.`
 }
