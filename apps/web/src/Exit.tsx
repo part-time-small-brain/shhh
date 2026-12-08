@@ -27,7 +27,7 @@ const BALANCE_REFRESH_MS = 30_000
 const CHECK_WAIT_MS = 400
 const EXIT_RAILS = offeredRails(NIMBUS_GATEWAY_TOKEN)
 const NEEDS_DESTINATION =
-  'Paste the same fresh wallet as before to continue.'
+  'Paste the same wallet as before to continue.'
 
 const owner = new Connection(OWNER_RPC_URL, 'confirmed')
 const aliasRpc = new Connection(ALIAS_RPC_URL, 'confirmed')
@@ -107,7 +107,8 @@ function ExitFlow({ main, funder, account: { name, signer: alias, other }, visib
     setRefusal(undefined)
     const wallet = address(destination.trim())
     const exitKitRpc = createSolanaRpc(exitRpc.rpcEndpoint)
-    await assertFreshExit(wallet, main, funder, alias.address, other, () => answerWithin(destinationPayers(exitKitRpc, wallet), EXIT_RPC_WAIT_MS, 'the exit RPC'))
+    // a rail hides who pays, so the main wallet may be paid through one; straight from the pool it stays refused
+    if (wallet !== main.address) await assertFreshExit(wallet, main, funder, alias.address, other, () => answerWithin(destinationPayers(exitKitRpc, wallet), EXIT_RPC_WAIT_MS, 'the exit RPC'))
     const accounts = await answerWithin(exitRpc.getMultipleAccountsInfo([new PublicKey(wallet), new PublicKey(await ata(wallet, USDC_MINT))]), EXIT_RPC_WAIT_MS, 'the exit RPC')
     const [walletInfo = null, usdcInfo = null] = accounts.map((info) => info && { owner: address(info.owner.toBase58()), data: info.data })
     const relayerCreates = relayerCreatesAccount(
@@ -146,12 +147,12 @@ function ExitFlow({ main, funder, account: { name, signer: alias, other }, visib
       <main className="steps">
         {gas.plans.length > 0 && <PlanList flow={gas} from="your wallet" to="your private account" keyOwner="your wallet" sweep={false} />}
         <label className="box" htmlFor={`exit-wallet-${name}`}>
-          <span>Fresh wallet</span>
+          <span>Send to</span>
           <input
             id={`exit-wallet-${name}`}
             autoComplete="off"
             spellCheck={false}
-            placeholder="Address that never touched your wallet"
+            placeholder="Wallet address"
             value={destination}
             disabled={checking || exit.busy}
             onChange={(event) => {
@@ -161,6 +162,7 @@ function ExitFlow({ main, funder, account: { name, signer: alias, other }, visib
             }}
           />
         </label>
+        {checkedWallet === main.address && <p className="hint">This is your main wallet. Amounts and timing can match it to your deposit.</p>}
         {checking && <p className="hint">Checking this wallet…</p>}
         {refusal && (
           <p className="error">
@@ -170,7 +172,7 @@ function ExitFlow({ main, funder, account: { name, signer: alias, other }, visib
             </button>
           </p>
         )}
-        <PlanList flow={exit} from="your private account" to="the fresh wallet" keyOwner="your private account" needs={checkedWallet ? undefined : NEEDS_DESTINATION} />
+        <PlanList flow={exit} from="your private account" to="your wallet address" keyOwner="your private account" needs={checkedWallet ? undefined : NEEDS_DESTINATION} />
         {exit.idle && visible && (
           <PlanForm
             name={name}
@@ -209,10 +211,10 @@ function ExitFlow({ main, funder, account: { name, signer: alias, other }, visib
 }
 
 function ExitCrowd({ draft, paying, held }: { draft: Plan | undefined; paying: boolean; held: bigint | undefined }) {
-  if (paying) return <Crowd others={0} payments={[]} title="On its way" text="Payments are going to the fresh wallet." />
+  if (paying) return <Crowd others={0} payments={[]} title="On its way" text="Payments are going out." />
   if (draft) {
     const payments = draft.chunks.map(({ amount, atMs }) => ({ label: usd(amount), at: atMs }))
-    return <Crowd others={0} payments={payments} title={usd(draft.chunks.reduce((total, { amount }) => total + amount, 0n))} text="Arriving at the fresh wallet." />
+    return <Crowd others={0} payments={payments} title={usd(draft.chunks.reduce((total, { amount }) => total + amount, 0n))} text="Arriving at that wallet." />
   }
   return (
     <Crowd
