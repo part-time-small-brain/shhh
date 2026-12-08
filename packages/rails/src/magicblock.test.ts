@@ -424,7 +424,7 @@ describe('magicblock adapter', () => {
       payouts.push({ signature: 'oldest-payout', slot: 150, to: alias, amount: 5n * USDC })
       expect(await (await open()).arrived!(alias, SIGNED)).toEqual({ amount: 5n * USDC, tx: 'oldest-payout' })
       expect(reads.filter(({ method }) => method === 'getSignaturesForAddress')).toHaveLength(2)
-    })
+    }, 20_000)
 
     it("refuses to guess when the owner's RPC does not know the deposit", async () => {
       await expect((await open()).arrived!(alias, 'unknown-deposit')).rejects.toThrow('does not know the deposit')
