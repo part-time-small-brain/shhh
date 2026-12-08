@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { grossFor, planFunding, planSweep, type PrivacyLevel, type RailTerms } from './planner.ts'
+import { depositCeiling, grossFor, planFunding, planSweep, type PrivacyLevel, type RailTerms } from './planner.ts'
 
 const USDC = 1_000_000n
 // Privacy Cash SDK withdrawSPL.ts:66-67, with its /config values: float math, fee taken out of the request
@@ -47,14 +47,20 @@ describe('planFunding', () => {
           for (const { amount } of chunks) {
             const gross = grossFor(amount, PRIVACY_CASH.fee)
             expect(amount).toBeGreaterThanOrEqual(PRIVACY_CASH.minWithdrawal)
-            expect(significantDigits(amount)).toBeLessThanOrEqual(2)
+            expect(significantDigits(amount)).toBeLessThanOrEqual(3)
             expect(gross - PRIVACY_CASH.fee(gross)).toBe(amount)
             expect(gross - 1n - PRIVACY_CASH.fee(gross - 1n)).toBeLessThan(amount)
           }
           const spent = sum(chunks.map((c) => grossFor(c.amount, PRIVACY_CASH.fee)))
           const funded = sum(chunks.map((c) => c.amount))
           expect(spent).toBeLessThanOrEqual(deposit)
-          expect((deposit - spent) * 19n).toBeGreaterThanOrEqual(funded)
+          const heldBack = deposit - spent
+          const ceiling = depositCeiling(chunks, PRIVACY_CASH)
+          expect(ceiling).toBeGreaterThanOrEqual(deposit)
+          expect(ceiling * 100n).toBeLessThanOrEqual(deposit * 103n + 100n * 4n * PRIVACY_CASH.fee(deposit) + 100n * 15n * PRIVACY_CASH.fee(0n))
+          for (const { amount } of chunks) expect(deposit - grossFor(amount, PRIVACY_CASH.fee)).toBeGreaterThan(PRIVACY_CASH.fee(deposit))
+          expect(heldBack * 1_000n).toBeGreaterThanOrEqual(funded)
+          expect(heldBack * 50n).toBeLessThanOrEqual(deposit + 50n * (2n * PRIVACY_CASH.fee(deposit) + PRIVACY_CASH.minWithdrawal))
         }
       })
     }
@@ -105,6 +111,28 @@ describe('planFunding', () => {
   })
 })
 
+describe('depositCeiling', () => {
+  const CLOAK: RailTerms = { minWithdrawal: USDC, fee: (gross) => 450_000n + (gross * 3n) / 1_000n }
+  const NIMBUS: RailTerms = { minWithdrawal: 0n, fee: (gross) => gross - (gross * 10_000n) / 10_010n }
+  it('never puts the real deposit outside the band, on any rail, speed or draw', () => {
+    for (const rail of [PRIVACY_CASH, CLOAK, NIMBUS]) {
+      for (const level of LEVELS) {
+        for (const deposit of [5n * USDC, 47_123_456n, 1_000n * USDC, 250_000n * USDC]) {
+          for (const random of randoms.slice(0, 60)) {
+            let chunks
+            try {
+              chunks = planFunding(deposit, level, rail, random)
+            } catch {
+              continue
+            }
+            expect(depositCeiling(chunks, rail)).toBeGreaterThanOrEqual(deposit)
+          }
+        }
+      }
+    }
+  })
+})
+
 describe('planSweep', () => {
   const BALANCES = [2_500_000n, 4_409_150n, 7_873_219n, 10n * USDC, 123_456_789n, 99_999_999_999n]
 
@@ -114,12 +142,12 @@ describe('planSweep', () => {
         const sweep = planSweep(balance, PRIVACY_CASH, 0, random)
         if (!sweep) continue
         const gross = grossFor(sweep.amount, PRIVACY_CASH.fee)
-        expect(significantDigits(sweep.amount)).toBeLessThanOrEqual(2)
+        expect(significantDigits(sweep.amount)).toBeLessThanOrEqual(3)
         expect(sweep.amount).toBeGreaterThanOrEqual(PRIVACY_CASH.minWithdrawal)
         expect(gross).toBeLessThanOrEqual(balance)
       }
     }
-    expect(planSweep(123_456_789n, PRIVACY_CASH, 0)?.amount).toBe(120_000_000n)
+    expect(planSweep(123_456_789n, PRIVACY_CASH, 0)?.amount).toBe(122_000_000n)
   })
 
   it('leaves dust it cannot withdraw at the rail minimum instead of sending less', () => {

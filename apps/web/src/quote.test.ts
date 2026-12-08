@@ -38,6 +38,19 @@ describe('quotedPlan', () => {
     const separate = quotedPlan(quote, 100n * USDC, later, undefined)
     expect(separate.bits![0]).toBeGreaterThanOrEqual(7)
     expect(separate.sharedRpc).toBeUndefined()
-    expect(quotedPlan(quote, 100n * USDC, later, 'one provider')).toMatchObject({ bits: [0], sharedRpc: 'one provider' })
+    expect(quotedPlan(quote, 100n * USDC, later, 'one provider')).toMatchObject({ bits: [0, 0], sharedRpc: 'one provider' })
+  })
+
+  it('scores the payouts added up only on pool rails, against deposits that could have made them, timed from the first payout', () => {
+    const own = 100n * USDC
+    const near = Array.from({ length: 300 }, () => ({ amount: own, at: Date.now() - DAY }))
+    const far = Array.from({ length: 3_000 }, () => ({ amount: 500n * USDC, at: Date.now() - DAY }))
+    const between = Array.from({ length: 3_000 }, () => ({ amount: own, at: Date.now() + 2 * DAY }))
+    const crowd = { windowMs: 7 * DAY, deposits: [...near, ...far, ...between] }
+    const paid = [{ amount: 60n * USDC, atMs: DAY }, { amount: 39n * USDC, atMs: 3 * DAY }]
+    const plan = quotedPlan({ rail: 'privacy-cash', terms: terms(USDC / 10n), crowd }, own, paid, undefined)
+    expect(plan.bits).toHaveLength(3)
+    expect(Math.round(2 ** plan.bits![2]!)).toBe(Math.round(2 ** (Math.log2(300) - 1)))
+    expect(quotedPlan({ rail: 'magicblock', terms: terms(USDC / 10n), crowd }, own, paid, undefined).bits).toHaveLength(2)
   })
 })

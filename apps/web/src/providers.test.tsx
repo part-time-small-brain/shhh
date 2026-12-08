@@ -15,7 +15,7 @@ const EXIT_FLOW = 'Your private account deposits USDC into a privacy rail'
 const escaped = (text: string) => text.replaceAll("'", '&#x27;')
 const USDC = 1_000_000n
 const DAY = 86_400_000
-const BIG_CROWD = { windowMs: 7 * DAY, deposits: Array.from({ length: 10_000 }, () => ({ amount: 500n * USDC, at: Date.now() - DAY })) }
+const BIG_CROWD = { windowMs: 7 * DAY, deposits: Array.from({ length: 10_000 }, () => ({ amount: 100n * USDC, at: Date.now() - DAY })) }
 const QUOTE: Quote = { rail: 'privacy-cash', terms: { minWithdrawal: USDC, fee: (gross: bigint) => gross / 1_000n }, crowd: BIG_CROWD }
 const SUM_LINK = 'The payments add up to your deposit minus 0.1%, so anyone can match them.'
 const FUND_RPC = 'Wallet and private account use different RPC providers: yes'
@@ -89,7 +89,7 @@ function previewing(ops: readonly object[] = []) {
         busy: false,
         format: String,
         sharedRpc: rail.sharedRpc,
-        draft: rail.token === 'USDC' ? quotedPlan(QUOTE, 100n * USDC, [{ amount: 10n * USDC, atMs: 0 }], rail.sharedRpc) : undefined,
+        draft: rail.token === 'USDC' ? quotedPlan(QUOTE, 100n * USDC, [{ amount: 99n * USDC, atMs: 0 }], rail.sharedRpc) : undefined,
       }),
     }
   })
@@ -161,7 +161,7 @@ describe('RPC providers', () => {
   it.each(TWO_PROVIDERS)('keeps the crowd score for funding and exit plans with %s', async (_, a, b) => {
     const { plan, review, crowd } = await funding({ owner: a, alias: b })
     expect(plan.sharedRpc).toBeUndefined()
-    expect(review).toContain('<strong>Strong privacy.</strong> Your weakest payment blends in with about')
+    expect(review).toContain('<strong>Strong privacy.</strong> Your payments, each and added up, blend in with about')
     expect(review).toContain(FUND_RPC)
     expect(crowd).toContain('Strong privacy')
     vi.resetModules()

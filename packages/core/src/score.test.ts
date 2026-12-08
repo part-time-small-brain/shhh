@@ -43,6 +43,12 @@ describe('privacy score', () => {
     expect(chunkBits(chunk(), deposits(1, 50))).toBe(0)
   })
 
+  it("scores a plan's total only against deposits inside the band the planner allows, which replaces the one-fee check", () => {
+    const near = [...deposits(10, 100), ...deposits(1_000, 500)]
+    expect(chunkBits(chunk({ upTo: usdc(101) }), near)).toBeLessThan(chunkBits(chunk(), near))
+    expect(chunkBits(chunk({ gross: usdc(100) - 300_000n, upTo: usdc(101) }), deposits(200, 100))).toBeGreaterThan(0)
+  })
+
   it('scores red when one RPC provider serves both sides, whatever the crowd and the wait', () => {
     const crowd = deposits(1_000, 500)
     expect(level(chunkBits(chunk(), crowd))).toBe('green')

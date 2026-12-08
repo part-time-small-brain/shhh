@@ -16,17 +16,20 @@ export type ChunkInput = {
   sharedProvider: boolean
   windowMs: number
   fee: (gross: bigint) => bigint
+  // set for a plan's total: only deposits up to it could have paid these payouts, and it replaces the one-fee check
+  upTo?: bigint
 }
 
 export function chunkBits(chunk: ChunkInput, deposits: readonly Deposit[]): number {
   const candidates = deposits.filter(
     (deposit) =>
       deposit.amount >= chunk.gross &&
+      (chunk.upTo === undefined || deposit.amount <= chunk.upTo) &&
       deposit.at <= chunk.arrivesAt - MIN_AGE_MS &&
       deposit.at >= chunk.arrivesAt - chunk.windowMs,
   ).length
   const gap = chunk.gross > chunk.ownDeposit ? chunk.gross - chunk.ownDeposit : chunk.ownDeposit - chunk.gross
-  if (chunk.sharedProvider || gap <= chunk.fee(chunk.ownDeposit)) return 0
+  if (chunk.sharedProvider || (chunk.upTo === undefined && gap <= chunk.fee(chunk.ownDeposit))) return 0
   let bits = candidates > 1 ? Math.log2(candidates) : 0
   const waited = chunk.arrivesAt - chunk.depositAt
   if (waited < HOUR) bits -= 4

@@ -50,7 +50,7 @@ export function totals(plan: Plan) {
 function privacyNote(plan: Plan): string {
   if (plan.sharedRpc) return PAYS_OUT_ITSELF[plan.rail] ? `${plan.sharedRpc} ${SUM_LINK}` : plan.sharedRpc
   if (PAYS_OUT_ITSELF[plan.rail]) return SUM_LINK
-  return `Your weakest payment blends in with about ${totals(plan).crowd} comparable deposits from the last 7 days, after penalties for short waits and using the same token in and out. Amounts and timing can still narrow it down.`
+  return `Your payments, each and added up, blend in with about ${totals(plan).crowd} comparable deposits from the last 7 days, after penalties for short waits and using the same token in and out. Amounts and timing can still narrow it down.`
 }
 
 export type Landing = { pool: Pick<Pool, 'depositFee'>; setup: bigint }
@@ -72,7 +72,7 @@ export function FundCosts({ plan, landing }: { plan: Plan; landing: Landing | un
       </div>
       {left > 0n && (
         <div>
-          <dt>Stays in {name} under this plan, yours to withdraw later</dt>
+          <dt>{planSweep(left, plan.terms, 0) ? `Held back in ${name}, withdraw after the last payment` : `Left in ${name}, too small to withdraw`}</dt>
           <dd>−{usd(left)}</dd>
         </div>
       )}
@@ -148,6 +148,12 @@ export function FundReview({ review, speed, busy, ready, landing, onSend, onBack
                   <td>{PAYS_OUT_ITSELF[review.rail] ? 'no crowd' : `blends in with ~${Math.round(2 ** review.bits![i]!)}`}</td>
                 </tr>
               ))}
+              {!PAYS_OUT_ITSELF[review.rail] && (
+                <tr>
+                  <td colSpan={3}>All added up</td>
+                  <td>{`blends in with ~${Math.round(2 ** review.bits![review.chunks.length]!)}`}</td>
+                </tr>
+              )}
             </tbody>
           </table>
         </div>
