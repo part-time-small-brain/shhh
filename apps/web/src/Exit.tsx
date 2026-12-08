@@ -15,8 +15,7 @@ import { PlanList } from './PlanList.tsx'
 import { PlanForm } from './PlanForm.tsx'
 import { answerWithin, type Checked, checkedFor, exitNeedsGas, offeredRails, refreshEvery, relayerCreatesAccount } from './plans.ts'
 import type { Plan } from './quote.ts'
-import { exitNote, gasScore, SHARED_EXIT_RPC } from './railCopy.ts'
-import { RailPicker } from './RailPicker.tsx'
+import { exitNote, SHARED_EXIT_RPC } from './railCopy.ts'
 import { aliasRailOwner, mainRailOwner } from './railOwners.ts'
 import { openRail } from './rails.ts'
 import { usePlans, walletBalances } from './usePlans.ts'
@@ -25,6 +24,10 @@ import type { MainWallet } from './wallet.ts'
 const EXIT_RPC_WAIT_MS = 10_000
 const BALANCE_REFRESH_MS = 30_000
 const CHECK_WAIT_MS = 400
+const GAS_TIMES = [
+  { later: true, label: 'In 30 to 90 minutes', more: 'Safer: harder to match your wallet to this account by timing' },
+  { later: false, label: 'Right away', more: 'Anyone can match your wallet to this account by timing' },
+]
 const EXIT_RAILS = offeredRails(NIMBUS_GATEWAY_TOKEN)
 const NEEDS_DESTINATION =
   'Paste the same fresh wallet as before to continue.'
@@ -66,6 +69,7 @@ function ExitFlow({ main, funder, account: { name, signer: alias, other }, visib
   const [level, setLevel] = useState<PrivacyLevel>('max')
   const [rail, setRail] = useState<RailId>('privacy-cash')
   const [gasLater, setGasLater] = useState(true)
+  const [plan, setPlan] = useState<Plan>()
   const gasTried = useRef(false)
   const checkedWallet = checkedFor(checked, rail)
 
@@ -153,31 +157,28 @@ function ExitFlow({ main, funder, account: { name, signer: alias, other }, visib
             {needsGas && gas.idle && (
               <>
                 <p>Your wallet puts 0.03–0.05 SOL into Privacy Cash. {sol(GAS)} reaches your private account. The rest stays there, and this app can't withdraw it.</p>
-                <div className="row">
-                  <button
-                    className={gasLater ? '' : 'selected'}
-                    disabled={busy}
-                    onClick={() => {
-                      setGasLater(false)
-                      gasTried.current = false
-                      gas.clearDraft()
-                    }}
-                  >
-                    Right away
-                  </button>
-                  <button
-                    className={gasLater ? 'selected' : ''}
-                    disabled={busy}
-                    onClick={() => {
-                      setGasLater(true)
-                      gasTried.current = false
-                      gas.clearDraft()
-                    }}
-                  >
-                    In 30–90 min (safer)
-                  </button>
-                </div>
-                <p className="warn">Amount and timing can link your wallet to this account. {gasScore(gas.sharedRpc)}</p>
+                <fieldset disabled={busy}>
+                  <legend>When it arrives</legend>
+                  {GAS_TIMES.map(({ later, label, more }) => (
+                    <label key={label} className="choice">
+                      <input
+                        type="radio"
+                        name={`gas-time-${name}`}
+                        checked={gasLater === later}
+                        onChange={() => {
+                          setGasLater(later)
+                          gasTried.current = false
+                          gas.clearDraft()
+                        }}
+                      />
+                      <strong>{label}</strong>
+                      <span className="note">{gasLater === later && gas.draft && `${sol(grossFor(GAS, gas.draft.terms.fee) - GAS)} fee`}</span>
+                      <span className="more">{more}</span>
+                    </label>
+                  ))}
+                  <p className="through">Through Privacy Cash.</p>
+                </fieldset>
+                {gas.sharedRpc && <p className="warn">{gas.sharedRpc}</p>}
                 {!gas.draft && !busy && gas.status && (
                   <button className="secondary" onClick={previewGas}>
                     Try again
@@ -185,11 +186,11 @@ function ExitFlow({ main, funder, account: { name, signer: alias, other }, visib
                 )}
                 {gas.draft && (
                   <>
-                    <p>
-                      Fee: {sol(grossFor(GAS, gas.draft.terms.fee) - GAS)}. Stays in Privacy Cash: {sol(gas.draft.deposit - grossFor(GAS, gas.draft.terms.fee))}. Arrives{' '}
+                    <p className="hint">
+                      Stays in Privacy Cash: {sol(gas.draft.deposit - grossFor(GAS, gas.draft.terms.fee))}. Arrives{' '}
                       {gas.draft.chunks[0]!.atMs === 0 ? 'right away' : `after ${Math.round(gas.draft.chunks[0]!.atMs / 60_000)} min`}.
                     </p>
-                    <button disabled={busy || !gas.ready} onClick={() => gas.start(gas.draft!)}>
+                    <button className="wide" disabled={busy || !gas.ready} onClick={() => gas.start(gas.draft!)}>
                       Deposit {sol(gas.draft.deposit)} from your wallet
                     </button>
                   </>
@@ -203,29 +204,13 @@ function ExitFlow({ main, funder, account: { name, signer: alias, other }, visib
         {!empty && (!gasShort([]) || exit.plans.length > 0) && (
           <>
             <h2>{needsGas || gas.plans.length > 0 ? '2. ' : ''}Send to a fresh wallet</h2>
-            {exit.idle && (
-              <RailPicker
-                offered={EXIT_RAILS}
-                picked={rail}
-                disabled={busy || checking}
-                onPick={(id) => {
-                  setRail(id)
-                  setChecked(undefined)
-                  setRefusal(undefined)
-                  exit.clearDraft()
-                }}
-                notes={(id) =>
-                  exitNote(
-                    id,
-                    exit.plans.map((plan) => plan.rail),
-                  )
-                }
-              />
-            )}
-            <div className="field">
+            <label className="box" htmlFor={`exit-wallet-${name}`}>
+              <span>Fresh wallet</span>
               <input
-                className="wide"
-                placeholder="fresh wallet address"
+                id={`exit-wallet-${name}`}
+                autoComplete="off"
+                spellCheck={false}
+                placeholder="Address that never touched your wallet"
                 value={destination}
                 disabled={checking || exit.busy}
                 onChange={(event) => {
@@ -234,7 +219,7 @@ function ExitFlow({ main, funder, account: { name, signer: alias, other }, visib
                   setRefusal(undefined)
                 }}
               />
-            </div>
+            </label>
             {checking && <p className="hint">Checking this wallet…</p>}
             {refusal && (
               <p className="error">
@@ -250,18 +235,32 @@ function ExitFlow({ main, funder, account: { name, signer: alias, other }, visib
               </p>
             )}
             <PlanList flow={exit} from="your private account" to="the fresh wallet" keyOwner="your private account" needs={checkedWallet ? undefined : NEEDS_DESTINATION} />
-            {!needsGas && exit.idle && (
+            {!needsGas && exit.idle && visible && (
               <PlanForm
+                name={name}
                 flow={exit}
-                busy={busy}
+                busy={busy || checking}
+                offered={EXIT_RAILS}
                 rail={rail}
+                onRail={(id) => {
+                  setRail(id)
+                  setChecked(undefined)
+                  setRefusal(undefined)
+                }}
+                note={(id) =>
+                  exitNote(
+                    id,
+                    exit.plans.map((plan) => plan.rail),
+                  )
+                }
                 amount={amount}
                 onAmount={setAmount}
                 level={level}
                 onLevel={setLevel}
-                from="your private account"
-                canPreview={(deposit) => Boolean(checkedWallet && balances && deposit <= balances.usdc)}
+                held={balances?.usdc}
+                recipient={exitRpc}
                 canStart={Boolean(checkedWallet)}
+                onPlan={setPlan}
               />
             )}
           </>
@@ -269,7 +268,7 @@ function ExitFlow({ main, funder, account: { name, signer: alias, other }, visib
         {gas.status && <p className="status">{gas.status}</p>}
         {exit.status && <p className="status">{exit.status}</p>}
       </main>
-      <ExitCrowd draft={exit.draft} paying={exit.plans.some(exit.isPaying)} balances={balances} />
+      <ExitCrowd draft={exit.idle && !needsGas ? plan : undefined} paying={exit.plans.some(exit.isPaying)} balances={balances} />
     </div>
   )
 }

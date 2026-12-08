@@ -33,19 +33,8 @@ export const FUND_APPROVALS: Record<RailId, string> = {
   magicblock: 'Your wallet asks once. You can close this tab afterwards.',
 }
 
-export const gasScore = (sharedRpc: string | undefined) => sharedRpc ?? 'Right away, anyone can match the two by timing. Waiting makes that harder.'
-
 export const exitNote = (rail: RailId, openPlans: readonly (RailId | undefined)[]) =>
   relayerCreatesAccount(rail, openPlans) ? "Creates the fresh wallet's USDC account" : 'Fresh wallet needs a USDC account'
-
-export const TRADE_OFF: Record<RailId, string> = {
-  'privacy-cash': 'Biggest crowd',
-  cloak: 'Cloak learns the link, tiny crowd',
-  nimbus: 'Nimbus learns the link, small crowd',
-  magicblock: 'Amounts match, MagicBlock learns the link',
-}
-
-export const UNAVAILABLE: Partial<Record<RailId, string>> = { nimbus: "Not available yet" }
 
 export const LEVELS: { level: PrivacyLevel; label: string; spacing: string }[] = [
   { level: 'max', label: 'Quietly', spacing: '5 payments over 2.5 to 7.5 hours' },
