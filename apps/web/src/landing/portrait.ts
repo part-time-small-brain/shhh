@@ -208,9 +208,11 @@ export function drawOpening(c: CanvasRenderingContext2D, width: number, height: 
   c.quadraticCurveTo(width / 2, height / 2 + tall, width / 2 - wide, height / 2)
 }
 
+// a portrait that takes over from another starts with its light
+let shared = { light: REST, aim: REST }
+
 export function followPointer(sizeNow: () => Size) {
-  let light = REST
-  let aim = REST
+  let { light, aim } = shared
   const onMove = (event: PointerEvent) => {
     if (event.pointerType !== 'touch') aim = lightFrom(event.clientX, event.clientY, sizeNow())
   }
@@ -222,6 +224,7 @@ export function followPointer(sizeNow: () => Size) {
   return {
     light() {
       light = { x: light.x + (aim.x - light.x) * 0.09, y: light.y + (aim.y - light.y) * 0.09 }
+      shared = { light, aim }
       return light
     },
     stop() {
