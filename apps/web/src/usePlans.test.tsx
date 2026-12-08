@@ -1,5 +1,5 @@
 import type { RailTerms } from '@shhh/core'
-import { planHash } from '@shhh/rails'
+import { type Journal, planHash } from '@shhh/rails'
 import { type Address, address } from '@solana/kit'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -57,6 +57,15 @@ describe('starting a plan', () => {
     await flow().start(plan)
     expect(terms.mock.calls[0]).toEqual([ownerRpc, 'USDC'])
     expect(journal.add.mock.invocationCallOrder[0]).toBeLessThan(journal.run.mock.invocationCallOrder[0]!)
+  })
+
+  it.each([true, false])('tells the rail whether the journal has run this deposit before (first try: %s)', async (firstTry) => {
+    const deposit = vi.fn()
+    open.mockResolvedValue({ deposit, terms, balance: async () => 0n })
+    const run: Journal['run'] = async (_id, _claim, send) => void (await send(async () => {}, firstTry))
+    journal.run.mockImplementationOnce(run as never)
+    await flow().start(plan)
+    expect(deposit).toHaveBeenCalledWith(plan.deposit, expect.any(Function), expect.anything(), firstTry)
   })
 
   it('records the account every plan pays, exits included, so a reload cannot redirect it', async () => {

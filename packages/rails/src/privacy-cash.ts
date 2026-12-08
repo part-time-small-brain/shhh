@@ -1,8 +1,8 @@
 import { WasmFactory } from '@lightprotocol/hasher.rs'
 import { noteKeyMessage, type RailTerms, signDeterministic, USDC_MINT } from '@shhh/core'
-import { getBase58Decoder } from '@solana/kit'
+import { type Address, getBase58Decoder } from '@solana/kit'
 import { type BlockhashWithExpiryBlockHeight, type Connection, PublicKey, type VersionedTransaction } from '@solana/web3.js'
-import { deposit, depositSPL, EncryptionService, getConfig, getUtxos, getUtxosSPL, setLogger, withdraw, withdrawSPL } from 'privacycash/utils'
+import { deposit, depositSPL, EncryptionService, getConfig, getUtxos, getUtxosSPL, localstorageKey, setLogger, withdraw, withdrawSPL } from 'privacycash/utils'
 import { beforeSending, grossTo, messageOf, openChecks, serializer, signGuarded, untilBalance } from './guarded.ts'
 import { RAIL_META } from './meta.ts'
 import { type RailAdapter, RailError, type RailToken, ReloadNeeded } from './rail.ts'
@@ -11,6 +11,9 @@ const USDC = new PublicKey(USDC_MINT)
 const RPC_TIMEOUT_MS = 10_000
 const RPC_ATTEMPTS = 3
 const POLL_MS = 3_000
+const PROGRAM = new PublicKey(RAIL_META['privacy-cash'].programs[0])
+const SDK_SCAN_OFFSET_KEY = 'fetch_offset'
+const TREE_NEXT_INDEX_AT = 40
 
 setLogger(() => {})
 
@@ -26,6 +29,8 @@ const TOKENS: Record<
     units: number
     rent(config: Config): number
     min(config: Config): number
+    tree: PublicKey
+    scanKey(ownerLinks: readonly Address[]): Address
     notes(sdk: Sdk): ReturnType<typeof getUtxos>
     deposit(sdk: Sdk, units: number, transactionSigner: Signer): Promise<{ tx: string }>
     withdraw(sdk: Sdk, units: number, recipient: PublicKey): Promise<{ isPartial: boolean; tx: string; received: number; indexingPending: boolean }>
@@ -35,6 +40,8 @@ const TOKENS: Record<
     units: 1e6,
     rent: (config) => config.rent_fees.usdc,
     min: (config) => config.minimum_withdrawal.usdc,
+    tree: treeOf(USDC.toBytes()),
+    scanKey: ([, usdcAccount]) => usdcAccount!,
     notes: (sdk) => getUtxosSPL({ ...sdk, mintAddress: USDC }),
     deposit: (sdk, units, transactionSigner) => depositSPL({ ...sdk, mintAddress: USDC, base_units: units, transactionSigner }),
     withdraw: async (sdk, units, recipient) => {
@@ -47,6 +54,8 @@ const TOKENS: Record<
     // the SDK charges SOL withdrawals withdraw_rent_fee, not rent_fees.sol
     rent: (config) => config.withdraw_rent_fee,
     min: (config) => config.minimum_withdrawal.sol,
+    tree: treeOf(),
+    scanKey: ([wallet]) => wallet!,
     notes: (sdk) => getUtxos(sdk),
     deposit: (sdk, units, transactionSigner) => deposit({ ...sdk, amount_in_lamports: units, transactionSigner }),
     withdraw: async (sdk, units, recipient) => {
@@ -133,7 +142,7 @@ export const privacyCash: RailAdapter = {
       terms: async () => termsOf(await checkedConfig(), token),
       balance,
 
-      async deposit(amount, onSigned) {
+      async deposit(amount, onSigned, _route, firstTry) {
         await checkedConfig()
         const baseUnits = units(amount)
         const fresh = noteReader(connections.owner, async () => {
@@ -151,7 +160,11 @@ export const privacyCash: RailAdapter = {
           return signed
         }
         const result = await rail(
-          () => serial(() => asset.deposit({ ...sdk, storage: fresh.storage, connection: ownerRpc }, baseUnits, transactionSigner)),
+          () =>
+            serial(async () => {
+              if (firstTry) await scanFromTreeSize(fresh.storage, connections.owner, asset.tree, asset.scanKey(ownerLinks))
+              return asset.deposit({ ...sdk, storage: fresh.storage, connection: ownerRpc }, baseUnits, transactionSigner)
+            }),
           'unknown',
         )
         return result.tx
@@ -177,6 +190,17 @@ export const privacyCash: RailAdapter = {
       },
     }
   },
+}
+
+function treeOf(...seeds: Uint8Array[]): PublicKey {
+  return PublicKey.findProgramAddressSync([new TextEncoder().encode('merkle_tree'), ...seeds], PROGRAM)[0]
+}
+
+async function scanFromTreeSize(storage: Storage, rpc: Connection, tree: PublicKey, scanKey: Address) {
+  const account = await rpc.getAccountInfo(tree, 'finalized')
+  if (!account) throw new RailError('failed', `the rail tree ${tree.toBase58()} was not found`)
+  const size = new DataView(account.data.buffer, account.data.byteOffset).getBigUint64(TREE_NEXT_INDEX_AT, true)
+  storage.setItem(SDK_SCAN_OFFSET_KEY + localstorageKey(new PublicKey(scanKey)), size.toString())
 }
 
 function noteReader(connection: Connection, spent: (nullifiers: PublicKey[]) => Promise<unknown[]>) {

@@ -12,7 +12,7 @@ function memoryJournal(ops: Op[]): Journal {
     async run(id, expected, send) {
       const op = ops.find((candidate) => candidate.id === id)!
       op.claim = { ...expected, at: Date.now() }
-      await send(async () => {})
+      await send(async () => {}, false)
       op.state = 'done'
       op.doneAt = Date.now()
     },

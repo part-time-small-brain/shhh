@@ -151,7 +151,7 @@ export function usePlans(journalReady: Promise<Journal>, rail: PlanRail) {
   async function depositAndRun(plan: string, amount: bigint, chunks: readonly Chunk[]) {
     const session = await sessionFor(plan)
     const route = { to: await destinationOf(plan), chunks }
-    await (await journalReady).run(`${plan}:deposit`, { railBalance: 0n, delta: amount }, (onSigned) => session.deposit(amount, onSigned, route))
+    await (await journalReady).run(`${plan}:deposit`, { railBalance: 0n, delta: amount }, (onSigned, firstTry) => session.deposit(amount, onSigned, route, firstTry))
     await withdrawals(plan)
   }
 
