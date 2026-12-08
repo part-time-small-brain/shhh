@@ -27,10 +27,10 @@ describe('FundCrowd', () => {
 })
 
 describe('FundCosts', () => {
-  it('takes the pool deposit fee and the first-deposit rent off what arrives, never off what was sent', () => {
+  it('takes the pool deposit fee for each payment and the first-deposit rent off what arrives, never off what was sent', () => {
     const shown = text(renderToStaticMarkup(<FundCosts plan={plan} landing={{ pool: { depositFee: 10_000n }, setup: 300_000n }} />))
     expect(shown).toContain('Arrives $90.00')
-    expect(shown).toContain('To trade with $89.69')
+    expect(shown).toContain('To trade with $89.68')
   })
 
   it('leaves out the rent row once the pool account is paid for, and every pool row for the predictions account', () => {

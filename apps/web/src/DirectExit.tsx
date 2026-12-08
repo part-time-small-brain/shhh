@@ -20,11 +20,11 @@ type Props = {
   pool: Pool
 }
 
-export function DirectExit({ main, funder, account: { signer: alias, other }, pool: { live, health, waitsForMark, busy, status, act } }: Props) {
+export function DirectExit({ main, funder, account: { signer: alias, other }, pool: { live, health, waitsForMark, busy, act } }: Props) {
   const [destination, setDestination] = useState('')
   const [amount, setAmount] = useState('')
   const usdc = parseAmount(amount, 6)
-  if ((!health || health.free === 0n) && !status) return null
+  if (!health || health.free === 0n) return null
 
   async function exit(): Promise<Instruction[]> {
     const wallet = address(destination.trim())
@@ -36,7 +36,7 @@ export function DirectExit({ main, funder, account: { signer: alias, other }, po
     <section className="split">
       <h2>Or straight from the pool</h2>
       <div>
-        <p>You can take out {usd(health?.free ?? 0n)}.</p>
+        <p>You can take out {usd(health.free)}.</p>
         {waitsForMark && <p className="warn">Phoenix's price is out of date: withdrawals wait while you have open positions.</p>}
         {live && live.pool.insurance < 0n && (
           <p className="warn">The pool is short after a loss. The amount above already counts your share.</p>
@@ -46,11 +46,10 @@ export function DirectExit({ main, funder, account: { signer: alias, other }, po
         <div className="field">
           <input className="wide" placeholder="fresh wallet address" value={destination} onChange={(event) => setDestination(event.target.value)} />
           <input inputMode="decimal" placeholder="USDC amount" value={amount} onChange={(event) => setAmount(typedAmount(event.target.value, amount))} />
-          <button disabled={busy || waitsForMark || !live || !isAddress(destination.trim()) || !usdc || !health || usdc > health.free} onClick={() => act('Exit', exit)}>
+          <button disabled={busy || waitsForMark || !live || !isAddress(destination.trim()) || !usdc || usdc > health.free} onClick={() => act('Exit', exit)}>
             Exit
           </button>
         </div>
-        {status && <p role="status">{status}</p>}
       </div>
     </section>
   )

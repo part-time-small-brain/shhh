@@ -19,6 +19,7 @@ type PlanRail = {
   to: Address | undefined
   sweepExactly?: bigint
   open(plan: string, rail: RailId): Promise<RailSession>
+  onPaid?: ((amount: bigint) => void) | undefined
 }
 
 export async function walletBalances(rpc: Connection, wallet: Address): Promise<{ lamports: bigint; usdc: bigint }> {
@@ -180,6 +181,7 @@ export function usePlans(journalReady: Promise<Journal>, rail: PlanRail) {
       live: () => mounted.current,
       show: setStatus,
       showOps: setOps,
+      onPaid: rail.onPaid,
     })
   }
 
