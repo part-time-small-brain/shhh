@@ -17,8 +17,15 @@ import {
   type Utxo,
   UtxoAlreadySpentError,
 } from '@cloak.dev/sdk'
-import { cloakRequest, noteKeyMessage, sameBytes, signDeterministic, USDC_MINT as USDC } from '@shhh/core'
-import { getBase58Decoder, type SignatureDictionary, type TransactionPartialSigner } from '@solana/kit'
+import { cloakRequest, noteKeyMessage, signDeterministic, USDC_MINT as USDC } from '@shhh/core'
+import {
+  assertIsTransactionWithinSizeLimit,
+  getSignatureFromTransaction,
+  getTransactionDecoder,
+  type Transaction,
+  type TransactionModifyingSigner,
+  type TransactionWithLifetime,
+} from '@solana/kit'
 import { VersionedMessage, VersionedTransaction } from '@solana/web3.js'
 import { beforeSending, grossTo, messageOf, openChecks, serializer, signGuarded, untilBalance } from './guarded.ts'
 import { RAIL_META } from './meta.ts'
@@ -99,10 +106,10 @@ export const cloak: RailAdapter = {
         let signed: string | undefined
         let refusal: RailError | undefined
         const ownerRpc = refusingLinked(createCloakRpc(connections.owner.rpcEndpoint), linked, (error) => (refusal ??= error))
-        const signer: TransactionPartialSigner = {
+        const signer: TransactionModifyingSigner = {
           address: owner.address,
-          async signTransactions(transactions) {
-            const signatures: SignatureDictionary[] = []
+          async modifyAndSignTransactions(transactions) {
+            const edited = []
             for (const wired of transactions) {
               try {
                 if (refusal) throw refusal
@@ -114,19 +121,18 @@ export const cloak: RailAdapter = {
                 if (!invokes(transaction, CLOAK_PROGRAM_ID)) throw new RailError('failed', 'the owner only signs the Cloak deposit itself')
                 const { lastValidBlockHeight } = latest
                 const done = await signGuarded(owner, transaction, { connection: connections.owner, linked, tables: RAIL_META.cloak })
-                if (!sameBytes(done.message.serialize(), wired.messageBytes)) {
-                  throw new RailError('failed', 'the wallet changed the deposit while signing, and Cloak only takes the signature: pick another rail or wallet')
-                }
-                const signature = getBase58Decoder().decode(done.signatures[0]!)
+                const sent = { ...(wired as Transaction & TransactionWithLifetime), ...getTransactionDecoder().decode(done.serialize()) }
+                assertIsTransactionWithinSizeLimit(sent)
+                const signature = getSignatureFromTransaction(sent)
                 await beforeSending(() => onSigned({ signature, lastValidBlockHeight: Number(lastValidBlockHeight) }))
                 signed = signature
-                signatures.push({ [owner.address]: done.signatures[0]! } as SignatureDictionary)
+                edited.push(sent)
               } catch (error) {
                 refusal ??= error instanceof RailError ? error : new RailError('failed', String(error))
                 throw error
               }
             }
-            return signatures
+            return edited
           },
         }
         return serial(async () => {
