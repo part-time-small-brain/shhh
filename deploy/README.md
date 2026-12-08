@@ -2,7 +2,7 @@
 
 | Host | Served by |
 |---|---|
-| `shhh.markets`, `app.shhh.markets` | Cloudflare Pages project `shhh-web`: the landing, and the app at `/` on `app.shhh.markets` |
+| `shhh.markets`, `app.shhh.markets` | Cloudflare Pages project `shhh-web`: the landing, and the app at `/`, `/trade`, `/predict` and `/portfolio` on `app.shhh.markets` |
 | `docs.shhh.markets` | Cloudflare Pages project `shhh-docs` |
 | `api.shhh.markets` | This folder: one Docker Compose stack on `<host>` (Windows, Docker Desktop with Linux containers) behind a Cloudflare tunnel. Secrets come from Infisical as one file each; nothing listens on a public port |
 | `logs.shhh.markets` | The same stack's `logs` service, through the same tunnel, behind Cloudflare Access |
@@ -79,7 +79,7 @@ Both projects build from the repo root on pushes to `main`, with `NODE_VERSION=2
 | `shhh-web` | `pnpm --filter @shhh/web build` | `apps/web/dist` | `shhh.markets`, `app.shhh.markets` | `VITE_APP_URL=https://app.shhh.markets`, `VITE_SERVER_URL=https://api.shhh.markets`, `VITE_ALIAS_RPC_URL`, `VITE_OWNER_RPC_URL`, `VITE_EXIT_RPC_URL` (a different provider each is recommended: one provider serving two sides scores their plans red), optional `VITE_NIMBUS_GATEWAY_TOKEN` |
 | `shhh-docs` | `pnpm --filter @shhh/docs build` | `apps/docs/out` | `docs.shhh.markets` | none besides the three above |
 
-Every `VITE_*` value ships in the public bundle. Shared-provider detection compares the RPC host's last two labels: keep every URL of one provider on the same domain. Headers are in each app's `public/_headers`; `apps/web/public/_redirects` sends `/docs/*` to `docs.shhh.markets` and `/app` to `app.shhh.markets/` on both web hosts. `apps/web/dist` has no `404.html`, so Pages serves `index.html` for unknown paths; the docs serve their own `404.html`.
+Every `VITE_*` value ships in the public bundle. Shared-provider detection compares the RPC host's last two labels: keep every URL of one provider on the same domain. Headers are in each app's `public/_headers`; `apps/web/public/_redirects` sends `/docs/*` to `docs.shhh.markets` and `/app` and `/app/*` to the same path on `app.shhh.markets` on both web hosts. `apps/web/dist` has no `404.html`, so Pages serves `index.html` for unknown paths; the docs serve their own `404.html`.
 
 | Topic | Behaviour |
 |---|---|

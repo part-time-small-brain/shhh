@@ -30,7 +30,7 @@ The alias is derived per origin: localhost and production give different account
 
 ## Open
 
-Trade and Predict work before any wallet connects, reading only public data. Open app on the landing zooms through the portrait's lips (`landing/Welcome.tsx`), then goes to the app, which starts from the same lanes; the theme goes along in the URL hash. Connect wallet, or Portfolio without one, zooms back out for the steps below.
+Trade and Predict work before any wallet connects, reading only public data. Open app on the landing zooms through the portrait's lips (`landing/Welcome.tsx`), then goes to the app, which starts from the same lanes; the theme goes along in the URL hash. Connect wallet, or Portfolio without one, zooms back out for the steps below; opening `/portfolio` directly without one shows a Connect wallet card.
 
 ## Connect
 
