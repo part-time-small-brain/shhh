@@ -11,7 +11,7 @@ vi.mock('@shhh/rails', async (original) => ({ ...(await original<typeof import('
 const MAIN = address('97rSMQUukMDjA7PYErccyx7ZxbHvSDaeXp2ig5BwSrTf')
 const ALIAS = address('9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM')
 const SHARED_WARNING = 'One RPC provider serves your wallet and your private account'
-const EXIT_FLOW = 'Your private account deposits USDC into a privacy rail'
+const EXIT_FLOW = 'Sends USDC from your private account to a fresh wallet'
 const escaped = (text: string) => text.replaceAll("'", '&#x27;')
 const USDC = 1_000_000n
 const DAY = 86_400_000

@@ -19,7 +19,7 @@ import type { Plan } from './quote.ts'
 import { EXIT_CHECKLISTS, exitNote, gasScore, SHARED_EXIT_RPC } from './railCopy.ts'
 import { RailPicker } from './RailPicker.tsx'
 import { aliasRailOwner, mainRailOwner } from './railOwners.ts'
-import { openRail, RAILS } from './rails.ts'
+import { openRail } from './rails.ts'
 import { usePlans, walletBalances } from './usePlans.ts'
 import type { MainWallet } from './wallet.ts'
 
@@ -118,23 +118,6 @@ function ExitFlow({ main, funder, account: { name, signer: alias, other }, exitR
         <p className="hint">
           {name === 'trading' ? 'Sends USDC from your private account to a fresh wallet.' : 'Sends USDC to a fresh wallet. Swap CASH to USDC first (Swap tab).'}
         </p>
-        <details>
-          <summary>Details</summary>
-          <p>
-            Your private account deposits USDC into a privacy rail ({EXIT_RAILS.map((id) => RAILS[id].name).join(', ')}), then it pays round amounts to a fresh wallet: no direct
-            on-chain link we know of (Cloak's withdrawals carry a screening-quote field we haven't decoded); amounts and timing can still narrow it, especially with Quickly.
-          </p>
-          <ul className="facts">
-            <li>That deposit from your private account is public.</li>
-            <li>The SOL for its fee always comes through Privacy Cash.</li>
-            <li>Cloak does not create the fresh wallet's USDC account, so it needs one already, and Cloak itself learns the link.</li>
-            {EXIT_RAILS.includes('nimbus') && <li>Nimbus registers your private account on its first Nimbus exit, a public transaction, and Nimbus itself learns the link.</li>}
-            <li>
-              MagicBlock pays the fresh wallet equal round parts that add up to your deposit minus 0.1%, so amounts link the two in public, MagicBlock itself learns the link, and
-              every MagicBlock exit charges your private account 0.00453928 SOL.
-            </li>
-          </ul>
-        </details>
         {empty && <p>No USDC in this account yet.</p>}
         {!empty && (needsGas || gas.plans.length > 0) && (
           <>
