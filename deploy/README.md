@@ -17,7 +17,7 @@
 | `monitor` | `apps/server` with only the [monitor](#alerts-and-logs): public addresses, `RPC_URL` and `ALERT_WEBHOOK_URL`, no keys. Keeps its open alerts on the `monitor-data` volume | outbound only, own network and the liquidator's |
 | `logs` | Dozzle: logs of the containers labelled `shhh.logs=on` (all of the above and `tunnel`) | the tunnel only, behind Cloudflare Access |
 | `docker` | wollomatic socket-proxy. Allows only `GET` on `_ping`, `version`, `info`, `events`, the container list and each container's `json`, `logs` and `stats` (plus `HEAD /_ping`); refuses every other path and method (exec, attach, archive, export, any write), so container files and secrets can't be read through it | `logs` only (internal network, `SP_ALLOWFROM=logs`) |
-| `tunnel` | cloudflared | outbound only |
+| `tunnel` | cloudflared over HTTP/2 (TCP): over QUIC (UDP), requests to this host timed out | outbound only |
 
 `api`, `liquidator` and `monitor` share the `app` image: `apps/server` and its production dependencies only (`pnpm deploy --prod`), plus `testdata/`.
 
